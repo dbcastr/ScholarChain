@@ -1,0 +1,537 @@
+import java.util.zip.ZipFile
+
+import scala.collection.JavaConverters._
+
+import sbt._
+
+/**
+ * Executable build policy checked by `checkBuildPolicy` (part of `sbt check`) and by `verifyJobJar`
+ * (part of `sbt packageJobs`).
+ *
+ * Encodes the module dependency table in CLAUDE.md, the Scala-version split, the dependency-scope
+ * laws, the one-JSON-library and one-test-framework laws, what each deployable artifact may bundle,
+ * and the version-pinning rules, so that a violating build change fails instead of relying on
+ * review alone. Owner: build-engineer.
+ */
+object BuildPolicy {
+
+  /** Allowed direct inter-module classpath edges (CLAUDE.md table), by logical module. */
+  val allowedModuleEdges: Map[String, Set[String]] = Map(
+    "core" -> Set.empty,
+    "hadoop" -> Set("core"),
+    "entityResolution" -> Set("core"),
+    "sparkAnalytics" -> Set("core"),
+    "storage" -> Set("core"),
+    "rag" -> Set("core", "storage"),
+    "services" -> Set("core", "storage", "rag")
+  )
+
+  /** Cross-built variant projects -> the logical module they build (same sources). */
+  val variants: Map[String, String] = Map("core2_12" -> "core")
+
+  def logical(p: String): String = variants.getOrElse(p, p)
+
+  /** Projects compiled with Versions.scala212. Every other project uses Versions.scala. */
+  val scala212Projects: Set[String] = Set("sparkAnalytics", "core2_12")
+
+  /** Runtime modules: must never reach hadoop or sparkAnalytics, directly or transitively. */
+  val runtimeModules: Set[String] = Set("storage", "rag", "services")
+  val batchModules: Set[String] = Set("hadoop", "sparkAnalytics")
+
+  /** Modules packaged as EMR job jars. */
+  val jobModules: Set[String] = Set("hadoop", "entityResolution", "sparkAnalytics")
+
+  /** Cross-module test projects under tests/: may depend on modules, Test scope only. */
+  val testProjects: Set[String] =
+    Set("contractTests", "integrationTests", "adversarialTests", "endToEndTests")
+
+  /** The aggregating root; it has no classpath dependencies. */
+  val rootProject = "scholarchain"
+
+  /** Organizations that EMR supplies and that therefore must be Provided (or Test). */
+  val emrSuppliedOrgs: Set[String] = Set("org.apache.hadoop", "org.apache.spark")
+
+  /** True for the EMR-supplied organizations and their sub-organizations (hadoop.thirdparty). */
+  def isEmrSupplied(organization: String): Boolean =
+    emrSuppliedOrgs.exists(o => organization == o || organization.startsWith(o + "."))
+
+  /** A dependency pattern: an organization, and a base artifact name (None = any artifact). */
+  final case class Pattern(org: String, name: Option[String]) {
+    def matches(m: ModuleID): Boolean =
+      m.organization == org && name.forall(n => baseName(m.name) == n)
+    override def toString: String = s"$org:${name.getOrElse("*")}"
+  }
+  private def org(o: String): Pattern = Pattern(o, None)
+  private def art(o: String, n: String): Pattern = Pattern(o, Some(n))
+
+  /** The single approved test framework (munit). Its artifacts must be Test scope. */
+  val approvedTestFramework: Seq[Pattern] =
+    Seq(art("org.scalameta", "munit"), art("org.scalameta", "munit-diff"))
+
+  /** Any other test framework or test library: rejected in every scope (one test framework). */
+  val otherTestFrameworks: Seq[Pattern] = Seq(
+    org("org.scalatest"),
+    org("org.scalatestplus"),
+    org("org.scalacheck"),
+    org("org.specs2"),
+    art("com.lihaoyi", "utest"),
+    art("junit", "junit"),
+    org("org.junit.jupiter"),
+    org("org.junit.vintage"),
+    org("org.testng"),
+    art("dev.zio", "zio-test"),
+    art("dev.zio", "zio-test-sbt"),
+    org("com.disneystreaming"),
+    art("org.scalameta", "munit-scalacheck")
+  )
+
+  /** Logging implementations and bindings: Runtime (or Test) scope only. */
+  val loggingImpls: Seq[Pattern] = Seq(
+    art("ch.qos.logback", "logback-classic"),
+    art("ch.qos.logback", "logback-core"),
+    art("org.slf4j", "slf4j-simple"),
+    art("org.slf4j", "slf4j-nop"),
+    art("org.slf4j", "slf4j-jdk14"),
+    art("org.slf4j", "slf4j-log4j12"),
+    art("org.slf4j", "slf4j-reload4j"),
+    art("org.apache.logging.log4j", "log4j-core"),
+    art("org.apache.logging.log4j", "log4j-slf4j-impl"),
+    art("org.apache.logging.log4j", "log4j-slf4j2-impl"),
+    art("ch.qos.reload4j", "reload4j"),
+    art("log4j", "log4j")
+  )
+
+  /** JSON libraries other than uPickle: rejected in every scope (one JSON library). */
+  val otherJsonLibraries: Seq[Pattern] = Seq(
+    org("io.circe"),
+    art("com.typesafe.play", "play-json"),
+    art("org.playframework", "play-json"),
+    org("org.json4s"),
+    org("com.github.plokhotnyuk.jsoniter-scala"),
+    org("io.spray"),
+    art("dev.zio", "zio-json"),
+    art("com.fasterxml.jackson.module", "jackson-module-scala"),
+    // Plain Jackson is a JSON library too. Only declared dependencies are checked, so Spark's
+    // Provided, transitive jackson-databind/jackson-core stay allowed.
+    art("com.fasterxml.jackson.core", "jackson-databind"),
+    art("com.fasterxml.jackson.core", "jackson-core"),
+    org("io.argonaut"),
+    org("com.google.code.gson"),
+    org("org.json")
+  )
+
+  /**
+   * The Scala runtime, by origin: the standard library jars (scala-library, scala-reflect) and the
+   * Scala 3 library. Scala platform modules such as org.scala-lang.modules:scala-collection-compat
+   * are ordinary libraries, not the runtime, even though their classes live under `scala/`.
+   */
+  val scalaRuntimeArtifacts: Set[String] = Set("scala-library", "scala-reflect", "scala3-library_3")
+
+  def isScalaRuntime(m: ModuleID): Boolean =
+    m.organization == "org.scala-lang" && scalaRuntimeArtifacts.contains(m.name)
+
+  /** Scala platform modules (scala-collection-compat, scala-xml, ...). */
+  val scalaModulesOrg = "org.scala-lang.modules"
+
+  private val CrossSuffix = """_(2\.1[0-3]|3)$""".r
+
+  /** Artifact name without a Scala cross-version suffix such as `_2.12` or `_3`. */
+  def baseName(name: String): String = CrossSuffix.replaceFirstIn(name, "")
+
+  private val ExactVersion = """^[0-9]+(\.[0-9]+)+([.-][0-9A-Za-z]+)*$""".r
+
+  /**
+   * True for an exact release: digits and dots plus optional qualifiers, no ranges or snapshots.
+   */
+  def isExact(rev: String): Boolean = {
+    val r = rev.trim
+    ExactVersion.pattern.matcher(r).matches() && !r.toLowerCase.contains("snapshot")
+  }
+
+  private def scopeOf(m: ModuleID): String = m.configurations.getOrElse("compile").toLowerCase
+
+  /** Every production module and variant must exist as a project (so both cores always build). */
+  def checkProjectsPresent(projects: Set[String]): Seq[String] =
+    (allowedModuleEdges.keySet ++ variants.keySet ++ testProjects + rootProject).toSeq.sorted
+      .filterNot(projects)
+      .map(p => s"expected project '$p' is missing from the build")
+
+  /** Checks project edges. `edges` maps project id to (dependency id, configuration mapping). */
+  def checkGraph(edges: Map[String, Seq[(String, String)]]): Seq[String] = {
+    val errors = Seq.newBuilder[String]
+    val production = allowedModuleEdges.keySet ++ variants.keySet
+    val known = production ++ testProjects + rootProject
+    edges.keys.filterNot(known).foreach { p =>
+      errors +=
+        s"project '$p' is not in the approved module table (CLAUDE.md); route to build-engineer"
+    }
+    edges.foreach { case (p, deps) =>
+      if (production.contains(p)) {
+        val allowed = allowedModuleEdges(logical(p))
+        deps.foreach { case (d, conf) =>
+          if (!allowed.contains(logical(d)))
+            errors +=
+              s"illegal module edge $p -> $d (allowed: ${allowed.toSeq.sorted.mkString(", ")})"
+          val c = conf.toLowerCase
+          if (!(c == "compile->compile" || c == "compile" || c == "compile->default(compile)"))
+            errors += s"module edge $p -> $d must be a plain compile edge, found '$conf'"
+        }
+      } else if (testProjects.contains(p)) {
+        deps.foreach { case (d, conf) =>
+          if (!production.contains(d))
+            errors += s"test project $p may depend only on production modules, found $d"
+          val mappings = conf.toLowerCase.split(";").map(_.trim).filter(_.nonEmpty)
+          if (mappings.isEmpty || !mappings.forall(_.startsWith("test->")))
+            errors += s"test project $p -> $d must be Test scope only (test->...), found '$conf'"
+        }
+      } else if (p == rootProject && deps.nonEmpty) {
+        errors +=
+          s"root project must only aggregate, found classpath edges ${deps.map(_._1).mkString(", ")}"
+      }
+    }
+    // Transitive check: runtime modules never reach batch modules.
+    def reach(p: String, seen: Set[String]): Set[String] =
+      edges.getOrElse(p, Nil).map(_._1).filterNot(seen).foldLeft(seen) { (acc, d) =>
+        reach(d, acc + d)
+      }
+    runtimeModules.foreach { r =>
+      val bad = reach(r, Set.empty).map(logical).intersect(batchModules)
+      if (bad.nonEmpty) errors += s"runtime module $r reaches batch module(s) ${bad.mkString(", ")}"
+    }
+    errors.result()
+  }
+
+  /** Every classpath edge joins two projects with the same Scala version (no 2.12/3 mixing). */
+  def checkEdgeScalaVersions(
+      edges: Map[String, Seq[(String, String)]],
+      versions: Map[String, String]
+  ): Seq[String] =
+    edges.toSeq.flatMap { case (p, deps) =>
+      deps.collect {
+        case (d, _) if versions.get(p) != versions.get(d) =>
+          s"edge $p -> $d mixes Scala ${versions.getOrElse(p, "?")} and ${versions.getOrElse(d, "?")}"
+      }
+    }
+
+  /** Checks pinning, scopes, and allowed libraries of declared dependencies, per project. */
+  def checkDependencies(byProject: Map[String, Seq[ModuleID]]): Seq[String] = {
+    val errors = Seq.newBuilder[String]
+    byProject.foreach { case (p, mods) =>
+      mods.foreach { m =>
+        val id = s"${m.organization}:${m.name}:${m.revision}"
+        val scope = scopeOf(m)
+        if (!isExact(m.revision)) errors += s"$p: floating, snapshot, or non-exact version $id"
+        if (isEmrSupplied(m.organization) && !(scope == "provided" || scope == "test"))
+          errors += s"$p: EMR-supplied $id must be Provided, found '$scope'"
+        if (approvedTestFramework.exists(_.matches(m)) && scope != "test")
+          errors += s"$p: test library $id must be Test scope, found '$scope'"
+        otherTestFrameworks.find(_.matches(m)).foreach { pat =>
+          errors += s"$p: $id ($pat) is a second test framework; munit is the only one allowed"
+        }
+        if (loggingImpls.exists(_.matches(m)) && !(scope == "runtime" || scope == "test"))
+          errors += s"$p: logging implementation $id must be Runtime (or Test), found '$scope'"
+        otherJsonLibraries.find(_.matches(m)).foreach { pat =>
+          errors += s"$p: $id ($pat) is a second JSON library; uPickle is the only one allowed"
+        }
+        if (runtimeModules.contains(p) && isEmrSupplied(m.organization))
+          errors += s"$p: runtime module must not declare Hadoop or Spark ($id)"
+      }
+    }
+    errors.result()
+  }
+
+  /**
+   * Resolved (transitive) classpaths that each artifact bundles must not contain Hadoop or Spark:
+   * the job jars (EMR supplies both) and the service image (CLAUDE.md rule 3).
+   */
+  def checkBundledClasspaths(bundled: Map[String, Seq[ModuleID]]): Seq[String] =
+    bundled.toSeq.flatMap { case (artifact, mods) =>
+      mods.filter(m => isEmrSupplied(m.organization)).map { m =>
+        s"$artifact bundles ${m.organization}:${m.name}:${m.revision} (transitively); Hadoop and Spark must stay Provided by EMR and out of service images"
+      }
+    }
+
+  /**
+   * A job jar must not bundle any artifact that its Provided EMR dependencies (Hadoop or Spark and
+   * their transitive closure) already supply on the cluster: the bundled copy would duplicate or
+   * clash with the cluster's (for example parquet or jackson under Spark). The Scala runtime is
+   * handled by checkJobScalaRuntime.
+   *
+   * Exception: a Scala platform module (org.scala-lang.modules, for example scala-collection-compat
+   * used by the cross-built core) that EMR's Spark already supplies. The job then relies on EMR's
+   * copy: the jar excludes it (assemblyExcludedJars, verified by verifyJobJar), and every version
+   * of it in the Provided resolution, including one evicted by a newer version that core asks for,
+   * must equal the version the job compiles against, because EMR's version is the one that runs.
+   * `provided` holds every module report of the Provided configuration (evicted included).
+   */
+  def checkBundledOverlapsProvided(
+      artifact: String,
+      bundled: Seq[ModuleID],
+      provided: Seq[(ModuleID, Boolean)]
+  ): Seq[String] = {
+    val providedVersions: Map[(String, String), Set[String]] =
+      provided.groupBy { case (m, _) => m.organization -> m.name }.map { case (k, ms) =>
+        k -> ms.map(_._1.revision).toSet
+      }
+    bundled
+      .filterNot(_.organization == "org.scala-lang")
+      .flatMap { m =>
+        providedVersions.get(m.organization -> m.name).toSeq.flatMap { versions =>
+          val id = s"${m.organization}:${m.name}:${m.revision}"
+          if (m.organization != scalaModulesOrg)
+            Seq(
+              s"$artifact bundles $id, which its Provided Hadoop/Spark dependencies already supply on EMR; depend on the Provided copy instead"
+            )
+          else if (versions != Set(m.revision))
+            Seq(
+              s"$artifact compiles against $id, but EMR's Spark supplies ${versions.toSeq.sorted.mkString(", ")}, which wins at run time; pin the ledger entry to the EMR version"
+            )
+          else Nil
+        }
+      }
+  }
+
+  /** Scala platform modules that the job takes from its Provided (EMR) classpath, by org:name. */
+  def emrSuppliedScalaModules(provided: Seq[ModuleID]): Set[(String, String)] =
+    provided.filter(_.organization == scalaModulesOrg).map(m => m.organization -> m.name).toSet
+
+  /**
+   * Scala runtime handling of job jars: Scala 3 jobs shade their bundled runtime; the Scala 2.12
+   * Spark job bundles no Scala runtime and only `_2.12` artifacts.
+   */
+  def checkJobScalaRuntime(
+      shadesScala: Map[String, Boolean],
+      sparkPackagesScala: Boolean,
+      sparkBundled: Seq[ModuleID]
+  ): Seq[String] = {
+    val errors = Seq.newBuilder[String]
+    shadesScala.foreach { case (p, shades) =>
+      val expected = !scala212Projects.contains(p)
+      if (shades != expected)
+        errors += s"$p job jar: shading of the Scala runtime must be $expected, found $shades"
+    }
+    if (sparkPackagesScala)
+      errors += "sparkAnalytics job jar must not bundle scala-library (EMR supplies Scala 2.12)"
+    sparkBundled.foreach { m =>
+      val foreignCross = m.name.endsWith("_3") || m.name.endsWith("_2.13")
+      val scala3Runtime = m.organization == "org.scala-lang" && m.name.startsWith("scala3-")
+      if (foreignCross || scala3Runtime)
+        errors +=
+          s"sparkAnalytics bundles ${m.organization}:${m.name}:${m.revision}, which is not a Scala 2.12 artifact"
+    }
+    errors.result()
+  }
+
+  def checkScalaVersions(byProject: Map[String, String]): Seq[String] =
+    byProject.toSeq.collect {
+      case (p, v) if scala212Projects.contains(p) && v != Versions.scala212 =>
+        s"$p: scalaVersion $v must be Versions.scala212 (${Versions.scala212})"
+      case (p, v) if !scala212Projects.contains(p) && v != Versions.scala =>
+        s"$p: scalaVersion $v must be Scala 3 Versions.scala (${Versions.scala}); only ${scala212Projects.toSeq.sorted.mkString(" and ")} use 2.12"
+    }
+
+  /** Every ledger entry is an exact release. */
+  def checkLedger(): Seq[String] = {
+    val entries = Seq(
+      "scala" -> Versions.scala,
+      "scala212" -> Versions.scala212,
+      "hadoop" -> Versions.hadoop,
+      "spark" -> Versions.spark,
+      "upickle" -> Versions.upickle,
+      "slf4j" -> Versions.slf4j,
+      "logback" -> Versions.logback,
+      "munit" -> Versions.munit,
+      "scalaCollectionCompat" -> Versions.scalaCollectionCompat,
+      "scalafmt" -> Versions.scalafmt,
+      "sbt" -> Versions.sbt
+    ) ++ Versions.sbtPlugins.toSeq
+    val errors = entries.collect {
+      case (k, v) if !isExact(v) => s"Versions.$k = '$v' is not an exact release"
+    }
+    val releaseErrors =
+      if (Versions.javaRelease.matches("[0-9]+")) Nil
+      else Seq(s"Versions.javaRelease = '${Versions.javaRelease}' must be a Java release number")
+    val image = Versions.javaRuntimeImage
+    val imageErrors =
+      if (!isPinnedImage(image))
+        Seq(
+          s"Versions.javaRuntimeImage must be pinned by tag and digest (name:tag@sha256:<64 hex>), found '$image'"
+        )
+      else Nil
+    errors ++ releaseErrors ++ imageErrors
+  }
+
+  /**
+   * `[registry[:port]/]name:tag@sha256:<64 lowercase hex>`. Both the tag and the digest are
+   * required: the digest is the real pin, the tag keeps the Java version readable and checkable.
+   */
+  private val PinnedImage =
+    """^([a-z0-9.-]+(:[0-9]+)?/)?[a-z0-9]+([._/-][a-z0-9]+)*:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}@sha256:[0-9a-f]{64}$""".r
+
+  def isPinnedImage(image: String): Boolean = PinnedImage.pattern.matcher(image).matches()
+
+  /**
+   * .sbt files in project/ that IDE tooling generates and .gitignore excludes (Metals writes
+   * project/metals.sbt with sbt-bloop). They are never committed, so checkMirrors skips them, but
+   * only while .gitignore lists them; every other .sbt file in project/ is checked.
+   */
+  val generatedPluginFiles: Set[String] = Set("metals.sbt")
+
+  /** Dockerfiles that must exist (each with at least one FROM line equal to the ledger image). */
+  val requiredDockerfiles: Seq[String] = Seq("packaging/services/Dockerfile")
+
+  private val PluginLine =
+    """^\s*addSbtPlugin\(\s*"([^"]+)"\s*%\s*"([^"]+)"\s*%\s*"([^"]+)"\s*\)\s*$""".r
+
+  /**
+   * Satellite pins mirror the ledger exactly: build.properties sbt.version, every addSbtPlugin in
+   * the project-level .sbt files, the .scalafmt.conf version, and Dockerfile base images.
+   */
+  def checkMirrors(root: File): Seq[String] = {
+    val errors = Seq.newBuilder[String]
+
+    // .scalafmt.conf
+    val fmtConf = root / ".scalafmt.conf"
+    val VersionLine = """^\s*version\s*=\s*"?([^"\s]+)"?\s*$""".r
+    val fmtVersion = IO.readLines(fmtConf).collectFirst { case VersionLine(v) => v }
+    if (!fmtVersion.contains(Versions.scalafmt))
+      errors +=
+        s".scalafmt.conf version ${fmtVersion.getOrElse("<missing>")} != Versions.scalafmt ${Versions.scalafmt}"
+
+    // project/build.properties
+    val props = root / "project" / "build.properties"
+    val SbtLine = """^\s*sbt\.version\s*=\s*(\S*)\s*$""".r
+    val sbtVersions =
+      if (props.exists) IO.readLines(props).collect { case SbtLine(v) => v } else Nil
+    sbtVersions match {
+      case Seq(v) if v == Versions.sbt && isExact(v) => ()
+      case Seq(v) =>
+        errors +=
+          s"project/build.properties sbt.version '$v' must be exactly Versions.sbt ${Versions.sbt}"
+      case other =>
+        errors += s"project/build.properties must set sbt.version exactly once, found ${other.size}"
+    }
+
+    // project/*.sbt plugin pins (committed files; git-ignored generated files are skipped)
+    val ignored = {
+      val gi = root / ".gitignore"
+      if (gi.exists) IO.readLines(gi).map(_.trim).toSet else Set.empty[String]
+    }
+    def gitIgnored(name: String): Boolean =
+      Seq(name, s"project/$name", s"/project/$name").exists(ignored)
+    if (!(root / "project" / "plugins.sbt").exists)
+      errors += "project/plugins.sbt is missing"
+    val pluginFiles = (root / "project" * "*.sbt").get
+      .filterNot(f => generatedPluginFiles(f.getName) && gitIgnored(f.getName))
+      .sortBy(_.getName)
+    val declared = Seq.newBuilder[(String, String)]
+    pluginFiles.foreach { f =>
+      val rel = s"project/${f.getName}"
+      IO.readLines(f).zipWithIndex.foreach { case (raw, i) =>
+        val line = raw.trim
+        if (!line.startsWith("//")) {
+          line match {
+            case PluginLine(o, n, v) =>
+              declared += (s"$o:$n" -> v)
+              if (!isExact(v)) errors += s"$rel:${i + 1}: plugin $o:$n version '$v' is not exact"
+            case _ if line.contains("addSbtPlugin") =>
+              errors +=
+                s"$rel:${i + 1}: addSbtPlugin must be one literal org % name % exact-version pin"
+            case _ if line.contains("libraryDependencies") || line.contains("resolvers") =>
+              errors += s"$rel:${i + 1}: only addSbtPlugin pins are allowed in the meta-build"
+            case _ => ()
+          }
+        }
+      }
+    }
+    val plugins = declared.result()
+    plugins.groupBy(_._1).collect { case (k, vs) if vs.size > 1 => k }.foreach { k =>
+      errors += s"plugin $k is declared more than once"
+    }
+    plugins.foreach { case (k, v) =>
+      Versions.sbtPlugins.get(k) match {
+        case None => errors += s"plugin $k is not in Versions.sbtPlugins"
+        case Some(l) if l != v => errors += s"plugin $k version $v != Versions.sbtPlugins $l"
+        case _ => ()
+      }
+    }
+    Versions.sbtPlugins.keySet.diff(plugins.map(_._1).toSet).foreach { k =>
+      errors += s"Versions.sbtPlugins entry $k has no addSbtPlugin in project/*.sbt"
+    }
+
+    // Dockerfiles: the required ones must exist, and every Dockerfile under packaging/ must have
+    // at least one FROM line, each naming exactly Versions.javaRuntimeImage.
+    requiredDockerfiles.filterNot(r => (root / r).exists).foreach { r =>
+      errors += s"$r is missing"
+    }
+    val dockerfiles = (root / "packaging" ** "Dockerfile").get.sortBy(_.getPath)
+    dockerfiles.foreach { f =>
+      val rel = f.relativeTo(root).map(_.getPath).getOrElse(f.getPath)
+      val froms = IO.readLines(f).map(_.trim).filter(_.toUpperCase.startsWith("FROM "))
+      if (froms.isEmpty) errors +=
+        s"$rel: no FROM line (base image must be Versions.javaRuntimeImage)"
+      froms.foreach { line =>
+        val image = line.split("\\s+").drop(1).find(!_.startsWith("--")).getOrElse("<missing>")
+        if (image != Versions.javaRuntimeImage)
+          errors += s"$rel: base image $image != Versions.javaRuntimeImage"
+      }
+    }
+    errors.result()
+  }
+
+  private def entryNames(jar: File): Vector[String] = {
+    val zip = new ZipFile(jar)
+    try zip.entries().asScala.map(_.getName).toVector
+    finally zip.close()
+  }
+
+  private def classEntries(jars: Seq[File]): Set[String] =
+    jars.filter(_.isFile).flatMap(entryNames).filter(_.endsWith(".class")).toSet
+
+  /**
+   * Inspects a built EMR job jar. No Hadoop or Spark classes in any job jar, and no unshaded Scala
+   * runtime classes, judged by origin: a class whose path occurs in one of `runtimeJars`
+   * (scala-library, scala-reflect, scala3-library on the job's classpath). Shaded (Scala 3) jobs
+   * must carry the renamed runtime; unshaded (Scala 2.12) jobs must carry no shaded runtime and no
+   * class of `emrScalaModuleJars` (Scala platform modules that EMR's Spark supplies). Other
+   * `scala/` classes, for example scala-collection-compat in a job where EMR does not supply it,
+   * are ordinary bundled library classes. Returns (errors, summary).
+   */
+  def inspectJobJar(
+      jar: File,
+      shadesScala: Boolean,
+      runtimeJars: Seq[File],
+      emrScalaModuleJars: Seq[File]
+  ): (Seq[String], String) = {
+    val names = entryNames(jar)
+    def count(prefix: String) = names.count(n => n.startsWith(prefix) && !n.endsWith("/"))
+    val runtimeClasses = classEntries(runtimeJars)
+    val emrModuleClasses = classEntries(emrScalaModuleJars)
+    val spark = count("org/apache/spark/")
+    val hadoopClasses = count("org/apache/hadoop/")
+    val scalaPrefixed = count("scala/")
+    val runtime = names.count(runtimeClasses)
+    val emrModules = names.count(emrModuleClasses)
+    val shaded = count("scholarchain/shaded/scala/")
+    val errors = Seq.newBuilder[String]
+    if (runtimeClasses.isEmpty)
+      errors += "no Scala runtime jar found on the classpath; cannot verify the Scala runtime"
+    if (spark > 0) errors += s"$spark org/apache/spark/ entries (Spark must be Provided)"
+    if (hadoopClasses > 0)
+      errors += s"$hadoopClasses org/apache/hadoop/ entries (Hadoop must be Provided)"
+    if (runtime > 0)
+      errors +=
+        s"$runtime unshaded Scala runtime classes (scala-library/scala-reflect/scala3-library)"
+    if (emrModules > 0)
+      errors += s"$emrModules classes of Scala modules that EMR's Spark already supplies"
+    if (shadesScala && shaded == 0)
+      errors += "no scholarchain/shaded/scala/ entries; the Scala 3 runtime was not shaded"
+    if (!shadesScala && shaded > 0)
+      errors += s"$shaded shaded Scala entries in a Scala 2.12 job jar (EMR supplies Scala)"
+    val summary =
+      s"${names.size} entries; Scala runtime classes=$runtime, EMR-supplied Scala module " +
+        s"classes=$emrModules, all scala/=$scalaPrefixed, scholarchain/shaded/scala/=$shaded, " +
+        s"org/apache/spark/=$spark, org/apache/hadoop/=$hadoopClasses"
+    (errors.result(), summary)
+  }
+}

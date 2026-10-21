@@ -1,0 +1,45 @@
+# ScholarChain .gitignore. Owner: build-engineer.
+
+# sbt and Scala build output
+target/
+project/target/
+project/project/
+.bsp/
+.bloop/
+.metals/
+metals.sbt
+.scala-build/
+# sbt-projectmatrix synthetic row directories (cross-built core)
+.sbt/matrix/
+.ammonite/
+
+# IDEs and OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+
+# Test markers written only by `sbt check` (markTestAttempt, markTestRun)
+.claude/.last-test-run
+.claude/.last-test-attempt
+
+# Personal Claude Code settings (uncommitted by policy)
+.claude/settings.local.json
+
+# Terraform working state (state files must never be committed)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+
+# Local secrets and credentials (only *.example placeholders are committed)
+.env
+.env.*
+.envrc
+*.pem
+*.key
+*.p12
+
+# JVM crash files
+hs_err_pid*.log
