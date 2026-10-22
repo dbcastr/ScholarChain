@@ -1,0 +1,40 @@
+# Provenance sidecar written by datasets/scripts/lib/sc_datasets.py sidecar. Do not hand-edit.
+sample_file: "datasets/samples/dblp/dblp-2026-10-03-head-sample.xml"
+dataset: "dblp"
+synthetic: false
+license: "CC0-1.0"
+license_url: "https://creativecommons.org/publicdomain/zero/1.0/legalcode"
+source_snapshot: "dblp-2026-10-03 (DOI 10.4230/dblp.xml.2026-10-03)"
+source_urls:
+  - "https://drops.dagstuhl.de/storage/artifacts/dblp/xml/2026/dblp-2026-10-03.xml.gz (bytes 0-1048575)"
+retrieved_at_utc: "2026-10-21T22:45:47Z"
+generator: "datasets/scripts/make-samples.sh"
+sha256: "8f1681ae2af0de01f13d0f6660dcbae67fadf5e160625945f70434227346dc47"
+bytes: 9452
+record_count: 22
+source_record_ids_file: "datasets/samples/dblp/dblp-2026-10-03-head-sample.ids.tsv"
+source_record_ids:
+  - "reference/vision/SrivastavaPKTA14"
+  - "reference/vision/ShenGCB14"
+  - "reference/vision/Pont14b"
+  - "reference/vision/Alexander14"
+  - "reference/vision/Singh14"
+  - "reference/vision/Wang14"
+  - "reference/vision/Beyerer14"
+  - "reference/vision/Pietikainen14"
+  - "reference/vision/X14bd"
+  - "reference/vision/X14ii"
+  - "reference/mediated/OkdieG08"
+  - "reference/mediated/Park08"
+  - "reference/crypt/Kaliski11w"
+  - "reference/crypt/Lenstra11b"
+  - "reference/vision/2014"
+  - "reference/cn/2014"
+  - "reference/med/2013"
+  - "reference/genetic/2015"
+  - "reference/vision/Koppal14a"
+  - "reference/cn/NowotnyL14"
+  - "reference/vision/Wong14"
+  - "reference/vision/Fukui14"
+modifications:
+  - "selected complete records from the first 1 MiB (compressed) by the categories in dblp-select; record text is byte-identical to the source"

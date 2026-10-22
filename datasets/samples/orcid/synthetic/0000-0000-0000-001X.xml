@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!--
+  SYNTHETIC SAMPLE. NOT A REAL ORCID RECORD. Owner: dataset-engineer.
+  Fictitious researcher "Ilsa Varnquist 0001" from datasets/samples/dblp/dblp-synthetic-coauthorship-sample.xml.
+  Element layout copies the real ORCID 2025 summary records in datasets/samples/orcid/summaries-2025/.
+  The iD 0000-0000-0000-001X has a valid ISO 7064 MOD 11-2 check character. Its base number is
+  below every range that ORCID-Source OrcidGenerationManager generates from, so no real person
+  should hold it (assumption, see datasets/schemas/orcid.md). Work DOIs use Crossref's test
+  prefix 10.5555. The employment organization is fictitious and has no disambiguated ID.
+  License: CC0-1.0 (dedicated by the ScholarChain project; contains no third-party data).
+-->
+<record:record xmlns:common="http://www.orcid.org/ns/common" xmlns:record="http://www.orcid.org/ns/record" xmlns:person="http://www.orcid.org/ns/person" xmlns:personal-details="http://www.orcid.org/ns/personal-details" xmlns:other-name="http://www.orcid.org/ns/other-name" xmlns:activities="http://www.orcid.org/ns/activities" xmlns:employment="http://www.orcid.org/ns/employment" xmlns:work="http://www.orcid.org/ns/work" xmlns:history="http://www.orcid.org/ns/history" path="/0000-0000-0000-001X">
+    <common:orcid-identifier>
+        <common:uri>https://orcid.org/0000-0000-0000-001X</common:uri>
+        <common:path>0000-0000-0000-001X</common:path>
+        <common:host>orcid.org</common:host>
+    </common:orcid-identifier>
+    <history:history>
+        <history:creation-method>Member-referred</history:creation-method>
+        <history:submission-date>2020-01-01T00:00:00.000Z</history:submission-date>
+        <common:last-modified-date>2026-10-01T00:00:00.000Z</common:last-modified-date>
+        <history:claimed>true</history:claimed>
+    </history:history>
+    <person:person path="/0000-0000-0000-001X/person">
+        <person:name visibility="public" path="0000-0000-0000-001X">
+            <personal-details:given-names>Ilsa</personal-details:given-names>
+            <personal-details:family-name>Varnquist</personal-details:family-name>
+        </person:name>
+        <other-name:other-names path="/0000-0000-0000-001X/other-names">
+            <other-name:other-name visibility="public" put-code="1" display-index="1">
+                <other-name:content>I. Varnquist</other-name:content>
+            </other-name:other-name>
+        </other-name:other-names>
+    </person:person>
+    <activities:activities-summary path="/0000-0000-0000-001X/activities">
+        <activities:employments path="/0000-0000-0000-001X/employments">
+            <activities:affiliation-group>
+                <employment:employment-summary put-code="1" display-index="1" path="/0000-0000-0000-001X/employment/1" visibility="public">
+                    <common:start-date><common:year>2019</common:year></common:start-date>
+                    <common:organization>
+                        <common:name>Synthetic Institute of Collaboration Studies</common:name>
+                        <common:address><common:city>Nowhere</common:city><common:country>US</common:country></common:address>
+                    </common:organization>
+                </employment:employment-summary>
+            </activities:affiliation-group>
+        </activities:employments>
+        <activities:works path="/0000-0000-0000-001X/works">
+            <activities:group>
+                <common:external-ids>
+                    <common:external-id>
+                        <common:external-id-type>doi</common:external-id-type>
+                        <common:external-id-value>10.5555/Scholarchain-Synthetic.0001</common:external-id-value>
+                        <common:external-id-normalized transient="true">10.5555/scholarchain-synthetic.0001</common:external-id-normalized>
+                        <common:external-id-url>https://doi.org/10.5555/Scholarchain-Synthetic.0001</common:external-id-url>
+                        <common:external-id-relationship>self</common:external-id-relationship>
+                    </common:external-id>
+                </common:external-ids>
+                <work:work-summary put-code="11" path="/0000-0000-0000-001X/work/11" visibility="public" display-index="1">
+                    <work:title><common:title>Bounded Coauthor Graphs for Temporal Collaboration Analysis</common:title></work:title>
+                    <work:type>journal-article</work:type>
+                    <common:publication-date><common:year>2021</common:year></common:publication-date>
+                    <work:journal-title>ScholarChain Synthetic Journal</work:journal-title>
+                </work:work-summary>
+            </activities:group>
+            <activities:group>
+                <common:external-ids>
+                    <common:external-id>
+                        <common:external-id-type>doi</common:external-id-type>
+                        <common:external-id-value>10.5555/scholarchain-synthetic.0004</common:external-id-value>
+                        <common:external-id-normalized transient="true">10.5555/scholarchain-synthetic.0004</common:external-id-normalized>
+                        <common:external-id-url>https://doi.org/10.5555/scholarchain-synthetic.0004</common:external-id-url>
+                        <common:external-id-relationship>self</common:external-id-relationship>
+                    </common:external-id>
+                </common:external-ids>
+                <work:work-summary put-code="12" path="/0000-0000-0000-001X/work/12" visibility="public" display-index="1">
+                    <work:title><common:title>A Twelve-Author Study of Team Size</common:title></work:title>
+                    <work:type>journal-article</work:type>
+                    <common:publication-date><common:year>2023</common:year></common:publication-date>
+                </work:work-summary>
+            </activities:group>
+        </activities:works>
+    </activities:activities-summary>
+</record:record>

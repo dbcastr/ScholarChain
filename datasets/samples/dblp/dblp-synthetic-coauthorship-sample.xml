@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<!DOCTYPE dblp SYSTEM "dblp-2023-06-28.dtd">
+<!--
+  SYNTHETIC SAMPLE. NOT REAL DBLP DATA. Owner: dataset-engineer.
+  Hand-written to be structurally representative of dblp XML (elements and attributes from
+  dblp-2023-06-28.dtd, the DTD named by the DOCTYPE of the pinned release dblp-2026-10-03) for the record types the real head sample
+  lacks: multi-author article and inproceedings records, a proceedings record, a person (www)
+  record, and coauthor-graph edge cases.
+  * People are fictitious. Keys use the venue segment "scholarchain-synthetic".
+  * DOIs use prefix 10.5555, which Crossref assigns to member 7822 "Test accounts"
+    (https://api.crossref.org/prefixes/10.5555). They are not registered works.
+  * ORCID iDs use base numbers below every range in ORCID-Source OrcidGenerationManager, with
+    valid ISO 7064 MOD 11-2 check characters. One iD is invalid on purpose and marked
+    INVALID-BY-DESIGN.
+  * The www person-record layout comes from the DTD only. No real www record was observed in
+    the 1 MiB head sample.
+  Edge cases: homonyms split by a numeric suffix, the same author listed twice in one record,
+  DOI letter case that differs from Crossref, a missing year, a 12-author team, title markup,
+  entity references, and a crossref to a proceedings record.
+  License: CC0-1.0 (dedicated by the ScholarChain project; contains no third-party data).
+-->
+<dblp>
+<article mdate="2026-10-01" key="journals/scholarchain-synthetic/VarnquistQO21">
+<author orcid="0000-0000-0000-001X">Ilsa Varnquist 0001</author>
+<author>Tomasz Q&uuml;ellen</author>
+<author orcid="0000-0000-0000-0028">Adaeze Okonkwo-Lind</author>
+<title>Bounded Coauthor Graphs for <i>Temporal</i> Collaboration Analysis.</title>
+<pages>1-18</pages>
+<year>2021</year>
+<volume>3</volume>
+<journal>ScholarChain Synth. J.</journal>
+<number>1</number>
+<ee>https://doi.org/10.5555/SCHOLARCHAIN-SYNTHETIC.0001</ee>
+<url>db/journals/scholarchain-synthetic/scholarchain-synthetic3.html#VarnquistQO21</url>
+</article>
+<inproceedings mdate="2026-10-01" key="conf/scholarchain-synthetic/VarnquistQ22">
+<author orcid="0000-0000-0000-001X">Ilsa Varnquist 0001</author>
+<author>Tomasz Q&uuml;ellen</author>
+<title>Name Homonyms in Bibliographic Linkage.</title>
+<pages>101-110</pages>
+<year>2022</year>
+<booktitle>SynthConf</booktitle>
+<ee>https://doi.org/10.5555/scholarchain-synthetic.0002</ee>
+<crossref>conf/scholarchain-synthetic/2022</crossref>
+<url>db/conf/scholarchain-synthetic/scholarchain-synthetic2022.html#VarnquistQ22</url>
+</inproceedings>
+<inproceedings mdate="2026-10-01" key="conf/scholarchain-synthetic/VarnquistM22">
+<author>Ilsa Varnquist 0002</author>
+<author>Lorenzo M&eacute;ridan</author>
+<author>Lorenzo M&eacute;ridan</author>
+<title>A Different Ilsa Varnquist: Duplicate Author Entries.</title>
+<pages>111-118</pages>
+<year>2022</year>
+<booktitle>SynthConf</booktitle>
+<crossref>conf/scholarchain-synthetic/2022</crossref>
+<url>db/conf/scholarchain-synthetic/scholarchain-synthetic2022.html#VarnquistM22</url>
+</inproceedings>
+<proceedings mdate="2026-10-01" key="conf/scholarchain-synthetic/2022">
+<editor orcid="0000-0000-0000-0036">Harriet Ombrelle</editor>
+<editor>Adaeze Okonkwo-Lind</editor>
+<title>Proceedings of the Synthetic Conference on Collaboration Graphs, SynthConf 2022.</title>
+<booktitle>SynthConf</booktitle>
+<publisher>ScholarChain Synthetic Press</publisher>
+<year>2022</year>
+<ee>https://doi.org/10.5555/scholarchain-synthetic.2022</ee>
+<url>db/conf/scholarchain-synthetic/scholarchain-synthetic2022.html</url>
+</proceedings>
+<article mdate="2026-10-01" key="journals/scholarchain-synthetic/OmbrelleEtAl23">
+<author orcid="0000-0000-0000-0036">Harriet Ombrelle</author>
+<author orcid="0000-0000-0000-001X">Ilsa Varnquist 0001</author>
+<author orcid="0000-0000-0000-0028">Adaeze Okonkwo-Lind</author>
+<author>Tomasz Q&uuml;ellen</author>
+<author>Lorenzo M&eacute;ridan</author>
+<author>Pell Aranwyn</author>
+<author>Sora Kitahame</author>
+<author>Benedek Torvay</author>
+<author>Nadia El-Varro</author>
+<author>Joss Fenwright</author>
+<author>Mirela Dovanek</author>
+<author>Quill Haverstrom</author>
+<title>A Twelve-Author Study of Team Size.</title>
+<pages>19-44</pages>
+<year>2023</year>
+<volume>5</volume>
+<journal>ScholarChain Synth. J.</journal>
+<ee>https://doi.org/10.5555/scholarchain-synthetic.0004</ee>
+<url>db/journals/scholarchain-synthetic/scholarchain-synthetic5.html#OmbrelleEtAl23</url>
+</article>
+<article mdate="2026-10-01" key="journals/scholarchain-synthetic/Aranwyn00">
+<author>Pell Aranwyn</author>
+<title>A Record Without a Year.</title>
+<journal>ScholarChain Synth. J.</journal>
+<url>db/journals/scholarchain-synthetic/scholarchain-synthetic0.html#Aranwyn00</url>
+</article>
+<article mdate="2026-10-01" key="journals/scholarchain-synthetic/KitahameT99">
+<author orcid="0000-0000-0000-0045">Sora Kitahame</author>
+<author>Benedek Torvay</author>
+<title>Sub<sub>2</sub>-Linear Joins Revisited.</title>
+<pages>7-9</pages>
+<year>1999</year>
+<journal>ScholarChain Synth. J.</journal>
+<note>INVALID-BY-DESIGN: the orcid attribute above has a wrong check character (valid is 0000-0000-0000-0044).</note>
+<ee>https://doi.org/10.5555/scholarchain-synthetic.0006</ee>
+</article>
+<www mdate="2026-10-01" key="homepages/scholarchain-synthetic/1">
+<author>Ilsa Varnquist 0001</author>
+<author>I. Varnquist</author>
+<title>Home Page</title>
+<url>https://orcid.org/0000-0000-0000-001X</url>
+</www>
+</dblp>

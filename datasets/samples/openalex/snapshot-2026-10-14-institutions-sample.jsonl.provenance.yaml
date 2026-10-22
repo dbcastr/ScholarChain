@@ -1,0 +1,21 @@
+# Provenance sidecar written by datasets/scripts/lib/sc_datasets.py sidecar. Do not hand-edit.
+sample_file: "datasets/samples/openalex/snapshot-2026-10-14-institutions-sample.jsonl"
+dataset: "openalex"
+synthetic: false
+license: "CC0-1.0"
+license_url: "https://openalex.s3.amazonaws.com/LICENSE.txt"
+source_snapshot: "openalex snapshot 2026-10-14 (data/jsonl/manifest.json date)"
+source_urls:
+  - "https://openalex.s3.amazonaws.com/data/jsonl/institutions/updated_date=2026-03-18/part_0000.gz (583 bytes, 1 records per manifest)"
+  - "https://openalex.s3.amazonaws.com/data/jsonl/institutions/updated_date=2026-09-10/part_0000.gz (589 bytes, 1 records per manifest)"
+retrieved_at_utc: "2026-10-21T22:46:07Z"
+generator: "datasets/scripts/make-samples.sh"
+sha256: "bd3e7bb994990bf7a528ddc8a4497de7e71fcda5fd8d6c510aacf72cc483df44"
+bytes: 2642
+record_count: 2
+source_record_ids_file: "datasets/samples/openalex/snapshot-2026-10-14-institutions-sample.ids.tsv"
+source_record_ids:
+  - "https://openalex.org/I4210119691"
+  - "https://openalex.org/I4210145638"
+modifications:
+  - "decompressed the smallest complete part files of the entity; removed abstract_inverted_index when present; keys sorted"

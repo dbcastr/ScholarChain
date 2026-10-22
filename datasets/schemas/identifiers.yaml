@@ -1,0 +1,170 @@
+# ScholarChain source identifier rules. Owner: dataset-engineer.
+#
+# Machine-readable source of truth for the identifier formats that the dataset
+# validators enforce (datasets/scripts/lib/sc_datasets.py) and that domain-engineer
+# mirrors in modules/core contract tests. Every rule cites where it was verified.
+# `basis: official` means the rule is stated by the identifier authority;
+# `basis: observed` means it is a convention observed in retrieved records and is
+# NOT a published grammar; consumers must treat those identifiers as opaque strings.
+
+schema_version: "identifiers-v2"
+verified_on: "2026-10-21"
+changelog:
+  - "identifiers-v2 (2026-10-21): DOI rule. Only resolver-URL forms are percent-decoded. Bare names and the 'doi:' label are taken verbatim. Malformed escapes and invalid UTF-8 are rejected. ASCII digits only. Results must be fixed points. The regex dialect is stated explicitly. Mirrors modules/core Doi.normalize."
+  - "identifiers-v1 (2026-10-21): initial rules."
+
+# Regex dialect. Every `regex` below is matched against the whole value (full match) in the
+# ASCII dialect:
+#   - \d = [0-9], \s = [ \t\n\x0B\f\r], \w = [A-Za-z0-9_].
+#   - This is java.util.regex without UNICODE_CHARACTER_CLASS, and Python re with re.ASCII.
+#   - Digits are written [0-9] explicitly so the rules stay correct in a Unicode dialect.
+# On top of the regex, every identifier rejects any character in the Unicode categories Zs, Zl,
+# Zp and Cc. That set is the union of Java Character.isWhitespace, isSpaceChar and isISOControl
+# (core IdText.isForbiddenChar).
+regex_dialect:
+  name: "ASCII"
+  match: "full"
+  digit: "[0-9] only (Arabic-Indic and other Unicode Nd digits are rejected)"
+  forbidden_characters: "Unicode general categories Zs, Zl, Zp, Cc anywhere in the value"
+  trim: "where a rule says trim: strip leading/trailing code points <= U+0020 only (Java String.trim), not Unicode whitespace"
+
+identifiers:
+  dblp_key:
+    description: "dblp record key (key attribute of every record element; also person-record keys such as homepages/...)."
+    example: "reference/vision/Pont14b"
+    regex: '[^\s/"]+(/[^\s/"]+)+'
+    case_insensitive: false
+    checksum: none
+    basis: observed
+    notes:
+      - "\\s is ASCII whitespace (regex_dialect). Unicode spaces and control characters are rejected by forbidden_characters."
+    evidence:
+      - "https://drops.dagstuhl.de/storage/artifacts/dblp/xml/2023/dblp-2023-06-28.dtd (key CDATA #REQUIRED on every record element; no grammar given)"
+      - "keys observed in the first 1 MiB of https://drops.dagstuhl.de/storage/artifacts/dblp/xml/2026/dblp-2026-10-03.xml.gz"
+    unverified:
+      - "UNVERIFIED: https://dblp.org/faq/ (dblp FAQ on key structure is behind a bot challenge; not readable by agents)"
+    canonical_form: "verbatim; case-sensitive; never parsed for meaning"
+
+  dblp_person_name:
+    description: "dblp author/editor name string. Homonyms are disambiguated by a trailing space plus four-digit number."
+    example: "Manish Singh 0001"
+    regex: '.+'
+    disambiguation_suffix_regex: ' ([0-9]{4})$'
+    case_insensitive: false
+    checksum: none
+    basis: observed
+    evidence:
+      - "author elements observed in the first 1 MiB of dblp-2026-10-03.xml.gz"
+    unverified:
+      - "UNVERIFIED: https://dblp.org/faq/ (official description of the numeric suffix not readable by agents)"
+    canonical_form: "verbatim; a name match is never sufficient identity evidence"
+
+  doi:
+    description: "Digital Object Identifier name: prefix and suffix separated by '/'; prefix = directory indicator (usually 10) + '.' + registrant code segments."
+    example: "10.1007/978-0-387-31439-6_539"
+    regex: '10(\.[0-9]+)+/.+'
+    case_insensitive: true
+    case_rule: "equivalence folds only Basic Latin A-Z/a-z; other characters compare exactly"
+    length_limit: "none defined"
+    checksum: none
+    basis: official
+    evidence:
+      - "https://www.doi.org/data/DOIHandbook.xml (DOI Handbook: 'DOI Name Syntax'; 'There is no defined limit on the length of the DOI name'; case-insensitive only for the Basic Latin block)"
+    canonical_form:
+      - "1. reject a value containing an unpaired UTF-16 surrogate (U+D800-U+DFFF), then trim code points <= U+0020 only (Java String.trim, not Unicode whitespace)"
+      - "2. resolver URL form: if the value starts, folding ASCII A-Z only, with https://doi.org/, http://doi.org/, https://dx.doi.org/ or http://dx.doi.org/, strip the prefix and percent-decode once as UTF-8"
+      - "   - every '%' must begin %XX with two ASCII hex digits; malformed escapes and invalid UTF-8 are rejected"
+      - "3. 'doi:' label or bare name: strip a leading 'doi:' (ASCII case-insensitive) and do NOT percent-decode. A literal '%' is part of the DOI name."
+      - "4. require the regex (ASCII digits) with a non-empty suffix and no forbidden_characters"
+      - "5. lowercase Basic Latin A-Z only"
+      - "6. the result is a bare DOI and must be a fixed point: normalize(result) == result; otherwise reject. Steps 1-5 already guarantee this; the check is a guard"
+      - "Not accepted as prefixes: info:doi/, urn:doi:. In URL form, a raw '?' or '#' is part of the DOI name, not a query or fragment"
+    canonical_form_evidence:
+      - "https://www.doi.org/data/DOIHandbook.xml, 3.5 'HTTP Proxy Form': the URL is created by percent-encoding the DOI name (see 3.8), so the URL form is decoded"
+      - "same, 3.8 'Percent-Encoding': applied 'whenever a DOI name is used in the path component of a URL'. Example: 10.1000/456#789 is encoded as 10.1000/456%23789"
+      - "same, 3.5 'Visual Media': 'The \"doi:\" label is not part of the DOI name value' (presentation form, not encoded), so it is not decoded"
+    canonical_form_caveat: "The Handbook (3.5 'URI Form') also defines a 'doi' URI scheme in which the name is percent-encoded, e.g. doi:10.1006/%C3%A1.guti%C3%A9rrez.... A 'doi:' string alone cannot be told apart from the presentation label. identifiers-v2 treats 'doi:' as the presentation label, matching modules/core. A URI-scheme input containing %XX is therefore kept verbatim, not decoded. No observed source field uses the 'doi:' form: dblp ee and OpenAlex doi use https://doi.org/, Crossref DOI is bare."
+    notes:
+      - "The handbook says the directory indicator is usually 10 but others may be used in future; ScholarChain currently accepts only 10 and must revisit if that changes."
+      - "Crossref prefix 10.5555 belongs to Crossref member 7822 'Test accounts' (https://api.crossref.org/prefixes/10.5555); ScholarChain synthetic samples use it for synthetic DOIs."
+
+  openalex_id:
+    description: "OpenAlex entity ID: one-letter entity prefix followed by digits; full form https://openalex.org/<ID>."
+    example: "https://openalex.org/W4239821858"
+    regex: '(https://openalex\.org/)?[WAISTKPFG][0-9]+'
+    case_insensitive: true
+    entity_prefixes: {W: work, A: author, S: source, I: institution, T: topic, K: keyword, P: publisher, F: funder, G: award}
+    checksum: none
+    basis: official
+    evidence:
+      - "https://help.openalex.org/how-to-use-the-api/get-single-entities ('IDs are case-insensitive'; prefixes W, A, S, I, T, K, P, F, G)"
+    canonical_form: "uppercase entity letter + digits, without the https://openalex.org/ prefix"
+    notes:
+      - "OpenAlex merges entities (snapshot legacy-data/merged_ids and works deleted_ids.csv.gz); an ID can stop resolving between snapshots."
+
+  orcid:
+    description: "ORCID iD: 16 characters in four hyphen-separated groups; last character is an ISO/IEC 7064 MOD 11-2 check character (0-9 or X)."
+    example: "0000-0002-9834-9600"
+    regex: '([0-9]{4}-){3}[0-9]{3}[0-9X]'
+    uri_form: "https://orcid.org/<iD>"
+    case_insensitive: false
+    checksum: "ISO/IEC 7064 MOD 11-2 over the first 15 digits"
+    checksum_algorithm: |
+      total = 0
+      for each of the first 15 digits d: total = (total + d) * 2
+      result = (12 - total % 11) % 11
+      check = 'X' if result == 10 else str(result)
+    basis: official
+    evidence:
+      - "https://github.com/ORCID/ORCID-Source/blob/main/orcid-core/src/main/java/org/orcid/core/crypto/OrcidCheckDigitGenerator.java ('Generates check digit as per ISO 7064 11,2')"
+      - "https://github.com/ORCID/ORCID-Source/blob/main/orcid-utils/src/main/java/org/orcid/utils/OrcidStringUtils.java (ORCID_STRING = (\\d{4}-){3}\\d{3}[\\dX])"
+      - "https://info.orcid.org/documentation/integration-guide/orcid-id-display-guidelines/ (full https://orcid.org/ URI is the preferred link form)"
+    unverified:
+      - "UNVERIFIED: https://support.orcid.org/hc/en-us/articles/360006897674-Structure-of-the-ORCID-Identifier (HTTP 403 to agents; the ORCID-Source code above was used instead)"
+    canonical_form: "bare 16-character iD, uppercase X; strip https://orcid.org/ or http://orcid.org/"
+
+  omid:
+    description: "OpenCitations Meta identifier for bibliographic resources (br) and responsible agents (ra)."
+    example: "omid:br/06202769680"
+    regex: 'omid:(br|ra)/[0-9]+'
+    case_insensitive: false
+    checksum: none
+    basis: observed
+    evidence:
+      - "https://api.opencitations.net/index/v2/citations/doi:10.1145/1327452.1327492 (citing/cited values 'omid:br/...')"
+      - "https://api.figshare.com/v2/articles/24427156 (OMID index description: 'doi:10.1016/j.ymeth.2014.07.008,omid:br/06230199640')"
+    canonical_form: "verbatim"
+
+  oci:
+    description: "Open Citation Identifier of one citation: citing and cited numeric parts joined by '-'."
+    example: "06010056890-06202769680"
+    regex: '[0-9]+-[0-9]+'
+    case_insensitive: false
+    checksum: none
+    basis: observed
+    evidence:
+      - "https://api.figshare.com/v2/articles/24356626 (field 'oci': the Open Citation Identifier for the citation)"
+      - "https://api.opencitations.net/index/v2/citations/doi:10.1145/1327452.1327492 (observed values)"
+    canonical_form: "verbatim"
+
+  crossref_member_id:
+    description: "Crossref member identifier (integer), as in https://id.crossref.org/member/<n>."
+    example: "7822"
+    regex: '[0-9]+'
+    case_insensitive: false
+    checksum: none
+    basis: observed
+    evidence:
+      - "https://api.crossref.org/prefixes/10.5555 (member https://id.crossref.org/member/7822)"
+    canonical_form: "decimal string"
+
+  ror_id:
+    description: "Research Organization Registry ID as it appears in OpenAlex institutions (https://ror.org/<id>). Carried through as an attribute only."
+    example: "https://ror.org/02e2c7k09"
+    regex: 'https://ror\.org/[0-9a-z]+'
+    case_insensitive: true
+    checksum: "UNVERIFIED: https://ror.readme.io/docs/identifier (ROR documents a checksum; not verified in this phase)"
+    basis: observed
+    evidence:
+      - "https://api.openalex.org/works/doi:10.1007/978-0-387-31439-6_539 (authorships.institutions.ror)"
+    canonical_form: "verbatim lowercase URL"

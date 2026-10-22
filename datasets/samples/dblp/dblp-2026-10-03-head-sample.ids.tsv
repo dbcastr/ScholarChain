@@ -1,0 +1,23 @@
+dblp_key	selection_category	doi
+reference/vision/SrivastavaPKTA14	three_plus_authors_with_doi	10.1007/978-0-387-31439-6_776
+reference/vision/ShenGCB14	three_plus_authors_with_doi	10.1007/978-0-387-31439-6_283
+reference/vision/Pont14b	author_orcid_attribute	10.1007/978-0-387-31439-6_539
+reference/vision/Alexander14	author_orcid_attribute	10.1007/978-0-387-31439-6_194
+reference/vision/Singh14	homonym_number_suffix	10.1007/978-0-387-31439-6_559
+reference/vision/Wang14	homonym_number_suffix	10.1007/978-0-387-31439-6_354
+reference/vision/Beyerer14	xml_entity_reference	10.1007/978-0-387-31439-6_100
+reference/vision/Pietikainen14	xml_entity_reference	10.1007/978-0-387-31439-6_328
+reference/vision/X14bd	no_author_element	10.1007/978-0-387-31439-6_100117
+reference/vision/X14ii	no_author_element	10.1007/978-0-387-31439-6_100229
+reference/mediated/OkdieG08	no_doi_ee	
+reference/mediated/Park08	no_doi_ee	
+reference/crypt/Kaliski11w	title_inline_markup	10.1007/978-1-4419-5906-5_423
+reference/crypt/Lenstra11b	title_inline_markup	10.1007/978-1-4419-5906-5_459
+reference/vision/2014	book_with_editors	10.1007/978-0-387-31439-6
+reference/cn/2014	book_with_editors	10.1007/978-1-4614-7320-6
+reference/med/2013	proceedings_record	10.1007/978-1-4614-8495-0
+reference/genetic/2015	proceedings_record	10.1007/978-3-319-20883-1
+reference/vision/Koppal14a	multiple_ee	10.1007/978-0-387-31439-6_534
+reference/cn/NowotnyL14	multiple_ee	10.1007/978-1-4614-7320-6_137-2
+reference/vision/Wong14	single_author_with_doi	10.1007/978-0-387-31439-6_14
+reference/vision/Fukui14	single_author_with_doi	10.1007/978-0-387-31439-6_708

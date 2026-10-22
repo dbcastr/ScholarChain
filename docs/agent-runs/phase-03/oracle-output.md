@@ -1,0 +1,22 @@
+# Phase 03 stable-ID oracle replay
+
+Observed by the orchestrator on 2026-10-21, command `python3 -I -B modules/core/src/test/resources/scholarchain/core/stable-id-oracle.py` (exit 0). The researcher v2 vectors match the constants asserted in StableIdContractSuite (see review-report-02.md).
+
+```
+preimage-hex 32303a7363686f6c6172636861696e3a746573743a7631313a61303a313a32313a78313a79313a30
+preimage-sha 2eb9ffbf8d36f83098cb27c4d46d43faf21607d93695bacc71fafb088e3c5dd5
+content-empty sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+content-profile sha256:5d9d3c95f34130fd4d19856c034192d856254e6a50fbcd7a743f5d1428217fe6
+work-fallback sc-work:work-id-v1:b3179cb4c0d921fc7b6c4447c41ff44f6a2f06709208248b5e0057f194aad7e1
+researcher-cluster sc-researcher:er-v1:9c278a697636d773402024c5ad1a556f04a26fbbd613756b2e16259dfe4fb4a8
+researcher-cluster-crossref-joins sc-researcher:er-v1:9c278a697636d773402024c5ad1a556f04a26fbbd613756b2e16259dfe4fb4a8
+researcher-cluster-orcid-anchored sc-researcher:er-v1:790ff6b96f531582750f620bf196091f026b3b11ffd02864131220927d04e774
+researcher-cluster-crossref-promotes sc-researcher:er-v1:53e89470b65de9d6f1135f220964e6df1267c771d061a568bfb200aede1504c4
+coauthor-edge coauthor-57dac54bf83f092430550c0a977045bdea21c3a6ee97b849c28a12165e1dfcb8
+graph-edge edge-6c250006c3f14b6a4410d28a0aa8a25b05b135b18759d69bfd9045ff7543a1bd
+graph-edge-authored edge-3187fb943227d0ca6efbcaf9e321d68cfda1c8b2a8a3972b85a9e6e3e84fa855
+chunk chunk-e54cc410e654b8185698189934971bc9823499df253ea5b99caaf72fd002c5ed
+run run-4681bc852c6de2aa809f72084d95d973eb17626090b523defa22c9cecddf1115
+evidence ev-6311ba39cceac2bdd0a1e080a7de59a17d0176be27f777e92610fae4d40d2aed
+bundle bundle-f9c2b1691f6ab2b19cf68b8a7158bb888163cff591ed1fb3e5919978fe5c192a
+```

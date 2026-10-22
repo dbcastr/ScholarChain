@@ -1,0 +1,380 @@
+package scholarchain.core
+
+import scholarchain.core.ids.*
+import scholarchain.core.model.*
+
+/**
+ * Valid records built from synthetic identifiers only: DOI prefix 10.5555 (Crossref test prefix),
+ * synthetic ORCID iDs 0000-0000-0000-001X / -0028 / -0036, and the dataset-engineer's synthetic
+ * dblp sample keys. No real person's identifier appears here.
+ */
+object Fixtures {
+  def right[A](e: Either[String, A]): A = e.fold(m => throw new AssertionError(m), identity)
+
+  val OrcidA = "0000-0000-0000-001X"
+  val OrcidB = "0000-0000-0000-0028"
+  val OrcidC = "0000-0000-0000-0036"
+  val OrcidInvalid = "0000-0000-0000-0045"
+
+  val ResearcherA: String = "orcid:" + OrcidA
+  val ResearcherB: String = "orcid:" + OrcidB
+  val ResearcherC: String = "orcid:" + OrcidC
+
+  val DblpKey1 = "journals/scholarchain-synthetic/VarnquistQO21"
+  val Doi1 = "10.5555/scholarchain-synthetic.0001"
+  val WorkId1: String = "doi:" + Doi1
+  val Doi2 = "10.5555/scholarchain-synthetic.0002"
+  val WorkId2: String = "doi:" + Doi2
+
+  val CodeSha = "0123456789abcdef0123456789abcdef01234567"
+  val Manifest: RunManifest = right(
+    RunManifest.create(
+      "hadoop.dblp-extract",
+      CodeSha,
+      ContentHash.ofText("config"),
+      Vector(
+        SourceSnapshot(SourceType.OpenAlex, "2026-10-14"),
+        SourceSnapshot(SourceType.Dblp, "2026-10-03")
+      ),
+      Vector.empty,
+      Map("partitions" -> "64", "maxTeamSize" -> "500"),
+      1
+    )
+  )
+  val Run: String = Manifest.runId
+
+  val DblpProvenance: Provenance = Provenance(
+    sources = Vector(SourceSnapshot(SourceType.Dblp, "2026-10-03")),
+    sourceRecordIds = Vector(DblpKey1),
+    runId = Run,
+    producer = "hadoop.dblp-extract",
+    producerVersion = "dblp-extract-v1",
+    contentHash = Some(ContentHash.ofText("<article key=\"" + DblpKey1 + "\"/>"))
+  )
+
+  val GraphProvenance: Provenance = Provenance(
+    sources = Vector(
+      SourceSnapshot(SourceType.Dblp, "2026-10-03"),
+      SourceSnapshot(SourceType.OpenAlex, "2026-10-14")
+    ),
+    sourceRecordIds = Vector(WorkId1, WorkId2),
+    runId = Run,
+    producer = "spark.coauthor-graph",
+    producerVersion = "coauthor-graph-v1",
+    contentHash = None
+  )
+
+  def mention(position: Int, raw: String, norm: String, orcid: Option[String]): AuthorMention =
+    AuthorMention(
+      schemaVersion = AuthorMention.SchemaVersion,
+      mentionId = right(AuthorMentionId.of(SourceType.Dblp, DblpKey1, position)),
+      workId = WorkId1,
+      source = SourceType.Dblp,
+      sourceRecordId = DblpKey1,
+      position = position,
+      rawName = raw,
+      normalizedName = norm,
+      orcid = orcid,
+      openAlexAuthorId = None,
+      rawAffiliations = Vector.empty,
+      institutionIds = Vector.empty,
+      provenance = DblpProvenance
+    )
+
+  val Mention1: AuthorMention = mention(1, "Ilsa Varnquist 0001", "ilsa varnquist", Some(OrcidA))
+  val Mention2: AuthorMention = mention(2, "Tomasz Qüellen", "tomasz quellen", None)
+  val Mention3: AuthorMention =
+    mention(3, "Adaeze Okonkwo-Lind", "adaeze okonkwo-lind", Some(OrcidB))
+
+  val Work: WorkRecord = WorkRecord(
+    schemaVersion = WorkRecord.SchemaVersion,
+    workId = WorkId1,
+    source = SourceType.Dblp,
+    sourceRecordId = DblpKey1,
+    recordType = Some("article"),
+    title = "Bounded Coauthor Graphs for Temporal Collaboration Analysis.",
+    normalizedTitle = "bounded coauthor graphs for temporal collaboration analysis",
+    year = Some(2021),
+    venueId = None,
+    venueName = Some("ScholarChain Synth. J."),
+    doi = Some(Doi1),
+    dblpKey = Some(DblpKey1),
+    openAlexWorkId = None,
+    omid = None,
+    authors = Vector(Mention1, Mention2, Mention3),
+    topicIds = Vector.empty,
+    abstractTextRef = None,
+    provenance = DblpProvenance
+  )
+
+  val Researcher: CanonicalResearcher = CanonicalResearcher(
+    schemaVersion = CanonicalResearcher.SchemaVersion,
+    researcherId = ResearcherA,
+    displayName = "Ilsa Varnquist",
+    orcid = Some(OrcidA),
+    openAlexAuthorIds = Vector.empty,
+    nameVariants = Vector("Ilsa Varnquist 0001"),
+    institutionIds = Vector.empty,
+    mentionCount = 2,
+    resolutionPolicyVersion = "er-v1",
+    provenance = DblpProvenance
+  )
+
+  val Authorship: AuthorshipRecord = AuthorshipRecord(
+    schemaVersion = AuthorshipRecord.SchemaVersion,
+    workId = WorkId1,
+    mentionId = Mention1.mentionId,
+    researcherId = Some(ResearcherA),
+    position = 1,
+    year = Some(2021),
+    resolutionConfidence = Some(1.0),
+    provenance = DblpProvenance
+  )
+
+  val Team: PublicationTeam = PublicationTeam(
+    schemaVersion = PublicationTeam.SchemaVersion,
+    workId = WorkId1,
+    year = Some(2021),
+    mentionIds = Vector(Mention1.mentionId, Mention2.mentionId, Mention3.mentionId),
+    teamSize = 3,
+    provenance = DblpProvenance
+  )
+
+  val PairCandidate: CoauthorPairCandidate = CoauthorPairCandidate(
+    schemaVersion = CoauthorPairCandidate.SchemaVersion,
+    workId = WorkId1,
+    year = Some(2021),
+    mentionIdA = Mention1.mentionId,
+    positionA = 1,
+    mentionIdB = Mention3.mentionId,
+    positionB = 3,
+    teamSize = 3,
+    provenance = DblpProvenance
+  )
+
+  val EdgeId: String =
+    right(CoauthorEdgeId.of(ResearcherA, ResearcherB, 2015, 2026, "coauthor-graph-v1"))
+
+  val Edge: CoauthorEdge = CoauthorEdge(
+    schemaVersion = CoauthorEdge.SchemaVersion,
+    edgeId = EdgeId,
+    researcherA = ResearcherA,
+    researcherB = ResearcherB,
+    windowStartYear = 2015,
+    windowEndYear = 2026,
+    policyVersion = "coauthor-graph-v1",
+    jointPublicationCount = 2,
+    firstCollaborationYear = 2021,
+    lastCollaborationYear = 2022,
+    representativeWorkIds = Vector(WorkId1, WorkId2),
+    supportingWorkIdsRef = None,
+    provenance = GraphProvenance
+  )
+
+  val Metrics: ResearcherMetrics = ResearcherMetrics(
+    schemaVersion = ResearcherMetrics.SchemaVersion,
+    researcherId = ResearcherA,
+    windowStartYear = 2015,
+    windowEndYear = 2026,
+    metricVersion = "collaboration-metrics-v1",
+    publicationCount = 4,
+    distinctCoauthorCount = 3,
+    totalCoauthorOccurrences = 6,
+    averageCoauthorsPerPaper = 1.5,
+    maximumCoauthorsOnOnePaper = 2,
+    maximumTeamWorkIds = Vector(WorkId1),
+    weightedDegree = 6.0,
+    componentId = "cc-1",
+    componentSize = 4,
+    communityId = Some("community-17"),
+    bridgeMetricName = Some("approxBetweenness"),
+    bridgeScore = Some(0.25),
+    coreness = Some(2),
+    provenance = GraphProvenance
+  )
+
+  val VenueRecord: Venue = Venue(
+    schemaVersion = Venue.SchemaVersion,
+    venueId = "openalex:S1",
+    name = "ScholarChain Synth. J.",
+    venueType = Some("journal"),
+    issns = Vector.empty,
+    provenance = GraphProvenance
+  )
+
+  val InstitutionRecord: Institution = Institution(
+    schemaVersion = Institution.SchemaVersion,
+    institutionId = "ror:0abcdef12",
+    name = "Synthetic Institute of Collaboration",
+    rorId = Some("0abcdef12"),
+    countryCode = Some("NL"),
+    provenance = GraphProvenance
+  )
+
+  val TopicRecord: Topic = Topic(
+    schemaVersion = Topic.SchemaVersion,
+    topicId = "openalex:T1",
+    name = "Distributed Systems",
+    description = None,
+    provenance = GraphProvenance
+  )
+
+  val Decision: MatchDecision = MatchDecision(
+    schemaVersion = MatchDecision.SchemaVersion,
+    entityKind = MatchEntityKind.Researcher,
+    sourceId = Mention2.mentionId,
+    targetId = "sc-researcher:er-v1:" + ("ab" * 32),
+    features = Map("nameSimilarity" -> 0.92, "coauthorOverlap" -> 0.5, "yearDistance" -> 1.0),
+    rulesFired = Vector("BLOCK_NAME_INITIALS", "COAUTHOR_OVERLAP"),
+    decision = MatchOutcome.Unresolved,
+    confidence = 0.71,
+    reasonCodes = Vector("NO_EXACT_IDENTIFIER", "AMBIGUOUS_NAME"),
+    policyVersion = "er-v1",
+    modelVersion = None,
+    promptVersion = None,
+    decidedAt = "2026-10-21T12:00:00Z",
+    runId = Run,
+    provenance = DblpProvenance
+  )
+
+  val Node: GraphNode = GraphNode(
+    schemaVersion = GraphNode.SchemaVersion,
+    nodeId = ResearcherA,
+    nodeType = GraphNodeType.Researcher,
+    properties = Map("displayName" -> "Ilsa Varnquist"),
+    provenance = GraphProvenance
+  )
+
+  val CoauthorGraphEdge: GraphEdge = {
+    val evidence = Vector(EdgeId)
+    GraphEdge(
+      schemaVersion = GraphEdge.SchemaVersion,
+      edgeId = right(
+        GraphEdgeId.of(GraphEdgeType.CoauthoredWith, ResearcherA, ResearcherB, "graph-v1", evidence)
+      ),
+      edgeType = GraphEdgeType.CoauthoredWith,
+      fromId = ResearcherA,
+      toId = ResearcherB,
+      policyVersion = "graph-v1",
+      sourceEvidence = evidence,
+      properties = Map(
+        "windowStartYear" -> "2015",
+        "windowEndYear" -> "2026",
+        "jointPublicationCount" -> "2",
+        "firstCollaborationYear" -> "2021",
+        "lastCollaborationYear" -> "2022"
+      ),
+      provenance = GraphProvenance
+    )
+  }
+
+  val MetricEvidence: EvidenceItem = {
+    val ref = "metrics/" + ResearcherA + "/2015-2026"
+    EvidenceItem(
+      schemaVersion = EvidenceItem.SchemaVersion,
+      evidenceId = right(EvidenceId.of(EvidenceType.MetricRecord, ref, Run)),
+      evidenceType = EvidenceType.MetricRecord,
+      referenceId = ref,
+      researcherIds = Vector(ResearcherA),
+      workId = None,
+      sourceUri =
+        "s3://example-graph-bucket/metrics/type=researcher_collaboration/window=2015-2026/",
+      chunkId = None,
+      graphPath = None,
+      window = Some(TimeWindow(2015, 2026)),
+      score = None,
+      text = Some("distinctCoauthorCount=3 in 2015-2026"),
+      provenance = GraphProvenance
+    )
+  }
+
+  val ProfileText = "Example profile text."
+  val ProfileChunkId: String = right(
+    ChunkId.of(
+      ResearcherA,
+      "2026-10-14",
+      "researcher-profile",
+      Some(0),
+      ContentHash.ofText(ProfileText)
+    )
+  )
+
+  val ProfileEvidence: EvidenceItem = EvidenceItem(
+    schemaVersion = EvidenceItem.SchemaVersion,
+    evidenceId = right(EvidenceId.of(EvidenceType.ResearcherProfile, ProfileChunkId, Run)),
+    evidenceType = EvidenceType.ResearcherProfile,
+    referenceId = ProfileChunkId,
+    researcherIds = Vector(ResearcherA),
+    workId = None,
+    sourceUri = "s3://example-rag-bucket/profiles/researcher/0000-0000-0000-001X.json",
+    chunkId = Some(ProfileChunkId),
+    graphPath = None,
+    window = Some(TimeWindow(2015, 2026)),
+    score = Some(0.842),
+    text = Some(ProfileText),
+    provenance = GraphProvenance.copy(contentHash = Some(ContentHash.ofText(ProfileText)))
+  )
+
+  val QueryId1 = "qry-example-1"
+
+  val Bundle: EvidenceBundle = EvidenceBundle(
+    schemaVersion = EvidenceBundle.SchemaVersion,
+    bundleId = right(
+      EvidenceBundleId.of(QueryId1, Vector(MetricEvidence.evidenceId, ProfileEvidence.evidenceId))
+    ),
+    queryId = QueryId1,
+    graphRunId = Run,
+    builderVersion = "evidence-builder-v1",
+    resolvedResearcherIds = Vector(ResearcherA),
+    graphEvidence = Vector(MetricEvidence),
+    semanticContext = Vector(ProfileEvidence)
+  )
+
+  val PlanQuestion =
+    "Who had the most distinct coauthors in distributed systems between 2015 and 2026?"
+
+  val Plan: QueryPlan = QueryPlan(
+    schemaVersion = QueryPlan.SchemaVersion,
+    queryId = QueryId1,
+    plannerVersion = "query-planner-v1",
+    questionHash = ContentHash.ofText(PlanQuestion),
+    modelId = Some("example-planner-model"),
+    promptVersion = Some("query-planning-v1"),
+    operations = Vector(QueryOperation.ResearcherRanking, QueryOperation.BridgeRanking),
+    window = Some(TimeWindow(2015, 2026)),
+    researcherNames = Vector.empty,
+    researcherIds = Vector.empty,
+    topics = Vector("distributed systems"),
+    institutions = Vector.empty,
+    venues = Vector.empty,
+    rankingMetric = Some(CollaborationMetric.DistinctCoauthorCount),
+    graphLimit = 100,
+    vectorLimit = 30,
+    maxPathDepth = 6
+  )
+
+  val Claim: AnswerClaim = AnswerClaim(
+    claimId = "claim-1",
+    text = "The researcher has 3 distinct coauthors in the selected 2015 to 2026 window.",
+    evidenceIds = Vector(MetricEvidence.evidenceId),
+    verificationStatus = VerificationStatus.Verified,
+    uncertainty = Some("Depends on the researcher-identity resolution policy er-v1.")
+  )
+
+  val Answer: AnswerResponse = AnswerResponse(
+    schemaVersion = AnswerResponse.SchemaVersion,
+    queryId = QueryId1,
+    abstained = false,
+    summary = "Ilsa Varnquist has the most distinct coauthors in the window.",
+    claims = Vector(Claim),
+    evidenceBundleId = Bundle.bundleId,
+    evidenceIds = Bundle.evidenceIds,
+    provenance = AnswerProvenance(
+      graphRunId = Run,
+      plannerVersion = "query-planner-v1",
+      promptVersions = Vector("answer-synthesis-v1", "claim-verification-v1"),
+      modelIds = Vector("example-synthesis-model"),
+      answerHash = ContentHash.ofText("answer")
+    )
+  )
+}

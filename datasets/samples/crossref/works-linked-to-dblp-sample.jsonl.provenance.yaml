@@ -1,0 +1,26 @@
+# Provenance sidecar written by datasets/scripts/lib/sc_datasets.py sidecar. Do not hand-edit.
+sample_file: "datasets/samples/crossref/works-linked-to-dblp-sample.jsonl"
+dataset: "crossref"
+synthetic: false
+license: "Crossref bibliographic metadata: facts, not subject to copyright (abstracts removed)"
+license_url: "https://www.crossref.org/documentation/retrieve-metadata/"
+source_snapshot: "REST API responses (see retrieved_at_utc)"
+source_urls:
+  - "https://api.crossref.org/works/{doi} for each DOI in datasets/samples/dblp/dblp-2026-10-03-head-sample.dois.txt"
+retrieved_at_utc: "2026-10-21T22:45:58Z"
+generator: "datasets/scripts/make-samples.sh"
+sha256: "93cf5c7b953d33dae234ae9d7be48d152d0cff78713e05b18512630f47d37f96"
+bytes: 79811
+record_count: 8
+source_record_ids_file: "datasets/samples/crossref/works-linked-to-dblp-sample.ids.tsv"
+source_record_ids:
+  - "10.1007/978-0-387-31439-6_100"
+  - "10.1007/978-0-387-31439-6_194"
+  - "10.1007/978-0-387-31439-6_283"
+  - "10.1007/978-0-387-31439-6_328"
+  - "10.1007/978-0-387-31439-6_354"
+  - "10.1007/978-0-387-31439-6_539"
+  - "10.1007/978-0-387-31439-6_559"
+  - "10.1007/978-0-387-31439-6_776"
+modifications:
+  - "unwrapped the API 'message' object; removed 'abstract' when present (publisher/author copyright); keys sorted"

@@ -1,0 +1,26 @@
+# Provenance sidecar written by datasets/scripts/lib/sc_datasets.py sidecar. Do not hand-edit.
+sample_file: "datasets/samples/dblp/dblp-synthetic-coauthorship-sample.xml"
+dataset: "dblp"
+synthetic: true
+license: "CC0-1.0 (synthetic; dedicated by the ScholarChain project; no third-party data)"
+license_url: "https://creativecommons.org/publicdomain/zero/1.0/legalcode"
+source_snapshot: "none (synthetic)"
+source_urls:
+  - "https://drops.dagstuhl.de/storage/artifacts/dblp/xml/2023/dblp-2023-06-28.dtd (structure only)"
+retrieved_at_utc: "n/a (synthetic)"
+generator: "datasets/scripts/make-samples.sh"
+sha256: "0eca554e1065643240446fb1e8e8d274b5c1fb25e6a0eeb305c8ef783f417c80"
+bytes: 5484
+record_count: 8
+source_record_ids_file: "datasets/samples/dblp/dblp-synthetic-coauthorship-sample.ids.tsv"
+source_record_ids:
+  - "journals/scholarchain-synthetic/VarnquistQO21"
+  - "conf/scholarchain-synthetic/VarnquistQ22"
+  - "conf/scholarchain-synthetic/VarnquistM22"
+  - "conf/scholarchain-synthetic/2022"
+  - "journals/scholarchain-synthetic/OmbrelleEtAl23"
+  - "journals/scholarchain-synthetic/Aranwyn00"
+  - "journals/scholarchain-synthetic/KitahameT99"
+  - "homepages/scholarchain-synthetic/1"
+modifications:
+  - "hand-written synthetic records; see the file header"

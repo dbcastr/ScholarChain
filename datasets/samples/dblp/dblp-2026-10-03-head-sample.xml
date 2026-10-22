@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<!DOCTYPE dblp SYSTEM "dblp-2023-06-28.dtd">
+<dblp>
+<incollection mdate="2020-03-11" key="reference/vision/SrivastavaPKTA14" publtype="encyclopedia">
+<author>Gaurav Srivastava 0004</author>
+<author>Johnny Park</author>
+<author>Avinash C. Kak</author>
+<author>Birgi Tamersoy</author>
+<author>J. K. Aggarwal</author>
+<title>Multi-camera Human Action Recognition.</title>
+<pages>501-511</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_776</ee>
+<url>db/reference/vision/vision2014.html#SrivastavaPKTA14</url>
+</incollection>
+<incollection mdate="2024-05-10" key="reference/vision/ShenGCB14" publtype="encyclopedia">
+<author>Rui Shen 0002</author>
+<author>Gaopeng Gou</author>
+<author>Irene Cheng 0001</author>
+<author>Anup Basu</author>
+<title>Active Calibration.</title>
+<pages>5</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_283</ee>
+<url>db/reference/vision/vision2014.html#ShenGCB14</url>
+</incollection>
+<incollection mdate="2018-11-02" key="reference/vision/Pont14b" publtype="encyclopedia">
+<author orcid="0000-0002-9834-9600">Sylvia C. Pont</author>
+<title>Surface Roughness.</title>
+<pages>781-782</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_539</ee>
+<url>db/reference/vision/vision2014.html#Pont14b</url>
+</incollection>
+<incollection mdate="2025-09-06" key="reference/vision/Alexander14" publtype="encyclopedia">
+<author orcid="0000-0003-2439-350X">Daniel C. Alexander</author>
+<title>Image Registration.</title>
+<pages>380-385</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_194</ee>
+<url>db/reference/vision/vision2014.html#Alexander14</url>
+</incollection>
+<incollection mdate="2019-01-09" key="reference/vision/Singh14" publtype="encyclopedia">
+<author>Manish Singh 0001</author>
+<title>Transparency and Translucency.</title>
+<pages>815-819</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_559</ee>
+<url>db/reference/vision/vision2014.html#Singh14</url>
+</incollection>
+<incollection mdate="2025-04-16" key="reference/vision/Wang14" publtype="encyclopedia">
+<author>Xiaogang Wang 0001</author>
+<title>Face Identification.</title>
+<pages>279-285</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_354</ee>
+<url>db/reference/vision/vision2014.html#Wang14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/Beyerer14" publtype="encyclopedia">
+<author>J&uuml;rgen Beyerer</author>
+<title>Mirrors.</title>
+<pages>483-486</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100</ee>
+<url>db/reference/vision/vision2014.html#Beyerer14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/Pietikainen14" publtype="encyclopedia">
+<author>Matti Pietik&auml;inen</author>
+<title>Texture Recognition.</title>
+<pages>789-793</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_328</ee>
+<url>db/reference/vision/vision2014.html#Pietikainen14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/X14bd" publtype="encyclopedia">
+<title>Curvedness.</title>
+<pages>159</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100117</ee>
+<url>db/reference/vision/vision2014.html#X14bd</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/X14ii" publtype="encyclopedia">
+<title>Surface Orientation Histogram (Discrete Version of EGI).</title>
+<pages>781</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_100229</ee>
+<url>db/reference/vision/vision2014.html#X14ii</url>
+</incollection>
+<incollection mdate="2011-01-21" key="reference/mediated/OkdieG08">
+<author>Bradley M. Okdie</author>
+<author>Rosanna E. Guadagno</author>
+<title>Social Influence and Computer Mediated Communication.</title>
+<pages>477-491</pages>
+<year>2008</year>
+<booktitle>Handbook of Research on Computer Mediated Communication</booktitle>
+<ee>http://www.igi-global.com/Bookstore/Chapter.aspx?TitleId=19766</ee>
+<crossref>reference/mediated/2008</crossref>
+<url>db/reference/mediated/mediated2008.html#OkdieG08</url>
+</incollection>
+<incollection mdate="2011-01-21" key="reference/mediated/Park08">
+<author>Jung-ran Park</author>
+<title>Solidarity and Rapport in Social Interaction.</title>
+<pages>934-946</pages>
+<year>2008</year>
+<booktitle>Handbook of Research on Computer Mediated Communication</booktitle>
+<ee>http://www.igi-global.com/Bookstore/Chapter.aspx?TitleId=19797</ee>
+<crossref>reference/mediated/2008</crossref>
+<url>db/reference/mediated/mediated2008.html#Park08</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/crypt/Kaliski11w" publtype="encyclopedia">
+<author>Burt Kaliski</author>
+<title><i>O</i>-Notation.</title>
+<pages>881-882</pages>
+<year>2011</year>
+<booktitle>Encyclopedia of Cryptography and Security (2nd Ed.)</booktitle>
+<ee>https://doi.org/10.1007/978-1-4419-5906-5_423</ee>
+<crossref>reference/crypt/2011</crossref>
+<url>db/reference/crypt/crypt2011.html#Kaliski11w</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/crypt/Lenstra11b" publtype="encyclopedia">
+<author>Arjen K. Lenstra</author>
+<title><i>L</i> Notation.</title>
+<pages>709-710</pages>
+<year>2011</year>
+<booktitle>Encyclopedia of Cryptography and Security (2nd Ed.)</booktitle>
+<ee>https://doi.org/10.1007/978-1-4419-5906-5_459</ee>
+<crossref>reference/crypt/2011</crossref>
+<url>db/reference/crypt/crypt2011.html#Lenstra11b</url>
+</incollection>
+<book mdate="2017-05-16" key="reference/vision/2014">
+<editor>Katsushi Ikeuchi</editor>
+<title>Computer Vision, A Reference Guide</title>
+<publisher>Springer</publisher>
+<year>2014</year>
+<isbn>978-0-387-30771-8</isbn>
+<isbn>978-0-387-31439-6</isbn>
+<ee>https://doi.org/10.1007/978-0-387-31439-6</ee>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<url>db/reference/vision/vision2014.html</url>
+</book>
+<book mdate="2017-05-16" key="reference/cn/2014">
+<editor>Dieter Jaeger</editor>
+<editor>Ranu Jung</editor>
+<title>Encyclopedia of Computational Neuroscience</title>
+<publisher>Springer</publisher>
+<year>2014</year>
+<isbn>978-1-4614-7320-6</isbn>
+<ee>https://doi.org/10.1007/978-1-4614-7320-6</ee>
+<url>db/reference/cn/cn2014.html</url>
+</book>
+<proceedings mdate="2017-05-16" key="reference/med/2013">
+<editor>Borko Furht</editor>
+<editor>Ankur Agarwal</editor>
+<title>Handbook of Medical and Healthcare Technologies</title>
+<year>2013</year>
+<publisher>Springer</publisher>
+<ee>https://doi.org/10.1007/978-1-4614-8495-0</ee>
+<isbn>978-1-4614-8494-3</isbn>
+<url>db/reference/med/med2013.html</url>
+</proceedings>
+<proceedings mdate="2020-03-27" key="reference/genetic/2015">
+<editor orcid="0000-0002-2798-0104">Amir Hossein Gandomi</editor>
+<editor orcid="0000-0002-7593-8509">Amir Hossein Alavi</editor>
+<editor orcid="0000-0002-7002-5815">Conor Ryan</editor>
+<title>Handbook of Genetic Programming Applications</title>
+<publisher>Springer</publisher>
+<year>2015</year>
+<isbn>978-3-319-20882-4</isbn>
+<ee>https://doi.org/10.1007/978-3-319-20883-1</ee>
+<url>db/reference/genetic/genetic2015.html</url>
+</proceedings>
+<incollection mdate="2018-11-14" key="reference/vision/Koppal14a" publtype="encyclopedia">
+<author>Sanjeev J. Koppal</author>
+<title>Lambertian Reflectance.</title>
+<pages>441-443</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_534</ee>
+<ee>https://www.wikidata.org/entity/Q56431771</ee>
+<url>db/reference/vision/vision2014.html#Koppal14a</url>
+</incollection>
+<incollection mdate="2018-11-14" key="reference/cn/NowotnyL14" publtype="encyclopedia">
+<author orcid="0000-0002-4451-915X">Thomas Nowotny</author>
+<author>Rafael Levi</author>
+<title>Voltage-Clamp Technique.</title>
+<year>2014</year>
+<booktitle>Encyclopedia of Computational Neuroscience</booktitle>
+<ee>https://doi.org/10.1007/978-1-4614-7320-6_137-2</ee>
+<ee>https://www.wikidata.org/entity/Q56384760</ee>
+<crossref>reference/cn/2014</crossref>
+<url>db/reference/cn/cn2014.html#NowotnyL14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/Wong14" publtype="encyclopedia">
+<author>Tien-Tsin Wong</author>
+<title>Image-Based Lighting.</title>
+<pages>387-390</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_14</ee>
+<url>db/reference/vision/vision2014.html#Wong14</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vision/Fukui14" publtype="encyclopedia">
+<author>Kazuhiro Fukui</author>
+<title>Subspace Methods.</title>
+<pages>777-781</pages>
+<year>2014</year>
+<booktitle>Computer Vision, A Reference Guide</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-31439-6_708</ee>
+<url>db/reference/vision/vision2014.html#Fukui14</url>
+</incollection>
+</dblp>
