@@ -377,4 +377,238 @@ object Fixtures {
       answerHash = ContentHash.ofText("answer")
     )
   )
+
+  // ---- ingestion-stage contracts (promoted from the Phase 04 hadoop drafts) -----------------
+
+  val DblpSnapshot: SourceSnapshot = SourceSnapshot(SourceType.Dblp, "2026-10-03")
+  val OpenAlexSnapshot: SourceSnapshot = SourceSnapshot(SourceType.OpenAlex, "2026-10-14")
+  val CrossrefSnapshot: SourceSnapshot = SourceSnapshot(SourceType.Crossref, "2026-10-21")
+  val OrcidSnapshot: SourceSnapshot = SourceSnapshot(SourceType.Orcid, "2025-10-20")
+  val OpenCitationsSnapshot: SourceSnapshot = SourceSnapshot(SourceType.OpenCitations, "2026-09-08")
+
+  def sourceProvenance(
+      snapshot: SourceSnapshot,
+      recordId: String,
+      producer: String,
+      producerVersion: String,
+      raw: String
+  ): Provenance =
+    Provenance(
+      Vector(snapshot),
+      Vector(recordId),
+      Run,
+      producer,
+      producerVersion,
+      Some(ContentHash.ofText(raw))
+    )
+
+  val OpenAlexWorkId1 = "W9000000001"
+  val OpenAlexAuthorId1 = "A9000000001"
+  val AbstractText = "We study bounded coauthor graphs."
+
+  val OpenAlexProvenance: Provenance = sourceProvenance(
+    OpenAlexSnapshot,
+    OpenAlexWorkId1,
+    "hadoop.openalex-normalize",
+    "openalex-normalize-v1",
+    "{\"id\":\"https://openalex.org/W9000000001\"}"
+  )
+
+  val Abstract: WorkAbstract =
+    WorkAbstract.of(WorkId2, SourceType.OpenAlex, OpenAlexWorkId1, AbstractText, OpenAlexProvenance)
+
+  /** A work-v2 record carrying source-specific identifiers and an abstract reference. */
+  val OpenAlexWork: WorkRecord = WorkRecord(
+    schemaVersion = WorkRecord.SchemaVersion,
+    workId = WorkId2,
+    source = SourceType.OpenAlex,
+    sourceRecordId = OpenAlexWorkId1,
+    recordType = Some("article"),
+    title = "Temporal Windows in Coauthorship Graphs",
+    normalizedTitle = "temporal windows in coauthorship graphs",
+    year = Some(2022),
+    venueId = None,
+    venueName = None,
+    doi = Some(Doi2),
+    dblpKey = None,
+    openAlexWorkId = Some(OpenAlexWorkId1),
+    omid = None,
+    authors = Vector.empty,
+    topicIds = Vector.empty,
+    abstractTextRef = Some(Abstract.contentHash),
+    provenance = OpenAlexProvenance,
+    externalIds = Vector(ExternalId("mag", "9000000001"), ExternalId("pmid", "90000001"))
+  )
+
+  val CrossrefMentionId: String = right(AuthorMentionId.of(SourceType.Crossref, Doi1, 1))
+  val SideDblpMention: CandidateRef =
+    CandidateRef(Mention1.mentionId, SourceType.Dblp, DblpKey1, WorkId1)
+  val SideCrossrefMention: CandidateRef =
+    CandidateRef(CrossrefMentionId, SourceType.Crossref, Doi1, WorkId1)
+  val SideDblpWork: CandidateRef = CandidateRef(WorkId1, SourceType.Dblp, DblpKey1, WorkId1)
+  val SideCrossrefWork: CandidateRef = CandidateRef(WorkId1, SourceType.Crossref, Doi1, WorkId1)
+
+  val CandidateProvenance: Provenance = Provenance.canonical(
+    Vector(DblpSnapshot, CrossrefSnapshot),
+    Vector(DblpKey1, Doi1),
+    Run,
+    "hadoop.candidates",
+    "candidates-v1",
+    None
+  )
+
+  /** Sides given in non-canonical order on purpose: `create` orders them. */
+  val ResearcherCandidate: MatchCandidate = right(
+    MatchCandidate.create(
+      MatchEntityKind.Researcher,
+      SideDblpMention,
+      SideCrossrefMention,
+      Map("yearGap" -> 0.0, "nameExact" -> 1.0, "coauthorJaccard" -> 0.5),
+      Vector("R|varnquist|i", "R|ilsa|v"),
+      "blocking-v1",
+      "match-features-v1",
+      CandidateProvenance
+    )
+  )
+
+  val WorkCandidate: MatchCandidate = right(
+    MatchCandidate.create(
+      MatchEntityKind.Work,
+      SideDblpWork,
+      SideCrossrefWork,
+      Map("titleTokenJaccard" -> 1.0, "yearGap" -> 0.0),
+      Vector("W|bounded coauthor graphs"),
+      "blocking-v1",
+      "match-features-v1",
+      CandidateProvenance
+    )
+  )
+
+  val OrcidProfile: ResearcherProfileEvidence = ResearcherProfileEvidence(
+    schemaVersion = ResearcherProfileEvidence.SchemaVersion,
+    source = SourceType.Orcid,
+    sourceRecordId = OrcidA,
+    orcid = Some(OrcidA),
+    openAlexAuthorId = None,
+    displayName = "Ilsa Varnquist",
+    normalizedName = "ilsa varnquist",
+    nameVariants = Vector("I. Varnquist"),
+    institutionIds = Vector.empty,
+    rawAffiliations = Vector("ScholarChain Synthetic University"),
+    workDois = Vector(Doi1, Doi2),
+    provenance = sourceProvenance(
+      OrcidSnapshot,
+      OrcidA,
+      "hadoop.orcid-normalize",
+      "orcid-normalize-v1",
+      "<record path=\"/0000-0000-0000-001X\"/>"
+    )
+  )
+
+  val OpenAlexAuthorProfile: ResearcherProfileEvidence = OrcidProfile.copy(
+    source = SourceType.OpenAlex,
+    sourceRecordId = OpenAlexAuthorId1,
+    openAlexAuthorId = Some(OpenAlexAuthorId1),
+    provenance = sourceProvenance(
+      OpenAlexSnapshot,
+      OpenAlexAuthorId1,
+      "hadoop.openalex-normalize",
+      "openalex-normalize-v1",
+      "{\"id\":\"https://openalex.org/A9000000001\"}"
+    )
+  )
+
+  val Oci1 = "0660000001-0660000002"
+
+  val Citation: CitationLink = CitationLink(
+    schemaVersion = CitationLink.SchemaVersion,
+    oci = Oci1,
+    citing = CitationEndpoint(
+      workId = Some(WorkId2),
+      dois = Vector(Doi2),
+      openAlexWorkIds = Vector(OpenAlexWorkId1),
+      omids = Vector("omid:br/0660000001"),
+      otherIds = Vector.empty
+    ),
+    cited = CitationEndpoint(
+      workId = Some(WorkId1),
+      dois = Vector(Doi1),
+      openAlexWorkIds = Vector.empty,
+      omids = Vector("omid:br/0660000002"),
+      otherIds = Vector("pmid:90000002")
+    ),
+    creation = Some("2022-03"),
+    timespan = Some("P1Y2M"),
+    journalSelfCitation = Some(false),
+    authorSelfCitation = None,
+    provenance = sourceProvenance(
+      OpenCitationsSnapshot,
+      Oci1,
+      "hadoop.opencitations-normalize",
+      "opencitations-normalize-v1",
+      "{\"oci\":\"0660000001-0660000002\"}"
+    )
+  )
+
+  /** Three members hold the key; two are listed (cap), so the group is truncated. */
+  val IdGroup: ExactIdGroup = ExactIdGroup(
+    schemaVersion = ExactIdGroup.SchemaVersion,
+    idKey = "doi:" + Doi1,
+    idType = "doi",
+    memberCount = 3,
+    members = Vector(
+      IdMember(
+        ref = "work:crossref:" + Doi1,
+        recordKind = "work",
+        source = SourceType.Crossref,
+        sourceRecordId = Doi1,
+        workId = Some(WorkId1),
+        mentionId = None,
+        ids = Vector(ExternalId("doi", Doi1))
+      ),
+      IdMember(
+        ref = "work:dblp:" + DblpKey1,
+        recordKind = "work",
+        source = SourceType.Dblp,
+        sourceRecordId = DblpKey1,
+        workId = Some(WorkId1),
+        mentionId = None,
+        ids = Vector(ExternalId("doi", Doi1), ExternalId("dblp", DblpKey1))
+      )
+    ),
+    truncated = true,
+    sourceTypes = Vector("crossref", "dblp", "openalex"),
+    duplicateWithinSource = false,
+    conflictTypes = Vector.empty,
+    provenance = Provenance.canonical(
+      Vector(CrossrefSnapshot, DblpSnapshot, OpenAlexSnapshot),
+      Vector(Doi1, DblpKey1, OpenAlexWorkId1),
+      Run,
+      "hadoop.identifiers",
+      "identifiers-v1",
+      None
+    )
+  )
+
+  val RejectedRaw =
+    "<article key=\"journals/scholarchain-synthetic/NoAuthor21\"><title>T.</title></article>"
+
+  val Reject: RejectRecord = RejectRecord(
+    schemaVersion = RejectRecord.SchemaVersion,
+    stage = "normalize",
+    source = SourceType.Dblp,
+    snapshot = "2026-10-03",
+    inputFile = "dblp/dblp-synthetic-coauthorship-sample.xml",
+    inputLocator = "byte:1024",
+    sourceRecordId = Some("journals/scholarchain-synthetic/NoAuthor21"),
+    reasonCode = "NO_AUTHORS",
+    violations = Vector(RejectViolation("author", "NO_AUTHORS", "record has no author")),
+    recordRetained = false,
+    rawExcerpt = RejectedRaw,
+    rawLength = RejectedRaw.getBytes(java.nio.charset.StandardCharsets.UTF_8).length.toLong,
+    rawContentHash = ContentHash.ofText(RejectedRaw),
+    runId = Run,
+    producer = "hadoop.dblp-normalize",
+    producerVersion = "dblp-normalize-v1"
+  )
 }

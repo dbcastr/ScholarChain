@@ -23,7 +23,10 @@ class ConfigSuite extends munit.FunSuite {
     "SCHOLARCHAIN_VECTOR_BUCKET" -> "dummy-vectors",
     "SCHOLARCHAIN_EMBEDDING_MODEL_ID" -> "dummy-embedding-model",
     "SCHOLARCHAIN_SYNTHESIS_MODEL_ID" -> "dummy-synthesis-model",
-    "SCHOLARCHAIN_VERIFICATION_MODEL_ID" -> "dummy-verification-model"
+    "SCHOLARCHAIN_VERIFICATION_MODEL_ID" -> "dummy-verification-model",
+    "SCHOLARCHAIN_HADOOP_INPUT_ROOT" -> "file:///dummy/input",
+    "SCHOLARCHAIN_HADOOP_OUTPUT_ROOT" -> "file:///dummy/output",
+    "SCHOLARCHAIN_DBLP_DTD_DIR" -> "file:///dummy/dtd"
   )
 
   private def doc(text: String, e: Map[String, String] = env): ConfigDocument =
@@ -182,6 +185,122 @@ class ConfigSuite extends munit.FunSuite {
     )
     val empty = exampleText.replace("[\"2015-2026\", \"2020-2026\"]", "[]")
     assert(GraphConfig.from(doc(empty)).isLeft)
+  }
+
+  private def hadoop(text: String): HadoopConfig =
+    HadoopConfig.from(doc(text)).fold(es => fail(es.toString), identity)
+
+  private def hadoopErrors(text: String): Vector[String] =
+    HadoopConfig.from(doc(text)).fold(_.map(_.path), _ => fail("expected hadoop errors"))
+
+  test("the hadoop section loads every value from the file and the environment") {
+    import scholarchain.core.model.SourceType
+    val h = hadoop(exampleText)
+    assertEquals(h.inputRoot, "file:///dummy/input")
+    assertEquals(h.outputRoot, "file:///dummy/output")
+    assertEquals(h.dblpDtdDirectory, "file:///dummy/dtd")
+    assertEquals(h.snapshots(SourceType.Dblp), "2026-10-03")
+    assertEquals(h.snapshots.size, 5)
+    assertEquals(h.inputs.dblp, Vector("dblp/*.xml"))
+    assertEquals(h.inputs.openalexTopics, Vector.empty)
+    assertEquals(h.dblp.retainedRecordTypes, Vector("article", "inproceedings", "incollection"))
+    assertEquals(h.dblp.recordElements.size, 10)
+    assertEquals((h.dblp.yearStart, h.dblp.yearEnd, h.dblp.maxRecordBytes), (1936, 2026, 1048576))
+    assertEquals(h.venuePolicyVersion, "venue-name-v1")
+    assertEquals(h.teams, HadoopTeamConfig(Vector(SourceType.Dblp), 10, 100))
+    assertEquals(
+      h.blocking,
+      HadoopBlockingConfig(50, 20, 3, 50, "blocking-v1", "match-features-v1")
+    )
+    assertEquals(
+      (h.maxIdGroupMembers, h.maxProvenanceIds, h.maxRejectExcerptChars),
+      (1000, 100, 2000)
+    )
+    assertEquals(h.partitions, HadoopPartitionConfig(4, 2, 4, 2, 4))
+    assertEquals(h.intermediateCompressionCodec, "org.apache.hadoop.io.compress.DefaultCodec")
+    assertEquals(h.outputCompressionCodec, None)
+    val gz = exampleText.replace(
+      "outputCompressionCodec: \"none\"",
+      "outputCompressionCodec: \"org.apache.hadoop.io.compress.GzipCodec\""
+    )
+    assertEquals(hadoop(gz).outputCompressionCodec, Some("org.apache.hadoop.io.compress.GzipCodec"))
+  }
+
+  test("hadoop roots are environment-specific placeholders; literals are rejected") {
+    val literal = exampleText.replace("\"${SCHOLARCHAIN_HADOOP_INPUT_ROOT}\"", "\"s3://raw/\"")
+    assertEquals(hadoopErrors(literal), Vector("hadoop.inputRoot"))
+    val templated = exampleText.replace(
+      "\"${SCHOLARCHAIN_HADOOP_OUTPUT_ROOT}\"",
+      "\"${SCHOLARCHAIN_HADOOP_OUTPUT_ROOT}/curated\""
+    )
+    assertEquals(hadoopErrors(templated), Vector("hadoop.outputRoot"))
+  }
+
+  test("hadoop: every value is required; there are no defaults") {
+    val noMax = exampleText.replace("    maxBlockSize: 50\n", "")
+    assertEquals(hadoopErrors(noMax), Vector("hadoop.blocking.maxBlockSize"))
+    val noReducers = exampleText.replace("    teams: 4\n", "")
+    assertEquals(hadoopErrors(noReducers), Vector("hadoop.partitions.teams"))
+    val noCodec = exampleText.replace("\n    outputCompressionCodec: \"none\"", "")
+    assertEquals(hadoopErrors(noCodec), Vector("hadoop.mapreduce.outputCompressionCodec"))
+  }
+
+  test("hadoop: thresholds, windows, and subsets are validated") {
+    val window = exampleText.replace("yearStart: 1936", "yearStart: 2027")
+    assertEquals(hadoopErrors(window), Vector("hadoop.dblp.yearStart"))
+    val teams = exampleText.replace("largeTeamThreshold: 10", "largeTeamThreshold: 101")
+    assertEquals(hadoopErrors(teams), Vector("hadoop.teams.largeTeamThreshold"))
+    val block = exampleText.replace("maxBlockSize: 50", "maxBlockSize: 1")
+    assertEquals(hadoopErrors(block), Vector("hadoop.blocking.maxBlockSize"))
+    val reducers = exampleText.replace("    normalize: 4\n", "    normalize: 0\n")
+    assertEquals(hadoopErrors(reducers), Vector("hadoop.partitions.normalize"))
+    val subset = exampleText.replace(
+      "retainedRecordTypes: [article, inproceedings, incollection]",
+      "retainedRecordTypes: [article, preprint]"
+    )
+    assertEquals(hadoopErrors(subset), Vector("hadoop.dblp.retainedRecordTypes"))
+    val policy = exampleText.replace("\"blocking-v1\"", "\"blocking\"")
+    assertEquals(hadoopErrors(policy), Vector("hadoop.blocking.blockingPolicyVersion"))
+    val codec = exampleText.replace(
+      "\"org.apache.hadoop.io.compress.DefaultCodec\"",
+      "\"deflate\""
+    )
+    assertEquals(hadoopErrors(codec), Vector("hadoop.mapreduce.intermediateCompressionCodec"))
+    val source = exampleText.replace("sources: [dblp]", "sources: [arxiv]")
+    assertEquals(hadoopErrors(source), Vector("hadoop.teams.sources"))
+  }
+
+  test("hadoop: oversizeSampleMembers is required and bounded by 1..maxBlockSize") {
+    val path = "hadoop.blocking.oversizeSampleMembers"
+    val sample = "    oversizeSampleMembers: 20\n"
+    def withSample(v: String) = exampleText.replace(sample, s"    oversizeSampleMembers: $v\n")
+    assertEquals(hadoop(exampleText).blocking.oversizeSampleMembers, 20)
+    assertEquals(hadoop(withSample("1")).blocking.oversizeSampleMembers, 1)
+    assertEquals(hadoop(withSample("50")).blocking.oversizeSampleMembers, 50)
+    assertEquals(hadoopErrors(exampleText.replace(sample, "")), Vector(path))
+    assertEquals(hadoopErrors(withSample("0")), Vector(path))
+    assertEquals(hadoopErrors(withSample("-3")), Vector(path))
+    assertEquals(hadoopErrors(withSample("51")), Vector(path))
+    assertEquals(hadoopErrors(withSample("twenty")), Vector(path))
+    val raisedMax = withSample("51").replace("maxBlockSize: 50", "maxBlockSize: 51")
+    assertEquals(hadoop(raisedMax).blocking.oversizeSampleMembers, 51)
+  }
+
+  test("hadoop: inputs are relative globs, and every used dataset has a snapshot") {
+    val absolute = exampleText.replace("[\"dblp/*.xml\"]", "[\"/data/dblp/*.xml\"]")
+    assertEquals(hadoopErrors(absolute), Vector("hadoop.inputs.dblp[0]"))
+    val uri = exampleText.replace("[\"dblp/*.xml\"]", "[\"s3://bucket/dblp/*.xml\"]")
+    assertEquals(hadoopErrors(uri), Vector("hadoop.inputs.dblp[0]"))
+    val escape = exampleText.replace("[\"dblp/*.xml\"]", "[\"../dblp/*.xml\"]")
+    assertEquals(hadoopErrors(escape), Vector("hadoop.inputs.dblp[0]"))
+    val noSnapshot = exampleText.replace("    crossref: \"2026-10-21\"\n", "")
+    assertEquals(hadoopErrors(noSnapshot), Vector("hadoop.inputs.crossrefWorks"))
+    val noTeamSnapshot = exampleText
+      .replace("    dblp: \"2026-10-03\"\n", "")
+      .replace("[\"dblp/*.xml\"]", "[]")
+    assertEquals(hadoopErrors(noTeamSnapshot), Vector("hadoop.teams.sources"))
+    val badDate = exampleText.replace("orcid: \"2025-10-20\"", "orcid: \"2025-02-30\"")
+    assertEquals(hadoopErrors(badDate), Vector("hadoop.snapshots.orcid"))
   }
 
   test("typed accessors reject wrong types") {

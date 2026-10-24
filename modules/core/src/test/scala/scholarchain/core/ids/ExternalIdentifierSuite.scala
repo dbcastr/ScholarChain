@@ -167,4 +167,38 @@ class ExternalIdentifierSuite extends munit.FunSuite {
     assert(Ror.isCanonicalBare("0abcdef12"))
     assert(!Ror.isCanonicalBare("0ABC"))
   }
+
+  test("work external IDs: pmid, pmcid, and mag normalization (synthetic values)") {
+    import WorkExternalId.normalize
+    assertEquals(normalize("pmid", "https://pubmed.ncbi.nlm.nih.gov/90000001"), Some("90000001"))
+    assertEquals(normalize("pmid", "http://PubMed.ncbi.nlm.nih.gov/90000001/"), Some("90000001"))
+    assertEquals(normalize("pmid", "PMID:90000001"), Some("90000001"))
+    assertEquals(normalize("pmid", " 90000001 "), Some("90000001"))
+    assertEquals(normalize("pmid", "090000001"), None)
+    assertEquals(normalize("pmid", "9000x"), None)
+    assertEquals(
+      normalize("pmcid", "https://www.ncbi.nlm.nih.gov/pmc/articles/pmc9000001/"),
+      Some("PMC9000001")
+    )
+    assertEquals(normalize("pmcid", "PMC9000001"), Some("PMC9000001"))
+    assertEquals(normalize("pmcid", "9000001"), None)
+    assertEquals(normalize("mag", "9000000001"), Some("9000000001"))
+    assertEquals(normalize("mag", "https://openalex.org/W9000000001"), None)
+  }
+
+  test("work external IDs: reserved and malformed types are refused, other types are tokens") {
+    WorkExternalId.ReservedTypes.foreach { t =>
+      assert(!WorkExternalId.isValidType(t), t)
+      assertEquals(WorkExternalId.normalize(t, "10.5555/x"), None)
+    }
+    assertEquals(WorkExternalId.ReservedTypes, Set("doi", "dblp", "openalex", "omid"))
+    assert(!WorkExternalId.isValidType("PMID"))
+    assert(!WorkExternalId.isValidType("open-alex"))
+    assert(!WorkExternalId.isValidType(""))
+    assert(WorkExternalId.isValid("wikidata", "Q90000001"))
+    assert(!WorkExternalId.isValid("wikidata", "Q 9"))
+    assert(!WorkExternalId.isValid("wikidata", ""))
+    assert(WorkExternalId.isValid("pmid", "90000001"))
+    assert(!WorkExternalId.isValid("pmid", "https://pubmed.ncbi.nlm.nih.gov/90000001"))
+  }
 }

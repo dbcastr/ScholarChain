@@ -3,6 +3,7 @@ package scholarchain.core.model
 import scholarchain.core.ids.{
   AuthorMentionId,
   CoauthorPair,
+  ContentHash,
   DblpKey,
   Doi,
   IdOrdering,
@@ -15,11 +16,46 @@ import scholarchain.core.ids.{
   Ror,
   TopicId,
   VenueId,
+  WorkExternalId,
   WorkId
 }
 import scholarchain.core.validation.{Checks, Validator, ViolationCode}
-import upickle.default.{macroRW, ReadWriter}
-import upickle.implicits.allowUnknownKeys
+import upickle.default.{macroRW, read, reader, ReadWriter}
+import upickle.implicits.{allowUnknownKeys, serializeDefaults}
+
+/**
+ * A typed identifier value. `idType` names the identifier scheme and `value` is its canonical form.
+ * Which `idType` values are allowed, and how values are validated, depends on the field that
+ * carries it (`WorkRecord.externalIds`: [[WorkExternalId]]; `IdMember.ids`: [[ExactIdGroup]]).
+ */
+@allowUnknownKeys(false)
+final case class ExternalId(idType: String, value: String)
+
+object ExternalId {
+  implicit val rw: ReadWriter[ExternalId] = macroRW
+
+  /** Canonical order: by `idType`, then by `value`, each under IdOrdering. */
+  val ordering: Ordering[ExternalId] = new Ordering[ExternalId] {
+    def compare(x: ExternalId, y: ExternalId): Int = {
+      val t = IdOrdering.compare(x.idType, y.idType)
+      if (t != 0) t else IdOrdering.compare(x.value, y.value)
+    }
+  }
+
+  /** Distinct and sorted by [[ordering]]: the one serialization of a set of external IDs. */
+  def canonical(ids: Vector[ExternalId]): Vector[ExternalId] = ids.distinct.sorted(ordering)
+
+  /** Checks that `ids` is a canonical set (DUPLICATE_VALUE, then NON_CANONICAL_ORDER). */
+  def checkCanonical(c: Checks, path: String, ids: Vector[ExternalId]): Unit =
+    if (ids.distinct.size != ids.size) c.fail(path, ViolationCode.DuplicateValue, "duplicate IDs")
+    else
+      c.check(
+        ids == canonical(ids),
+        path,
+        ViolationCode.NonCanonicalOrder,
+        "IDs must be sorted by idType, then value, by Unicode code point"
+      )
+}
 
 /**
  * One author position in one source record, before identity resolution.
@@ -90,9 +126,18 @@ object AuthorMention {
  * `workId` must equal `WorkId.preferred(doi, dblpKey, openAlexWorkId, omid)` when any of those is
  * present, and must be an `sc-work:` fallback ID otherwise. `provenance` must name this record's
  * own `source` dataset and `sourceRecordId`. `authors` are ordered by position 1..n and belong to
- * this work and source record.
+ * this work and source record. `abstractTextRef`, when set, is the content hash (`sha256:<hex64>`)
+ * of the work's `WorkAbstract.text`.
+ *
+ * Schema versions:
+ *   - `work-v2` (written by producers): adds `externalIds`, the source-specific identifiers that
+ *     have no dedicated field (for example OpenAlex `pmid`, `pmcid`, `mag`), as a canonical set
+ *     validated by [[WorkExternalId]]. The key is always written, `[]` when there are none.
+ *   - `work-v1` (read only, legacy): has no `externalIds` key; it decodes with `externalIds` empty,
+ *     and a work-v1 record with external IDs is invalid.
  */
 @allowUnknownKeys(false)
+@serializeDefaults(true)
 final case class WorkRecord(
     schemaVersion: String,
     workId: String,
@@ -111,13 +156,41 @@ final case class WorkRecord(
     authors: Vector[AuthorMention],
     topicIds: Vector[String],
     abstractTextRef: Option[String],
-    provenance: Provenance
+    provenance: Provenance,
+    externalIds: Vector[ExternalId] = Vector.empty
 )
 
 object WorkRecord {
-  val SchemaVersion = "work-v1"
-  val SupportedSchemaVersions: Set[String] = Set(SchemaVersion)
-  implicit val rw: ReadWriter[WorkRecord] = macroRW
+  val SchemaVersion = "work-v2"
+
+  /** Legacy read-only version without `externalIds`. */
+  val LegacySchemaVersionV1 = "work-v1"
+  val SupportedSchemaVersions: Set[String] = Set(LegacySchemaVersionV1, SchemaVersion)
+
+  private val derived: ReadWriter[WorkRecord] = macroRW
+
+  /**
+   * Writes with the derived codec (`externalIds` always written). Reads strictly per version: a
+   * work-v2 object must contain the `externalIds` key and a work-v1 object must not, so the
+   * case-class default (kept for source compatibility of positional constructors) never hides a
+   * missing key.
+   */
+  implicit val rw: ReadWriter[WorkRecord] = ReadWriter.join(
+    reader[ujson.Value].map[WorkRecord] { v =>
+      v.objOpt.foreach { o =>
+        val has = o.contains("externalIds")
+        o.get("schemaVersion") match {
+          case Some(ujson.Str(SchemaVersion)) if !has =>
+            throw new IllegalArgumentException(s"$SchemaVersion requires the externalIds key")
+          case Some(ujson.Str(LegacySchemaVersionV1)) if has =>
+            throw new IllegalArgumentException(s"$LegacySchemaVersionV1 has no externalIds key")
+          case _ => ()
+        }
+      }
+      read[WorkRecord](v)(derived)
+    },
+    derived
+  )
 
   implicit val validator: Validator[WorkRecord] =
     Validator[WorkRecord](SupportedSchemaVersions) { w =>
@@ -156,6 +229,37 @@ object WorkRecord {
           case Left(_) => () // the malformed identifier is already reported above
         }
         c.ids("topicIds", w.topicIds, TopicId.isValid, "topic")
+        w.abstractTextRef.foreach { h =>
+          c.check(
+            ContentHash.isValid(h),
+            "abstractTextRef",
+            ViolationCode.InvalidValue,
+            s"abstract reference '$h' is not sha256:<64 lowercase hex>"
+          )
+        }
+        w.externalIds.zipWithIndex.foreach { case (e, i) =>
+          if (!WorkExternalId.isValidType(e.idType))
+            c.fail(
+              s"externalIds[$i].idType",
+              ViolationCode.InvalidValue,
+              s"'${e.idType}' is not an allowed external ID type (reserved types use their own field)"
+            )
+          else
+            c.id(
+              s"externalIds[$i].value",
+              e.value,
+              v => WorkExternalId.isValid(e.idType, v),
+              e.idType
+            )
+        }
+        ExternalId.checkCanonical(c, "externalIds", w.externalIds)
+        if (w.schemaVersion == LegacySchemaVersionV1)
+          c.check(
+            w.externalIds.isEmpty,
+            "externalIds",
+            ViolationCode.Inconsistent,
+            "work-v1 has no externalIds; write work-v2"
+          )
         w.authors.zipWithIndex.foreach { case (a, i) =>
           val p = s"authors[$i]"
           AuthorMention.check(c, p, a)

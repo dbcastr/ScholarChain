@@ -1,6 +1,13 @@
 package scholarchain.core.validation
 
-import scholarchain.core.ids.{ContentHash, IdOrdering, RunId, SnapshotDate, VersionLabel}
+import scholarchain.core.ids.{
+  ContentHash,
+  IdOrdering,
+  RunId,
+  SnapshotDate,
+  UnicodeText,
+  VersionLabel
+}
 
 /** One validation failure. `code` is a stable machine-readable value from [[ViolationCode]]. */
 final case class Violation(path: String, code: String, message: String)
@@ -27,6 +34,12 @@ object ViolationCode {
   val MissingEvidence = "MISSING_EVIDENCE"
   val MisplacedEvidence = "MISPLACED_EVIDENCE"
   val BoundExceeded = "BOUND_EXCEEDED"
+
+  /**
+   * A string anywhere in a record (field, option, collection element, map key or value, nested
+   * record) contains an unpaired UTF-16 surrogate and so has no UTF-8 encoding.
+   */
+  val MalformedUnicode = "MALFORMED_UNICODE"
 }
 
 /** Validation type class. `schemaVersions` is the supported set for versioned top-level records. */
@@ -58,6 +71,33 @@ object NullScan {
     case m: Map[?, ?] =>
       m.toVector.flatMap { case (k, v) =>
         find(k, s"$path{key}") ++ find(v, s"$path[$k]")
+      }
+    case it: Iterable[?] =>
+      it.toVector.zipWithIndex.flatMap { case (v, i) => find(v, s"$path[$i]") }
+    case p: Product =>
+      (0 until p.productArity).toVector.flatMap(i => find(p.productElement(i), s"$path.$i"))
+    case _ => Vector.empty
+  }
+}
+
+/**
+ * Finds strings that are not well-formed Unicode (see [[UnicodeText]]) anywhere inside a record
+ * tree. Paths use the same `Prefix.index` form as [[NullScan]]; map keys are reported at
+ * `path{key}` and values at `path[i]` (the entry's position in IdOrdering of keys, identical on
+ * Scala 3 and 2.12, so the path itself never quotes the malformed text). Returns (path, offending
+ * UTF-16 index) pairs.
+ */
+object TextScan {
+  def find(value: Any, path: String): Vector[(String, Int)] = value match {
+    case null => Vector.empty
+    case s: String =>
+      val i = UnicodeText.firstUnpairedSurrogate(s)
+      if (i < 0) Vector.empty else Vector(path -> i)
+    case o: Option[?] => o.toVector.flatMap(v => find(v, path))
+    case m: Map[?, ?] =>
+      val entries = m.toVector.sortBy { case (k, _) => String.valueOf(k) }(IdOrdering)
+      entries.zipWithIndex.flatMap { case ((k, v), i) =>
+        find(k, s"$path{key}[$i]") ++ find(v, s"$path[$i]")
       }
     case it: Iterable[?] =>
       it.toVector.zipWithIndex.flatMap { case (v, i) => find(v, s"$path[$i]") }
@@ -183,7 +223,15 @@ object Checks {
       Vector(Violation(provenancePath, ViolationCode.MissingProvenance, "provenance is missing"))
     else structure(a)(body)
 
-  /** Null scan, then the body. For records whose provenance is checked by the body itself. */
+  /**
+   * Null scan, then the well-formed-Unicode scan, then the body. For records whose provenance is
+   * checked by the body itself.
+   *
+   * Text rule (every core record, every string at any depth): a string containing an unpaired
+   * UTF-16 surrogate is rejected with MALFORMED_UNICODE. Like a null, it short-circuits the body,
+   * so no body violation message ever quotes malformed text. The violation message names only the
+   * UTF-16 index, never the text.
+   */
   def structure[A <: Product](a: A)(body: Checks => Unit): Vector[Violation] =
     if (a == null) Vector(Violation("", ViolationCode.NullField, "record is null"))
     else {
@@ -191,9 +239,20 @@ object Checks {
       if (nulls.nonEmpty)
         nulls.map(p => Violation(p, ViolationCode.NullField, "null value in a required field"))
       else {
-        val c = new Checks
-        body(c)
-        c.result
+        val malformed = TextScan.find(a, a.productPrefix)
+        if (malformed.nonEmpty)
+          malformed.map { case (p, i) =>
+            Violation(
+              p,
+              ViolationCode.MalformedUnicode,
+              s"unpaired UTF-16 surrogate at index $i; text must be well-formed Unicode"
+            )
+          }
+        else {
+          val c = new Checks
+          body(c)
+          c.result
+        }
       }
     }
 

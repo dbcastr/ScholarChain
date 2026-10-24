@@ -65,19 +65,7 @@ object Doi {
   private def isValidCanonicalShape(s: String): Boolean =
     Grammar.pattern.matcher(s).matches() && !s.exists(c => IdText.isForbiddenChar(c))
 
-  private def hasUnpairedSurrogate(s: String): Boolean = {
-    var i = 0
-    var bad = false
-    while (!bad && i < s.length) {
-      val c = s.charAt(i)
-      if (Character.isHighSurrogate(c)) {
-        if (i + 1 < s.length && Character.isLowSurrogate(s.charAt(i + 1))) i += 2
-        else bad = true
-      } else if (Character.isLowSurrogate(c)) bad = true
-      else i += 1
-    }
-    bad
-  }
+  private def hasUnpairedSurrogate(s: String): Boolean = !UnicodeText.isWellFormed(s)
 
   private def foldAsciiChar(c: Char): Char = if (c >= 'A' && c <= 'Z') (c + 32).toChar else c
 
@@ -254,4 +242,70 @@ object IdText {
   /** Whitespace, ISO control, and Unicode space separators are never allowed inside an ID. */
   def isForbiddenChar(c: Char): Boolean =
     Character.isWhitespace(c) || Character.isISOControl(c) || Character.isSpaceChar(c)
+}
+
+/**
+ * Source-specific work identifiers kept on `WorkRecord.externalIds` (work-v2) so that no source
+ * identifier is lost. Identifiers with a dedicated WorkRecord field (DOI, dblp key, OpenAlex work
+ * ID, OMID) are reserved here and must use that field instead.
+ *
+ * `idType` grammar: `[a-z][a-z0-9]*` (lowercase ASCII letters and digits, starting with a letter).
+ * Known types are validated and normalized; any other type must carry a value that is a non-empty
+ * token without whitespace, ISO control, or Unicode space-separator characters.
+ *   - `pmid`: PubMed ID, `[1-9][0-9]{0,9}`. Accepts `https://pubmed.ncbi.nlm.nih.gov/<id>` (also
+ *     http, with an optional trailing `/`) and `pmid:<id>`.
+ *   - `pmcid`: PubMed Central ID, `PMC[1-9][0-9]{0,9}`. Accepts
+ *     `https://www.ncbi.nlm.nih.gov/pmc/articles/<id>` (also http, optional trailing `/`); the
+ *     `PMC` prefix is case-folded to upper case.
+ *   - `mag`: Microsoft Academic Graph ID, `[1-9][0-9]{0,19}`.
+ * Nothing is repaired beyond these documented prefix and case rules.
+ */
+object WorkExternalId {
+  val Pmid = "pmid"
+  val Pmcid = "pmcid"
+  val Mag = "mag"
+
+  /** Types that have a dedicated WorkRecord field and are therefore not allowed here. */
+  val ReservedTypes: Set[String] = Set("doi", "dblp", "openalex", "omid")
+
+  private val TypeGrammar = """[a-z][a-z0-9]*""".r
+  private val PmidGrammar = """[1-9][0-9]{0,9}""".r
+  private val PmcidGrammar = """PMC[1-9][0-9]{0,9}""".r
+  private val MagGrammar = """[1-9][0-9]{0,19}""".r
+  private val PubMedUrl = """(?i)https?://pubmed\.ncbi\.nlm\.nih\.gov/([^/]+)/?""".r
+  private val PmcUrl = """(?i)https?://www\.ncbi\.nlm\.nih\.gov/pmc/articles/([^/]+)/?""".r
+
+  def isValidType(idType: String): Boolean =
+    idType != null && TypeGrammar.pattern.matcher(idType).matches() &&
+      !ReservedTypes.contains(idType)
+
+  /** True when `value` is the canonical form for `idType`. */
+  def isValid(idType: String, value: String): Boolean =
+    isValidType(idType) && value != null &&
+      (idType match {
+        case Pmid => PmidGrammar.pattern.matcher(value).matches()
+        case Pmcid => PmcidGrammar.pattern.matcher(value).matches()
+        case Mag => MagGrammar.pattern.matcher(value).matches()
+        case _ => value.nonEmpty && !value.exists(c => IdText.isForbiddenChar(c))
+      })
+
+  /** Canonical value for `idType`, or `None` when the type is reserved or the value is invalid. */
+  def normalize(idType: String, raw: String): Option[String] =
+    if (raw == null || !isValidType(idType)) None
+    else {
+      val t = raw.trim
+      val candidate = idType match {
+        case Pmid =>
+          val m = PubMedUrl.pattern.matcher(t)
+          if (m.matches()) m.group(1)
+          else if (t.regionMatches(true, 0, "pmid:", 0, 5)) t.substring(5)
+          else t
+        case Pmcid =>
+          val m = PmcUrl.pattern.matcher(t)
+          val bare = if (m.matches()) m.group(1) else t
+          if (bare.regionMatches(true, 0, "PMC", 0, 3)) "PMC" + bare.substring(3) else bare
+        case _ => t
+      }
+      Some(candidate).filter(isValid(idType, _))
+    }
 }

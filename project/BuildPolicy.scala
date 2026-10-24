@@ -240,6 +240,42 @@ object BuildPolicy {
     errors.result()
   }
 
+  /** The Scala library that sbt declares for a Scala 3 project (scala3-library, Versions.scala). */
+  private def isAutoScalaLibrary(m: ModuleID): Boolean =
+    m.organization == "org.scala-lang" && baseName(m.name) == "scala3-library" &&
+      m.revision == Versions.scala
+
+  /**
+   * Cross-module test projects (tests/) declare Test-scope dependencies only, so nothing they add
+   * can reach a compile or runtime classpath (and no project depends on them; see checkGraph). A
+   * test project that runs Hadoop jobs (adversarialTests) declares Hadoop itself, because the
+   * hadoop module's Provided jars do not propagate; those declarations must use the ledger versions
+   * that the module compiles against and EMR runs (Versions.hadoop, Versions.spark), and an SLF4J
+   * binding must be Versions.slf4jHadoop, the line of the slf4j-api that Hadoop resolves.
+   */
+  def checkTestProjectDependencies(byProject: Map[String, Seq[ModuleID]]): Seq[String] =
+    byProject.toSeq.filter { case (p, _) => testProjects.contains(p) }.flatMap { case (p, mods) =>
+      mods.flatMap { m =>
+        val id = s"${m.organization}:${m.name}:${m.revision}"
+        val scope = scopeOf(m)
+        val scopeError =
+          // The Scala library that sbt adds to every project (autoScalaLibrary) is exempt.
+          if (scope != "test" && !isAutoScalaLibrary(m))
+            Seq(s"$p: test project dependency $id must be Test scope, found '$scope'")
+          else Nil
+        val expected =
+          if (m.organization == "org.apache.hadoop") Some(Versions.hadoop)
+          else if (m.organization == "org.apache.spark") Some(Versions.spark)
+          else if (loggingImpls.exists(_.matches(m)) && m.organization == "org.slf4j")
+            Some(Versions.slf4jHadoop)
+          else None
+        val versionError = expected.filter(_ != m.revision).map { v =>
+          s"$p: $id must use the ledger version $v that the production module uses"
+        }
+        scopeError ++ versionError
+      }
+    }
+
   /**
    * Resolved (transitive) classpaths that each artifact bundles must not contain Hadoop or Spark:
    * the job jars (EMR supplies both) and the service image (CLAUDE.md rule 3).
@@ -250,6 +286,40 @@ object BuildPolicy {
         s"$artifact bundles ${m.organization}:${m.name}:${m.revision} (transitively); Hadoop and Spark must stay Provided by EMR and out of service images"
       }
     }
+
+  /**
+   * EMR job jars bundle no logging implementation or SLF4J binding: the cluster supplies the
+   * logging backend with Hadoop and Spark, and a bundled binding would compete with it. A binding
+   * declared in Test scope (for readable LocalJobRunner failures) never reaches the bundled
+   * (Runtime) classpath; this check fails if one ever does, for example through a Runtime-scope
+   * declaration or a transitive dependency.
+   */
+  def checkJobJarLogging(bundled: Map[String, Seq[ModuleID]]): Seq[String] =
+    bundled.toSeq.filter { case (artifact, _) => jobModules.contains(artifact) }.flatMap {
+      case (artifact, mods) =>
+        mods.filter(m => loggingImpls.exists(_.matches(m))).map { m =>
+          s"$artifact job jar would bundle logging implementation ${m.organization}:${m.name}:${m.revision}; EMR supplies the logging backend, keep bindings in Test scope"
+        }
+    }
+
+  /**
+   * The hadoop project's Test-scope SLF4J binding (slf4j-simple, Versions.slf4jHadoop) must be from
+   * the same SLF4J line as the slf4j-api that Provided Hadoop resolves: SLF4J 1.7 finds bindings
+   * through StaticLoggerBinder and 2.x through ServiceLoader providers, so a mismatched binding is
+   * silently ignored (NOP logging) or drags a different slf4j-api onto the test classpath.
+   * `providedHadoop` holds the non-evicted Provided modules of the hadoop project.
+   */
+  def checkHadoopTestBinding(providedHadoop: Seq[ModuleID]): Seq[String] = {
+    val apis = providedHadoop.filter(m => m.organization == "org.slf4j" && m.name == "slf4j-api")
+    if (apis.isEmpty)
+      Seq(
+        "hadoop: Provided Hadoop no longer resolves org.slf4j:slf4j-api; revisit the Test-scope binding (Versions.slf4jHadoop)"
+      )
+    else
+      apis.filter(_.revision != Versions.slf4jHadoop).map { m =>
+        s"hadoop: Provided Hadoop resolves slf4j-api ${m.revision}, but Versions.slf4jHadoop (Test-scope slf4j-simple) is ${Versions.slf4jHadoop}; they must be equal"
+      }
+  }
 
   /**
    * A job jar must not bundle any artifact that its Provided EMR dependencies (Hadoop or Spark and
@@ -339,6 +409,7 @@ object BuildPolicy {
       "spark" -> Versions.spark,
       "upickle" -> Versions.upickle,
       "slf4j" -> Versions.slf4j,
+      "slf4jHadoop" -> Versions.slf4jHadoop,
       "logback" -> Versions.logback,
       "munit" -> Versions.munit,
       "scalaCollectionCompat" -> Versions.scalaCollectionCompat,

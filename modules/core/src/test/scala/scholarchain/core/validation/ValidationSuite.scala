@@ -229,7 +229,7 @@ class ValidationSuite extends munit.FunSuite {
   // ---- schema versions ----------------------------------------------------------------------
 
   test("unsupported schema versions are rejected") {
-    assertEquals(codes(Work.copy(schemaVersion = "work-v2")), Vector(UnsupportedSchemaVersion))
+    assertEquals(codes(Work.copy(schemaVersion = "work-v9")), Vector(UnsupportedSchemaVersion))
     assertRejects(Edge.copy(schemaVersion = "work-v1"), UnsupportedSchemaVersion)
     assertRejects(Metrics.copy(schemaVersion = ""), UnsupportedSchemaVersion)
     assertRejects(Answer.copy(schemaVersion = "answer-response-v0"), UnsupportedSchemaVersion)
@@ -579,5 +579,164 @@ class ValidationSuite extends munit.FunSuite {
   test("null scan reports nulls nested in collections") {
     val vs = Validator.validate(Team.copy(mentionIds = Vector(Mention1.mentionId, null)))
     assertEquals(vs.map(_.code), Vector(NullField))
+  }
+
+  // ---- ingestion-stage contracts --------------------------------------------------------------
+
+  test("every ingestion fixture is valid") {
+    assertEquals(codes(OpenAlexWork), Vector.empty)
+    assertEquals(codes(ResearcherCandidate), Vector.empty)
+    assertEquals(codes(WorkCandidate), Vector.empty)
+    assertEquals(codes(OrcidProfile), Vector.empty)
+    assertEquals(codes(OpenAlexAuthorProfile), Vector.empty)
+    assertEquals(codes(Citation), Vector.empty)
+    assertEquals(codes(Abstract), Vector.empty)
+    assertEquals(codes(IdGroup), Vector.empty)
+    assertEquals(codes(Reject), Vector.empty)
+  }
+
+  test("missing provenance is rejected for every ingestion record") {
+    assertEquals(codes(ResearcherCandidate.copy(provenance = null)), Vector(MissingProvenance))
+    assertEquals(codes(OrcidProfile.copy(provenance = null)), Vector(MissingProvenance))
+    assertEquals(codes(Citation.copy(provenance = null)), Vector(MissingProvenance))
+    assertEquals(codes(Abstract.copy(provenance = null)), Vector(MissingProvenance))
+    assertEquals(codes(IdGroup.copy(provenance = null)), Vector(MissingProvenance))
+    val noSources = ResearcherCandidate.provenance.copy(sources = Vector.empty)
+    assertRejects(ResearcherCandidate.copy(provenance = noSources), MissingProvenance)
+  }
+
+  test("work-v2: external IDs are validated, canonical, and never reuse a dedicated field") {
+    val ids = OpenAlexWork.externalIds
+    assertRejects(OpenAlexWork.copy(externalIds = ids.reverse), NonCanonicalOrder)
+    assertRejects(OpenAlexWork.copy(externalIds = ids :+ ids.head), DuplicateValue)
+    assertRejects(
+      OpenAlexWork.copy(externalIds = Vector(ExternalId("pmid", "pmid:90000001"))),
+      MalformedId
+    )
+    assertRejects(
+      OpenAlexWork.copy(externalIds = Vector(ExternalId("doi", Doi2))),
+      InvalidValue
+    )
+    assertRejects(OpenAlexWork.copy(abstractTextRef = Some("abstract-1")), InvalidValue)
+    val v1WithIds = OpenAlexWork.copy(schemaVersion = WorkRecord.LegacySchemaVersionV1)
+    assertRejects(v1WithIds, Inconsistent)
+    assertEquals(codes(v1WithIds.copy(externalIds = Vector.empty)), Vector.empty)
+  }
+
+  test("match candidate: sides must be distinct and in canonical order") {
+    val c = ResearcherCandidate
+    assertRejects(c.copy(a = c.b, b = c.a), UnorderedPair)
+    assertRejects(c.copy(b = c.a), SelfPair)
+  }
+
+  test("match candidate: malformed IDs and a wrong candidate ID are rejected") {
+    val c = ResearcherCandidate
+    assertRejects(c.copy(a = c.a.copy(id = "crossref-1")), MalformedId)
+    assertRejects(c.copy(candidateId = "cand-1"), MalformedId)
+    assertRejects(c.copy(candidateId = WorkCandidate.candidateId), IdMismatch)
+    assertRejects(c.copy(blockingPolicyVersion = "blocking-v2"), IdMismatch)
+    assertRejects(c.copy(entityKind = MatchEntityKind.Work), MalformedId)
+  }
+
+  test("match candidate: side consistency, features, block keys, versions") {
+    val c = ResearcherCandidate
+    assertRejects(c.copy(a = c.a.copy(sourceRecordId = "10.5555/other")), Inconsistent)
+    assertRejects(
+      WorkCandidate.copy(a = WorkCandidate.a.copy(workId = WorkId2)),
+      Inconsistent
+    )
+    assertRejects(c.copy(features = Map.empty), EmptyField)
+    assertRejects(c.copy(features = Map("nameExact" -> Double.NaN)), NonFiniteNumber)
+    assertRejects(c.copy(blockKeys = Vector.empty), EmptyField)
+    assertRejects(c.copy(blockKeys = c.blockKeys.reverse), NonCanonicalOrder)
+    assertRejects(c.copy(featurePolicyVersion = "features"), InvalidValue)
+  }
+
+  test("match candidate: provenance must name both sides' records") {
+    val c = ResearcherCandidate
+    val oneSide = c.provenance.copy(sourceRecordIds = Vector(DblpKey1))
+    assertRejects(c.copy(provenance = oneSide), MissingProvenance)
+  }
+
+  test("profile evidence: source, own identifier, and canonical sets") {
+    assertRejects(OrcidProfile.copy(source = SourceType.Dblp), InvalidValue)
+    assertRejects(OrcidProfile.copy(orcid = None), Inconsistent)
+    assertRejects(OrcidProfile.copy(orcid = Some(OrcidInvalid)), MalformedId)
+    assertRejects(OpenAlexAuthorProfile.copy(openAlexAuthorId = Some("W9000000001")), MalformedId)
+    assertRejects(OrcidProfile.copy(workDois = OrcidProfile.workDois.reverse), NonCanonicalOrder)
+    assertRejects(OrcidProfile.copy(workDois = Vector("10.5555/UPPER")), MalformedId)
+    assertRejects(OrcidProfile.copy(normalizedName = " "), EmptyField)
+  }
+
+  test("citation link: OCI, endpoint identifiers, dates and durations") {
+    assertRejects(Citation.copy(oci = "oci:1-2"), MalformedId)
+    val noIds = CitationEndpoint(None, Vector.empty, Vector.empty, Vector.empty, Vector.empty)
+    assertRejects(Citation.copy(cited = noIds), EmptyField)
+    assertRejects(
+      Citation.copy(cited = Citation.cited.copy(workId = Some(WorkId2))),
+      Inconsistent
+    )
+    assertRejects(
+      Citation.copy(citing = Citation.citing.copy(omids = Vector("omid:ra/1"))),
+      MalformedId
+    )
+    assertRejects(Citation.copy(creation = Some("2022-13")), InvalidValue)
+    assertRejects(Citation.copy(timespan = Some("5 years")), InvalidValue)
+    assertRejects(Citation.copy(timespan = Some("P")), InvalidValue)
+    assertEquals(
+      codes(Citation.copy(timespan = Some("-P1Y2M3D"), creation = Some("2022"))),
+      Vector.empty
+    )
+    val foreign = Citation.provenance.copy(sourceRecordIds = Vector("0660000009-0660000010"))
+    assertRejects(Citation.copy(provenance = foreign), MissingProvenance)
+  }
+
+  test("work abstract: the content hash must match the exact text") {
+    assertRejects(Abstract.copy(text = AbstractText + " "), IdMismatch)
+    assertRejects(Abstract.copy(text = ""), EmptyField)
+    assertEquals(OpenAlexWork.abstractTextRef, Some(Abstract.contentHash))
+  }
+
+  test("exact-ID group: key, counts, truncation, members") {
+    assertRejects(IdGroup.copy(idKey = "doi:10.5555/UPPER"), MalformedId)
+    assertRejects(IdGroup.copy(idType = "dblp"), MalformedId)
+    assertRejects(IdGroup.copy(idType = "isbn"), InvalidValue)
+    assertRejects(IdGroup.copy(truncated = false), Inconsistent)
+    assertRejects(IdGroup.copy(memberCount = 1, truncated = false), Inconsistent)
+    assertRejects(IdGroup.copy(members = IdGroup.members.reverse), NonCanonicalOrder)
+    assertRejects(IdGroup.copy(sourceTypes = Vector("crossref")), Inconsistent)
+    assertRejects(IdGroup.copy(conflictTypes = Vector("isbn")), InvalidValue)
+    val m = IdGroup.members.head
+    val noKey = m.copy(ids = Vector(ExternalId("dblp", DblpKey1)))
+    assertRejects(IdGroup.copy(members = Vector(noKey, IdGroup.members(1))), Inconsistent)
+    val badKind = m.copy(recordKind = "author")
+    assertRejects(IdGroup.copy(members = Vector(badKind, IdGroup.members(1))), InvalidValue)
+    val mention = m.copy(recordKind = "mention")
+    assertRejects(IdGroup.copy(members = Vector(mention, IdGroup.members(1))), Inconsistent)
+  }
+
+  test("exact-ID group key function matches the member ID types") {
+    assertEquals(ExactIdGroup.keyOf("doi", Doi1), Some("doi:" + Doi1))
+    assertEquals(ExactIdGroup.keyOf("openalex-work", "W1"), Some("openalex:W1"))
+    assertEquals(ExactIdGroup.keyOf("openalex-author", "A1"), Some("openalex:A1"))
+    assertEquals(ExactIdGroup.keyOf("omid", "omid:br/1"), Some("omid:br/1"))
+    assertEquals(ExactIdGroup.keyOf("orcid", OrcidA), Some("orcid:" + OrcidA))
+    assertEquals(ExactIdGroup.keyOf("orcid", OrcidInvalid), None)
+    assertEquals(ExactIdGroup.keyOf("openalex-work", "A1"), None)
+    assert(ExactIdGroup.isValidKey("openalex", "openalex:A1"))
+    assert(ExactIdGroup.isValidKey("omid", "omid:br/1"))
+    assert(!ExactIdGroup.isValidKey("omid", "omid:ra/1"))
+  }
+
+  test("reject record: flattened provenance and locator grammar") {
+    assertRejects(Reject.copy(runId = "run-1"), MissingProvenance)
+    assertRejects(Reject.copy(snapshot = "2026-13-01"), MissingProvenance)
+    assertRejects(Reject.copy(rawContentHash = "sha256:x"), MissingProvenance)
+    assertRejects(Reject.copy(inputLocator = "offset:12"), MissingProvenance)
+    assertRejects(Reject.copy(producerVersion = "v1"), MissingProvenance)
+    assertRejects(Reject.copy(reasonCode = "no authors"), InvalidValue)
+    assertRejects(Reject.copy(rawLength = -1), InvalidValue)
+    assertEquals(codes(Reject.copy(inputLocator = "line-byte:0")), Vector.empty)
+    assertEquals(codes(Reject.copy(inputLocator = "file", sourceRecordId = None)), Vector.empty)
   }
 }

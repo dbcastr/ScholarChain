@@ -48,6 +48,15 @@ object Versions {
   val logback = "1.5.38"
 
   /**
+   * SLF4J line that Hadoop 3.4.2 ships (its slf4j-api 1.7.36). Used only for the hadoop project's
+   * Test-scope binding org.slf4j:slf4j-simple, so LocalJobRunner failures in tests and in local
+   * `hadoop/run` show their stack traces instead of being dropped by SLF4J's NOP fallback. Must
+   * equal the slf4j-api version that Provided Hadoop resolves (checkBuildPolicy); change it
+   * together with `hadoop`.
+   */
+  val slf4jHadoop = "1.7.36"
+
+  /**
    * Cross-build shim for core (scala.jdk.CollectionConverters and 2.13-style collection APIs on
    * 2.12). Must equal the version that Spark on EMR supplies (spark-core_2.12 3.5.8 declares
    * 2.7.0): the Spark job takes it from EMR, and checkBuildPolicy fails on a mismatch.

@@ -1,0 +1,70 @@
+# ScholarChain Hadoop stage: local bounded-run configuration (configVersion scholarchain-config-v1).
+# Owner: hadoop-engineer. Loaded with core's ConfigLoader; only the `hadoop` section is read.
+#
+# Environment-specific values are placeholders resolved from the environment (no defaults):
+#   SCHOLARCHAIN_HADOOP_INPUT_ROOT   input root, e.g. <repo>/datasets/samples locally, the raw-zone
+#                                    prefix on EMR
+#   SCHOLARCHAIN_HADOOP_OUTPUT_ROOT  output root (a scratch directory locally, a curated-zone
+#                                    prefix on EMR)
+#   SCHOLARCHAIN_DBLP_DTD_DIR        directory holding the DTD named by the dblp DOCTYPE
+#                                    (dblp-2023-06-28.dtd); on EMR the dblp snapshot raw prefix
+#
+# The numbers below are bounded-run values for the repository samples, not tuned production
+# values; EMR values need human approval with a cost estimate.
+configVersion: "scholarchain-config-v1"
+
+hadoop:
+  inputRoot: "${SCHOLARCHAIN_HADOOP_INPUT_ROOT}"
+  outputRoot: "${SCHOLARCHAIN_HADOOP_OUTPUT_ROOT}"
+  dblpDtdDirectory: "${SCHOLARCHAIN_DBLP_DTD_DIR}"
+  # Dataset snapshot dates (datasets/dataset-manifest.yaml). crossref is "TBD-at-retrieval" in the
+  # manifest; the samples were retrieved from the REST API on 2026-10-21, used here.
+  snapshots:
+    dblp: "2026-10-03"
+    openalex: "2026-10-14"
+    orcid: "2025-10-20"
+    crossref: "2026-10-21"
+    opencitations: "2026-09-08"
+  inputs:
+    dblp: ["dblp/*.xml"]
+    openalexWorks: ["openalex/works-linked-to-dblp-sample.jsonl", "openalex/snapshot-*-works-sample.jsonl"]
+    openalexAuthors: ["openalex/snapshot-*-authors-sample.jsonl"]
+    openalexInstitutions: ["openalex/snapshot-*-institutions-sample.jsonl"]
+    openalexSources: ["openalex/snapshot-*-sources-sample.jsonl"]
+    openalexTopics: ["openalex/snapshot-*-topics-sample.jsonl"]
+    crossrefWorks: ["crossref/*.jsonl"]
+    orcidSummaries: ["orcid/summaries-2025/*.xml", "orcid/synthetic/*.xml"]
+    opencitations: ["opencitations/*.jsonl"]
+  dblp:
+    recordElements: [article, inproceedings, proceedings, book, incollection, phdthesis, mastersthesis, www, person, data]
+    retainedRecordTypes: [article, inproceedings, incollection]
+    yearStart: 1936
+    yearEnd: 2026
+    maxRecordBytes: 1048576
+  venuePolicyVersion: "venue-name-v1"
+  teams:
+    sources: [dblp]
+    largeTeamThreshold: 10
+    maxPairExpansionTeamSize: 100
+  blocking:
+    maxBlockSize: 50
+    oversizeSampleMembers: 20
+    titleKeyTokens: 3
+    maxCoauthorContext: 50
+    blockingPolicyVersion: "blocking-v1"
+    featurePolicyVersion: "match-features-v1"
+  identifiers:
+    maxGroupMembers: 1000
+  provenance:
+    maxSourceRecordIds: 100
+  rejects:
+    maxExcerptChars: 2000
+  partitions:
+    normalize: 4
+    identifiers: 2
+    blocking: 4
+    candidates: 2
+    teams: 4
+  mapreduce:
+    intermediateCompressionCodec: "org.apache.hadoop.io.compress.DefaultCodec"
+    outputCompressionCodec: "none"

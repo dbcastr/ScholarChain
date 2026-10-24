@@ -41,6 +41,8 @@ lazy val emrScalaModuleJars =
   taskKey[Seq[File]]("Jars of Scala modules (org.scala-lang.modules) that EMR supplies (Provided).")
 lazy val dockerBuildLocal =
   taskKey[String]("Build the local services image tagged with the Git SHA; returns the tag.")
+lazy val hadoopLocalRunClasspath =
+  taskKey[Classpath]("Classpath of the forked local hadoop/run and hadoop/runMain.")
 lazy val projectFacts =
   settingKey[(String, String, Seq[ModuleID])]("(project id, scalaVersion, libraryDependencies).")
 
@@ -112,9 +114,34 @@ lazy val jvm17Opens = Seq(
   "-Djdk.reflect.useDirectMethodHandle=false"
 )
 
+// slf4j-simple (the hadoop project's Test-scope SLF4J binding) is configured by system properties,
+// so no logging configuration file is needed: WARN and above, to stderr. That level carries
+// LocalJobRunner's job failure stack traces while hiding per-task progress. Override for one
+// session with, for example,
+//   set hadoop/Test/javaOptions += "-Dorg.slf4j.simpleLogger.defaultLogLevel=info"
+lazy val simpleLoggerOpts = Seq(
+  "-Dorg.slf4j.simpleLogger.defaultLogLevel=warn",
+  "-Dorg.slf4j.simpleLogger.logFile=System.err"
+)
+
 lazy val forkedJvmTests = Seq(
   Test / fork := true,
   Test / javaOptions ++= jvm17Opens ++ Seq("-Xmx2g")
+)
+
+// Test runtime for Hadoop LocalJobRunner runs: forked JVM with the Java 17 opens and slf4j-simple
+// configured by system properties. Shared by the hadoop module and the adversarialTests project.
+lazy val hadoopLocalTestSettings = forkedJvmTests ++ Seq(
+  Test / javaOptions ++= simpleLoggerOpts
+)
+
+// Hadoop on a cross-module test classpath. The hadoop module's Hadoop jars are Provided, and Provided
+// dependencies do not propagate through dependsOn, so a test project that runs Hadoop jobs declares
+// them itself, Test scope only, at the same ledger versions (BuildPolicy.checkTestProjectDependencies).
+lazy val hadoopTestDependencies = Seq(
+  "org.apache.hadoop" % "hadoop-client-api" % Versions.hadoop % Test,
+  "org.apache.hadoop" % "hadoop-client-runtime" % Versions.hadoop % Test,
+  "org.slf4j" % "slf4j-simple" % Versions.slf4jHadoop % Test
 )
 
 lazy val assemblyMergeSettings = Seq(
@@ -238,12 +265,39 @@ lazy val core = (projectMatrix in file("modules/core"))
 lazy val hadoop = module("hadoop", "modules/hadoop")
   .dependsOn(core.jvm(Versions.scala))
   .settings(
-    forkedJvmTests,
+    hadoopLocalTestSettings,
     shadedScalaJobAssemblySettings,
     libraryDependencies ++= Seq(
       "org.apache.hadoop" % "hadoop-client-api" % Versions.hadoop % Provided,
-      "org.apache.hadoop" % "hadoop-client-runtime" % Versions.hadoop % Provided
-    )
+      "org.apache.hadoop" % "hadoop-client-runtime" % Versions.hadoop % Provided,
+      // Test-scope SLF4J binding: never bundled in the job jar (checkJobJarLogging, verifyJobJar).
+      "org.slf4j" % "slf4j-simple" % Versions.slf4jHadoop % Test
+    ),
+    // Local driver runs from sbt without an exported classpath, for example
+    //   sbt "hadoop/runMain scholarchain.hadoop.pipeline.PipelineDriver
+    //        -D mapreduce.framework.name=local -D fs.defaultFS=file:///
+    //        --config modules/hadoop/config/hadoop-local-bounded.yaml
+    //        --code-version <sha> --attempt 1"
+    // Forked JVM with the Java 17 opens; working directory is the repository root, so relative
+    // --config paths resolve there; the forked JVM inherits sbt's process variables (the driver's
+    // config placeholders). Classpath: Compile/fullClasspath (which includes Provided Hadoop) plus
+    // the Test-scope slf4j-simple jar. That jar is only on this local run classpath; the job jar
+    // never contains it.
+    Compile / run / fork := true,
+    Compile / run / javaOptions ++= jvm17Opens ++ simpleLoggerOpts ++ Seq("-Xmx2g"),
+    Compile / run / baseDirectory := (ThisBuild / baseDirectory).value,
+    Compile / run / outputStrategy := Some(StdoutOutput),
+    Compile / run / mainClass := Some("scholarchain.hadoop.pipeline.PipelineDriver"),
+    hadoopLocalRunClasspath := (Compile / fullClasspath).value ++
+      (Test / dependencyClasspath).value.filter(
+        _.get(moduleID.key).exists(m => m.organization == "org.slf4j" && m.name == "slf4j-simple")
+      ),
+    Compile / run :=
+      Defaults
+        .runTask(hadoopLocalRunClasspath, Compile / run / mainClass, Compile / run / runner)
+        .evaluated,
+    Compile / runMain :=
+      Defaults.runMainTask(hadoopLocalRunClasspath, Compile / run / runner).evaluated
   )
 
 lazy val entityResolution = module("entityResolution", "modules/entity-resolution")
@@ -320,8 +374,21 @@ lazy val services = module("services", "modules/services")
 // ---------------------------------------------------------------------------------------------
 
 lazy val contractTests = testProject("contractTests", "tests/contracts").dependsOn(allModules: _*)
+// adversarialTests runs Hadoop LocalJobRunner pipelines (src/test/scala-hadoop) next to its plain
+// unit suites (src/test/scala). The whole project gets the hadoop module's test runtime (Hadoop
+// jars in Test scope, forked JVM, Java 17 opens, slf4j-simple): one Test configuration keeps a
+// single `adversarialTests/test` step in `sbt check`, and forking the unit suites too costs one JVM
+// start. scala-hadoop stays a separate source root so that the Hadoop-API-dependent tests are
+// visible as such. Nothing here reaches a job jar or the service image: test projects are depended
+// on by no project (checkGraph) and declare Test scope only (checkTestProjectDependencies).
 lazy val adversarialTests =
-  testProject("adversarialTests", "tests/adversarial").dependsOn(allModules: _*)
+  testProject("adversarialTests", "tests/adversarial")
+    .dependsOn(allModules: _*)
+    .settings(
+      hadoopLocalTestSettings,
+      libraryDependencies ++= hadoopTestDependencies,
+      Test / unmanagedSourceDirectories += (Test / sourceDirectory).value / "scala-hadoop"
+    )
 lazy val integrationTests =
   testProject("integrationTests", "tests/integration").dependsOn(allModules: _*)
 lazy val endToEndTests = testProject("endToEndTests", "tests/end-to-end").dependsOn(allModules: _*)
@@ -402,8 +469,13 @@ lazy val scholarchain = (project in file("."))
           BuildPolicy.checkGraph(edges) ++
           BuildPolicy.checkEdgeScalaVersions(edges, scalaVersions) ++
           BuildPolicy.checkDependencies(facts.map(f => f._1 -> f._3).toMap) ++
+          BuildPolicy.checkTestProjectDependencies(facts.map(f => f._1 -> f._3).toMap) ++
           BuildPolicy.checkScalaVersions(scalaVersions) ++
           BuildPolicy.checkBundledClasspaths(bundled) ++
+          BuildPolicy.checkJobJarLogging(bundled) ++
+          BuildPolicy.checkHadoopTestBinding(
+            provided("hadoop").collect { case (m, evicted) if !evicted => m }
+          ) ++
           provided.toSeq.flatMap { case (job, p) =>
             BuildPolicy.checkBundledOverlapsProvided(job, bundled(job), p)
           } ++

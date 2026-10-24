@@ -14,13 +14,25 @@ import upickle.default.ReadWriter
 class WireContractSuite extends munit.FunSuite {
 
   private def frozen[A: ReadWriter: Validator](schemaVersion: String, record: A): Unit =
-    test(s"wire example $schemaVersion is frozen and round-trips") {
-      val expected = TestResources.text(s"/scholarchain/core/wire/$schemaVersion.json")
+    frozenAs(schemaVersion, record)
+
+  /** `name` is the file stem: the schema version, optionally with a `-<variant>` suffix. */
+  private def frozenAs[A: ReadWriter: Validator](name: String, record: A): Unit =
+    test(s"wire example $name is frozen and round-trips") {
+      val expected = TestResources.text(s"/scholarchain/core/wire/$name.json")
       assertEquals(CoreJson.encode(record), Right(expected))
       assertEquals(CoreJson.decode[A](expected), Right(record))
     }
 
   frozen(WorkRecord.SchemaVersion, Work)
+  frozenAs("work-v2-openalex", OpenAlexWork)
+  frozen(MatchCandidate.SchemaVersion, ResearcherCandidate)
+  frozenAs("match-candidate-v1-work", WorkCandidate)
+  frozen(ExactIdGroup.SchemaVersion, IdGroup)
+  frozen(ResearcherProfileEvidence.SchemaVersion, OrcidProfile)
+  frozen(CitationLink.SchemaVersion, Citation)
+  frozen(WorkAbstract.SchemaVersion, Abstract)
+  frozen(RejectRecord.SchemaVersion, Reject)
   frozen(CanonicalResearcher.SchemaVersion, Researcher)
   frozen(AuthorshipRecord.SchemaVersion, Authorship)
   frozen(PublicationTeam.SchemaVersion, Team)
@@ -39,7 +51,8 @@ class WireContractSuite extends munit.FunSuite {
   frozen(AnswerResponse.SchemaVersion, Answer)
   frozen(RunManifest.SchemaVersion, Manifest)
 
-  private val workJson = TestResources.text("/scholarchain/core/wire/work-v1.json")
+  private val workJson = TestResources.text("/scholarchain/core/wire/work-v2.json")
+  private val workV1Json = TestResources.text("/scholarchain/core/wire/work-v1.json")
   private def workObj = ujson.read(workJson).obj
 
   private def codes(e: Either[CodecError, ?]): Vector[String] =
@@ -72,6 +85,49 @@ class WireContractSuite extends munit.FunSuite {
     val o = workObj
     o.remove("venueId")
     assert(CoreJson.decode[WorkRecord](ujson.write(o)).isLeft)
+  }
+
+  test("legacy work-v1 (no externalIds key) still decodes, with externalIds empty") {
+    assert(!workV1Json.contains("externalIds"))
+    assertEquals(
+      CoreJson.decode[WorkRecord](workV1Json),
+      Right(Work.copy(schemaVersion = WorkRecord.LegacySchemaVersionV1))
+    )
+  }
+
+  test("work-v2 always writes externalIds, and requires the key on read") {
+    assert(workJson.endsWith(",\"externalIds\":[]}"), workJson)
+    val o = workObj
+    o.remove("externalIds")
+    val r = CoreJson.decode[WorkRecord](ujson.write(o))
+    assertEquals(codes(r), Vector("MALFORMED_JSON"))
+    assert(r.swap.exists(_.violations.head.message.contains("externalIds")), r.toString)
+  }
+
+  test("a work-v1 object carrying an externalIds key is rejected") {
+    val o = ujson.read(workV1Json).obj
+    o("externalIds") = ujson.Arr()
+    assertEquals(codes(CoreJson.decode[WorkRecord](ujson.write(o))), Vector("MALFORMED_JSON"))
+  }
+
+  test("work-v2 external IDs and the abstract reference round-trip in canonical order") {
+    val json = TestResources.text("/scholarchain/core/wire/work-v2-openalex.json")
+    assert(
+      json.contains(
+        "\"externalIds\":[{\"idType\":\"mag\",\"value\":\"9000000001\"},{\"idType\":\"pmid\",\"value\":\"90000001\"}]"
+      ),
+      json
+    )
+    assert(json.contains("\"abstractTextRef\":\"" + Abstract.contentHash + "\""), json)
+  }
+
+  test("candidate features are written with sorted keys; block keys are a canonical set") {
+    val json = TestResources.text("/scholarchain/core/wire/match-candidate-v1.json")
+    assert(
+      json.contains("\"features\":{\"coauthorJaccard\":0.5,\"nameExact\":1,\"yearGap\":0}"),
+      json
+    )
+    assert(json.contains("\"blockKeys\":[\"R|ilsa|v\",\"R|varnquist|i\"]"), json)
   }
 
   test("unknown keys are rejected") {
@@ -131,7 +187,7 @@ class WireContractSuite extends munit.FunSuite {
 
   test("an unsupported schema version is reported as such before the typed read") {
     val o = workObj
-    o("schemaVersion") = ujson.Str("work-v2")
+    o("schemaVersion") = ujson.Str("work-v9")
     o("someFutureField") = ujson.Num(1)
     assertEquals(
       codes(CoreJson.decode[WorkRecord](ujson.write(o))),
@@ -254,7 +310,6 @@ class WireContractSuite extends munit.FunSuite {
 
   test("every versioned record declares exactly its own schema version as supported") {
     val declared = Vector(
-      WorkRecord.SupportedSchemaVersions -> "work-v1",
       AuthorMention.SupportedSchemaVersions -> "author-mention-v1",
       CanonicalResearcher.SupportedSchemaVersions -> "canonical-researcher-v1",
       AuthorshipRecord.SupportedSchemaVersions -> "authorship-v1",
@@ -273,6 +328,20 @@ class WireContractSuite extends munit.FunSuite {
       QueryPlan.SupportedSchemaVersions -> "query-plan-v1",
       AnswerResponse.SupportedSchemaVersions -> "answer-response-v1",
       RunManifest.SupportedSchemaVersions -> "run-manifest-v1"
+    )
+    declared.foreach { case (set, v) => assertEquals(set, Set(v)) }
+  }
+
+  test("ingestion contracts declare their frozen schema versions") {
+    assertEquals(WorkRecord.SchemaVersion, "work-v2")
+    assertEquals(WorkRecord.SupportedSchemaVersions, Set("work-v1", "work-v2"))
+    val declared = Vector(
+      MatchCandidate.SupportedSchemaVersions -> "match-candidate-v1",
+      ExactIdGroup.SupportedSchemaVersions -> "exact-id-group-v1",
+      ResearcherProfileEvidence.SupportedSchemaVersions -> "researcher-profile-evidence-v1",
+      CitationLink.SupportedSchemaVersions -> "citation-link-v1",
+      WorkAbstract.SupportedSchemaVersions -> "work-abstract-v1",
+      RejectRecord.SupportedSchemaVersions -> "reject-record-v1"
     )
     declared.foreach { case (set, v) => assertEquals(set, Set(v)) }
   }

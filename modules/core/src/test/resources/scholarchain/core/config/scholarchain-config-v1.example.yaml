@@ -4,7 +4,8 @@
 # evaluated values.
 #
 # Environment-specific values must be ${SCHOLARCHAIN_...} placeholders; literals are rejected for
-# application.*, storage.*, neptune.endpoint, s3Vectors.vectorBucket, and models.*.
+# application.*, storage.*, neptune.endpoint, s3Vectors.vectorBucket, models.*, and
+# hadoop.inputRoot, hadoop.outputRoot, hadoop.dblpDtdDirectory.
 configVersion: "scholarchain-config-v1"
 
 application:
@@ -71,3 +72,57 @@ operations:
   synchronousDeadlineMs: 15000
   maxWorkflowRetries: 2
   maxConcurrentLlmCalls: 8
+
+hadoop:
+  inputRoot: "${SCHOLARCHAIN_HADOOP_INPUT_ROOT}"
+  outputRoot: "${SCHOLARCHAIN_HADOOP_OUTPUT_ROOT}"
+  dblpDtdDirectory: "${SCHOLARCHAIN_DBLP_DTD_DIR}"
+  snapshots:
+    dblp: "2026-10-03"
+    openalex: "2026-10-14"
+    orcid: "2025-10-20"
+    crossref: "2026-10-21"
+    opencitations: "2026-09-08"
+  inputs:
+    dblp: ["dblp/*.xml"]
+    openalexWorks: ["openalex/*-works-sample.jsonl"]
+    openalexAuthors: ["openalex/*-authors-sample.jsonl"]
+    openalexInstitutions: []
+    openalexSources: []
+    openalexTopics: []
+    crossrefWorks: ["crossref/*.jsonl"]
+    orcidSummaries: ["orcid/*/*.xml"]
+    opencitations: ["opencitations/*.jsonl"]
+  dblp:
+    recordElements: [article, inproceedings, proceedings, book, incollection, phdthesis, mastersthesis, www, person, data]
+    retainedRecordTypes: [article, inproceedings, incollection]
+    yearStart: 1936
+    yearEnd: 2026
+    maxRecordBytes: 1048576
+  venuePolicyVersion: "venue-name-v1"
+  teams:
+    sources: [dblp]
+    largeTeamThreshold: 10
+    maxPairExpansionTeamSize: 100
+  blocking:
+    maxBlockSize: 50
+    oversizeSampleMembers: 20
+    titleKeyTokens: 3
+    maxCoauthorContext: 50
+    blockingPolicyVersion: "blocking-v1"
+    featurePolicyVersion: "match-features-v1"
+  identifiers:
+    maxGroupMembers: 1000
+  provenance:
+    maxSourceRecordIds: 100
+  rejects:
+    maxExcerptChars: 2000
+  partitions:
+    normalize: 4
+    identifiers: 2
+    blocking: 4
+    candidates: 2
+    teams: 4
+  mapreduce:
+    intermediateCompressionCodec: "org.apache.hadoop.io.compress.DefaultCodec"
+    outputCompressionCodec: "none"

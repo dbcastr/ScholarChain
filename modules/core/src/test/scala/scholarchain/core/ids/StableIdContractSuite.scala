@@ -400,4 +400,90 @@ class StableIdContractSuite extends munit.FunSuite {
     assert(TopicId.isValid("openalex:T5"))
     assert(!TopicId.isValid("openalex:K5"))
   }
+
+  // ---- match candidates (match-candidate-v1) ------------------------------------------------
+
+  private val CandDblpRecord = "journals/scholarchain-synthetic/VarnquistQO21"
+  private val CandDoi = "10.5555/scholarchain-synthetic.0001"
+  private val SideMentionDblp = s"mention:dblp:$CandDblpRecord#1|dblp|$CandDblpRecord"
+  private val SideMentionCrossref = s"mention:crossref:$CandDoi#1|crossref|$CandDoi"
+  private val SideWorkDblp = s"doi:$CandDoi|dblp|$CandDblpRecord"
+  private val SideWorkCrossref = s"doi:$CandDoi|crossref|$CandDoi"
+  private val CandResearcherKnown =
+    "cand-01aa08bfef7dc08772dae203ddabe414fbf021c4990a9f412a4c7f684b0a5472"
+  private val CandWorkKnown =
+    "cand-53adc665881f5efa6a1062145e2c7ed8c5c674b917a0e88728a2a7192840c10d"
+  private val CandBlockingV2Known =
+    "cand-7b364a132a5deb8ed74429d3bfeee5e67174564d98082aba2210c62fcdd98ea7"
+
+  test("match candidate ID known answers, independent of side order") {
+    import scholarchain.core.model.MatchEntityKind.{Researcher, Work}
+    assertEquals(
+      right(MatchCandidateId.of(Researcher, SideMentionDblp, SideMentionCrossref, "blocking-v1")),
+      CandResearcherKnown
+    )
+    assertEquals(
+      right(MatchCandidateId.of(Researcher, SideMentionCrossref, SideMentionDblp, "blocking-v1")),
+      CandResearcherKnown
+    )
+    assertEquals(
+      right(MatchCandidateId.of(Work, SideWorkDblp, SideWorkCrossref, "blocking-v1")),
+      CandWorkKnown
+    )
+    assertEquals(
+      right(MatchCandidateId.of(Researcher, SideMentionDblp, SideMentionCrossref, "blocking-v2")),
+      CandBlockingV2Known
+    )
+  }
+
+  test("match candidate ID formula is frozen: tag, kind, ordered side keys, blocking policy") {
+    assertEquals(MatchCandidateId.DomainTag, "scholarchain:match-candidate:v1")
+    assertEquals(MatchCandidateId.Prefix, "cand-")
+    assert(IdOrdering.compare(SideMentionCrossref, SideMentionDblp) < 0)
+    assertEquals(
+      CandResearcherKnown,
+      "cand-" + Hashing.digest(
+        "scholarchain:match-candidate:v1",
+        Vector(
+          Hashing.str("RESEARCHER"),
+          Hashing.str(SideMentionCrossref),
+          Hashing.str(SideMentionDblp),
+          Hashing.str("blocking-v1")
+        )
+      )
+    )
+  }
+
+  test("match candidate side key is <id>|<source>|<sourceRecordId>; the ID ignores features") {
+    import scholarchain.core.model.{CandidateRef, MatchCandidate, MatchEntityKind}
+    assertEquals(CandidateRef.key(Fixtures.SideDblpMention), SideMentionDblp)
+    assertEquals(CandidateRef.key(Fixtures.SideCrossrefWork), SideWorkCrossref)
+    assertEquals(Fixtures.ResearcherCandidate.candidateId, CandResearcherKnown)
+    assertEquals(Fixtures.WorkCandidate.candidateId, CandWorkKnown)
+    val refeaturized = right(
+      MatchCandidate.create(
+        MatchEntityKind.Researcher,
+        Fixtures.SideCrossrefMention,
+        Fixtures.SideDblpMention,
+        Map("other" -> 2.0),
+        Vector("R|x|y"),
+        "blocking-v1",
+        "match-features-v2",
+        Fixtures.CandidateProvenance
+      )
+    )
+    assertEquals(refeaturized.candidateId, CandResearcherKnown)
+  }
+
+  test("match candidate ID rejects self-pairs, empty sides, and bad policy versions") {
+    import scholarchain.core.model.MatchEntityKind.Researcher
+    assert(MatchCandidateId.of(Researcher, SideMentionDblp, SideMentionDblp, "blocking-v1").isLeft)
+    assert(MatchCandidateId.of(Researcher, "", SideMentionDblp, "blocking-v1").isLeft)
+    assert(
+      MatchCandidateId.of(Researcher, SideMentionCrossref, SideMentionDblp, "blocking").isLeft
+    )
+    assert(MatchCandidateId.isValid(CandResearcherKnown))
+    assert(!MatchCandidateId.isValid("cand-" + "A" * 64))
+    assert(!MatchCandidateId.isValid("candidate-" + "0" * 64))
+  }
 }

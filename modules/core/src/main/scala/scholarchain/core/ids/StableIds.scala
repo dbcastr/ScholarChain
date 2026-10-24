@@ -1,7 +1,7 @@
 package scholarchain.core.ids
 
 import scholarchain.core.ids.Hashing.{int, opt, seq, str}
-import scholarchain.core.model.{EvidenceType, GraphEdgeType, SourceType}
+import scholarchain.core.model.{EvidenceType, GraphEdgeType, MatchEntityKind, SourceType}
 
 /**
  * Canonical total order on identifiers: lexicographic by Unicode code point (equivalently, by
@@ -401,6 +401,37 @@ object CoauthorEdgeId {
         int(windowEndYear.toLong),
         str(policyVersion)
       )
+    )
+
+  def isValid(id: String): Boolean = Shapes.isPrefixedHash(id, Prefix)
+}
+
+/**
+ * Match candidate IDs: `cand-<hex64>`, SHA-256 over `["scholarchain:match-candidate:v1",
+ * entityKind, keyA, keyB, blockingPolicyVersion]`, where `keyA < keyB` under IdOrdering (the
+ * arguments may be given in either order) and each key is a candidate side key
+ * `<id>|<sourceType>|<sourceRecordId>` (see `CandidateRef.key`). The feature policy version is
+ * deliberately not part of the identity: re-featurizing the same pair under the same blocking
+ * policy keeps the candidate ID.
+ */
+object MatchCandidateId {
+  val Prefix = "cand-"
+  val DomainTag = "scholarchain:match-candidate:v1"
+
+  def of(
+      entityKind: MatchEntityKind,
+      keyX: String,
+      keyY: String,
+      blockingPolicyVersion: String
+  ): Either[String, String] =
+    for {
+      _ <- Shapes.require(keyX != null && keyX.nonEmpty, "empty candidate key")
+      _ <- Shapes.require(keyY != null && keyY.nonEmpty, "empty candidate key")
+      pair <- CoauthorPair.canonical(keyX, keyY).toRight("self-pair")
+      _ <- Shapes.require(VersionLabel.isValid(blockingPolicyVersion), "invalid policy version")
+    } yield Prefix + Hashing.digest(
+      DomainTag,
+      Vector(str(entityKind.wire), str(pair._1), str(pair._2), str(blockingPolicyVersion))
     )
 
   def isValid(id: String): Boolean = Shapes.isPrefixedHash(id, Prefix)

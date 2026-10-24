@@ -115,3 +115,23 @@ print("evidence", ev)
 
 bundle = "bundle-" + h("scholarchain:evidence-bundle:v1", ["qry-example-1", cp_sorted([ev])])
 print("bundle", bundle)
+
+# Match candidate IDs (match-candidate-v1): sides keyed "<id>|<source>|<sourceRecordId>", ordered
+# by code point; the feature policy version is not part of the identity.
+def candidate(kind, key_x, key_y, blocking_policy):
+    a, b = sorted([key_x, key_y])
+    assert a != b
+    return "cand-" + h("scholarchain:match-candidate:v1", [kind, a, b, blocking_policy])
+
+
+DBLP_KEY = "journals/scholarchain-synthetic/VarnquistQO21"
+SYN_DOI = "10.5555/scholarchain-synthetic.0001"
+cand_r_dblp = "mention:dblp:" + DBLP_KEY + "#1|dblp|" + DBLP_KEY
+cand_r_crossref = "mention:crossref:" + SYN_DOI + "#1|crossref|" + SYN_DOI
+print("candidate-researcher", candidate("RESEARCHER", cand_r_dblp, cand_r_crossref, "blocking-v1"))
+cand_w_dblp = "doi:" + SYN_DOI + "|dblp|" + DBLP_KEY
+cand_w_crossref = "doi:" + SYN_DOI + "|crossref|" + SYN_DOI
+print("candidate-work", candidate("WORK", cand_w_dblp, cand_w_crossref, "blocking-v1"))
+print("candidate-researcher-blocking-v2",
+      candidate("RESEARCHER", cand_r_dblp, cand_r_crossref, "blocking-v2"))
+print("content-abstract", content("We study bounded coauthor graphs."))
