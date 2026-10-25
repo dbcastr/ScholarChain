@@ -1,0 +1,2 @@
+phase-04 hadoop-engineer: implement the ScholarChain Hadoop MapReduce pipeline
+a1d38d2398fe88aa942f16b7d6fac53391c29d1f
