@@ -1,4 +1,4 @@
-# Phase 02 human gate: build and repository skeleton
+# Phase 03 human gate: define contracts, configuration, and dataset manifests
 
 ## What I reviewed
 - Reviewed all sample data collected from databases. Also checked all fake sample data created for sake of testing.
@@ -15,7 +15,7 @@
 - Checked sample scripts don't silently download large files,
 
 ## Decisions made in this phase
-- Selected DBLP, OpenAlex, ORCIDm Crossref, and OpenCitations (used mainly for author matching)
+- Selected DBLP, OpenAlex, ORCID Crossref, and OpenCitations (used mainly for author matching)
 
 ## Code
 ACCEPTED. No manual edits. Also accepted repairs.
