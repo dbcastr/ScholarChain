@@ -27,12 +27,12 @@ object BuildPolicy {
   )
 
   /** Cross-built variant projects -> the logical module they build (same sources). */
-  val variants: Map[String, String] = Map("core2_12" -> "core")
+  val variants: Map[String, String] = Map("core2_13" -> "core")
 
   def logical(p: String): String = variants.getOrElse(p, p)
 
-  /** Projects compiled with Versions.scala212. Every other project uses Versions.scala. */
-  val scala212Projects: Set[String] = Set("sparkAnalytics", "core2_12")
+  /** Projects compiled with Versions.scala213. Every other project uses Versions.scala. */
+  val scala213Projects: Set[String] = Set("sparkAnalytics", "core2_13")
 
   /** Runtime modules: must never reach hadoop or sparkAnalytics, directly or transitively. */
   val runtimeModules: Set[String] = Set("storage", "rag", "services")
@@ -122,20 +122,20 @@ object BuildPolicy {
 
   /**
    * The Scala runtime, by origin: the standard library jars (scala-library, scala-reflect) and the
-   * Scala 3 library. Scala platform modules such as org.scala-lang.modules:scala-collection-compat
-   * are ordinary libraries, not the runtime, even though their classes live under `scala/`.
+   * Scala 3 library. Scala platform modules such as org.scala-lang.modules:scala-xml are ordinary
+   * libraries, not the runtime, even though their classes live under `scala/`.
    */
   val scalaRuntimeArtifacts: Set[String] = Set("scala-library", "scala-reflect", "scala3-library_3")
 
   def isScalaRuntime(m: ModuleID): Boolean =
     m.organization == "org.scala-lang" && scalaRuntimeArtifacts.contains(m.name)
 
-  /** Scala platform modules (scala-collection-compat, scala-xml, ...). */
+  /** Scala platform modules (scala-xml, scala-parallel-collections, ...). */
   val scalaModulesOrg = "org.scala-lang.modules"
 
   private val CrossSuffix = """_(2\.1[0-3]|3)$""".r
 
-  /** Artifact name without a Scala cross-version suffix such as `_2.12` or `_3`. */
+  /** Artifact name without a Scala cross-version suffix such as `_2.13` or `_3`. */
   def baseName(name: String): String = CrossSuffix.replaceFirstIn(name, "")
 
   private val ExactVersion = """^[0-9]+(\.[0-9]+)+([.-][0-9A-Za-z]+)*$""".r
@@ -201,7 +201,7 @@ object BuildPolicy {
     errors.result()
   }
 
-  /** Every classpath edge joins two projects with the same Scala version (no 2.12/3 mixing). */
+  /** Every classpath edge joins two projects with the same Scala version (no 2.13/3 mixing). */
   def checkEdgeScalaVersions(
       edges: Map[String, Seq[(String, String)]],
       versions: Map[String, String]
@@ -327,8 +327,8 @@ object BuildPolicy {
    * clash with the cluster's (for example parquet or jackson under Spark). The Scala runtime is
    * handled by checkJobScalaRuntime.
    *
-   * Exception: a Scala platform module (org.scala-lang.modules, for example scala-collection-compat
-   * used by the cross-built core) that EMR's Spark already supplies. The job then relies on EMR's
+   * Exception: a Scala platform module (org.scala-lang.modules, for example scala-xml or
+   * scala-parallel-collections) that EMR's Spark already supplies. The job then relies on EMR's
    * copy: the jar excludes it (assemblyExcludedJars, verified by verifyJobJar), and every version
    * of it in the Provided resolution, including one evicted by a newer version that core asks for,
    * must equal the version the job compiles against, because EMR's version is the one that runs.
@@ -366,8 +366,8 @@ object BuildPolicy {
     provided.filter(_.organization == scalaModulesOrg).map(m => m.organization -> m.name).toSet
 
   /**
-   * Scala runtime handling of job jars: Scala 3 jobs shade their bundled runtime; the Scala 2.12
-   * Spark job bundles no Scala runtime and only `_2.12` artifacts.
+   * Scala runtime handling of job jars: Scala 3 jobs shade their bundled runtime; the Scala 2.13
+   * Spark job bundles no Scala runtime and only `_2.13` artifacts.
    */
   def checkJobScalaRuntime(
       shadesScala: Map[String, Boolean],
@@ -376,35 +376,35 @@ object BuildPolicy {
   ): Seq[String] = {
     val errors = Seq.newBuilder[String]
     shadesScala.foreach { case (p, shades) =>
-      val expected = !scala212Projects.contains(p)
+      val expected = !scala213Projects.contains(p)
       if (shades != expected)
         errors += s"$p job jar: shading of the Scala runtime must be $expected, found $shades"
     }
     if (sparkPackagesScala)
-      errors += "sparkAnalytics job jar must not bundle scala-library (EMR supplies Scala 2.12)"
+      errors += "sparkAnalytics job jar must not bundle scala-library (EMR supplies Scala 2.13)"
     sparkBundled.foreach { m =>
-      val foreignCross = m.name.endsWith("_3") || m.name.endsWith("_2.13")
+      val foreignCross = m.name.endsWith("_3") || m.name.endsWith("_2.12")
       val scala3Runtime = m.organization == "org.scala-lang" && m.name.startsWith("scala3-")
       if (foreignCross || scala3Runtime)
         errors +=
-          s"sparkAnalytics bundles ${m.organization}:${m.name}:${m.revision}, which is not a Scala 2.12 artifact"
+          s"sparkAnalytics bundles ${m.organization}:${m.name}:${m.revision}, which is not a Scala 2.13 artifact"
     }
     errors.result()
   }
 
   def checkScalaVersions(byProject: Map[String, String]): Seq[String] =
     byProject.toSeq.collect {
-      case (p, v) if scala212Projects.contains(p) && v != Versions.scala212 =>
-        s"$p: scalaVersion $v must be Versions.scala212 (${Versions.scala212})"
-      case (p, v) if !scala212Projects.contains(p) && v != Versions.scala =>
-        s"$p: scalaVersion $v must be Scala 3 Versions.scala (${Versions.scala}); only ${scala212Projects.toSeq.sorted.mkString(" and ")} use 2.12"
+      case (p, v) if scala213Projects.contains(p) && v != Versions.scala213 =>
+        s"$p: scalaVersion $v must be Versions.scala213 (${Versions.scala213})"
+      case (p, v) if !scala213Projects.contains(p) && v != Versions.scala =>
+        s"$p: scalaVersion $v must be Scala 3 Versions.scala (${Versions.scala}); only ${scala213Projects.toSeq.sorted.mkString(" and ")} use 2.13"
     }
 
   /** Every ledger entry is an exact release. */
   def checkLedger(): Seq[String] = {
     val entries = Seq(
       "scala" -> Versions.scala,
-      "scala212" -> Versions.scala212,
+      "scala213" -> Versions.scala213,
       "hadoop" -> Versions.hadoop,
       "spark" -> Versions.spark,
       "upickle" -> Versions.upickle,
@@ -412,7 +412,6 @@ object BuildPolicy {
       "slf4jHadoop" -> Versions.slf4jHadoop,
       "logback" -> Versions.logback,
       "munit" -> Versions.munit,
-      "scalaCollectionCompat" -> Versions.scalaCollectionCompat,
       "scalafmt" -> Versions.scalafmt,
       "sbt" -> Versions.sbt
     ) ++ Versions.sbtPlugins.toSeq
@@ -563,9 +562,9 @@ object BuildPolicy {
    * Inspects a built EMR job jar. No Hadoop or Spark classes in any job jar, and no unshaded Scala
    * runtime classes, judged by origin: a class whose path occurs in one of `runtimeJars`
    * (scala-library, scala-reflect, scala3-library on the job's classpath). Shaded (Scala 3) jobs
-   * must carry the renamed runtime; unshaded (Scala 2.12) jobs must carry no shaded runtime and no
+   * must carry the renamed runtime; unshaded (Scala 2.13) jobs must carry no shaded runtime and no
    * class of `emrScalaModuleJars` (Scala platform modules that EMR's Spark supplies). Other
-   * `scala/` classes, for example scala-collection-compat in a job where EMR does not supply it,
+   * `scala/` classes, for example a scala-lang.modules jar in a job where EMR does not supply it,
    * are ordinary bundled library classes. Returns (errors, summary).
    */
   def inspectJobJar(
@@ -598,7 +597,7 @@ object BuildPolicy {
     if (shadesScala && shaded == 0)
       errors += "no scholarchain/shaded/scala/ entries; the Scala 3 runtime was not shaded"
     if (!shadesScala && shaded > 0)
-      errors += s"$shaded shaded Scala entries in a Scala 2.12 job jar (EMR supplies Scala)"
+      errors += s"$shaded shaded Scala entries in a Scala 2.13 job jar (EMR supplies Scala)"
     val summary =
       s"${names.size} entries; Scala runtime classes=$runtime, EMR-supplied Scala module " +
         s"classes=$emrModules, all scala/=$scalaPrefixed, scholarchain/shaded/scala/=$shaded, " +

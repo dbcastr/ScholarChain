@@ -83,9 +83,9 @@ object NullScan {
 /**
  * Finds strings that are not well-formed Unicode (see [[UnicodeText]]) anywhere inside a record
  * tree. Paths use the same `Prefix.index` form as [[NullScan]]; map keys are reported at
- * `path{key}` and values at `path[i]` (the entry's position in IdOrdering of keys, identical on
- * Scala 3 and 2.12, so the path itself never quotes the malformed text). Returns (path, offending
- * UTF-16 index) pairs.
+ * `path{key}` and values at `path[i]` (the entry's position in IdOrdering of keys, which does not
+ * depend on hash-map iteration order and so is the same across compilers and runs, and the path
+ * itself never quotes the malformed text). Returns (path, offending UTF-16 index) pairs.
  */
 object TextScan {
   def find(value: Any, path: String): Vector[(String, Int)] = value match {

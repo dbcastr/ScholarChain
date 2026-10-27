@@ -5,9 +5,10 @@
 // (project/BuildPolicy.scala), which `sbt check` runs.
 //
 // Scala versions: Scala 3 (Versions.scala) everywhere, except the Spark job `sparkAnalytics`,
-// which compiles with Versions.scala212 to match Spark on EMR. `core` is cross-built with
+// which compiles with Versions.scala213 to match Spark on EMR (the application-specific release
+// emr-spark-8.1.0 ships Scala 2.13.17 with Spark 4.1.1-amzn-0). `core` is cross-built with
 // sbt-projectmatrix into two projects over the same sources: `core` (Scala 3, used by every
-// other module) and `core2_12` (Scala 2.12, used only by sparkAnalytics).
+// other module) and `core2_13` (Scala 2.13, used only by sparkAnalytics).
 //
 // Environment input surface: this build reads NO environment variables. Its only external
 // inputs are the `git` and `docker` executables on PATH (used by dockerLocal alone).
@@ -52,8 +53,8 @@ lazy val projectFacts =
 
 // Same strictness intent for both compilers: fixed encoding, Java 17 platform API (-release 17),
 // deprecation, feature and unchecked warnings, unused imports/privates/locals/implicits, discarded
-// values, and every warning fatal. Scala 2.12 always emits Java 8 class files (it rejects -target
-// above 8); those run on the Java 17 EMR runtime, and -release 17 still checks the JDK API used.
+// values, and every warning fatal. Scala 2.13 honours -release 17 (which also sets the bytecode
+// target), so both compilers emit Java 17 class files for the Java 17 EMR runtime.
 def scalacOptionsFor(scalaBinary: String): Seq[String] =
   if (scalaBinary == "3")
     Seq(
@@ -77,12 +78,16 @@ def scalacOptionsFor(scalaBinary: String): Seq[String] =
       "-deprecation",
       "-feature",
       "-unchecked",
-      // Scala 3 compatible syntax where 2.12 supports it (for example `import a.*`) and
-      // migration warnings, which -Xfatal-warnings turns into errors.
+      // Scala 3 compatible syntax where 2.13 supports it (for example `import a.*`) and Scala 3
+      // migration warnings, which -Werror turns into errors. -Xsource:3 is the warning-only
+      // migration mode; -Xsource:3-cross would additionally switch 2.13 to Scala 3 semantics and is
+      // deliberately not used, because the shared core sources must behave identically under both
+      // compilers and any such difference should surface as a warning, not as silent divergence.
       "-Xsource:3",
-      "-Ywarn-unused:imports,privates,locals,implicits",
-      "-Ywarn-value-discard",
-      "-Xfatal-warnings"
+      // 2.13 spellings of the 2.12 -Ywarn-*/-Xfatal-warnings flags: same categories, same strictness.
+      "-Wunused:imports,privates,locals,implicits",
+      "-Wvalue-discard",
+      "-Werror"
     )
 
 lazy val commonSettings = Seq(
@@ -93,7 +98,7 @@ lazy val commonSettings = Seq(
   projectFacts := ((thisProject.value.id, scalaVersion.value, libraryDependencies.value))
 )
 
-// Spark 3.5 and Hadoop local runners on Java 17 need these module openings
+// Spark 4.1 and Hadoop local runners on Java 17 need these module openings
 // (the list Spark itself applies via JavaModuleOptions).
 lazy val jvm17Opens = Seq(
   "-XX:+IgnoreUnrecognizedVMOptions",
@@ -196,8 +201,11 @@ lazy val jobAssemblyBase = assemblyMergeSettings ++ Seq(
 )
 
 // Scala 3 jobs (hadoop, entityResolution): the bundled Scala 3 runtime (scala3-library and
-// scala-library 2.13) is shaded so it cannot clash with the Scala 2.12 runtime that EMR puts on
-// the classpath.
+// scala-library 2.13.x) is shaded so it cannot clash with the Scala 2.13.17 runtime that EMR puts
+// on the classpath. EMR's Scala is now the same binary version as the one Scala 3 bundles, so the
+// two scala-library jars differ only by patch level and would silently shadow each other: shading
+// is what keeps the cluster's copy authoritative for Spark and the bundled copy authoritative for
+// this job's Scala 3 code.
 lazy val shadedScalaJobAssemblySettings = jobAssemblyBase ++ Seq(
   jobJarShadesScala := true,
   assembly / assemblyShadeRules := Seq(
@@ -205,10 +213,11 @@ lazy val shadedScalaJobAssemblySettings = jobAssemblyBase ++ Seq(
   )
 )
 
-// Scala 2.12 Spark job: EMR supplies the Scala 2.12 runtime with Spark, so the jar bundles no
+// Scala 2.13 Spark job: EMR supplies the Scala 2.13 runtime with Spark, so the jar bundles no
 // scala-library and applies no shading. Scala platform modules that Spark also supplies (for
-// example scala-collection-compat, used by core2_12) are taken from EMR and not bundled; their
-// versions must match (BuildPolicy.checkBundledOverlapsProvided).
+// example scala-xml and scala-parallel-collections, which spark-core_2.13 4.1.1 depends on) are
+// taken from EMR and not bundled; their versions must match
+// (BuildPolicy.checkBundledOverlapsProvided).
 lazy val sparkJobAssemblySettings = jobAssemblyBase ++ Seq(
   jobJarShadesScala := false,
   assemblyPackageScala / assembleArtifact := false,
@@ -233,7 +242,7 @@ def testProject(id: String, dir: String): Project =
   )
 
 // Cross-module test projects are Scala 3, so they see the Scala 3 modules. sparkAnalytics and
-// core2_12 are Scala 2.12 and cannot share a classpath with Scala 3 code; Spark outputs are tested
+// core2_13 are Scala 2.13 and cannot share a classpath with Scala 3 code; Spark outputs are tested
 // across modules through their versioned data contracts instead.
 lazy val allModules: Seq[ClasspathDep[ProjectReference]] =
   Seq[ProjectReference](core.jvm(Versions.scala), hadoop, entityResolution, storage, rag, services)
@@ -243,24 +252,21 @@ lazy val allModules: Seq[ClasspathDep[ProjectReference]] =
 // Production modules (edges exactly as in CLAUDE.md)
 // ---------------------------------------------------------------------------------------------
 
-// Cross-built: project `core` (Scala 3) and project `core2_12` (Scala 2.12).
+// Cross-built: project `core` (Scala 3) and project `core2_13` (Scala 2.13).
 // Shared sources (src/{main,test}/scala) must compile under both compilers and are formatted with
-// the scala212source3 dialect. Version-specific sources go in src/{main,test}/scala-3 (core only,
-// scala3 dialect) and src/{main,test}/scala-2.12 (core2_12 only); see .scalafmt.conf.
-// scala-collection-compat is the standard cross-build shim (for example
-// scala.jdk.CollectionConverters on 2.12). Its version equals the one EMR's Spark supplies, so the
-// Spark job takes it from EMR. defaultAxes keeps the Scala 3 row's id plain `core` (the CLAUDE.md
-// name); the 2.12 row gets the suffix `2_12`.
+// the scala213source3 dialect. Version-specific sources go in src/{main,test}/scala-3 (core only,
+// scala3 dialect) and src/{main,test}/scala-2.13 (core2_13 only); see .scalafmt.conf.
+// No cross-build shim is needed: the 2.13 standard library already supplies
+// scala.jdk.CollectionConverters and the 2.13 collection API that the Scala 3 row uses, so neither
+// row depends on scala-collection-compat. defaultAxes keeps the Scala 3 row's id plain `core` (the
+// name used in the module table); the 2.13 row gets the suffix `2_13`.
 lazy val core = (projectMatrix in file("modules/core"))
   .defaultAxes(VirtualAxis.jvm, VirtualAxis.scalaABIVersion(Versions.scala))
   .settings(
     commonSettings,
-    libraryDependencies ++= Seq(
-      "com.lihaoyi" %% "upickle" % Versions.upickle,
-      "org.scala-lang.modules" %% "scala-collection-compat" % Versions.scalaCollectionCompat
-    )
+    libraryDependencies += "com.lihaoyi" %% "upickle" % Versions.upickle
   )
-  .jvmPlatform(scalaVersions = Seq(Versions.scala, Versions.scala212))
+  .jvmPlatform(scalaVersions = Seq(Versions.scala, Versions.scala213))
 
 lazy val hadoop = module("hadoop", "modules/hadoop")
   .dependsOn(core.jvm(Versions.scala))
@@ -305,9 +311,9 @@ lazy val entityResolution = module("entityResolution", "modules/entity-resolutio
   .settings(shadedScalaJobAssemblySettings)
 
 lazy val sparkAnalytics = module("sparkAnalytics", "modules/spark")
-  .dependsOn(core.jvm(Versions.scala212))
+  .dependsOn(core.jvm(Versions.scala213))
   .settings(
-    scalaVersion := Versions.scala212,
+    scalaVersion := Versions.scala213,
     forkedJvmTests,
     sparkJobAssemblySettings,
     libraryDependencies += "org.apache.spark" %% "spark-sql" % Versions.spark % Provided
@@ -499,7 +505,7 @@ lazy val scholarchain = (project in file("."))
 
 // ---------------------------------------------------------------------------------------------
 // Aliases. A failing step aborts the alias, so markTestRun runs only when all earlier steps pass.
-// The root aggregate covers core (Scala 3), core2_12, sparkAnalytics (Scala 2.12), the other
+// The root aggregate covers core (Scala 3), core2_13, sparkAnalytics (Scala 2.13), the other
 // modules, and adversarialTests.
 // ---------------------------------------------------------------------------------------------
 

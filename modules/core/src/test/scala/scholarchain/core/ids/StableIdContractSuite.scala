@@ -8,7 +8,7 @@ import scholarchain.core.model.{EvidenceType, GraphEdgeType, SourceType}
  * Frozen stable-ID formulas. Every expected ID below was computed by the independent Python oracle
  * (src/test/resources/scholarchain/core/stable-id-oracle.py); a change to any formula, field order,
  * separator, encoding, or hex case fails this suite. The same suite runs under Scala 3 (Hadoop,
- * runtime) and Scala 2.12 (Spark).
+ * runtime) and Scala 2.13 (Spark).
  */
 class StableIdContractSuite extends munit.FunSuite {
   private val A = "orcid:0000-0000-0000-001X"

@@ -5,7 +5,7 @@ import upickle.default.{readwriter, ReadWriter}
 /**
  * Closed vocabularies. Each value has one frozen wire string; decoding an unknown string fails.
  * Implemented as sealed classes with case objects so the same source compiles for Scala 3 and Scala
- * 2.12.
+ * 2.13.
  */
 trait WireValue {
   def wire: String

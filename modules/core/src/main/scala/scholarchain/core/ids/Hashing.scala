@@ -4,7 +4,7 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 
 /**
- * Byte-exact hashing primitives shared by Hadoop (Scala 3), Spark (Scala 2.12), and the runtime.
+ * Byte-exact hashing primitives shared by Hadoop (Scala 3), Spark (Scala 2.13), and the runtime.
  *
  * Preimage encoding (frozen by known-answer tests in HashingContractSuite):
  *   - Each field is a string. Its UTF-8 bytes are written as `<decimal byte length>:<bytes>`. There

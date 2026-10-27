@@ -8,8 +8,8 @@ import upickle.default.{read, readwriter, write, ReadWriter, Reader, Writer}
 
 /**
  * Codecs for map-valued fields. Maps are written as JSON objects with keys sorted by IdOrdering, so
- * the bytes are identical under Scala 3 and Scala 2.12 (whose hash-map iteration orders differ).
- * Record companions import these explicitly.
+ * the bytes never depend on hash-map iteration order and stay identical across compilers, JVM
+ * runtimes, and runs. Record companions import these explicitly.
  */
 object MapCodecs {
   implicit val sortedStringMapRW: ReadWriter[Map[String, String]] =

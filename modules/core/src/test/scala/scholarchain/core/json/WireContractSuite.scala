@@ -9,7 +9,7 @@ import upickle.default.ReadWriter
 /**
  * Frozen JSON wire examples (src/test/resources/scholarchain/core/wire/<schemaVersion>.json). The
  * encoder must reproduce each file byte for byte and the decoder must read it back to the same
- * record, under both Scala 3 and Scala 2.12.
+ * record, under both Scala 3 and Scala 2.13.
  */
 class WireContractSuite extends munit.FunSuite {
 

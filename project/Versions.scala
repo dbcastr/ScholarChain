@@ -23,24 +23,29 @@
 object Versions {
 
   // Language and bytecode target.
-  /** Scala 3 LTS line: every project except the Spark job and the 2.12 variant of core. */
+  /** Scala 3 LTS line: every project except the Spark job and the 2.13 variant of core. */
   val scala = "3.3.8"
 
   /**
-   * Scala 2.12 for the Spark job (sparkAnalytics) and the 2.12 cross-build of core. Must equal the
-   * Scala version of Spark on the target EMR release (emr-7.14.0 ships Scala 2.12.18).
+   * Scala 2.13 for the Spark job (sparkAnalytics) and the 2.13 cross-build of core. Must equal the
+   * Scala version of Spark on the target EMR release: the application-specific release
+   * emr-spark-8.1.0 (LTS, first released 2026-09-08) ships Scala 2.13.17 with Spark 4.1.1-amzn-0.
    */
-  val scala212 = "2.12.18"
+  val scala213 = "2.13.17"
 
-  /** Java release targeted by scalac and javac (EMR 7.x default runtime and the service image). */
+  /**
+   * Java release targeted by scalac and javac. emr-spark-8.1.0 defaults to Amazon Corretto 17 for
+   * both Spark (17, 21 available) and Hadoop (17, 11, 8 available); the service image is the same.
+   */
   val javaRelease = "17"
 
-  // EMR-supplied runtime (Provided scope). Matched to Amazon EMR release emr-7.14.0:
-  // Hadoop 3.4.2-amzn, Spark 3.5.8-amzn (built for Scala 2.12.18 on the cluster).
+  // EMR-supplied runtime (Provided scope). Matched to the Amazon EMR application-specific release
+  // emr-spark-8.1.0: Hadoop 3.4.2-amzn-3, Spark 4.1.1-amzn-0, built for Scala 2.13.17 on the
+  // cluster. The community coordinates below are the base versions of those -amzn builds.
   val hadoop = "3.4.2"
-  val spark = "3.5.8"
+  val spark = "4.1.1"
 
-  // Single JSON library for the whole codebase (published for Scala 3 and 2.12).
+  // Single JSON library for the whole codebase (published for Scala 3 and 2.13).
   val upickle = "4.4.3"
 
   // Logging: API at compile scope, implementation at Runtime scope only.
@@ -56,14 +61,7 @@ object Versions {
    */
   val slf4jHadoop = "1.7.36"
 
-  /**
-   * Cross-build shim for core (scala.jdk.CollectionConverters and 2.13-style collection APIs on
-   * 2.12). Must equal the version that Spark on EMR supplies (spark-core_2.12 3.5.8 declares
-   * 2.7.0): the Spark job takes it from EMR, and checkBuildPolicy fails on a mismatch.
-   */
-  val scalaCollectionCompat = "2.7.0"
-
-  // Single test framework (published for Scala 3 and 2.12).
+  // Single test framework (published for Scala 3 and 2.13).
   val munit = "1.3.6"
 
   // scalafmt-core used by sbt-scalafmt (mirrored in .scalafmt.conf).
