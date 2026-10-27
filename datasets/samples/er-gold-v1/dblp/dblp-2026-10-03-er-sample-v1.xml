@@ -1,0 +1,512 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<!DOCTYPE dblp SYSTEM "dblp-2023-06-28.dtd">
+<dblp>
+<incollection mdate="2017-07-12" key="reference/crypt/Stiglic05e" publtype="encyclopedia">
+<author>Anton Stiglic</author>
+<title>Probabilistic Primality Test.</title>
+<year>2005</year>
+<booktitle>Encyclopedia of Cryptography and Security</booktitle>
+<ee>https://doi.org/10.1007/0-387-23483-7_318</ee>
+<crossref>reference/crypt/2005</crossref>
+<url>db/reference/crypt/crypt2005.html#Stiglic05e</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/crypt/Smid05" publtype="encyclopedia">
+<author>Miles E. Smid</author>
+<title>Key escrow.</title>
+<year>2005</year>
+<booktitle>Encyclopedia of Cryptography and Security</booktitle>
+<ee>https://doi.org/10.1007/0-387-23483-7_221</ee>
+<crossref>reference/crypt/2005</crossref>
+<url>db/reference/crypt/crypt2005.html#Smid05</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/crypt/Brose11" publtype="encyclopedia">
+<author>Gerald Brose</author>
+<title>Access Control.</title>
+<pages>2-7</pages>
+<year>2011</year>
+<booktitle>Encyclopedia of Cryptography and Security (2nd Ed.)</booktitle>
+<ee>https://doi.org/10.1007/978-1-4419-5906-5_179</ee>
+<crossref>reference/crypt/2011</crossref>
+<url>db/reference/crypt/crypt2011.html#Brose11</url>
+<cite>journals/pieee/SaltzerS75</cite>
+<cite>conf/sp/ClarkW87</cite>
+<cite>conf/sp/BrewerN89</cite>
+<cite>journals/csur/Landwehr81</cite>
+<cite>journals/sigops/Lampson74</cite>
+<cite>journals/cacm/HarrisonRU76</cite>
+<cite>journals/tods/GriffithsW76</cite>
+<cite>journals/tods/Fagin78</cite>
+<cite>journals/tocs/LampsonABW92</cite>
+<cite>journals/cacm/DennisH66</cite>
+<cite>journals/cacm/Fabry74</cite>
+<cite>journals/csur/Linden76</cite>
+<cite>...</cite>
+<cite>...</cite>
+<cite>journals/computer/SandhuCFY96</cite>
+<cite>journals/computer/Sandhu93</cite>
+<cite>...</cite>
+<cite>...</cite>
+<cite>journals/cacm/Denning76</cite>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/crypt/Sunar05c" publtype="encyclopedia">
+<author>Berk Sunar</author>
+<title>Multiprecision Squaring.</title>
+<year>2005</year>
+<booktitle>Encyclopedia of Cryptography and Security</booktitle>
+<ee>https://doi.org/10.1007/0-387-23483-7_268</ee>
+<crossref>reference/crypt/2005</crossref>
+<url>db/reference/crypt/crypt2005.html#Sunar05c</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/crypt/Adams05w" publtype="encyclopedia">
+<author>Carlisle Adams</author>
+<title>User Authentication.</title>
+<year>2005</year>
+<booktitle>Encyclopedia of Cryptography and Security</booktitle>
+<ee>https://doi.org/10.1007/0-387-23483-7_450</ee>
+<crossref>reference/crypt/2005</crossref>
+<url>db/reference/crypt/crypt2005.html#Adams05w</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/crypt/Kaliski05e" publtype="encyclopedia">
+<author>Burton S. Kaliski Jr.</author>
+<title>Decryption Exponent.</title>
+<year>2005</year>
+<booktitle>Encyclopedia of Cryptography and Security</booktitle>
+<ee>https://doi.org/10.1007/0-387-23483-7_100</ee>
+<crossref>reference/crypt/2005</crossref>
+<url>db/reference/crypt/crypt2005.html#Kaliski05e</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/vdt/Young12" publtype="encyclopedia">
+<author>Ross Young</author>
+<title>Display Market Forecasting.</title>
+<pages>2483-2489</pages>
+<year>2012</year>
+<booktitle>Handbook of Visual Display Technology</booktitle>
+<ee>https://doi.org/10.1007/978-3-540-79567-4_153</ee>
+<crossref>reference/vdt/2012</crossref>
+<url>db/reference/vdt/vdt2012.html#Young12</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/tf/Chuvakin11a" publtype="encyclopedia">
+<author>Anton Chuvakin</author>
+<title>Honeypots and Honeynets.</title>
+<year>2011</year>
+<booktitle>Encyclopedia of Information Assurance</booktitle>
+<ee>https://doi.org/10.1081/E-EIA-120046841</ee>
+<crossref>reference/tf/2011eia</crossref>
+<url>db/reference/tf/eia2011.html#Chuvakin11a</url>
+</incollection>
+<incollection mdate="2020-10-26" key="reference/med/ChakiP13" publtype="encyclopedia">
+<author orcid="0000-0003-1804-8590">Jyotismita Chaki</author>
+<author>Ranjan Parekh</author>
+<title>Automated Classification of Echo-Cardiography Images Using Texture Analysis Methods.</title>
+<pages>121-143</pages>
+<year>2013</year>
+<booktitle>Handbook of Medical and Healthcare Technologies</booktitle>
+<ee>https://doi.org/10.1007/978-1-4614-8495-0_5</ee>
+<crossref>reference/med/2013</crossref>
+<url>db/reference/med/med2013.html#ChakiP13</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/med/DimitrovaLLR13" publtype="encyclopedia">
+<author orcid="0000-0002-9975-1255">Maya Dimitrova</author>
+<author>Lubomir Lahtchev</author>
+<author>Siya Lozanova</author>
+<author>Chavdar Roumenin</author>
+<title>Cloud Computing Approach to Novel Medical Interface Design.</title>
+<pages>245-265</pages>
+<year>2013</year>
+<booktitle>Handbook of Medical and Healthcare Technologies</booktitle>
+<ee>https://doi.org/10.1007/978-1-4614-8495-0_10</ee>
+<crossref>reference/med/2013</crossref>
+<url>db/reference/med/med2013.html#DimitrovaLLR13</url>
+</incollection>
+<incollection mdate="2017-05-16" key="reference/wiley/Kamel08">
+<author>Magdi N. Kamel</author>
+<title>Knowledge Acquisition.</title>
+<year>2008</year>
+<booktitle>Wiley Encyclopedia of Computer Science and Engineering</booktitle>
+<ee>https://doi.org/10.1002/9780470050118.ecse205</ee>
+<crossref>reference/wiley/2008</crossref>
+<url>db/reference/wiley/wiley2008.html#Kamel08</url>
+</incollection>
+<incollection mdate="2017-12-21" key="reference/industrie/BauerDZ17">
+<author>Wilhelm Bauer</author>
+<author>Bernd Dworschak</author>
+<author>Helmut Zaiser</author>
+<title>Weiterbildung und Kompetenzentwicklung f&uuml;r die Industrie 4.0.</title>
+<pages>125-138</pages>
+<year>2017</year>
+<booktitle>Handbuch Industrie 4.0 (1)</booktitle>
+<ee>https://doi.org/10.1007/978-3-662-45279-0_36</ee>
+<crossref>reference/industrie/2017-1</crossref>
+<url>db/reference/industrie/hi2017-1.html#BauerDZ17</url>
+</incollection>
+<incollection mdate="2022-10-02" key="reference/sp/CastellsHV15" publtype="encyclopedia">
+<author orcid="0000-0003-0668-6317">Pablo Castells</author>
+<author orcid="0000-0001-8428-2866">Neil J. Hurley</author>
+<author orcid="0000-0002-3459-3102">Saul Vargas</author>
+<title>Novelty and Diversity in Recommender Systems.</title>
+<pages>881-918</pages>
+<year>2015</year>
+<booktitle>Recommender Systems Handbook</booktitle>
+<ee>https://doi.org/10.1007/978-1-4899-7637-6_26</ee>
+<crossref>reference/sp/2015rsh</crossref>
+<url>db/reference/sp/rsh2015.html#CastellsHV15</url>
+</incollection>
+<incollection mdate="2026-05-04" key="reference/sp/GarciaOG15" publtype="encyclopedia">
+<author>Fernando Turrado Garc&iacute;a</author>
+<author orcid="0000-0002-2846-9017">Ana Lucila Sandoval Orozco</author>
+<author>Luis Javier Garc&iacute;a Villalba</author>
+<title>Building Scalable Software for Data Centers: An Approach to Distributed Computing at Enterprise Level.</title>
+<pages>669-689</pages>
+<year>2015</year>
+<crossref>reference/sp/2015dc</crossref>
+<booktitle>Handbook on Data Centers</booktitle>
+<ee>https://doi.org/10.1007/978-1-4939-2092-1_23</ee>
+<url>db/reference/sp/dc2015.html#GarciaOG15</url>
+</incollection>
+<incollection mdate="2018-11-02" key="reference/opt/ShaikF09" publtype="encyclopedia">
+<author orcid="0000-0002-4364-483X">Munawar A. Shaik</author>
+<author>Christodoulos A. Floudas</author>
+<title>Short-Term Scheduling of Continuous Processes.</title>
+<pages>3533-3547</pages>
+<year>2009</year>
+<booktitle>Encyclopedia of Optimization</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-74759-0_607</ee>
+<crossref>reference/opt/2009</crossref>
+<url>db/reference/opt/opt2009.html#ShaikF09</url>
+</incollection>
+<incollection mdate="2021-10-14" key="reference/bioinf/Calabrese19" publtype="encyclopedia">
+<author orcid="0000-0003-2123-8221">Barbara Calabrese</author>
+<title>Experimental Platforms for Extracting Biological Data: Mass Spectrometry, Microarray, Next Generation Sequencing.</title>
+<pages>126-129</pages>
+<year>2019</year>
+<booktitle>Encyclopedia of Bioinformatics and Computational Biology (1)</booktitle>
+<ee>https://doi.org/10.1016/b978-0-12-809633-8.20412-3</ee>
+<crossref>reference/bioinf/2019-1</crossref>
+<url>db/reference/bioinf/ebcb2019-1.html#Calabrese19</url>
+</incollection>
+<incollection mdate="2023-09-30" key="reference/bioinf/FranzeseI19a" publtype="encyclopedia">
+<author orcid="0000-0002-6490-7694">Monica Franzese</author>
+<author orcid="0000-0001-8541-8120">Antonella Iuliano</author>
+<title>Correlation Analysis.</title>
+<pages>706-721</pages>
+<year>2019</year>
+<booktitle>Encyclopedia of Bioinformatics and Computational Biology (1)</booktitle>
+<ee>https://doi.org/10.1016/b978-0-12-809633-8.20358-0</ee>
+<crossref>reference/bioinf/2019-1</crossref>
+<url>db/reference/bioinf/ebcb2019-1.html#FranzeseI19a</url>
+</incollection>
+<incollection mdate="2019-02-17" key="reference/snam/Macnish18" publtype="encyclopedia">
+<author>Kevin Macnish</author>
+<title>Ethics of Social Networks and Mining.</title>
+<year>2018</year>
+<booktitle>Encyclopedia of Social Network Analysis and Mining. 2nd Ed.</booktitle>
+<ee>https://doi.org/10.1007/978-1-4939-7131-2_197</ee>
+<crossref>reference/snam/2018</crossref>
+<url>db/reference/snam/snam2018.html#Macnish18</url>
+</incollection>
+<incollection mdate="2017-05-16" key="reference/forensics/Puslecki10">
+<author>Pawel T. Puslecki</author>
+<title>Biometrical Processing of Faces in Security and Forensics.</title>
+<pages>79-103</pages>
+<year>2010</year>
+<booktitle>Handbook of Research on Computational Forensics, Digital Crime, and Investigation</booktitle>
+<ee>https://doi.org/10.4018/978-1-60566-836-9.ch004</ee>
+<crossref>reference/forensics/2010</crossref>
+<url>db/reference/forensics/forensics2010.html#Puslecki10</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/gis/Sperber08" publtype="encyclopedia">
+<author>Marci Sperber</author>
+<title>Data Structure.</title>
+<pages>220</pages>
+<year>2008</year>
+<booktitle>Encyclopedia of GIS</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-35973-1_251</ee>
+<crossref>reference/gis/2008</crossref>
+<url>db/reference/gis/gis2008.html#Sperber08</url>
+</incollection>
+<incollection mdate="2017-05-16" key="reference/auto/Lee09">
+<author>Tae-Eog Lee</author>
+<title>Semiconductor Manufacturing Automation.</title>
+<pages>911-926</pages>
+<year>2009</year>
+<booktitle>Handbook of Automation</booktitle>
+<ee>https://doi.org/10.1007/978-3-540-78831-7_52</ee>
+<crossref>reference/auto/2009</crossref>
+<url>db/reference/auto/auto2009.html#Lee09</url>
+</incollection>
+<incollection mdate="2024-05-07" key="reference/parallel/TraffG11b" publtype="encyclopedia">
+<author>Jesper Larsson Tr&auml;ff</author>
+<author orcid="0009-0004-6434-8492">Robert A. van de Geijn</author>
+<title>Broadcast.</title>
+<pages>186-192</pages>
+<year>2011</year>
+<booktitle>Encyclopedia of Parallel Computing</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-09766-4_29</ee>
+<crossref>reference/parallel/2011</crossref>
+<url>db/reference/parallel/parallel2011.html#TraffG11b</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/stat/Taniguchi11" publtype="encyclopedia">
+<author>Masanobu Taniguchi</author>
+<title>Optimal Statistical Inference in Financial Engineering.</title>
+<pages>1030-1032</pages>
+<year>2011</year>
+<booktitle>International Encyclopedia of Statistical Science</booktitle>
+<ee>https://doi.org/10.1007/978-3-642-04898-2_432</ee>
+<crossref>reference/stat/2011</crossref>
+<url>db/reference/stat/stat2011.html#Taniguchi11</url>
+</incollection>
+<incollection mdate="2019-02-14" key="reference/db/LeserT18" publtype="encyclopedia">
+<author>Ulf Leser</author>
+<author>Silke Tri&szlig;l</author>
+<title>Graph Management in the Life Sciences.</title>
+<year>2018</year>
+<booktitle>Encyclopedia of Database Systems (2nd ed.)</booktitle>
+<ee>https://doi.org/10.1007/978-1-4614-8265-9_1436</ee>
+<crossref>reference/db/2018</crossref>
+<url>db/reference/db/g2.html#LeserT18</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/db/Pitoura09c" publtype="encyclopedia">
+<author>Evaggelia Pitoura</author>
+<title>Pipelining.</title>
+<pages>2117</pages>
+<year>2009</year>
+<booktitle>Encyclopedia of Database Systems</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-39940-9_872</ee>
+<crossref>reference/db/2009</crossref>
+<url>db/reference/db/p.html#Pitoura09c</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/db/RamanathFP09" publtype="encyclopedia">
+<author>Maya Ramanath</author>
+<author>Juliana Freire</author>
+<author>Neoklis Polyzotis</author>
+<title>XML Selectivity Estimation.</title>
+<pages>3623-3627</pages>
+<year>2009</year>
+<booktitle>Encyclopedia of Database Systems</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-39940-9_801</ee>
+<crossref>reference/db/2009</crossref>
+<url>db/reference/db/x.html#RamanathFP09</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/db/BonnetS09e" publtype="encyclopedia">
+<author>Philippe Bonnet</author>
+<author>Dennis E. Shasha</author>
+<title>Schema Tuning.</title>
+<pages>2497-2499</pages>
+<year>2009</year>
+<booktitle>Encyclopedia of Database Systems</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-39940-9_322</ee>
+<crossref>reference/db/2009</crossref>
+<url>db/reference/db/s.html#BonnetS09e</url>
+</incollection>
+<incollection mdate="2026-06-21" key="reference/ecgg/DavisKS19" publtype="encyclopedia">
+<author orcid="0000-0002-6592-3186">Jeffery Jonathan Joshua Davis</author>
+<author>Robert Kozma 0001</author>
+<author>Florian Sch&uuml;beler</author>
+<title>Stress Reduction, Relaxation, and Meditative States Using Psychophysiological Measurements Based on Biofeedback Systems via HRV and EEG.</title>
+<year>2019</year>
+<booktitle>Encyclopedia of Computer Graphics and Games</booktitle>
+<ee>https://doi.org/10.1007/978-3-319-08234-9_330-1</ee>
+<crossref>reference/ecgg/2019</crossref>
+<url>db/reference/ecgg/1.html#DavisKS19</url>
+</incollection>
+<incollection mdate="2023-08-28" key="reference/bdt/HaslhoferIS19" publtype="encyclopedia">
+<author>Bernhard Haslhofer</author>
+<author>Antoine Isaac</author>
+<author orcid="0000-0002-4116-9684">Rainer Simon</author>
+<title>Knowledge Graphs in the Libraries and Digital Humanities Domain.</title>
+<year>2019</year>
+<booktitle>Encyclopedia of Big Data Technologies</booktitle>
+<ee>https://doi.org/10.1007/978-3-319-63962-8_291-1</ee>
+<ee>https://www.wikidata.org/entity/Q50378079</ee>
+<crossref>reference/bdt/2019</crossref>
+<url>db/reference/bdt/1.html#HaslhoferIS19</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/complexity/Amos09a" publtype="encyclopedia">
+<author>Martyn Amos</author>
+<title>DNA Computing.</title>
+<pages>2089-2104</pages>
+<year>2009</year>
+<booktitle>Encyclopedia of Complexity and Systems Science</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-30440-3_131</ee>
+<crossref>reference/complexity/2009</crossref>
+<url>db/reference/complexity/ecss2009.html#Amos09a</url>
+</incollection>
+<incollection mdate="2017-07-12" key="reference/complexity/Gauthier09" publtype="encyclopedia">
+<author>Jean-Paul Andr&eacute; Gauthier</author>
+<title>Observability (DeterministicSystems.</title>
+<pages>6371-6380</pages>
+<year>2009</year>
+<booktitle>Encyclopedia of Complexity and Systems Science</booktitle>
+<ee>https://doi.org/10.1007/978-0-387-30440-3_375</ee>
+<crossref>reference/complexity/2009</crossref>
+<url>db/reference/complexity/ecss2009.html#Gauthier09</url>
+</incollection>
+<incollection mdate="2017-05-16" key="series/sfsc/GeDG13">
+<author>Tingjian Ge</author>
+<author>Alex Dekhtyar</author>
+<author>Judy Goldsmith</author>
+<title>Uncertain Data: Representations, Query Processing, and Applications.</title>
+<pages>67-108</pages>
+<year>2013</year>
+<booktitle>Advances in Probabilistic Databases for Uncertain Information Management</booktitle>
+<ee>https://doi.org/10.1007/978-3-642-37509-5_4</ee>
+<crossref>series/sfsc/2013-304</crossref>
+<url>db/series/sfsc/sfsc304.html#GeDG13</url>
+</incollection>
+<incollection mdate="2017-05-16" key="series/sfsc/Dempster08b">
+<author>Arthur P. Dempster</author>
+<title>A Generalization of Bayesian Inference.</title>
+<pages>73-104</pages>
+<year>2008</year>
+<booktitle>Classic Works of the Dempster-Shafer Theory of Belief Functions</booktitle>
+<ee>https://doi.org/10.1007/978-3-540-44792-4_4</ee>
+<crossref>series/sfsc/2008-219</crossref>
+<url>db/series/sfsc/sfsc219.html#Dempster08b</url>
+</incollection>
+<incollection mdate="2017-05-16" key="series/isrl/Ahmed16">
+<author>Sara A. Ahmed</author>
+<title>Dental Image Registration Using Particle Swarm Optimized for Thin Plate Splines from Semi-automatic Correspondences.</title>
+<pages>91-115</pages>
+<year>2016</year>
+<booktitle>Applications of Intelligent Optimization in Biology and Medicine</booktitle>
+<ee>https://doi.org/10.1007/978-3-319-21212-8_4</ee>
+<crossref>series/isrl/96</crossref>
+<url>db/series/isrl/isrl96.html#Ahmed16</url>
+</incollection>
+<incollection mdate="2019-03-07" key="series/asc/KartaszynskiM09">
+<author>Rafal Henryk Kartaszynski</author>
+<author>Pawel Mikolajczak</author>
+<title>Combined T1 and T2 MR Brain Segmentation.</title>
+<pages>423-430</pages>
+<year>2009</year>
+<booktitle>Computer Recognition Systems 3</booktitle>
+<ee>https://doi.org/10.1007/978-3-540-93905-4_50</ee>
+<crossref>series/asc/2009-57</crossref>
+<url>db/series/asc/asc57.html#KartaszynskiM09</url>
+</incollection>
+<incollection mdate="2017-06-09" key="series/star/Gallistel08">
+<author orcid="0000-0002-4860-5637">Charles R. Gallistel</author>
+<title>Dead Reckoning, Cognitive Maps, Animal Navigation and the Representation of Space: An Introduction.</title>
+<pages>137-143</pages>
+<year>2008</year>
+<booktitle>Robotics and Cognitive Approaches to Spatial Mapping</booktitle>
+<ee>https://doi.org/10.1007/978-3-540-75388-9_8</ee>
+<crossref>series/star/2008-38</crossref>
+<url>db/series/star/star38.html#Gallistel08</url>
+</incollection>
+<incollection mdate="2022-10-02" key="series/sist/Faundez-ZanuySMASPGSRCSR15">
+<author orcid="0000-0003-0605-1282">Marcos Fa&uacute;ndez-Zanuy</author>
+<author orcid="0000-0002-8165-3614">Antonio Satu&eacute;-Villar</author>
+<author orcid="0000-0002-6195-193X">Jir&iacute; Mekyska</author>
+<author orcid="0000-0003-3913-317X">Viridiana Arreola</author>
+<author>Pilar Sanz</author>
+<author orcid="0000-0002-9099-3987">Carles Paul</author>
+<author>Luis Guirao</author>
+<author>Mateu Serra</author>
+<author orcid="0000-0002-1628-5253">Laia Rofes</author>
+<author orcid="0000-0002-0696-8560">Pere Clav&eacute;</author>
+<author orcid="0000-0003-0356-7304">Enric Sesa-Nogueras</author>
+<author orcid="0000-0002-0199-3804">Josep Roure</author>
+<title>A Multimodal Approach for Parkinson Disease Analysis.</title>
+<pages>311-318</pages>
+<year>2015</year>
+<booktitle>Advances in Neural Networks</booktitle>
+<ee>https://doi.org/10.1007/978-3-319-18164-6_30</ee>
+<crossref>series/sist/37</crossref>
+<url>db/series/sist/sist37.html#Faundez-ZanuySMASPGSRCSR15</url>
+</incollection>
+<inproceedings mdate="2019-09-06" key="series/sapere/Morse13">
+<author>Anthony F. Morse</author>
+<title>Snapshots of Sensorimotor Perception: Putting the Body Back into Embodiment.</title>
+<pages>237-250</pages>
+<year>2011</year>
+<booktitle>PT-AI</booktitle>
+<ee>https://doi.org/10.1007/978-3-642-31674-6_18</ee>
+<crossref>series/sapere/2013-5</crossref>
+<url>db/series/sapere/sapere5.html#Morse13</url>
+</inproceedings>
+<incollection mdate="2017-05-16" key="series/ais/Saltman03">
+<author>Roy G. Saltman</author>
+<title>Public Confidence and Auditability in Voting Systems.</title>
+<pages>125-137</pages>
+<year>2003</year>
+<booktitle>Secure Electronic Voting</booktitle>
+<ee>https://doi.org/10.1007/978-1-4615-0239-5_8</ee>
+<crossref>series/ais/7</crossref>
+<url>db/series/ais/ais7.html#Saltman03</url>
+</incollection>
+<incollection mdate="2017-05-16" key="series/smpai/Hurley07">
+<author>David Hurley</author>
+<title>Force Field Feature Extraction for Ear Biometrics.</title>
+<pages>183-206</pages>
+<year>2007</year>
+<booktitle>Image Pattern Recognition</booktitle>
+<ee>https://doi.org/10.1142/9789812770677_0007</ee>
+<crossref>series/smpai/67</crossref>
+<url>db/series/smpai/smpai67.html#Hurley07</url>
+</incollection>
+<incollection mdate="2017-05-16" key="series/hci/Gigliotti08">
+<author>Carol Gigliotti</author>
+<title>Leonardo's choice: the ethics of artists working with genetic technologies.</title>
+<pages>536-548</pages>
+<year>2008</year>
+<booktitle>Cognition, Communication and Interaction</booktitle>
+<ee>https://doi.org/10.1007/978-1-84628-927-9_30</ee>
+<crossref>series/hci/Gill08</crossref>
+<url>db/series/hci/Gill08.html#Gigliotti08</url>
+</incollection>
+<incollection mdate="2017-05-16" key="series/anis/Brezillon10">
+<author>Patrick Br&eacute;zillon</author>
+<title>A Contextual Methodology for Modelling Real-Time Decision-Making Support.</title>
+<pages>65-88</pages>
+<year>2010</year>
+<booktitle>Supporting Real Time Decision-Making</booktitle>
+<ee>https://doi.org/10.1007/978-1-4419-7406-8_4</ee>
+<crossref>series/anis/2011-13</crossref>
+<url>db/series/anis/anis13.html#Brezillon10</url>
+</incollection>
+<incollection mdate="2017-05-16" key="series/lncs/Schiel09">
+<author>Florian Schiel</author>
+<title>The SmartWeb Corpora: Multimodal Access to the Web in Natural Environments.</title>
+<pages>1-17</pages>
+<year>2009</year>
+<booktitle>Multimodal Corpora</booktitle>
+<ee>https://doi.org/10.1007/978-3-642-04793-0_1</ee>
+<crossref>series/lncs/5509</crossref>
+<url>db/series/lncs/lncs5509.html#Schiel09</url>
+</incollection>
+<incollection mdate="2023-08-19" key="series/lncs/LawrenceBBTG12">
+<author>Steve Lawrence</author>
+<author>Ian Burns</author>
+<author orcid="0000-0001-5474-1910">Andrew D. Back</author>
+<author orcid="0000-0003-2904-7008">Ah Chung Tsoi</author>
+<author>C. Lee Giles</author>
+<title>Neural Network Classification and Prior Class Probabilities.</title>
+<pages>295-309</pages>
+<year>2012</year>
+<booktitle>Neural Networks: Tricks of the Trade (2nd ed.)</booktitle>
+<ee>https://doi.org/10.1007/978-3-642-35289-8_19</ee>
+<crossref>series/lncs/7700</crossref>
+<url>db/series/lncs/lncs7700.html#LawrenceBBTG12</url>
+</incollection>
+<incollection mdate="2025-07-03" key="series/lncs/000125p">
+<author>Oded Goldreich 0001</author>
+<title>On Testing Asymmetry in the Bounded Degree Graph Model.</title>
+<pages>338-348</pages>
+<year>2025</year>
+<booktitle>Computational Complexity and Local Algorithms</booktitle>
+<ee>https://doi.org/10.1007/978-3-031-88946-2_18</ee>
+<crossref>series/lncs/15700</crossref>
+<url>db/series/lncs/lncs15700.html#000125p</url>
+</incollection>
+<incollection mdate="2020-10-26" key="series/argulib/Bermejo-Luque06">
+<author orcid="0000-0002-2385-6026">Lilian Bermejo-Luque</author>
+<title>Toulmin's Model of Argument and the Question of Relativism.</title>
+<pages>71-85</pages>
+<year>2006</year>
+<booktitle>Arguing on the Toulmin Model</booktitle>
+<ee>https://doi.org/10.1007/978-1-4020-4938-5_6</ee>
+<crossref>series/argulib/HV2006</crossref>
+<url>db/series/argulib/HV2006.html#Bermejo-Luque06</url>
+</incollection>
+</dblp>

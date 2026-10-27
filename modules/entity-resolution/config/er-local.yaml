@@ -1,0 +1,24 @@
+# ScholarChain entity-resolution stage: local configuration (configVersion scholarchain-config-v1).
+# Owner: entity-resolution-engineer. Loaded with core's ConfigLoader; only the `entityResolution`
+# section is read (core EntityResolutionConfig).
+#
+# policyVersion must name a policy implemented in code (scholarchain.er.policy.MatchPolicy.Known).
+# The policy's weights and rule confidences are part of that version; the thresholds below are the
+# only tunable values and are read from here, never from code.
+#
+# STATUS OF THESE THRESHOLDS: provisional priors chosen before any gold-set evaluation. No
+# human-labeled gold set exists yet (the harness refuses gold metrics below 200 human labels).
+# They must be justified, or replaced, from the gold-set evaluation and its threshold-sensitivity
+# section, with the human architect's approval, before they are used for reported results.
+configVersion: "scholarchain-config-v1"
+
+entityResolution:
+  policyVersion: "er-policy-v2"
+  # score >= acceptThreshold -> ACCEPTED (probabilistic path)
+  acceptThreshold: 0.90
+  # score < rejectThreshold -> REJECTED (probabilistic path)
+  rejectThreshold: 0.15
+  # UNRESOLVED scores inside [llmBandMin, llmBandMax] are eligible for LLM adjudication; scores in
+  # [rejectThreshold, llmBandMin) or (llmBandMax, acceptThreshold) stay UNRESOLVED without a call.
+  llmBandMin: 0.35
+  llmBandMax: 0.85

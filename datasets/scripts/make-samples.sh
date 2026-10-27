@@ -9,7 +9,13 @@
 #   Crossref  <= 8 API works
 #   OpenCitations  <= 8 x 2 API calls
 #
-# Usage: make-samples.sh [--only dblp|orcid|openalex|crossref|opencitations]... [--refresh]
+# Usage: make-samples.sh [--only dblp|orcid|openalex|crossref|opencitations|er-gold]... [--refresh]
+#
+# er-gold (opt-in: never part of the default run) builds the entity-resolution gold-candidate
+# sample under samples/er-gold-v1 by rule er-sample-v1 (see dataset-manifest.yaml, dblp.samples).
+# It adds a 6 MiB range request on the pinned dblp release plus at most 2 x (46 + 14 slack) API
+# calls (Crossref 1 call/s, OpenAlex 5 calls/s), about 3 MB of transfer, all cached outside the
+# repository. It never touches an existing sample file.
 #
 # Idempotent: cached downloads are reused; sample files are rewritten deterministically from
 # them. API-backed samples change only when --refresh re-queries the APIs. Synthetic samples are
@@ -23,12 +29,13 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --only) ONLY+=("$2"); shift ;;
     --refresh) export SC_REFRESH=1 ;;
-    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
     *) sc_die "unknown argument: $1" ;;
   esac
   shift
 done
-want() { [[ ${#ONLY[@]} -eq 0 ]] && return 0; local x; for x in "${ONLY[@]}"; do [[ "$x" == "$1" ]] && return 0; done; return 1; }
+want_explicit() { local x; for x in "${ONLY[@]}"; do [[ "$x" == "$1" ]] && return 0; done; return 1; }
+want() { [[ "$1" == "er-gold" ]] && return 1; [[ ${#ONLY[@]} -eq 0 ]] && return 0; local x; for x in "${ONLY[@]}"; do [[ "$x" == "$1" ]] && return 0; done; return 1; }
 
 PY=(python3 -I -B "${SC_PY_LIB}")
 S="${SC_DATASETS_DIR}/samples"
@@ -186,6 +193,65 @@ for l in open(sys.argv[1]): print(json.loads(l)["DOI"])' "$f" > "${f%.jsonl}.ids
       --ids-file "$one" --modification "hand-written synthetic record; see the file header"
     rm -f "$one"
   done
+fi
+
+if want_explicit er-gold; then
+  # Rule er-sample-v1: deterministic, independent of any entity-resolution output.
+  ER_SEED="scholarchain-er-sample-v1"   # fixed string; rank = SHA-256(seed|dblp_key)
+  ER_N=46                               # works kept (chosen from a name-equality count, not from matcher output)
+  ER_SLACK=14                           # extra ranked candidates examined in case Crossref has no record
+  ER_HEAD_BYTES=6291456                 # 6 MiB range request, within the 8 MiB small-transfer cap
+  ER_DIR="${S}/er-gold-v1"
+  mkdir -p "${ER_DIR}"/{dblp,crossref,openalex}
+  HEAD="$("${SC_SCRIPTS_DIR}/fetch-dblp.sh" --sample --snapshot "${DBLP_SNAPSHOT}" --head-bytes "${ER_HEAD_BYTES}" | tail -1)"
+  # Scratch files live in the download cache (outside the repository) and are overwritten each run.
+  WORK="$(sc_cache_dir er-gold-v1 work)"
+  "${PY[@]}" dblp-er-candidates --prefix-gz "$HEAD" --seed "$ER_SEED" --limit $((ER_N + ER_SLACK)) \
+    --exclude-ids "${DBLP_SAMPLE%.xml}.ids.tsv" > "${WORK}/candidates.tsv"
+  cut -f3 "${WORK}/candidates.tsv" > "${WORK}/candidates.dois"
+  "${SC_SCRIPTS_DIR}/fetch-crossref.sh" --lookup-dois "${WORK}/candidates.dois" --max $((ER_N + ER_SLACK)) > /dev/null
+  "${PY[@]}" er-keep-found --candidates "${WORK}/candidates.tsv" --crossref-dir "${SC_CACHE}/crossref/api-lookups" --n "$ER_N" > "${WORK}/kept.tsv"
+  cut -f1 "${WORK}/kept.tsv" > "${WORK}/kept.keys"
+  cut -f2 "${WORK}/kept.tsv" > "${WORK}/kept.dois"
+  XML="${ER_DIR}/dblp/dblp-${DBLP_SNAPSHOT}-er-sample-v1.xml"
+  "${PY[@]}" dblp-er-extract --prefix-gz "$HEAD" --keys "${WORK}/kept.keys" --out "$XML" --ids "${WORK}/dblp.ids.tsv"
+  { printf 'dblp_key\tdoi\tselection_rank_sha256\n'
+    tail -n +2 "${WORK}/dblp.ids.tsv" | while IFS=$'\t' read -r k d; do
+      printf '%s\t%s\t%s\n' "$k" "$d" "$(awk -F'\t' -v k="$k" '$2==k{print $1}' "${WORK}/candidates.tsv")"
+    done; } > "${XML%.xml}.ids.tsv"
+  sidecar --retrieved-at "$(mtime_utc "$HEAD")" --sample "$XML" --out "${XML}.provenance.yaml" --dataset dblp --synthetic false \
+    --license "CC0-1.0" --license-url "https://creativecommons.org/publicdomain/zero/1.0/legalcode" \
+    --snapshot "dblp-${DBLP_SNAPSHOT} (DOI 10.4230/dblp.xml.${DBLP_SNAPSHOT})" \
+    --source-url "https://drops.dagstuhl.de/storage/artifacts/dblp/xml/${DBLP_SNAPSHOT%%-*}/dblp-${DBLP_SNAPSHOT}.xml.gz (bytes 0-$((ER_HEAD_BYTES - 1)))" \
+    --ids-file "${XML%.xml}.ids.tsv" \
+    --modification "rule er-sample-v1: eligible = article|inproceedings|incollection with an author, a year and a doi.org DOI, not in the existing head sample; ranked by SHA-256('${ER_SEED}|' + dblp_key) ascending; the first ${ER_N} whose DOI Crossref resolves (of the first $((ER_N + ER_SLACK)) ranked); record text byte-identical to the source, written in file order"
+  mapfile -t CR < <("${SC_SCRIPTS_DIR}/fetch-crossref.sh" --lookup-dois "${WORK}/kept.dois" --max "$ER_N")
+  OUTF="${ER_DIR}/crossref/works-er-sample-v1.jsonl"
+  "${PY[@]}" json-clean --kind crossref --out "$OUTF" "${CR[@]}"
+  python3 -I -B -c 'import json,sys
+print("doi")
+for l in open(sys.argv[1]): print(json.loads(l)["DOI"])' "$OUTF" > "${OUTF%.jsonl}.ids.tsv"
+  sidecar --retrieved-at "$(mtime_utc "${CR[@]}")" --sample "$OUTF" --out "${OUTF}.provenance.yaml" --dataset crossref --synthetic false \
+    --license "Crossref bibliographic metadata: facts, not subject to copyright (abstracts removed)" \
+    --license-url "https://www.crossref.org/documentation/retrieve-metadata/" \
+    --snapshot "REST API responses (see retrieved_at_utc)" \
+    --source-url "https://api.crossref.org/works/{doi} for each DOI in datasets/samples/er-gold-v1/dblp/dblp-${DBLP_SNAPSHOT}-er-sample-v1.ids.tsv" \
+    --ids-file "${OUTF%.jsonl}.ids.tsv" \
+    --modification "selected by the DOIs of the rule er-sample-v1 dblp sample; unwrapped the API 'message' object; removed 'abstract' when present; keys sorted"
+  mapfile -t OA < <("${SC_SCRIPTS_DIR}/fetch-openalex.sh" --lookup-dois "${WORK}/kept.dois" --max "$ER_N")
+  OUTF="${ER_DIR}/openalex/works-er-sample-v1.jsonl"
+  "${PY[@]}" json-clean --kind openalex --out "$OUTF" "${OA[@]}"
+  python3 -I -B -c 'import json,sys
+print("openalex_id\tdoi")
+for l in open(sys.argv[1]):
+  o=json.loads(l); print(o["id"]+"\t"+str(o.get("doi")))' "$OUTF" > "${OUTF%.jsonl}.ids.tsv"
+  sidecar --retrieved-at "$(mtime_utc "${OA[@]}")" --sample "$OUTF" --out "${OUTF}.provenance.yaml" --dataset openalex --synthetic false \
+    --license "CC0-1.0" --license-url "https://openalex.s3.amazonaws.com/LICENSE.txt" \
+    --snapshot "REST API responses (API format; see datasets/schemas/openalex.md)" \
+    --source-url "https://api.openalex.org/works/doi:{doi} for each DOI in datasets/samples/er-gold-v1/dblp/dblp-${DBLP_SNAPSHOT}-er-sample-v1.ids.tsv" \
+    --ids-file "${OUTF%.jsonl}.ids.tsv" \
+    --modification "selected by the DOIs of the rule er-sample-v1 dblp sample; removed abstract_inverted_index; keys sorted"
+  "${PY[@]}" er-estimate --dblp "$XML" --crossref "${ER_DIR}/crossref/works-er-sample-v1.jsonl" --openalex "${OUTF}" >&2
 fi
 
 sc_log "samples regenerated under ${S}; run datasets/scripts/validate-datasets.sh"

@@ -62,3 +62,13 @@ See `datasets/schemas/identifiers.yaml` (`dblp_key`, `dblp_person_name`, `doi`, 
 
 - `datasets/samples/dblp/dblp-2026-10-03-head-sample.xml`: 22 real records, byte-identical to the source. Categories are listed in `.ids.tsv`.
 - `datasets/samples/dblp/dblp-synthetic-coauthorship-sample.xml`: SYNTHETIC. Contains article, inproceedings, proceedings, and www records; homonyms; a duplicate author within one record; a 12-author team; a missing year; DOI case variants; and an invalid ORCID marked INVALID-BY-DESIGN.
+
+## Entity-resolution gold-candidate sample (er-sample-v1)
+
+`datasets/samples/er-gold-v1/` holds 46 real `incollection` records chosen by rule `er-sample-v1`
+from a 6 MiB range prefix of `dblp-2026-10-03`, with the Crossref and OpenAlex API records for the
+same DOIs. The rule, the seed, and the observed counts are in the manifest
+(`dblp.subset.er_sample_rule`). The ids file has three columns: `dblp_key`, `doi`, and
+`selection_rank_sha256` (SHA-256 of `scholarchain-er-sample-v1|<dblp_key>`). Observed in the
+sample: 85 author mentions, 2 with a dblp homonym number, 16 with an initial, 26 `orcid`
+attributes. Records are byte-identical to the source and use the same pinned DTD header.

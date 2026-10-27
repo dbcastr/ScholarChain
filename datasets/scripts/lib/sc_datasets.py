@@ -10,6 +10,10 @@ text/JSON/XML-by-regex, never executed and never interpreted as instructions.
 
 Commands (see `--help` of each):
   dblp-select           deterministic messy-record sample from a bounded dblp.xml.gz prefix
+  dblp-er-candidates    rank eligible dblp records by SHA-256(seed|key) (rule er-sample-v1)
+  dblp-er-extract       write the chosen dblp records byte-identically
+  er-keep-found         keep the first N ranked candidates that Crossref resolved
+  er-estimate           count same-work cross-source name-equal mentions (a proxy; not the matcher)
   dblp-dois             list DOIs found in <ee> elements of a dblp sample
   orcid-select          deterministic sample of summary records from a bounded ORCID tar.gz prefix
   json-clean            normalize API JSON into JSON Lines (drops copyright-sensitive abstracts)
@@ -45,6 +49,10 @@ REPO_ROOT = DATASETS_DIR.parent
 IDENTIFIERS_YAML = DATASETS_DIR / "schemas" / "identifiers.yaml"
 
 TBD = "TBD-at-retrieval"
+# A sample may raise the default 256 KiB cap with a manifest `max_bytes`, never above 1 MiB.
+SAMPLE_HARD_CEILING_BYTES = 1048576
+# A sample group directory (conventions.sample_group_caps) never exceeds 4 MiB in total.
+SAMPLE_GROUP_HARD_CEILING_BYTES = 4194304
 UNVERIFIED_RE = re.compile(r"^UNVERIFIED: https?://\S+")
 
 
@@ -335,6 +343,160 @@ def cmd_dblp_select(a) -> int:
             dm = re.search(r"<ee[^>]*>https?://doi\.org/([^<]+)</ee>", r)
             fh.write(f"{key}\t{cat}\t{dm.group(1) if dm else ''}\n")
     print(f"dblp-select: {len(records)} complete records in prefix; kept {len(chosen)}", file=sys.stderr)
+    return 0
+
+
+ER_SAMPLE_TYPES = ("article", "inproceedings", "incollection")
+
+
+def _er_rank(seed: str, key: str) -> str:
+    return hashlib.sha256(f"{seed}|{key}".encode("utf-8")).hexdigest()
+
+
+def _er_eligible_records(text: str, exclude: set[str]) -> list[tuple[str, str, str, str]]:
+    """Eligible dblp records as (rank, key, doi, record text), sorted by rank (rule er-sample-v1).
+
+    Eligible: article, inproceedings, or incollection; at least one <author>; a <year>; a valid DOI
+    in an <ee> https://doi.org/ link; the key is not in the exclusion set. Nothing else is looked
+    at: no names, no matcher output, no existing review queue, no synthetic record.
+    """
+    seen: set[str] = set()
+    out = []
+    for m in DBLP_RECORD_RE.finditer(text):
+        r = m.group(0)
+        if m.group(1) not in ER_SAMPLE_TYPES:
+            continue
+        key = DBLP_KEY_RE.search(r).group(1)
+        if key in exclude or key in seen:
+            continue
+        if "<author" not in r or "<year>" not in r:
+            continue
+        dm = re.search(r"<ee[^>]*>https?://doi\.org/([^<]+)</ee>", r)
+        doi = doi_normalize(dm.group(1)) if dm else None
+        if not doi:
+            continue
+        seen.add(key)
+        out.append((key, doi, r))
+    return out
+
+
+def cmd_dblp_er_candidates(a) -> int:
+    """Print `rank\\tdblp_key\\tdoi` for the first --limit eligible records in rank order."""
+    text = gunzip_prefix(Path(a.prefix_gz).read_bytes()).decode("latin-1")
+    exclude: set[str] = set()
+    for f in a.exclude_ids or []:
+        lines = Path(f).read_text(encoding="utf-8").splitlines()
+        exclude.update(ln.split("\t")[0] for ln in lines[1:] if ln.strip())
+    recs = _er_eligible_records(text, exclude)
+    rows = sorted((_er_rank(a.seed, k), k, d) for k, d, _ in recs)
+    print(f"dblp-er-candidates: {len(recs)} eligible records in the prefix; emitting {min(a.limit, len(rows))}", file=sys.stderr)
+    for rank, k, d in rows[: a.limit]:
+        print(f"{rank}\t{k}\t{d}")
+    return 0
+
+
+def cmd_dblp_er_extract(a) -> int:
+    """Write the chosen dblp records (byte-identical, file order) with the prefix's XML header."""
+    text = gunzip_prefix(Path(a.prefix_gz).read_bytes()).decode("latin-1")
+    header_m = re.match(r"(<\?xml[^>]*\?>\s*<!DOCTYPE[^>]*>)(?:\s*<!--.*?-->)*\s*(<dblp[^>]*>)", text, re.S)
+    if not header_m:
+        print("ERROR: prefix does not start with the dblp XML header", file=sys.stderr)
+        return 2
+    header = header_m.group(1) + "\n" + header_m.group(2)
+    keys = [ln.split("\t")[0] for ln in Path(a.keys).read_text(encoding="utf-8").splitlines() if ln.strip()]
+    want = set(keys)
+    recs = _er_eligible_records(text, set())
+    chosen = [(k, d, r) for k, d, r in recs if k in want]
+    if len(chosen) != len(want):
+        print(f"ERROR: {len(want) - len(chosen)} requested keys are not eligible records of the prefix", file=sys.stderr)
+        return 2
+    Path(a.out).write_bytes((header + "\n" + "\n".join(r for _, _, r in chosen) + "\n</dblp>\n").encode("latin-1"))
+    with open(a.ids, "w", encoding="utf-8") as fh:
+        fh.write("dblp_key\tdoi\n")
+        for k, d, _ in chosen:
+            fh.write(f"{k}\t{d}\n")
+    print(f"dblp-er-extract: wrote {len(chosen)} records", file=sys.stderr)
+    return 0
+
+
+def cmd_er_keep_found(a) -> int:
+    """From a ranked candidate list, print the first --n DOIs whose Crossref cache file exists."""
+    kept = 0
+    for ln in Path(a.candidates).read_text(encoding="utf-8").splitlines():
+        if not ln.strip():
+            continue
+        rank, key, doi = ln.split("\t")
+        cache = doi_cache_key(doi)
+        if cache and (Path(a.crossref_dir) / f"work-{cache}.json").is_file():
+            print(f"{key}\t{doi}")
+            kept += 1
+            if kept >= a.n:
+                break
+    if kept < a.n:
+        print(f"ERROR: only {kept} of the requested {a.n} candidates were found in Crossref; raise --candidates", file=sys.stderr)
+        return 2
+    return 0
+
+
+def _fold_name(s: str) -> str:
+    import unicodedata
+    s = unicodedata.normalize("NFKD", s)
+    return "".join(c for c in s if not unicodedata.combining(c)).lower()
+
+
+def _name_key(full: str, family: str | None = None, given: str | None = None) -> tuple[str, str]:
+    """(family, first initial), folded. Counting heuristic only; this is not the matcher."""
+    if family is None:
+        full = re.sub(r"\s+\d{4}$", "", full.strip())
+        parts = full.split()
+        family = parts[-1] if parts else ""
+        given = " ".join(parts[:-1])
+    fam = re.sub(r"[^a-z]", "", _fold_name(family.split()[-1] if family.split() else ""))
+    gi = re.sub(r"[^a-z]", "", _fold_name(given or ""))[:1]
+    return fam, gi
+
+
+def cmd_er_estimate(a) -> int:
+    """Count same-work cross-source author-mention pairs with equal (family, first initial).
+
+    A transparent upper-level proxy for the number of candidate pairs. It reads only sample
+    files. It does not call the matcher and does not read scores or the review queue.
+    """
+    work: dict[str, dict[str, list[tuple[str, str]]]] = {}
+    dtext = Path(a.dblp).read_bytes().decode("latin-1")
+    for m in DBLP_RECORD_RE.finditer(dtext):
+        r = m.group(0)
+        dm = re.search(r"<ee[^>]*>https?://doi\.org/([^<]+)</ee>", r)
+        doi = doi_normalize(dm.group(1)) if dm else None
+        if not doi:
+            continue
+        names = [re.sub(r"&([A-Za-z])[a-z]+;", r"\1", n) for n in re.findall(r"<author[^>]*>([^<]*)</author>", r)]
+        work.setdefault(doi, {})["dblp"] = [_name_key(n) for n in names]
+    for ln in Path(a.crossref).read_text(encoding="utf-8").splitlines():
+        if ln.strip():
+            o = json.loads(ln)
+            doi = doi_normalize(o.get("DOI", ""))
+            work.setdefault(doi, {})["crossref"] = [
+                _name_key(x.get("name", ""), x.get("family") or "", x.get("given") or "") if (x.get("family") or x.get("given")) else _name_key(x.get("name", ""))
+                for x in o.get("author", [])
+            ]
+    for ln in Path(a.openalex).read_text(encoding="utf-8").splitlines():
+        if ln.strip():
+            o = json.loads(ln)
+            doi = doi_normalize(str(o.get("doi") or ""))
+            work.setdefault(doi, {})["openalex"] = [
+                _name_key((au.get("author") or {}).get("display_name") or au.get("raw_author_name") or "")
+                for au in o.get("authorships", [])
+            ]
+    total = {"crossref-dblp": 0, "crossref-openalex": 0, "dblp-openalex": 0}
+    for doi, srcs in work.items():
+        for s1, s2 in (("crossref", "dblp"), ("crossref", "openalex"), ("dblp", "openalex")):
+            if s1 in srcs and s2 in srcs:
+                for k1 in srcs[s1]:
+                    for k2 in srcs[s2]:
+                        if k1[0] and k1 == k2:
+                            total[f"{s1}-{s2}"] += 1
+    print(json.dumps({"works_with_any_source": len(work), "pairs": total, "all": sum(total.values())}, sort_keys=True))
     return 0
 
 
@@ -875,10 +1037,27 @@ def validate_samples(manifest: Path, root: Path = REPO_ROOT, max_sample_bytes: i
                 head = p.read_text(encoding="utf-8", errors="replace")[:600]
                 if "SYNTHETIC" not in head:
                     errs.append(f"{p}: synthetic sample must say SYNTHETIC in its first lines")
-            if p.stat().st_size > max_sample_bytes:
-                errs.append(f"{p}: {p.stat().st_size} bytes exceeds sample cap {max_sample_bytes}")
+            cap = max_sample_bytes
+            if "max_bytes" in s:
+                # A per-sample override must be an integer, may only raise the default cap, and
+                # never exceeds the hard ceiling.
+                mb = s["max_bytes"]
+                if not isinstance(mb, int) or isinstance(mb, bool) or not (max_sample_bytes <= mb <= SAMPLE_HARD_CEILING_BYTES):
+                    errs.append(f"{p}: max_bytes must be an integer within [{max_sample_bytes}, {SAMPLE_HARD_CEILING_BYTES}]")
+                else:
+                    cap = mb
+            if p.stat().st_size > cap:
+                errs.append(f"{p}: {p.stat().st_size} bytes exceeds sample cap {cap}")
             errs.extend(_validate_sample_content(ds_id, p, rules, _get(ds, "schema.dtd")))
             count += 1
+    # Group caps: total bytes of every file under a sample group directory.
+    for rel, cap in ((m.get("conventions") or {}).get("sample_group_caps") or {}).items():
+        d = root / rel
+        total = sum(f.stat().st_size for f in d.rglob("*") if f.is_file()) if d.is_dir() else 0
+        if not isinstance(cap, int) or isinstance(cap, bool) or cap <= 0 or cap > SAMPLE_GROUP_HARD_CEILING_BYTES:
+            errs.append(f"conventions.sample_group_caps[{rel}] must be an integer within (0, {SAMPLE_GROUP_HARD_CEILING_BYTES}]")
+        elif total > cap:
+            errs.append(f"{rel}: {total} bytes in total exceeds group cap {cap}")
     return errs, count
 
 
@@ -930,6 +1109,32 @@ def main(argv=None) -> int:
     p.add_argument("--per-category", type=int, default=2)
     p.add_argument("--max-records", type=int, default=24)
     p.set_defaults(fn=cmd_dblp_select)
+
+    p = sp.add_parser("dblp-er-candidates")
+    p.add_argument("--prefix-gz", required=True)
+    p.add_argument("--seed", required=True)
+    p.add_argument("--limit", type=int, required=True)
+    p.add_argument("--exclude-ids", action="append")
+    p.set_defaults(fn=cmd_dblp_er_candidates)
+
+    p = sp.add_parser("dblp-er-extract")
+    p.add_argument("--prefix-gz", required=True)
+    p.add_argument("--keys", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--ids", required=True)
+    p.set_defaults(fn=cmd_dblp_er_extract)
+
+    p = sp.add_parser("er-keep-found")
+    p.add_argument("--candidates", required=True)
+    p.add_argument("--crossref-dir", required=True)
+    p.add_argument("--n", type=int, required=True)
+    p.set_defaults(fn=cmd_er_keep_found)
+
+    p = sp.add_parser("er-estimate")
+    p.add_argument("--dblp", required=True)
+    p.add_argument("--crossref", required=True)
+    p.add_argument("--openalex", required=True)
+    p.set_defaults(fn=cmd_er_estimate)
 
     p = sp.add_parser("dblp-dois")
     p.add_argument("--sample", required=True)

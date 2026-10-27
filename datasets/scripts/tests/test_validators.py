@@ -638,6 +638,103 @@ def orcid_select_excludes_email_records():
         assert kept == ["0000-0000-0000-0028.xml"], kept
 
 
+# --- ER gold-candidate sample (rule er-sample-v1) -----------------------------------------
+
+ER_DIR = sc.DATASETS_DIR / "samples" / "er-gold-v1"
+
+
+def _tsv_col(path: Path, col: str) -> list[str]:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    i = lines[0].split("\t").index(col)
+    return [ln.split("\t")[i] for ln in lines[1:] if ln.strip()]
+
+
+@case
+def er_gold_sample_is_real_linked_disjoint_and_bounded():
+    dblp = ER_DIR / "dblp/dblp-2026-10-03-er-sample-v1.ids.tsv"
+    keys, dois = _tsv_col(dblp, "dblp_key"), _tsv_col(dblp, "doi")
+    assert len(keys) == len(set(keys)) == 46, len(keys)
+    # Disjoint from the existing head sample and from every synthetic dblp record.
+    assert not set(keys) & set(_tsv_col(sc.DATASETS_DIR / "samples/dblp/dblp-2026-10-03-head-sample.ids.tsv", "dblp_key"))
+    assert not set(keys) & set(_tsv_col(sc.DATASETS_DIR / "samples/dblp/dblp-synthetic-coauthorship-sample.ids.tsv", "dblp_key"))
+    # Same DOIs in the Crossref and OpenAlex files (cross-source overlap by construction).
+    cr = _tsv_col(ER_DIR / "crossref/works-er-sample-v1.ids.tsv", "doi")
+    oa = [sc.doi_normalize(d) for d in _tsv_col(ER_DIR / "openalex/works-er-sample-v1.ids.tsv", "doi")]
+    assert {sc.doi_normalize(d) for d in cr} == set(dois), "Crossref DOIs differ from the dblp sample DOIs"
+    assert set(oa) <= set(dois) and len(oa) == len(set(oa)) >= 40
+    # Every sidecar says synthetic: false on its own exact line (the ER tools require that).
+    for side in ER_DIR.rglob("*.provenance.yaml"):
+        flags = [ln for ln in side.read_text(encoding="utf-8").splitlines() if ln.strip().startswith("synthetic:")]
+        assert flags == ["synthetic: false"], (side, flags)
+    # Ranks are the documented SHA-256(seed|key) values and ascending in the chosen order.
+    ranks = dict(zip(keys, _tsv_col(dblp, "selection_rank_sha256")))
+    for k, r in ranks.items():
+        assert r == sc._er_rank("scholarchain-er-sample-v1", k), k
+    # Bounds: tighter than the 5 MiB per-file and 20 MiB total limits.
+    sizes = [f.stat().st_size for f in ER_DIR.rglob("*") if f.is_file()]
+    assert max(sizes) <= 655360 and sum(sizes) <= 1572864, (max(sizes), sum(sizes))
+
+
+@case
+def er_candidates_rank_is_deterministic_excludes_keys_and_ignores_names():
+    def rec(key, extra=""):
+        return (f'<incollection mdate="2020-01-01" key="{key}"><author>A B</author><title>T.</title>'
+                f'<year>2014</year><ee>https://doi.org/10.1007/x_{key[-1]}</ee>{extra}</incollection>')
+    doc = ('<?xml version="1.0" encoding="ISO-8859-1"?>\n<!DOCTYPE dblp SYSTEM "dblp-2023-06-28.dtd">\n<dblp>\n'
+           + "\n".join(rec(f"reference/t/K{i}") for i in range(6))
+           + '\n<incollection mdate="2020-01-01" key="reference/t/NoDoi"><author>A</author><year>2014</year></incollection>'
+           + '\n<data mdate="2020-01-01" key="data/t/D1"><author>A</author><year>2014</year><ee>https://doi.org/10.1/d</ee></data>\n</dblp>\n')
+    with tempfile.TemporaryDirectory() as td:
+        f, ex = Path(td) / "in.gz", Path(td) / "ex.tsv"
+        f.write_bytes(gzip.compress(doc.encode("latin-1")))
+        ex.write_text("dblp_key\nreference/t/K0\n", encoding="utf-8")
+        outs = []
+        for _ in range(2):
+            buf = io.StringIO()
+            old, sys.stdout = sys.stdout, buf
+            try:
+                rc = sc.cmd_dblp_er_candidates(_Args(prefix_gz=str(f), seed="s", limit=10, exclude_ids=[str(ex)]))
+            finally:
+                sys.stdout = old
+            assert rc == 0
+            outs.append(buf.getvalue())
+        assert outs[0] == outs[1]
+        rows = [ln.split("\t") for ln in outs[0].splitlines()]
+        assert [r[1] for r in rows] == sorted((r[1] for r in rows), key=lambda k: sc._er_rank("s", k))
+        assert {r[1] for r in rows} == {f"reference/t/K{i}" for i in range(1, 6)}, rows
+        # A different seed gives a different order (the order really comes from the seed).
+        buf = io.StringIO()
+        old, sys.stdout = sys.stdout, buf
+        try:
+            sc.cmd_dblp_er_candidates(_Args(prefix_gz=str(f), seed="other", limit=10, exclude_ids=[str(ex)]))
+        finally:
+            sys.stdout = old
+        assert buf.getvalue() != outs[0]
+
+
+@case
+def sample_cap_override_is_bounded_and_group_cap_is_enforced():
+    root = sample_root()
+    try:
+        m = yaml.safe_load((root / "manifest.yaml").read_text(encoding="utf-8"))
+        entry = next(s for s in m["datasets"]["crossref"]["samples"] if s["path"].endswith("works-er-sample-v1.jsonl"))
+        entry["max_bytes"] = 100  # below the default cap: refused
+        (root / "manifest.yaml").write_text(yaml.safe_dump(m), encoding="utf-8")
+        assert any("max_bytes must be an integer within" in e for e in sample_errors(root))
+        entry["max_bytes"] = sc.SAMPLE_HARD_CEILING_BYTES + 1  # above the ceiling: refused
+        (root / "manifest.yaml").write_text(yaml.safe_dump(m), encoding="utf-8")
+        assert any("max_bytes must be an integer within" in e for e in sample_errors(root))
+        entry["max_bytes"] = 262145
+        (root / "manifest.yaml").write_text(yaml.safe_dump(m), encoding="utf-8")
+        assert any("exceeds sample cap 262145" in e for e in sample_errors(root)), "a 368 KB file must exceed a 262145 cap"
+        entry["max_bytes"] = 655360
+        m["conventions"]["sample_group_caps"] = {"datasets/samples/er-gold-v1": 1000}
+        (root / "manifest.yaml").write_text(yaml.safe_dump(m), encoding="utf-8")
+        assert any("exceeds group cap 1000" in e for e in sample_errors(root))
+    finally:
+        shutil.rmtree(root)
+
+
 def main() -> int:
     width = max(len(n) for n, _, _ in RESULTS)
     failed = 0

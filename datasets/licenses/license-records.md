@@ -40,3 +40,10 @@ Owner: dataset-engineer. Verified 2026-10-21. Quotations are copied verbatim fro
 ## Synthetic samples
 
 Files labeled SYNTHETIC under `datasets/samples/**` were written by the ScholarChain project and are dedicated under CC0 1.0. They contain no third-party records.
+
+## Samples under `datasets/samples/er-gold-v1` (added 2026-10-24)
+
+No new source or license. Each file keeps the license of its source as recorded above and in its
+provenance sidecar: dblp records CC0 1.0 (byte-identical), OpenAlex API works CC0 1.0 (abstracts
+removed), Crossref API works "facts, not subject to copyright" (abstracts removed). The human architect
+confirms this choice (manifest open question DQ-09).

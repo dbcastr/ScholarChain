@@ -27,6 +27,7 @@ Owner: dataset-engineer. This directory holds the dataset manifest, bounded retr
 datasets/scripts/validate-datasets.sh            # offline gate: syntax, manifest, samples, self-tests, bounded-by-default
 datasets/scripts/validate-datasets.sh --online   # also re-verifies sizes, MD5s, licenses, and snapshot dates upstream (metadata only)
 datasets/scripts/make-samples.sh                 # regenerate the real samples (about 3 MB of transfer)
+datasets/scripts/make-samples.sh --only er-gold  # opt-in: the 46-work entity-resolution gold-candidate sample under samples/er-gold-v1 (about 3 MB)
 datasets/scripts/fetch-dblp.sh --metadata        # every fetch script defaults to --metadata
 ```
 

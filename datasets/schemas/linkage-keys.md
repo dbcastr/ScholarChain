@@ -44,3 +44,12 @@ DOI `10.1007/978-0-387-31439-6_539` links the following records:
 - Crossref: author `given: "S. C.", family: "Pont"`, with no ORCID deposited.
 
 The ORCID agrees between dblp and OpenAlex; that is level-1 evidence. The Crossref name form agrees only at level 3.
+
+## Cross-source overlap in `samples/er-gold-v1`
+
+All 46 works share a DOI across dblp, Crossref, and OpenAlex (the OpenAlex `doi` field is the
+`https://doi.org/` form, which `identifiers.yaml` normalizes to the same key). Author lists differ by
+source: 85 dblp, 106 Crossref, and 106 OpenAlex mentions, so some authors exist in one source only. A
+name-equality count (family name plus first initial, same DOI, two different sources) over the files
+gives 83 Crossref-dblp, 108 Crossref-OpenAlex, and 83 dblp-OpenAlex mention pairs. That count is a
+sizing aid; it is not the matcher and not a gold label.

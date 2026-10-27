@@ -27,7 +27,11 @@ conventions:
   identifier_rules: "datasets/schemas/identifiers.yaml"
   license_records: "datasets/licenses/license-records.md"
   full_download_rule: "Every fetch script defaults to --metadata. Full retrieval needs --full --confirm-full-download and prints the expected size first."
-  sample_rule: "Samples are at most 256 KiB each. Each has a .provenance.yaml sidecar with its sha256, source URLs, record IDs, license, and synthetic flag."
+  sample_rule: "Samples are at most 256 KiB each, except the entity-resolution gold-candidate group below, whose entries carry an explicit max_bytes (at most 1 MiB each). Each has a .provenance.yaml sidecar with its sha256, source URLs, record IDs, license, and synthetic flag."
+  sample_group_caps:
+    # Total bytes of every file under the directory (samples, sidecars, id lists). Enforced by
+    # validate-samples. Phase 05 limits were 5 MiB per file and 20 MiB in total; these are tighter.
+    "datasets/samples/er-gold-v1": 1572864
 
 portfolio:
   selected: [dblp, openalex, orcid, crossref, opencitations]
@@ -160,6 +164,19 @@ datasets:
       rule: "dblp-subset-v1: keep article and inproceedings records with 1 to config.maxTeamSize authors and a year inside the configured window (config.yearStart <= year <= config.yearEnd). The functional run takes the first config.functionalRunMaxWorks matching records in file order (proposed >= 100,000). The scale run takes all matches. Records without year are rejected with a counter, not defaulted."
       parameters: ["yearStart", "yearEnd", "maxTeamSize", "functionalRunMaxWorks"]
       status: "proposed; parameter values are externalized configuration (domain-engineer config contract) and need human approval"
+      er_sample_rule:
+        id: "er-sample-v1"
+        purpose: "Enlarge the real bounded sample so that entity-resolution gold labeling can reach 200 eligible pairs. Not a production subset rule."
+        independence: "Uses only dblp record structure and the SHA-256 of the dblp key. It reads no matcher score, decision, threshold, review queue, author name, or synthetic record, so selection cannot leak the evaluation."
+        input: "the first 6291456 bytes (6 MiB) of the pinned release, fetched by one HTTP Range request (datasets/scripts/fetch-dblp.sh --sample --head-bytes 6291456); the prefix holds 67,949 complete records (observed 2026-10-24), of which 24,272 are eligible"
+        eligible: "record type article, inproceedings, or incollection; at least one author element; a year element; a valid DOI in an ee element of the form https://doi.org/<doi>; the dblp key is not listed in datasets/samples/dblp/dblp-2026-10-03-head-sample.ids.tsv (that real sample stays untouched, and a repeated record would only duplicate mentions)"
+        order: "ascending SHA-256 of the UTF-8 string 'scholarchain-er-sample-v1|' + dblp_key (the seed is that fixed string; the per-record value is stored in the ids.tsv column selection_rank_sha256)"
+        take: "the first 46 ranked records whose DOI Crossref resolves, examining at most the first 60 ranked (46 + 14 slack). In the observed run all 60 resolved in Crossref, so the 46 are exactly the first 46 ranked."
+        size_choice: "46 was fixed from a name-equality count over the cached Crossref and OpenAlex responses (family name plus first initial, same DOI, different source), never from matcher output: 40 works gave 217, 44 gave 268, 46 gave 274, and 48 gave 362 because work 47 or 48 has a very long author list. The same count over the existing 8-work samples gives 45, equal to the 45 same-work cross-source pairs of the committed review queue that have no synthetic side."
+        cross_source: "For each selected DOI, the Crossref REST API record (api.crossref.org/works/{doi}) and the OpenAlex API record (api.openalex.org/works/doi:{doi}) were fetched. ORCID and OpenCitations were not extended: ORCID has no bounded lookup by iD in the manifest's route (only the Public Data File prefix), and OpenCitations rows carry identifiers and no author names, so neither can create a candidate researcher pair."
+        hard_cases: "Not hand-picked. The rank ignores names, so common names, dblp homonym numbers (2 of 85 dblp mentions), initial-only forms (16 of 85), ORCID attributes (26 attributes) and authors present in only one source (85 dblp, 106 Crossref, 106 OpenAlex mentions over 46 works) occur at their natural rate."
+        limits: "The prefix holds only reference/ (encyclopedia chapters) and series/ (book-series chapters) records among the eligible types (observed: the 46 selected keys are all reference/... or series/...; none is under journals/ or conf/), years 2003-2025, so the sample is not representative of the whole of dblp. This is what a bounded range request on a gzip stream can reach. Say so when quoting results."
+        reproduce: "datasets/scripts/make-samples.sh --only er-gold (opt-in; never in the default run; about 3 MB transfer; cached outside the repository; byte-identical on a second run from the cache)"
     linkage_fields: ["dblp_key", "doi", "orcid (author@orcid)", "normalized_title", "normalized_author_sequence", "year", "venue (journal or booktitle)"]
     update:
       cadence: "monthly persistent releases (collection lists monthly DOIs, e.g. 2026-08-01, 2026-09-01, 2026-10-03); the rolling dump updates daily"
@@ -187,6 +204,12 @@ datasets:
         synthetic: true
         license: "CC0-1.0 (synthetic)"
         description: "SYNTHETIC article/inproceedings/proceedings/www records for coauthor-graph edge cases"
+      - path: "datasets/samples/er-gold-v1/dblp/dblp-2026-10-03-er-sample-v1.xml"
+        provenance: "datasets/samples/er-gold-v1/dblp/dblp-2026-10-03-er-sample-v1.xml.provenance.yaml"
+        record_ids: "datasets/samples/er-gold-v1/dblp/dblp-2026-10-03-er-sample-v1.ids.tsv"
+        synthetic: false
+        license: "CC0-1.0"
+        description: "46 real dblp records chosen by rule er-sample-v1 (see subset.er_sample_rule) for entity-resolution gold labeling"
     validation:
       - "datasets/scripts/fetch-dblp.sh --metadata"
       - "gzip -t dblp-2026-10-03.xml.gz"
@@ -301,6 +324,13 @@ datasets:
         synthetic: false
         license: "CC0-1.0"
         description: "8 real API works for the DOIs of the dblp head sample (linkage test fixture)"
+      - path: "datasets/samples/er-gold-v1/openalex/works-er-sample-v1.jsonl"
+        provenance: "datasets/samples/er-gold-v1/openalex/works-er-sample-v1.jsonl.provenance.yaml"
+        record_ids: "datasets/samples/er-gold-v1/openalex/works-er-sample-v1.ids.tsv"
+        synthetic: false
+        license: "CC0-1.0"
+        max_bytes: 524288
+        description: "46 real API works for the DOIs of the er-sample-v1 dblp records (API format, abstracts removed)"
       - path: "datasets/samples/openalex/snapshot-2026-10-14-works-sample.jsonl"
         provenance: "datasets/samples/openalex/snapshot-2026-10-14-works-sample.jsonl.provenance.yaml"
         synthetic: false
@@ -563,6 +593,13 @@ datasets:
         synthetic: false
         license: "facts, not subject to copyright"
         description: "8 real API work messages for the DOIs of the dblp head sample"
+      - path: "datasets/samples/er-gold-v1/crossref/works-er-sample-v1.jsonl"
+        provenance: "datasets/samples/er-gold-v1/crossref/works-er-sample-v1.jsonl.provenance.yaml"
+        record_ids: "datasets/samples/er-gold-v1/crossref/works-er-sample-v1.ids.tsv"
+        synthetic: false
+        license: "facts, not subject to copyright"
+        max_bytes: 393216
+        description: "46 real API work messages for the DOIs of the er-sample-v1 dblp records (abstracts removed)"
       - path: "datasets/samples/crossref/works-synthetic-sample.jsonl"
         provenance: "datasets/samples/crossref/works-synthetic-sample.jsonl.provenance.yaml"
         record_ids: "datasets/samples/crossref/works-synthetic-sample.ids.tsv"
@@ -676,6 +713,10 @@ datasets:
       - "datasets/scripts/validate-datasets.sh"
 
 open_questions:
+  - id: "DQ-09"
+    question: "Human confirmation of the sources and licenses of the er-gold-v1 sample: dblp (CC0 1.0), OpenAlex API works (CC0 1.0), Crossref API works (facts, not subject to copyright; abstracts removed). No new source or endpoint was added. Also confirm that the 46-work, reference-work-heavy sample is acceptable for gold labeling."
+    blocking: true
+    evidence: "datasets/licenses/license-records.md; dataset-manifest.yaml dblp.subset.er_sample_rule"
   - id: "DQ-01"
     question: "OpenAlex subset route: for the functional run, use API DOI lookups (bounded; key optional) or filter the 675 GB works snapshot on EMR? Scale runs need the snapshot. Where the openalex bucket's Region is relative to ours affects transfer cost."
     blocking: false
