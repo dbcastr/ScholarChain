@@ -1,0 +1,2 @@
+phase-05 entity-resolution-engineer: implement the ScholarChain entity-resolution subsystem
+5cc39307a2d6fcef285d2eb8859f4b30f69c2625
