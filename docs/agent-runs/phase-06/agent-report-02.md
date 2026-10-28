@@ -1,0 +1,120 @@
+# Phase 06 agent report 02 (spark-engineer, repair loop 01), verbatim
+
+STATUS: COMPLETE
+OWNER: spark-engineer
+WORK ORDER: Repair loop 01 for Phase 6 (`docs/agent-runs/phase-06/prompt.md` + `repair-01` routing): fix the 3 major and 6 minor verified `code-reviewer` findings on the Spark collaboration-analytics implementation, address the three risk-list items with stated judgment, and rerun all evidence. Scope stayed inside `modules/spark/**`; no `core`, Hadoop, ER, build, Terraform or constitutional file was touched; no new dependency (`spark-sql % Provided` only); no commit, tag or push.
+
+FILES CREATED
+- /home/daniel/Projects/ScholarChain/modules/spark/src/main/scala/scholarchain/spark/exports/RowContracts.scala
+- /home/daniel/Projects/ScholarChain/modules/spark/src/test/scala/scholarchain/spark/runtime/DriverActionScan.scala
+- /home/daniel/Projects/ScholarChain/modules/spark/src/test/scala/scholarchain/spark/exports/RowContractSuite.scala
+
+FILES MODIFIED (all under modules/spark/**)
+main: `runtime/Bounded.scala`, `algorithms/BoundedPaths.scala`, `algorithms/KCore.scala`, `algorithms/LabelPropagation.scala`, `analytics/Paths.scala`, `analytics/PathEvidence.scala`, `analytics/Temporal.scala`, `metrics/WindowAnalytics.scala`, `graph/CanonicalGraph.scala`, `graph/Integrity.scala`, `graph/WorkIdentity.scala`, `exports/Rows.scala`, `exports/LoadManifests.scala`, `pipeline/GraphAnalyticsPipeline.scala`, `report/Reports.scala`, `report/RunReport.scala`, `cli/GraphAnalyticsJob.scala`, `config/SparkAnalyticsConfig.scala`, `config/spark-local-bounded.yaml`
+test: `runtime/DriverCollectionGuardSuite.scala`, `algorithms/AlgorithmSuite.scala`, `metrics/MetricsSuite.scala`, `pipeline/PipelineSuite.scala`, `analytics/TemporalSuite.scala`, `config/ConfigSuite.scala`, `fixtures/Upstream.scala`
+
+WHAT EACH FINDING BECAME
+
+M1 — false `sampledRoots`. `BoundedPaths.rootCounts(roots, partitions)` now derives the real per-component root count from the sample itself; `Paths.distanceStats` takes that RDD instead of the configured scalar and is *driven* by it (left-joined against the distance histogram), so every sampled component gets exactly one row carrying its true sample size, including a component whose roots reached nothing (reported as 0 reached pairs instead of being omitted). `DistanceEstimateRow` now carries both `sampledRoots` (actual) and the new `rootsRequestedPerComponent` (configured), and `RowContracts.distanceEstimate` refuses `sampledRoots > componentSize` or `> rootsRequestedPerComponent`. The `MetricsSuite` assertion that merely restated the implementation is replaced by the hand-derived truth for the 7-vertex `Collaboration` component (`sampledRoots == 7`, `reachedPairs == 42`, `meanDistance == 92.0/42.0`, `effectiveDiameter == 4`), plus a new `AlgorithmSuite` known-graph test asserting root counts `Vector(1, 7)` when 8 are requested.
+
+M2 — a canonical researcher could vanish from `researcher-metrics`. Two layers, because the gap has two causes:
+1. per window: the window graph's vertex set is now exactly the researchers with a resolved in-window publication. An edge whose endpoint has no in-window publication is excluded from the window graph (not silently kept as a vertex), and each excluded endpoint gets an `EDGE_WITHOUT_PUBLICATION` row naming its edge count and weighted degree. `researcher-metrics` therefore holds one row per graph vertex, and `componentSize` can no longer exceed the number of metric rows of that component (asserted in both `MetricsSuite` and `PipelineSuite`). New window-report fields `coauthorEdgesExcluded`, `researchersWithEdgesButNoPublication`, `researchersWithoutMetricRow` are written under `windowReports[].closure`.
+2. per run: `GraphAnalyticsPipeline` subtracts the union of all windows' metric researchers from the canonical researcher table and writes one new `RESEARCHER_WITHOUT_WINDOW_METRICS` violation per remaining researcher, with the configured window list in the detail; counters `canonicalResearchers`, `researchersWithMetricsInAnyWindow`, `researchersWithoutMetricsInAnyWindow` are in the run report.
+Judgment to flag: the closure violation is run-level (window = None), not tagged to the all-covering window, because the fact is "in no configured window" and a per-window absence row would be one row per researcher per window (graph-scale on real data). I did not emit a zero-publication metric row for the edge-only case: `ResearcherMetrics.validator` rejects `publicationCount == 0` together with `distinctCoauthorCount > 0`, so such a row cannot exist without a `core` change, which this repair did not need and did not make.
+
+M3 — the guard did not cover its escape hatches. Replaced the receiver-name allowlist with `DriverActionScan`, which derives what is distributed from the sources' own annotations: names annotated `RDD[...]`/`Dataset[...]`, names assigned from an expression mentioning one (fixed-point propagation, cut at `Bounded.*`, which is the sanctioned crossing to a bounded driver collection), and member accesses `x.name` where `name` is an RDD field/parameterless def anywhere in the tree and `x` is not annotated with a type that holds no RDD (that last rule is what keeps `graph.adjacency` caught while `cfg.spark.paths` is not mistaken for a graph). `ForbiddenActions` now includes `fold`, `reduce`, `treeReduce`, `aggregate`, `treeAggregate`, `lookup`, `show`, `first`, `head`, `top`, `max/min/sum/mean/stats`, `countByKey/Value`, `collectAs*`, `toLocalIterator`, `take*`. Legitimate scalar reductions are permitted *explicitly*: the three `.fold(` call sites (`WindowAnalytics` x2, `report/Reports.scala`) now go through the new `Bounded.foldScalar`, whose type parameter requires a `Scalar` instance (Long, Int, Double, Boolean and tuples of them), so `Bounded.foldScalar(rows, Vector.empty)(_ ++ _)` does not compile. `PermittedActions` lists `count`, `countApprox`, `isEmpty`, `getNumPartitions`, `foldScalar` with reasons and is asserted disjoint from the forbidden set.
+
+minor 1 — nine unvalidated datasets. New `exports/RowContracts.scala` gives relational contracts to `ComponentRow`, `CommunityRow`, `CommunityEdgeRow`, `BridgeRow`, `PathEvidenceRow`, `DistanceEstimateRow`, `TemporalChangeRow`, `SupportingWorkRow`, `WorkIdentityRow`; each producer now emits `Either[IntegrityViolation, Row]` and a failing row goes to `integrity-violations` as `OUTPUT_CONTRACT_VIOLATION` instead of to its table. Checks are relational, not null checks (hop count agrees with path/edge/weight sizes and the depth bound; a "found" path starts at its source, ends at its target and visits nobody twice; a non-found path carries no path at all; a sample is not larger than its component; a canonical pair is ordered; a supporting year lies inside its window; `comparable` is the conjunction of its stated conditions; provenance is non-empty and addressed to this run). The `Rows.scala` scaladoc now states exactly which datasets are validated how, including that `SemanticSummaryRow` is admitted only with a `core`-minted `ChunkId`.
+
+minor 2 — false zeros on bridge rows. `BridgeRow.distinctCommunitiesConnected`, `sampledSources`, `maxDepth` and `truncated` are now `Option`. A cross-community-degree row carries `Some(n)` communities and empty sampling fields; an approximate-betweenness row carries `None` for communities and `Some(...)` for sampling/depth/truncation. Asserted in `PipelineSuite` against the exported Parquet (nullability per measure) and in `RowContractSuite`.
+
+minor 3 — "fixed" tie-break. `WindowAnalytics.CommunityLimitations` became `communityLimitations(tieBreak)` + `tieBreakDescription(tieBreak)`; every `CommunityRow.limitations` and the run report now name the configured rule. `LabelPropagation`'s scaladoc no longer calls the rule fixed.
+
+minor 4 — unverifiable A/B claim in `spark-local-bounded.yaml`. Replaced with what was actually observed: the two rules agree on the hand-checked `AlgorithmSuite` fixtures, no A/B over the committed samples has been run, and a comparison is required before an EMR run.
+
+minor 5 — provenance used derived IDs. Work nodes, `PUBLISHED_IN` and `HAS_TOPIC` edges now cite `WorkFacts.sourceRecordId`; mention nodes cite `AuthorMention.sourceRecordId`. The provenance rule is written into the `CanonicalGraph` scaladoc. Residual (stated, not hidden): `AUTHORED` provenance still mixes the derived work ID with the real upstream mention IDs, because the consolidation is keyed by (actor, workId) and the mentions are already real upstream identifiers.
+
+minor 6 — undeclared checkpoint bytes in the run prefix. Checkpoints moved to `<outputRoot>/_checkpoints/run=<runId>`, outside the published run directory, with a new `--checkpoint-root` job argument (EMR should point it at HDFS). Declared in `graph-analytics-manifest.json` (`checkpointDirectory`, `checkpointDirectoryNote`, `runDirectoryContents`) and in `load-manifests/s3.json` (`scratch` block plus an invariant stating the run directory holds only declared datasets and documents, noting the local filesystem's hidden `.crc` sidecars). `PipelineSuite` asserts the run directory has no undeclared entry and that the declared scratch path exists outside it.
+
+Risk-list items: (a) `KCore` now builds one deduplicated neighbour list and uses it for both the degree and the per-iteration histogram, with a known-graph test proving a doubled input gives the identical decomposition — my judgment is that the previous code could not actually inflate coreness, because the h-index is capped by the vertex's deduplicated distinct degree, so this is a defence that makes the two inputs provably identical rather than a bug fix, and it is documented as such in the code. (b) `GraphAnalyticsConfig.from` now cross-checks `sparkAnalytics.maxDriverRows >= graph.bridge.parameters.sampledSources` and fails at config load naming both keys (new `ConfigSuite` test); the three `Bounded.take` sites the reviewer named now pass their own tighter bounds (seed count, `sampleRoots * maxComponents`) instead of `maxDriverRows`. I deliberately left the `Bounded.topK` sites on `maxDriverRows`: `topK` returns exactly `k` rows, so there the configured value is the ceiling it is meant to be. (c) `Bounded`'s process-global counters are documented, including why (per-run counters would have to be threaded through every stage signature) and what makes them safe today (forked JVM, serial test execution).
+
+COMMANDS RUN (all observed in this run; one sbt process at a time)
+1. `sbt -batch sparkAnalytics/compile`, `sparkAnalytics/Test/compile`, `sparkAnalytics/scalafmtAll`, `sparkAnalytics/testOnly <suite>` (iterating).
+2. `sbt -batch check` — final run exit 0 (553 s). An earlier attempt was killed by my own 1800 s timeout while the machine was swap-exhausted (`free` showed 2021/2048 MB swap in use; PipelineSuite logged heartbeat loss after 216 s without a heartbeat). Two later runs passed in 9 min; I also cut the spark suites' cost (per-window analytics memoized in `MetricsSuite`; the redundant caches on the new attempt RDDs dropped).
+3. `sbt -batch packageJobs sparkAnalytics/verifyJobJar` — exit 0.
+4. Local bounded end-to-end run, three separate `java -cp` processes (no sbt), outputs outside the repository:
+   - `scholarchain.hadoop.pipeline.PipelineDriver -D mapreduce.framework.name=local -D fs.defaultFS=file:/// --config modules/hadoop/config/hadoop-local-bounded.yaml --code-version f920af1343054518347802ab8515e971590d1156 --attempt 1` → exit 0.
+   - `scholarchain.er.pipeline.ResolveCli --export <hadoop run> --config modules/entity-resolution/config/er-local.yaml --out <scratch>/upstream3/er --code-version f920af13… --attempt 1 --adjudicator none --decided-at 2026-10-27T00:00:00Z` → exit 0.
+   - `scholarchain.spark.cli.GraphAnalyticsJob --config modules/spark/config/spark-local-bounded.yaml --hadoop-run <hadoop run> --er-run <er run> --out <scratch>/graph-final2 --code-version f920af13… --attempt 1 --master local[2]` → exit 0 (re-run after the final `sbt check` so the evidence comes from exactly the committed code).
+   Both upstream CLIs were run read-only; nothing in their modules was edited.
+5. M3 live demonstration: planted `metricRows.take(10)` and `degree.fold(("", (0L, 0.0)))((a, _) => a)` into `metrics/WindowAnalytics.scala`, ran the guard suite, then restored the file (sha256 `cb87275f779c22bdbfba5a33977d79d663b570c8c4b8711bbe2a7f681cc6916e` before and after; `grep -c leaked` = 0).
+
+TEST RESULTS
+`sbt check` exit 0, exact lines:
+```
+[info] markTestAttempt: touched /home/daniel/Projects/ScholarChain/.claude/.last-test-attempt
+[info] checkBuildPolicy: OK (13 projects; module graph, Scala versions, scopes, bundled classpaths, pins, mirrors)
+[info] Passed: Total 185, Failed 0, Errors 0, Passed 185
+[info] Passed: Total 185, Failed 0, Errors 0, Passed 185
+[info] Passed: Total 130, Failed 0, Errors 0, Passed 130
+[info] Passed: Total 101, Failed 0, Errors 0, Passed 101
+[info] Passed: Total 135, Failed 0, Errors 0, Passed 135
+[info] Passed: Total 92, Failed 0, Errors 0, Passed 92
+[info] Passed: Total 3, Failed 0, Errors 0, Passed 3
+[info] markTestRun: all check steps passed; touched /home/daniel/Projects/ScholarChain/.claude/.last-test-run
+[success] Total time: 553 s (0:09:13.0), completed Oct 27, 2026, 7:32:27 PM
+```
+`sparkAnalytics` is the 92 (was 68): DriverCollectionGuardSuite 8 (7.0 s), AlgorithmSuite 20 (31.4 s), ConfigSuite 9 (0.2 s), TemporalSuite 4 (0.3 s), CoauthorGraphSuite 7 (2.4 s), InputContractSuite 6 (6.6 s), MetricsSuite 10 (38.6 s), PipelineSuite 18 (73.8 s), RowContractSuite 10 (0.04 s). 0 failed, 0 ignored.
+
+`sbt packageJobs` + `sparkAnalytics/verifyJobJar` exit 0:
+`verifyJobJar: OK scholarchain-sparkAnalytics-0.1.0.jar (1164 entries; Scala runtime classes=0, EMR-supplied Scala module classes=0, all scala/=0, scholarchain/shaded/scala/=0, org/apache/spark/=0, org/apache/hadoop/=0)`
+
+VALIDATION RESULTS
+- M3 planted offender, caught and then removed (the requested demonstration):
+```
+==> X ...DriverCollectionGuardSuite.no production source calls a row-returning driver action outside Bounded
+=> Obtained
+  "src/main/scala/scholarchain/spark/metrics/WindowAnalytics.scala:489: metricRows.take",
+  "src/main/scala/scholarchain/spark/metrics/WindowAnalytics.scala:490: degree.fold"
+[error] Failed: Total 8, Failed 1, Errors 0, Passed 7
+```
+  After restoring the file: 8/8 pass. The same power is also a permanent test (`the scan catches every planted offender` asserts take/collect/collectAsMap/fold/reduce/treeAggregate/lookup/toLocalIterator/max/show on a propagated distributed value and on `graph.adjacency`), paired with a negative test (`count`, `isEmpty`, `getNumPartitions`, `Bounded.foldScalar`, `Bounded.take`/`topK` and local-collection `take` produce zero offenders), and with an assertion that the derived member/holder sets are right (`paths` is a member, `values` is not, `GraphIndex`/`Groups`/`Tables`/`Outputs` hold RDDs, `GraphAnalyticsConfig` does not).
+- M2 closure on real data, run `run-58cf7c62f7c8b140641dcb8afea494475ce69794ecc442380d18533aa1019130`: counters `canonicalResearchers=42`, `researchersWithMetricsInAnyWindow=41`, `researchersWithoutMetricsInAnyWindow=1`; `integrity-violations` holds exactly 1 row: `RESEARCHER_WITHOUT_WINDOW_METRICS` for `orcid:0000-0001-6050-468X` with detail "no researcher-metrics row in any configured window (1936-2026,2003-2014,2015-2026): no work with a resolved authorship of this researcher falls inside one …". 42 = 41 accounted for by metric rows + 1 accounted for by an explicit violation row (previously 41 metric rows, 0 violations, and nothing naming the 42nd). Per-window closure: 1936-2026 researchers 41 / metricsRows 41, 2003-2014 25/25, 2015-2026 14/14, every window `researchersWithoutMetricRow=0`, `coauthorEdgesExcluded=0`, `researchersWithEdgesButNoPublication=0` (the samples contain no edge-only researcher; the exclusion path is covered by the new `MetricsSuite` ghost-edge test and the new `PipelineSuite` W9 fixture defect, where Jan and Kim are canonical and resolved but have no authorship record).
+- M1 on real data, the 10 exported `distance-estimates` rows (window / component size / sampledRoots / requested / reachedPairs):
+  1936-2026 14/8/8/104, 1936-2026 5/5/8/20, 1936-2026 4/4/8/12, 1936-2026 2/2/8/2, 1936-2026 2/2/8/2, 2003-2014 5/5/8/20, 2003-2014 4/4/8/12, 2003-2014 2/2/8/2, 2003-2014 2/2/8/2, 2015-2026 14/8/8/104. Only the two components of 14 record the configured 8; the other 8 rows record the true 5/4/2/2 (before this repair all 10 said 8, including the four 2003-2014 components the reviewer named).
+- minor 2 on real data: 80 `cross-community-degree` rows carry `distinctCommunitiesConnected` set and `sampledSources`/`maxDepth`/`truncated` null; 80 `approximate-betweenness` rows carry `distinctCommunitiesConnected` null and `sampledSources=32`, `maxDepth=6`, `truncated=false`.
+- minor 3 on real data: `policy.community.limitations` = "… membership depends on the configured label tie-break, which this run set to 'smallest-label' (the smallest of the labels carrying the maximum weight)".
+- minor 6 on real data: the run directory holds only `bridges coauthor-edges communities community-edges components distance-estimates graph-edges graph-nodes input-rejects integrity-violations path-evidence researcher-metrics semantic-summaries supporting-work-ids temporal-changes work-identity-links` plus `run-manifest.json`, `graph-analytics-manifest.json`, `load-manifests/`, `reports/` (and the local filesystem's hidden `.crc` sidecars); `_checkpoints/run=<runId>` is at the output root, outside it, and is declared in both manifests.
+
+GRAPH COUNTS AND INVARIANTS (local bounded run on the committed samples, same upstream pair as before: hadoop `run-da4c2d8a…`, ER `run-53a5ec0b…`)
+- Exported record counts: graph-nodes 206, graph-edges 373, coauthor-edges 175, supporting-work-ids 183, researcher-metrics 80 (41+25+14), components 35, communities 40, community-edges 5, bridges 160, path-evidence 48, distance-estimates 10, temporal-changes 80, semantic-summaries 220, work-identity-links 0, integrity-violations 1, input-rejects 0.
+- Window 1936-2026: 41 researchers, 88 window edges, 18 components (largest 14, fraction 0.341, 12 singletons), 21 communities (largest 14, 3 cross-community edges), max coreness 11, 16 path queries all FOUND (mean 1 hop, BFS 3 rounds, not truncated), 5 estimated components. Convergence: components min-label 3 rounds converged; label propagation 10 rounds not converged (the documented oscillation, recorded); k-core 2 rounds converged; sampled Brandes 3 rounds not truncated.
+- Driver materialization: 56 bounded driver actions, 322 rows total at the driver, largest single materialization 32, bound 2000; no stage collects the graph.
+- Spark totals: 467 jobs, 1012 stages, 10453 tasks, shuffle write 4.10 MB / 32 119 records, shuffle read 4.82 MB / 35 040 records, output 1.03 MB / 1616 records, executor run time 48.5 s. Partition counts for the full window: coauthorEdges 8, adjacency 8, researcherMetrics 8, components 8, communities 8.
+- Reproducibility: the re-run after the final `sbt check` produced the identical run ID `run-58cf7c62…`, so the run directory is still a content address of the run manifest with no wall-clock input.
+
+OUTPUT PATHS AND RUN MANIFEST
+- Final run directory (outside the repository): /tmp/claude-1000/-home-daniel-Projects-ScholarChain/ef489d9b-0cca-490b-ac82-dd906b589df9/scratchpad/graph-final2/run=run-58cf7c62f7c8b140641dcb8afea494475ce69794ecc442380d18533aa1019130 (with `run-manifest.json`, `graph-analytics-manifest.json`, `load-manifests/{neptune,dynamodb,s3-vectors,s3}.json`, `reports/spark-run-report.json`).
+- Scratch (declared, outside the run directory): /tmp/claude-1000/-home-daniel-Projects-ScholarChain/ef489d9b-0cca-490b-ac82-dd906b589df9/scratchpad/graph-final2/_checkpoints/run=run-58cf7c62…
+- Upstream evidence: .../scratchpad/upstream3/hadoop/run=run-da4c2d8a…/snapshot=crossref-2026-10-21_dblp-2026-10-03_openalex-2026-10-14_opencitations-2026-09-08_orcid-2025-10-20 and .../scratchpad/upstream3/er/run=run-53a5ec0b…
+- Logs: /tmp/claude-1000/-home-daniel-Projects-ScholarChain/ef489d9b-0cca-490b-ac82-dd906b589df9/scratchpad/check-final.log (final `sbt check`), .../scratchpad/spark-final.log, .../scratchpad/hadoop-repair.log, .../scratchpad/er-repair.log; the end-to-end driver scripts are .../scratchpad/e2e.sh and .../scratchpad/spark-only.sh.
+
+ASSUMPTIONS
+- "Closed over the exported Researcher node table" is implemented as: per window, one metric row per window-graph vertex (vertices = researchers with a resolved in-window publication); per run, every canonical researcher with no metric row in any window named by a violation. A researcher's absence from one narrow window is normal and is therefore not a violation; only absence from every window is.
+- Excluding an edge whose endpoint has no in-window publication is the contract-consistent repair, because a zero-publication metric row with a positive distinct-coauthor count is forbidden by `ResearcherMetrics`'s own validator. Both the exclusion and its edge count are written.
+- `DriverActionScan` is syntactic and deliberately conservative; a false positive is to be fixed by naming an intermediate value, never by weakening the scan.
+
+RISKS
+1. `DriverActionScan` has two known blind spots, documented in its scaladoc: an action whose receiver chain begins at a lambda-bound variable, and a member access rooted at a value explicitly annotated with a type that holds no RDD. Neither occurs in the tree today; both are regression-barrier gaps, not live violations, and the dynamic `Bounded` bound check in `PipelineSuite` still covers the run.
+2. `sbt check` is now close to this machine's memory ceiling (7.8 GB RAM, 2 GB swap). One attempt thrashed to the point of a Spark heartbeat loss and was killed by my timeout; the two subsequent runs passed in ~9 min. If the human architect's machine is loaded, `check` may need to be run with nothing else competing. I reduced the spark suites' cost but did not change `Test/javaOptions` (build-engineer's territory).
+3. `AUTHORED` provenance still includes the derived work ID alongside the real upstream mention IDs (minor 5 is fixed for work nodes, mention nodes and the work-derived edges).
+4. The window graph now drops edges that contradict the in-window publication rule. On the committed samples this excludes nothing; on the full snapshot it may exclude real collaboration edges, each one counted in `windowReports[].closure.coauthorEdgesExcluded` and named in `integrity-violations`. If storage-engineer or rag-engineer needs those edges in a window view, they are still present in the exported `coauthor-edges` table.
+5. `Bounded`'s counters remain process-global (documented); two concurrent pipeline runs in one JVM would share them.
+
+MANUAL ACTION REQUIRED
+- The bounded EMR Spark run remains DEFERRED to the cloud phases, as in the original phase report: no ScholarChain AWS infrastructure exists (Terraform is Phase 12, deployment Phase 14) and agents never provision. No AWS call, console action or cloud resource was involved in this repair. The job stayed cluster-ready and gained `--checkpoint-root` so EMR can keep checkpoints on HDFS: `spark-submit --class scholarchain.spark.cli.GraphAnalyticsJob scholarchain-sparkAnalytics-0.1.0.jar --config <uri> --hadoop-run <uri> --er-run <uri> --out <uri> --code-version <sha> --attempt <n> [--checkpoint-root hdfs:///scholarchain/checkpoints]`.
+- Two judgment calls for the reviewer/human to confirm: (a) the run-level (window = None) placement of `RESEARCHER_WITHOUT_WINDOW_METRICS`; (b) excluding, rather than keeping as isolated vertices, the coauthor edges whose endpoint has no resolved in-window publication.
+
+BLOCKED-ON OWNER: none
+BLOCKED-ON EVIDENCE: none
+NEXT GATE: Spark tests, sample run, output invariants, code review (code-reviewer re-review of the nine findings; then the human architect's phase ratification and commit)

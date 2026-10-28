@@ -1,0 +1,112 @@
+# ScholarChain Spark graph-analytics stage: local bounded-run configuration
+# (configVersion scholarchain-config-v1). Owner: spark-engineer. Loaded with core's ConfigLoader;
+# only the `graph` section (core GraphConfig) and the `sparkAnalytics` section
+# (scholarchain.spark.config.SparkAnalyticsConfig) are read.
+#
+# This file holds no environment-specific value and therefore no ${SCHOLARCHAIN_...} placeholder:
+# the Hadoop run directory, the entity-resolution run directory and the output root are arguments
+# of the job (--hadoop-run, --er-run, --out), so one configuration file, and therefore one config
+# hash, describes the policy in every environment. Every window, algorithm, version, bound and
+# iteration limit below is read from here, never from code.
+#
+# The numbers are bounded-run values for the committed repository samples, not tuned production
+# values. EMR values (partition counts, sample sizes, depth bounds) need human approval with a cost
+# estimate.
+configVersion: "scholarchain-config-v1"
+
+graph:
+  # Version of the graph construction policy. It is hashed into every coauthor edge ID and graph
+  # edge ID, so changing it mints new edge identities and requires a new label.
+  policyVersion: "coauthor-graph-v1"
+  # Analysis windows, inclusive, as YYYY-YYYY. Ordered by start year, then end year, by the job.
+  #   1936-2026  the full dblp year range of the samples (hadoop.dblp.yearStart..yearEnd)
+  #   2003-2014  and
+  #   2015-2026  two disjoint 12-year windows: the only pair this run reports as `comparable`,
+  #              because a count over 12 years is not comparable with a count over 91 years
+  windows: ["1936-2026", "2003-2014", "2015-2026"]
+  # Upper bound on every representative and evidence identifier list on an edge. The bounded sample
+  # is the smallest IDs under the canonical ordering, so it is deterministic; the complete list is
+  # exported as the supporting-work-ids dataset and referenced by CoauthorEdge.supportingWorkIdsRef.
+  maxRepresentativeWorkIds: 25
+  bridge:
+    # The measure carried in ResearcherMetrics.bridgeScore. Both implemented measures are always
+    # computed and written to the bridges dataset with their limitations; this selects one.
+    # Known: cross-community-degree (exact, one hop), approximate-betweenness (sampled Brandes).
+    name: "cross-community-degree"
+    version: "bridge-cross-community-degree-v1"
+    parameters:
+      # Parameters of the sampled betweenness measure, recorded even when it is not selected.
+      sampledSources: "32"
+      maxDepth: "6"
+      seed: "20261027"
+  community:
+    name: "label-propagation"
+    version: "community-label-propagation-v1"
+    parameters:
+      # Bounded rounds: synchronous label propagation can oscillate, so the round count and the
+      # convergence flag are recorded with every community row.
+      maxIterations: "10"
+      # Edge weights are joint publication counts; a weighted vote uses them.
+      weighted: "true"
+      # Tie-break among the maximum-weight labels, both deterministic functions of the graph:
+      #   smallest-label              the plain rule (2 shuffles per round)
+      #   current-then-smallest-label keeps a label the vertex already holds (3 shuffles per round)
+      # The cheaper rule is configured here; the stabilizing rule is kept available because it
+      # removes oscillation whenever a vertex already holds a winning label. The two rules are
+      # known to agree on the small hand-checked fixtures asserted in AlgorithmSuite ("two
+      # triangles joined by one edge"), and no A/B comparison of the two rules over the committed
+      # samples has been run, so no claim is made about the full sample here. Compare the two on
+      # the samples, and revisit with a cost estimate, before an EMR run on the full snapshot.
+      # Whichever rule is set, it is recorded in every community row's limitations and in the run
+      # report, because the community assignment depends on it.
+      tieBreak: "smallest-label"
+
+sparkAnalytics:
+  # Version of the computed measures. Stamped on every metric, community, bridge, path and summary
+  # row; a change in how a measure is computed requires a new label.
+  metricVersion: "graph-metrics-v1"
+  # Version of the semantic text units (hashed into every chunk ID).
+  summaryVersion: "graph-summary-v1"
+  # spark.sql.shuffle.partitions for the SQL side of the job (the Parquet export).
+  shufflePartitions: 8
+  # Partition count of every RDD shuffle: the ETL joins and the iterative graph algorithms.
+  graphPartitions: 8
+  # Files per partition directory in the Parquet export.
+  outputPartitions: 2
+  # Hard bound on every driver-side materialization (scholarchain.spark.runtime.Bounded). A result
+  # that would exceed it fails the run instead of filling the driver.
+  maxDriverRows: 2000
+  # Iterations between checkpoints inside the iterative algorithms (lineage truncation).
+  checkpointInterval: 3
+  components:
+    # Min-label propagation converges in at most the component diameter many rounds.
+    maxIterations: 50
+  kcore:
+    # The h-index iteration decreases monotonically and converges to exact coreness.
+    maxIterations: 50
+  paths:
+    # Hop bound of every bounded BFS. A pair farther apart is reported as BEYOND_DEPTH_BOUND, which
+    # is a bound of this run and not a statement about connectivity (that comes from the component
+    # table, which is exact).
+    maxDepth: 6
+    # How many researchers (highest weighted degree first) are used as path sources.
+    maxSourceResearchers: 8
+    # How many benchmark pairs get materialized path evidence.
+    maxPairs: 16
+    maxPathsPerPair: 1
+  distanceEstimate:
+    # Roots sampled per component for the average-distance and effective-diameter estimate.
+    sampleRoots: 8
+    # Only the largest components with at least two researchers are estimated.
+    maxComponents: 5
+    # Fixed seed: the sample, and therefore the estimate, is reproducible from the run manifest.
+    seed: 20261027
+    # Reachable-pair quantile reported as the effective diameter.
+    effectiveDiameterQuantile: 0.9
+  summaries:
+    # Upper bound on every list inside a generated text unit (coauthors, members, topics, authors).
+    maxListedItems: 10
+  integrity:
+    # Bound on the integrity-violation and input-reject rows summarized in the run report. Every
+    # violation is always written in full to the integrity-violations dataset.
+    maxReportedViolations: 500
