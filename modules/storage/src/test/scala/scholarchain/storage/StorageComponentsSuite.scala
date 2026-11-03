@@ -17,7 +17,15 @@ import scholarchain.core.model.{
 import scholarchain.storage.aws.{AwsClients, AwsStorage, HttpClientBounds}
 import scholarchain.storage.common.{CollectingRejectSink, StorageError}
 import scholarchain.storage.dynamodb.{DynamoTableNames, InMemoryDynamoStore, Item, LogicalTable}
+import scholarchain.storage.embedding.{EmbeddingFixtures, TextEmbedder, TextUnit, WorkerReport}
 import scholarchain.storage.neptune.{CoauthorSource, InMemoryNeptuneBulkLoader, NeptuneLoadPlanner}
+import scholarchain.storage.queue.{
+  InMemoryMessageQueue,
+  MessageQueue,
+  OutgoingMessage,
+  QueueAttributes,
+  ReceivedMessage
+}
 import scholarchain.storage.rows.{ExportProblem, LoadExportFixture}
 import scholarchain.storage.s3.InMemoryObjectStore
 import scholarchain.storage.vectors.{
@@ -31,6 +39,11 @@ import scholarchain.storage.vectors.{
 
 /** Loads the storage test configuration (`storage-config-v1.yaml`) through the `core` loader. */
 object ConfigFixture {
+
+  /** Dummy-account queue URLs (123456789012 is the AWS documentation placeholder account). */
+  val EmbeddingQueueUrl = "https://sqs.us-east-1.amazonaws.com/123456789012/embedding-work-test"
+  val EmbeddingDlqUrl = "https://sqs.us-east-1.amazonaws.com/123456789012/embedding-dlq-test"
+
   val env: Map[String, String] = Map(
     "SCHOLARCHAIN_ENVIRONMENT" -> "test",
     "SCHOLARCHAIN_AWS_REGION" -> "us-east-1",
@@ -51,6 +64,8 @@ object ConfigFixture {
     "SCHOLARCHAIN_DDB_EVIDENCE_BUNDLE_TABLE" -> "t-evidence",
     "SCHOLARCHAIN_DDB_ARTIFACT_REGISTRY_TABLE" -> "t-artifacts",
     "SCHOLARCHAIN_DDB_RESEARCHER_METRIC_CACHE_TABLE" -> "t-metrics",
+    "SCHOLARCHAIN_EMBEDDING_QUEUE_URL" -> ConfigFixture.EmbeddingQueueUrl,
+    "SCHOLARCHAIN_EMBEDDING_DLQ_URL" -> ConfigFixture.EmbeddingDlqUrl,
     "SCHOLARCHAIN_EMBEDDING_MODEL_ID" -> "embed-test",
     "SCHOLARCHAIN_SYNTHESIS_MODEL_ID" -> "synth-test",
     "SCHOLARCHAIN_VERIFICATION_MODEL_ID" -> "verify-test"
@@ -200,6 +215,297 @@ class StorageComponentsSuite extends munit.FunSuite {
     assertEquals(
       env.c.vectorReader.query(spec, q, 9, VectorQueryFilters.none).map(_._1.size),
       Right(9)
+    )
+  }
+
+  private val QueueUrl = ConfigFixture.EmbeddingQueueUrl
+  private val DlqUrl = ConfigFixture.EmbeddingDlqUrl
+
+  /**
+   * Records the arguments of every send and receive; each receive can advance the fake clock (to
+   * drive the worker's wall-time bound deterministically).
+   */
+  private final class RecordingQueue(
+      underlying: InMemoryMessageQueue,
+      clock: FakeClock,
+      receiveAdvanceMs: Long = 0L
+  ) extends MessageQueue {
+    val sends = scala.collection.mutable.ArrayBuffer.empty[(String, Int)]
+    val receives = scala.collection.mutable.ArrayBuffer.empty[(String, Int, Int, Int)]
+    def sendBatch(
+        queueUrl: String,
+        messages: Vector[OutgoingMessage]
+    ): Either[StorageError, scholarchain.storage.queue.SendOutcome] = {
+      synchronized { sends += (queueUrl -> messages.size) }
+      underlying.sendBatch(queueUrl, messages)
+    }
+    def receive(
+        queueUrl: String,
+        maxMessages: Int,
+        waitTimeSeconds: Int,
+        visibilityTimeoutSeconds: Int
+    ): Either[StorageError, Vector[ReceivedMessage]] = {
+      synchronized {
+        receives += ((queueUrl, maxMessages, waitTimeSeconds, visibilityTimeoutSeconds))
+      }
+      val r = underlying.receive(queueUrl, maxMessages, waitTimeSeconds, visibilityTimeoutSeconds)
+      clock.now += receiveAdvanceMs
+      r
+    }
+    def deleteBatch(
+        queueUrl: String,
+        entries: Vector[(String, String)]
+    ): Either[StorageError, scholarchain.storage.queue.DeleteOutcome] =
+      underlying.deleteBatch(queueUrl, entries)
+    def attributes(queueUrl: String): Either[StorageError, QueueAttributes] =
+      underlying.attributes(queueUrl)
+  }
+
+  /** The two queues as Terraform would create them, with the given redrive count. */
+  private def provisionedQueues(env: Env, maxReceives: Int): InMemoryMessageQueue = {
+    val q = new InMemoryMessageQueue(env.clock)
+    q.createQueue(DlqUrl, 45, 1209600, 1048576, None)
+    q.createQueue(QueueUrl, 45, 345600, 1048576, Some(DlqUrl -> maxReceives))
+    q
+  }
+
+  private def ensureIndexes(env: Env): Unit =
+    env.c.vectorCatalog.indexes.foreach(s =>
+      VectorIndexes.ensure(env.vectors, vectorBucket, s, IndexProvisioning.CreateIfMissing)
+    )
+
+  private def profileUnits(n: Int): Vector[TextUnit] = (0 until n).toVector.map(i =>
+    TextUnit.of(
+      r(i % 6),
+      "researcher-profile",
+      "cfg-template-v1",
+      MetricVersion,
+      None,
+      s"Configured profile $i.",
+      Vector(r(i % 6)),
+      Some(Window),
+      None,
+      prov("rag.render", "cfg-template-v1", Vector(r(i % 6)))
+    ).fold(e => fail(e.mkString), identity)
+  )
+
+  private val hashEmbedder: TextEmbedder =
+    TextEmbedder.of("embed-test", 4)(in => Right(EmbeddingFixtures.hashVector(in.text, 4)))
+
+  private def runWorker(env: Env, q: MessageQueue, embedder: TextEmbedder): WorkerReport =
+    env.c.embeddingWorker(q, new CollectingRejectSink).run(embedder)
+      .fold(e => fail(e.toString), identity)
+
+  test("embedding bounds: each embeddingQueue and embeddingWorker key reaches its own bound") {
+    val b = new Env().c.embeddingQueueBounds
+    assertEquals(
+      (
+        b.queueUrl,
+        b.deadLetterQueueUrl,
+        b.maxReceiveCount,
+        b.visibilityTimeoutSeconds,
+        b.receiveWaitTimeSeconds,
+        b.receiveBatchSize,
+        b.maxEnqueuePerRun
+      ),
+      (QueueUrl, DlqUrl, 11, 45, 1, 5, 33)
+    )
+    val w = new Env().c.embeddingWorkerBounds
+    assertEquals((w.maxMessages, w.maxDurationMs, w.concurrency), (31, 123000L, 13))
+  }
+
+  test(
+    "embedding queue from config: URLs and maxReceiveCount verified, maxEnqueuePerRun, receive " +
+      "batch, wait and visibility, worker maxMessages"
+  ) {
+    val env = new Env
+    ensureIndexes(env)
+    // embeddingQueue.deadLetterQueueUrl and maxReceiveCount 11: verification accepts only a redrive
+    // policy naming that DLQ after 11 receives.
+    assertEquals(env.c.verifyEmbeddingQueue(provisionedQueues(env, 11)), Right(()))
+    assert(env.c.verifyEmbeddingQueue(provisionedQueues(env, 3)).left.exists(
+      _.isInstanceOf[StorageError.Conflict]
+    ))
+    // The worker runs the same verification before its first receive: on the mismatching queues
+    // it refuses to start and receives nothing.
+    val mismatched = new RecordingQueue(provisionedQueues(env, 3), env.clock)
+    assert(env.c.embeddingWorker(
+      mismatched,
+      new CollectingRejectSink
+    ).run(hashEmbedder).left.exists(
+      _.isInstanceOf[StorageError.Conflict]
+    ))
+    assertEquals(mismatched.receives.size, 0)
+    val inner = provisionedQueues(env, 11)
+    val q = new RecordingQueue(inner, env.clock)
+    val sink = new CollectingRejectSink
+    // embeddingQueue.maxEnqueuePerRun 33: a call of 34 is refused whole, a call of 33 is accepted.
+    assert(env.c.embeddingEnqueuer(q, sink).enqueue(GraphRun, "embed-test", profileUnits(34))
+      .left.exists(_.isInstanceOf[StorageError.LimitExceeded]))
+    assertEquals(q.sends.size, 0)
+    val enq = env.c.embeddingEnqueuer(q, sink).enqueue(GraphRun, "embed-test", profileUnits(33))
+      .fold(e => fail(e.toString), identity)
+    assertEquals(enq.enqueued, 33)
+    // embeddingQueue.queueUrl: every message went to the configured queue.
+    assertEquals(q.sends.map(_._1).distinct.toVector, Vector(QueueUrl))
+    assertEquals(inner.contents(QueueUrl).size, 33)
+    // Catalog dimension 4 from s3Vectors.dimension: an 8-dimension embedder is refused up front.
+    val wrongDim = TextEmbedder.of("embed-test", 8)(_ => Right(Vector.fill(8)(1f)))
+    assert(env.c.embeddingWorker(q, sink).run(wrongDim).isLeft)
+    assertEquals(q.receives.size, 0)
+    // embeddingWorker.maxMessages 31 with receiveBatchSize 5: six receives of 5 and one of 1.
+    val rep = runWorker(env, q, hashEmbedder)
+    assertEquals((rep.received, rep.receiveRequests, rep.stoppedBy), (31, 7, "max-messages"))
+    assertEquals(rep.written, 31)
+    // Every receive used the configured queue URL, batch size, wait time 1 and visibility 45.
+    assertEquals(
+      q.receives.toVector,
+      Vector.fill(6)((QueueUrl, 5, 1, 45)) :+ ((QueueUrl, 1, 1, 45))
+    )
+    assertEquals(inner.contents(QueueUrl).size, 2)
+    // putBatchSize 7 from s3Vectors.putBatchSize: each receive batch of at most 5 is one put.
+    assertEquals(env.vectors.putRequestCount, 7)
+    // Text in the configured rag bucket; vectors in the configured vector bucket.
+    assertEquals(env.objects.size, 33)
+    val units = profileUnits(33)
+    val res = env.c.semanticRetrieval.search(
+      env.c.vectorCatalog.indexFor("researcher-profile").get,
+      EmbeddingFixtures.hashVector(units(2).text, 4),
+      9,
+      VectorQueryFilters.none
+    ).fold(e => fail(e.toString), identity)
+    assertEquals(res.hits.head.document.text, units(2).text)
+    assert(res.hits.head.metadata.textRef.startsWith("s3://rag-bucket/semantic-context/"))
+    assertEquals(env.c.embeddingLedger.summary(GraphRun, 100).map(_.doneTotal), Right(31))
+    // The model binding is recorded in the configured ArtifactRegistry.
+    assert(env.c.artifacts.get(
+      "vector-index-binding/researcher-profile-v1",
+      vectorBucket
+    ).exists(_.isDefined))
+  }
+
+  test("embedding worker from config: maxDurationMs stops receiving at 123000 ms") {
+    val env = new Env
+    ensureIndexes(env)
+    val inner = provisionedQueues(env, 11)
+    // Each receive advances the fake clock by 41 s: receives at 0, 41 and 82 s; at 123 s the
+    // configured wall-time bound (embeddingWorker.maxDurationMs 123000) stops the session.
+    val q = new RecordingQueue(inner, env.clock, receiveAdvanceMs = 41000L)
+    assertEquals(
+      env.c.embeddingEnqueuer(q, new CollectingRejectSink)
+        .enqueue(GraphRun, "embed-test", profileUnits(20)).map(_.enqueued),
+      Right(20)
+    )
+    val rep = runWorker(env, q, hashEmbedder)
+    assertEquals((rep.receiveRequests, rep.received, rep.stoppedBy), (3, 15, "max-duration"))
+    assertEquals(inner.contents(QueueUrl).size, 5)
+  }
+
+  test("embedding worker from config: embeddingWorker.concurrency bounds parallel embed calls") {
+    // Five messages arrive in one receive (receiveBatchSize 5). The probe makes the embed calls
+    // meet in generations of `bound` at a barrier: every generation passes only if `bound` calls
+    // are in flight together (the bound is reached), and at most `bound` pool threads ever run a
+    // call (it is never exceeded). No sleeps and no timing assumption in a passing run.
+    def probeWith(config: ScholarChainConfig, bound: Int): EmbeddingFixtures.RendezvousEmbedder = {
+      val env = new Env(config)
+      ensureIndexes(env)
+      val q = new RecordingQueue(provisionedQueues(env, 11), env.clock)
+      assertEquals(
+        env.c.embeddingEnqueuer(q, new CollectingRejectSink)
+          .enqueue(GraphRun, "embed-test", profileUnits(5)).map(_.enqueued),
+        Right(5)
+      )
+      val probe = new EmbeddingFixtures.RendezvousEmbedder("embed-test", 4, bound, total = 5)
+      assertEquals(runWorker(env, q, probe.embedder).written, 5)
+      assertEquals(probe.calls, 5)
+      assertEquals(probe.failures.get(), 0, s"bound $bound was not reached")
+      probe
+    }
+    // concurrency 2 from the configuration: generations of 2, 2 and 1. With concurrency 2 the
+    // visibility rule (core checkVisibilityTimeout) needs visibilityTimeoutSeconds >= 88.
+    val two = probeWith(
+      cfg.copy(
+        embeddingWorker = cfg.embeddingWorker.copy(concurrency = 2),
+        embeddingQueue = cfg.embeddingQueue.copy(visibilityTimeoutSeconds = 88)
+      ),
+      bound = 2
+    )
+    assertEquals((two.peak.get(), two.threads.size), (2, 2))
+    // The fixture's concurrency 13 exceeds receiveBatchSize 5, so one batch runs all 5 at once.
+    val five = probeWith(cfg, bound = 5)
+    assertEquals((five.peak.get(), five.threads.size), (5, 5))
+  }
+
+  test("the visibility-timeout rule of core is re-applied to configurations built in code") {
+    val ports = () =>
+      StoragePorts(
+        new InMemoryObjectStore(buckets),
+        new InMemoryDynamoStore,
+        new InMemoryVectorStore(Set(vectorBucket))
+      )
+    val q = cfg.embeddingQueue
+    val w = cfg.embeddingWorker
+    def built(c: ScholarChainConfig) = StorageComponents.system(c, ports())
+    // The fixture: batch 5, concurrency 13 (one round), 3 attempts of 9700 ms plus 2 delays of
+    // 80 ms: worst case 29260 ms, so the minimum is 30 s (the fixture has 45).
+    assert(built(cfg.copy(embeddingQueue = q.copy(visibilityTimeoutSeconds = 30))).isRight)
+    val short = built(cfg.copy(embeddingQueue = q.copy(visibilityTimeoutSeconds = 29)))
+    assert(
+      short.left.exists(e =>
+        e.contains("embeddingQueue.visibilityTimeoutSeconds") && e.contains("29260 ms")
+      ),
+      short.map(_ => "built").toString
+    )
+    // Concurrency 2 means 3 rounds (87780 ms): 45 s is refused, 88 s accepted.
+    val slower = cfg.copy(embeddingWorker = w.copy(concurrency = 2))
+    assert(built(slower).left.exists(_.contains("minimum visibilityTimeoutSeconds is 88")))
+    assert(built(slower.copy(embeddingQueue = q.copy(visibilityTimeoutSeconds = 88))).isRight)
+    // The SQS port refuses the same configuration before building a client.
+    val anon = software.amazon.awssdk.auth.credentials.AnonymousCredentialsProvider.create()
+    assert(AwsStorage.messageQueue(slower, anon).left.exists(
+      _.contains("embeddingQueue.visibilityTimeoutSeconds")
+    ))
+  }
+
+  test("an invalid embeddingQueue or embeddingWorker configuration is refused, naming the key") {
+    val ports = () =>
+      StoragePorts(
+        new InMemoryObjectStore(buckets),
+        new InMemoryDynamoStore,
+        new InMemoryVectorStore(Set(vectorBucket))
+      )
+    val q = cfg.embeddingQueue
+    val w = cfg.embeddingWorker
+    Vector(
+      cfg.copy(embeddingQueue = q.copy(queueUrl = "https://example.org/q")) ->
+        "embeddingQueue.queueUrl",
+      cfg.copy(embeddingQueue = q.copy(deadLetterQueueUrl = q.queueUrl)) ->
+        "embeddingQueue.deadLetterQueueUrl",
+      cfg.copy(embeddingQueue = q.copy(maxReceiveCount = 0)) -> "embeddingQueue.maxReceiveCount",
+      cfg.copy(embeddingQueue = q.copy(visibilityTimeoutSeconds = 43201)) ->
+        "embeddingQueue.visibilityTimeoutSeconds",
+      // 5 s is inside 0..20 but not below apiCallAttemptTimeoutMs 4900: the long-poll rule.
+      cfg.copy(embeddingQueue = q.copy(receiveWaitTimeSeconds = 5)) ->
+        "embeddingQueue.receiveWaitTimeSeconds",
+      cfg.copy(embeddingQueue = q.copy(receiveBatchSize = 11)) -> "embeddingQueue.receiveBatchSize",
+      cfg.copy(embeddingQueue = q.copy(maxEnqueuePerRun = 0)) -> "embeddingQueue.maxEnqueuePerRun",
+      cfg.copy(embeddingWorker = w.copy(maxMessages = 0)) -> "embeddingWorker.maxMessages",
+      cfg.copy(embeddingWorker = w.copy(maxDurationMs = 0L)) -> "embeddingWorker.maxDurationMs",
+      cfg.copy(embeddingWorker = w.copy(concurrency = 65)) -> "embeddingWorker.concurrency"
+    ).foreach { case (bad, key) =>
+      val built = StorageComponents.system(bad, ports())
+      assert(built.left.exists(_.contains(key)), s"$key -> ${built.map(_ => "built")}")
+    }
+    // The SQS port is built from the same section, offline, and refuses what the bounds refuse.
+    val anon = software.amazon.awssdk.auth.credentials.AnonymousCredentialsProvider.create()
+    val (_, clients) = AwsStorage.messageQueue(cfg, anon).fold(e => fail(e), identity)
+    try assertEquals(clients.size, 1)
+    finally clients.close()
+    val longPoll = cfg.copy(embeddingQueue = q.copy(receiveWaitTimeSeconds = 5))
+    assert(
+      AwsStorage.messageQueue(longPoll, anon).left.exists(
+        _.contains("embeddingQueue.receiveWaitTimeSeconds")
+      )
     )
   }
 

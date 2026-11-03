@@ -5,12 +5,24 @@ import scholarchain.storage.common.{Clock, RejectSink, Retrier, RetryPolicy, Sle
 import scholarchain.storage.dynamodb.{
   ArtifactRegistryRepository,
   DynamoStore,
+  EmbeddingLedgerRepository,
   EntityLinkCacheRepository,
   EvidenceBundleRepository,
   QuerySessionRepository,
   RunLedgerRepository
 }
+import scholarchain.storage.embedding.{
+  EmbeddingEnqueuer,
+  EmbeddingIndexState,
+  EmbeddingQueueBounds,
+  EmbeddingQueueVerification,
+  EmbeddingWorker,
+  EmbeddingWorkerBounds,
+  SemanticRetrieval,
+  VectorIndexBinder
+}
 import scholarchain.storage.loaders.{MetricsLoadReport, MetricsLoader, MetricsReader, VectorLoader}
+import scholarchain.storage.queue.MessageQueue
 import scholarchain.storage.neptune.{
   CoauthorSource,
   CypherExecutor,
@@ -45,7 +57,9 @@ final case class StoragePorts(objects: ObjectStore, dynamo: DynamoStore, vectors
  *   - vector catalog, bucket, batch size and topK bound: `s3Vectors.*`;
  *   - graph query bounds: `retrieval.graphLimit`, `retrieval.maxPathDepth`,
  *     `neptune.queryTimeoutMs`; bulk loader: `neptune.bulkLoadRoleArn`, `neptune.loadParallelism`,
- *     `application.region`.
+ *     `application.region`;
+ *   - embedding queue names and bounds: `embeddingQueue.*` (checked with `storageRuntime.http`);
+ *     embedding worker bounds: `embeddingWorker.*`.
  * The object store is wrapped in the configured retry policy; DynamoDB and vector calls are retried
  * by their repositories and writers with the same policy.
  */
@@ -54,7 +68,9 @@ final class StorageComponents private (
     ports: StoragePorts,
     val retrier: Retrier,
     clock: Clock,
-    val vectorCatalog: VectorIndexCatalog
+    val vectorCatalog: VectorIndexCatalog,
+    val embeddingQueueBounds: EmbeddingQueueBounds,
+    val embeddingWorkerBounds: EmbeddingWorkerBounds
 ) {
   val layout: S3Layout = new S3Layout(config.storage)
   val objects: ObjectStore = ObjectStore.retrying(ports.objects, retrier)
@@ -74,11 +90,82 @@ final class StorageComponents private (
   def vectorWriter(spec: VectorIndexSpec, rejects: RejectSink): VectorWriter =
     VectorWriter.fromConfig(ports.vectors, config.s3Vectors, spec, retrier, rejects)
 
+  /**
+   * Authoritative semantic text in the configured semantic-context bucket (`storage.ragBucket`).
+   */
+  val semanticTexts: SemanticTextStore = new SemanticTextStore(objects, layout)
+
+  /** The skip-unchanged check rag calls before embedding (`s3Vectors.vectorBucket`). */
+  val embeddingIndexState: EmbeddingIndexState =
+    new EmbeddingIndexState(ports.vectors, config.s3Vectors.vectorBucket, retrier)
+
+  /** Index-to-model bindings in the ArtifactRegistry. */
+  val indexBinder: VectorIndexBinder =
+    new VectorIndexBinder(artifacts, config.s3Vectors.vectorBucket)
+
+  val embeddingLedger: EmbeddingLedgerRepository =
+    new EmbeddingLedgerRepository(ports.dynamo, retrier, clock)
+
+  /** Runtime read path from a vector query result to its S3 text. */
+  val semanticRetrieval: SemanticRetrieval = new SemanticRetrieval(vectorReader, semanticTexts)
+
+  /**
+   * The direct path: `load` for embedded units (skip-unchanged state Absent), `refresh` for units
+   * whose key already holds the text under the model (state Unchanged; run-scoped metadata is
+   * brought to the run without embedding).
+   */
   def vectorLoader(rejects: RejectSink): VectorLoader =
     new VectorLoader(
-      new SemanticTextStore(objects, layout),
+      semanticTexts,
       vectorCatalog,
       spec => vectorWriter(spec, rejects),
+      indexBinder,
+      embeddingLedger,
+      rejects
+    )
+
+  /**
+   * The check that the Terraform-provisioned queues match `embeddingQueue` (redrive target,
+   * `maxReceiveCount`, DLQ retention longer than the queue's). Every [[embeddingWorker]] session
+   * runs it before its first receive; it is exposed for deployment smoke tests.
+   */
+  def verifyEmbeddingQueue(queue: MessageQueue): Either[StorageError, Unit] =
+    EmbeddingQueueVerification.verify(queue, embeddingQueueBounds)
+
+  /** The embedding enqueuer on `queue`, bounded by `embeddingQueue` ([[embeddingQueueBounds]]). */
+  def embeddingEnqueuer(queue: MessageQueue, rejects: RejectSink): EmbeddingEnqueuer =
+    new EmbeddingEnqueuer(
+      semanticTexts,
+      vectorCatalog,
+      embeddingIndexState,
+      indexBinder,
+      embeddingLedger,
+      queue,
+      embeddingQueueBounds,
+      spec => vectorWriter(spec, rejects),
+      retrier,
+      rejects
+    )
+
+  /**
+   * One embedding worker session's loop on `queue`, bounded by `embeddingQueue` and
+   * `embeddingWorker` ([[embeddingQueueBounds]], [[embeddingWorkerBounds]]); rag passes its
+   * embedder to `run`, which first verifies the queues ([[verifyEmbeddingQueue]]) and returns a
+   * CONFLICT without receiving anything when they do not match the configuration.
+   */
+  def embeddingWorker(queue: MessageQueue, rejects: RejectSink): EmbeddingWorker =
+    new EmbeddingWorker(
+      queue,
+      embeddingQueueBounds,
+      embeddingWorkerBounds,
+      semanticTexts,
+      vectorCatalog,
+      embeddingIndexState,
+      indexBinder,
+      spec => vectorWriter(spec, rejects),
+      embeddingLedger,
+      retrier,
+      clock,
       rejects
     )
 
@@ -154,12 +241,16 @@ object StorageComponents {
     for {
       policy <- RetryPolicy.fromConfig(config.storageRuntime.retry)
       catalog <- VectorIndexCatalog.from(config.s3Vectors)
+      queueBounds <- EmbeddingQueueBounds.fromConfig(config)
+      workerBounds <- EmbeddingWorkerBounds.fromConfig(config.embeddingWorker)
     } yield new StorageComponents(
       config,
       ports,
       new Retrier(policy, clock, sleeper, jitter),
       clock,
-      catalog
+      catalog,
+      queueBounds,
+      workerBounds
     )
 
   /** Production clock, sleeper and jitter. */

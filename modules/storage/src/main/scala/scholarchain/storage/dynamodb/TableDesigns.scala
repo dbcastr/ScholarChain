@@ -75,7 +75,7 @@ object TableDesigns {
     None,
     None,
     immutable = false,
-    mutableItems = Vector("HEAD"),
+    mutableItems = Vector("HEAD", "EMB#BUDGET"),
     accessPatterns = Vector(
       AccessPattern(
         "RL1",
@@ -102,6 +102,24 @@ object TableDesigns {
       AccessPattern(
         "RL5",
         "get the submission record of one load claim (runId, SUBMIT#<target>#<planHash>): submission",
+        AccessOp.GetItem
+      ),
+      AccessPattern(
+        "RL6",
+        "list the embedding records of one run (begins_with EMB#) or the failed attempts of one " +
+          "unit (begins_with EMB#ATTEMPT#<workId>#): EmbeddingLedgerRepository.summary, attempts",
+        AccessOp.Query(None, usesSortPrefix = true)
+      ),
+      AccessPattern(
+        "RL7",
+        "get the claim, send or completion record of one unit of embedding work (runId, " +
+          "EMB#CLAIM#|EMB#SENT#|EMB#DONE#<workId>): EmbeddingLedgerRepository.claimed, sent, done",
+        AccessOp.GetItem
+      ),
+      AccessPattern(
+        "RL8",
+        "read and version-replace the enqueue budget of one run (runId, EMB#BUDGET): " +
+          "EmbeddingLedgerRepository.reserve, budget",
         AccessOp.GetItem
       )
     )

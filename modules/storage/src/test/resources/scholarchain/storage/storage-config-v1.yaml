@@ -69,6 +69,22 @@ storageRuntime:
     apiCallTimeoutMs: 9700
     apiCallAttemptTimeoutMs: 4900
 
+# receiveWaitTimeSeconds * 1000 must stay below socketTimeoutMs (5300) and
+# apiCallAttemptTimeoutMs (4900); the queue URLs resolve to dummy-account test values.
+embeddingQueue:
+  queueUrl: "${SCHOLARCHAIN_EMBEDDING_QUEUE_URL}"
+  deadLetterQueueUrl: "${SCHOLARCHAIN_EMBEDDING_DLQ_URL}"
+  maxReceiveCount: 11
+  visibilityTimeoutSeconds: 45
+  receiveWaitTimeSeconds: 1
+  receiveBatchSize: 5
+  maxEnqueuePerRun: 33
+
+embeddingWorker:
+  maxMessages: 31
+  maxDurationMs: 123000
+  concurrency: 13
+
 entityResolution:
   policyVersion: "er-v1"
   acceptThreshold: 0.93

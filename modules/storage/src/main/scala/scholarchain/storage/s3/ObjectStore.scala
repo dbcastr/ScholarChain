@@ -270,6 +270,14 @@ final class InMemoryObjectStore(buckets: Set[String]) extends ObjectStore {
       }
     }
 
+  /**
+   * Test hook: remove one object (the fake counterpart of the integration suite's scoped cleanup;
+   * the [[ObjectStore]] port itself has no delete). True when an object was removed.
+   */
+  def deleteForTest(location: S3Location): Boolean = synchronized {
+    objects.remove((location.bucket, location.key)).isDefined
+  }
+
   /** Test hook: replace stored bytes without updating metadata (simulates corruption). */
   def corruptForTest(location: S3Location, bytes: Array[Byte]): Unit = synchronized {
     objects.get((location.bucket, location.key)).foreach(o =>

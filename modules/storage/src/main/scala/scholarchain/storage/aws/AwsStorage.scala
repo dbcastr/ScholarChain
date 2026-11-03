@@ -5,7 +5,9 @@ import scala.util.control.NonFatal
 import scholarchain.core.config.ScholarChainConfig
 import scholarchain.storage.StoragePorts
 import scholarchain.storage.dynamodb.DynamoTableNames
+import scholarchain.storage.embedding.EmbeddingQueueBounds
 import scholarchain.storage.neptune.{CypherExecutor, NeptuneBulkLoader}
+import scholarchain.storage.queue.MessageQueue
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider
 import software.amazon.awssdk.utils.SdkAutoCloseable
 
@@ -72,6 +74,25 @@ object AwsStorage {
         ),
         AwsClientSet.of(Vector(s3, ddb, vec))
       )
+    }
+
+  /**
+   * The SQS embedding-queue port, with the Region and HTTP bounds of the storage clients. The
+   * `embeddingQueue` section must be valid ([[EmbeddingQueueBounds.fromConfig]]), and its
+   * `receiveWaitTimeSeconds` is checked against the client's socket and attempt timeouts so long
+   * polls are never cut off by the client ([[SqsMessageQueue.checkTimeouts]]).
+   */
+  def messageQueue(
+      config: ScholarChainConfig,
+      credentials: AwsCredentialsProvider
+  ): Either[String, (MessageQueue, AwsClientSet)] =
+    for {
+      bounds <- EmbeddingQueueBounds.fromConfig(config)
+      s <- spec(config, credentials)
+      _ <- SqsMessageQueue.checkTimeouts(s.http, bounds.receiveWaitTimeSeconds)
+    } yield {
+      val c = AwsClients.sqs(s)
+      (new SqsMessageQueue(c), AwsClientSet.of(Vector(c)))
     }
 
   /** The read-only graph executor on the reader endpoint. */

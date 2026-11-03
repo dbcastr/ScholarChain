@@ -22,6 +22,10 @@ object ConfigFixtures {
     "SCHOLARCHAIN_NEPTUNE_BULK_LOAD_ROLE_ARN" ->
       "arn:aws:iam::000000000000:role/dummy-neptune-load",
     "SCHOLARCHAIN_VECTOR_BUCKET" -> "dummy-vectors",
+    "SCHOLARCHAIN_EMBEDDING_QUEUE_URL" ->
+      "https://sqs.test-region-1.amazonaws.com/000000000000/dummy-embedding-queue",
+    "SCHOLARCHAIN_EMBEDDING_DLQ_URL" ->
+      "https://sqs.test-region-1.amazonaws.com/000000000000/dummy-embedding-dlq",
     "SCHOLARCHAIN_DDB_RUN_LEDGER_TABLE" -> "dummy-run-ledger",
     "SCHOLARCHAIN_DDB_ENTITY_LINK_CACHE_TABLE" -> "dummy-entity-link-cache",
     "SCHOLARCHAIN_DDB_QUERY_SESSION_TABLE" -> "dummy-query-session",

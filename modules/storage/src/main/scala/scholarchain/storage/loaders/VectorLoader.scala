@@ -5,6 +5,8 @@ import java.nio.charset.StandardCharsets
 import scholarchain.core.ids.{ContentHash, IdOrdering, InstitutionId, ResearcherId, TopicId}
 import scholarchain.core.model.TimeWindow
 import scholarchain.storage.common.{RejectCode, RejectSink, RejectedRecord, StorageError}
+import scholarchain.storage.dynamodb.{EmbeddingDone, EmbeddingLedgerRepository, EmbeddingOutcome}
+import scholarchain.storage.embedding.{EmbeddingWorkId, ModelVersions, TextUnit, VectorIndexBinder}
 import scholarchain.storage.rows.SemanticSummary
 import scholarchain.storage.s3.{
   ObjectMetadata,
@@ -13,15 +15,16 @@ import scholarchain.storage.s3.{
   S3Layout,
   S3Zone,
   SemanticTextDocument,
-  SemanticTextStore,
-  TextPutOutcome
+  SemanticTextStore
 }
 import scholarchain.storage.vectors.{
+  KeyOutcome,
   VectorIndexCatalog,
   VectorIndexSpec,
   VectorMetadata,
   VectorRecord,
   VectorWriteReport,
+  VectorWriteResult,
   VectorWriter
 }
 
@@ -29,11 +32,7 @@ import scholarchain.storage.vectors.{
  * One semantic text unit with its embedding. Produced by rag-engineer's embedding step (which owns
  * the embedding text and the model call); storage only persists it.
  */
-final case class EmbeddedUnit(
-    summary: SemanticSummary,
-    embedding: Vector[Float],
-    modelVersion: String
-)
+final case class EmbeddedUnit(unit: TextUnit, embedding: Vector[Float], modelVersion: String)
 
 /**
  * One filter facet that had more IDs than vector metadata may hold. The vector is still written
@@ -44,38 +43,37 @@ final case class EmbeddedUnit(
 final case class FacetTruncation(chunkId: String, facet: String, total: Int, kept: Vector[String])
 
 /**
- * What one vector load did: per-index write reports, text objects kept from an earlier graph run
- * ([[scholarchain.storage.s3.TextPutOutcome.KeptExisting]]), and every truncated facet.
+ * What one vector load or refresh did: per-index write reports (written, unchanged,
+ * metadataRefreshed, rejected) and every truncated facet.
  */
 final case class VectorLoadReport(
     perIndex: Map[String, VectorWriteReport],
-    textsKeptExisting: Int,
     facetTruncations: Vector[FacetTruncation]
 ) {
   def truncatedUnits: Int = facetTruncations.map(_.chunkId).distinct.size
 }
 
 /**
- * Filter facets derived from a text unit's own IDs, bounded by [[VectorMetadata.MaxListItems]] to
- * keep metadata compact. When a facet has more IDs, the unit's own entity is kept first (so a
- * researcher-profile vector always matches its researcher), then the others in canonical order;
- * [[VectorFacets.truncations]] reports what was dropped.
+ * Filter facets derived from a text unit's own IDs (its entity and evidence references), bounded by
+ * [[VectorMetadata.MaxListItems]] to keep metadata compact. When a facet has more IDs, the unit's
+ * own entity is kept first (so a researcher-profile vector always matches its researcher), then the
+ * others in canonical order; [[VectorFacets.truncations]] reports what was dropped.
  */
 object VectorFacets {
   val Researchers = "researcherIds"
   val Topics = "topicIds"
   val Institutions = "institutionIds"
 
-  private def all(s: SemanticSummary, valid: String => Boolean): Vector[String] =
-    IdOrdering.canonicalSet((s.entityId +: s.evidenceRefs).filter(valid))
+  private def all(entityId: String, refs: Vector[String], valid: String => Boolean) =
+    IdOrdering.canonicalSet((entityId +: refs).filter(valid))
 
-  private def bounded(s: SemanticSummary, valid: String => Boolean): Vector[String] = {
-    val ids = all(s, valid)
+  private def bounded(entityId: String, refs: Vector[String], valid: String => Boolean) = {
+    val ids = all(entityId, refs, valid)
     if (ids.size <= VectorMetadata.MaxListItems) ids
     else {
-      val own = ids.filter(_ == s.entityId)
+      val own = ids.filter(_ == entityId)
       IdOrdering.canonicalSet(
-        own ++ ids.filterNot(_ == s.entityId).take(VectorMetadata.MaxListItems - own.size)
+        own ++ ids.filterNot(_ == entityId).take(VectorMetadata.MaxListItems - own.size)
       )
     }
   }
@@ -86,19 +84,24 @@ object VectorFacets {
     Institutions -> InstitutionId.isValid
   )
 
-  def researchers(s: SemanticSummary): Vector[String] = bounded(s, ResearcherId.isValid)
-  def topics(s: SemanticSummary): Vector[String] = bounded(s, TopicId.isValid)
-  def institutions(s: SemanticSummary): Vector[String] = bounded(s, InstitutionId.isValid)
+  def researchers(u: TextUnit): Vector[String] =
+    bounded(u.entityId, u.evidenceRefs, ResearcherId.isValid)
+  def topics(u: TextUnit): Vector[String] = bounded(u.entityId, u.evidenceRefs, TopicId.isValid)
+  def institutions(u: TextUnit): Vector[String] =
+    bounded(u.entityId, u.evidenceRefs, InstitutionId.isValid)
 
-  /** Every facet of `s` whose IDs exceed the metadata list bound. */
-  def truncations(s: SemanticSummary): Vector[FacetTruncation] =
+  /** Every facet of `u` whose IDs exceed the metadata list bound. */
+  def truncations(u: TextUnit): Vector[FacetTruncation] =
     facets.flatMap { case (name, valid) =>
-      val total = all(s, valid).size
+      val total = all(u.entityId, u.evidenceRefs, valid).size
       if (total <= VectorMetadata.MaxListItems) None
-      else Some(FacetTruncation(s.chunkId, name, total, bounded(s, valid)))
+      else Some(FacetTruncation(u.chunkId, name, total, bounded(u.entityId, u.evidenceRefs, valid)))
     }
 
-  /** Community: the entity of a community summary, or the researcher's community in the window. */
+  /**
+   * Community of a Spark summary: the entity of a community summary, or the researcher's community
+   * in the window (used by [[TextUnit.fromSummary]] callers).
+   */
   def community(
       s: SemanticSummary,
       communityOf: (String, TimeWindow) => Option[String]
@@ -107,135 +110,242 @@ object VectorFacets {
     else if (ResearcherId.isValid(s.entityId)) s.window.flatMap(w => communityOf(s.entityId, w))
     else None
 
-  def metadata(
-      s: SemanticSummary,
-      modelVersion: String,
-      textRef: String,
-      communityOf: (String, TimeWindow) => Option[String]
-  ): VectorMetadata =
+  /** A Spark summary as a text unit with its community. */
+  def unitOf(s: SemanticSummary, communityOf: (String, TimeWindow) => Option[String]): TextUnit =
+    TextUnit.fromSummary(s, community(s, communityOf))
+
+  /**
+   * The compact metadata of a unit's vector: facets, window, sources of its provenance, the
+   * embedding model version, the text identity (hash, ordinal, producer version) and the pointer to
+   * its ordinary-S3 text.
+   */
+  def metadata(u: TextUnit, modelVersion: String, textRef: String): VectorMetadata =
     VectorMetadata(
-      s.entityId,
-      s.documentType,
-      s.window,
-      s.provenance.sources.map(_.source.wire).distinct.sorted,
+      u.entityId,
+      u.documentType,
+      u.window,
+      u.provenance.sources.map(_.source.wire).distinct.sorted,
       modelVersion,
-      s.textHash,
-      s.runId,
-      researchers(s),
-      topics(s),
-      institutions(s),
-      community(s, communityOf),
-      s.summaryVersion,
-      s.metricVersion,
-      textRef
+      u.textHash,
+      u.runId,
+      researchers(u),
+      topics(u),
+      institutions(u),
+      u.communityId,
+      u.summaryVersion,
+      u.metricVersion,
+      textRef,
+      u.chunkOrdinal
     )
 }
 
 /**
- * Persists embedded text units: the full text to ordinary S3 (put-if-absent, content-addressed by
- * chunk ID), then the vector with compact metadata that references that text, through one
- * [[VectorWriter]] per index. Units of another graph run, unknown document types, and malformed
- * model versions are rejected before anything is written.
+ * Persists text units on the direct path (the queued path is
+ * [[scholarchain.storage.embedding.EmbeddingWorker]]): the run's text document to ordinary S3
+ * (put-if-absent, `semantic-context/<index>/run=<runId>/<chunkId>.json`), then the vector with
+ * compact metadata that references that document, through one [[VectorWriter]] per index. Before
+ * any write, every index used is bound to the units' model version ([[VectorIndexBinder]]). Invalid
+ * units, units of another run, unknown document types, malformed model versions and embeddings of
+ * the wrong dimension are rejected before anything is written.
  *
- * An unchanged unit of a later graph run (same chunk ID, same text, refs and window) keeps the
- * stored text object ([[TextPutOutcome.KeptExisting]]) and reaches the writer, whose stored
- * metadata then differs only in `runId`: it is `keptExisting` there too. Truncated facets are
- * reported in [[VectorLoadReport.facetTruncations]].
+ *   - [[load]] takes embedded units (the skip-unchanged check said Absent).
+ *   - [[refresh]] takes units the skip-unchanged check said Unchanged (same key, text hash and
+ *     model): nothing is embedded; the run's document is stored and the stored vector's metadata is
+ *     brought to this run (run, text pointer, community, window, facets, sources, metric version),
+ *     reusing the stored vector data. A key already holding exactly this metadata is `unchanged`.
+ *
+ * Every key that ends `metadataRefreshed` (on either path) is recorded in the RunLedger as
+ * `EMB#DONE` with outcome METADATA_REFRESHED and receive count 0. Truncated facets are reported in
+ * [[VectorLoadReport.facetTruncations]].
  */
 final class VectorLoader(
     texts: SemanticTextStore,
     catalog: VectorIndexCatalog,
     writerFor: VectorIndexSpec => VectorWriter,
+    binder: VectorIndexBinder,
+    ledger: EmbeddingLedgerRepository,
     rejects: RejectSink
 ) {
   val Target = "s3-vectors"
-  private val ModelGrammar = "[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}"
 
-  private def reject(u: EmbeddedUnit, code: String, detail: String): Unit =
+  private def reject(u: TextUnit, code: String, detail: String): Unit =
     rejects.reject(
       RejectedRecord.of(
         Target,
-        "semantic-summaries",
-        u.summary.chunkId,
+        "semantic-units",
+        Option(u).flatMap(x => Option(x.chunkId)).getOrElse("unknown"),
         Vector(code),
         detail,
-        Some(u.summary.runId),
-        Some(u.summary.textHash)
+        Option(u).flatMap(x => Option(x.runId)),
+        Option(u).flatMap(x => Option(x.textHash))
       )
     )
 
-  def load(
-      graphRunId: String,
-      units: Vector[EmbeddedUnit],
-      communityOf: (String, TimeWindow) => Option[String]
-  ): Either[StorageError, VectorLoadReport] = {
-    val perIndex = scala.collection.mutable.Map.empty[VectorIndexSpec, Vector[VectorRecord]]
-    val truncations = Vector.newBuilder[FacetTruncation]
-    var textsKept = 0
-    var fatal: Option[StorageError] = None
-    units.foreach { u =>
-      if (fatal.isEmpty) {
-        val s = u.summary
-        catalog.indexFor(s.documentType) match {
-          case None => reject(u, RejectCode.ContractViolation, s"no index stores ${s.documentType}")
-          case Some(_) if s.runId != graphRunId =>
-            reject(u, RejectCode.RunMismatch, s"unit of run ${s.runId}")
-          case Some(_) if !u.modelVersion.matches(ModelGrammar) =>
-            reject(u, RejectCode.MetadataMalformed, "model version")
-          case Some(spec) =>
-            val doc = SemanticTextDocument(
-              SemanticTextDocument.SchemaVersion,
-              s.chunkId,
-              s.entityId,
-              s.documentType,
-              spec.indexName,
-              s.text,
-              s.textHash,
-              s.evidenceRefs,
-              s.window.map(_.startYear),
-              s.window.map(_.endYear),
-              s.runId,
-              s.provenance
-            )
-            texts.put(doc) match {
-              case Left(e: StorageError.Invalid) =>
-                reject(u, RejectCode.ContractViolation, e.message)
-              case Left(e: StorageError.Conflict) =>
-                reject(u, RejectCode.ExistingConflict, e.message)
-              case Left(e) => fatal = Some(e)
-              case Right((loc, outcome)) =>
-                outcome match {
-                  case TextPutOutcome.KeptExisting(_) => textsKept += 1
-                  case TextPutOutcome.Created | TextPutOutcome.AlreadyPresent => ()
-                }
-                truncations ++= VectorFacets.truncations(s)
-                val meta = VectorFacets.metadata(s, u.modelVersion, loc.uri, communityOf)
-                perIndex.update(
-                  spec,
-                  perIndex.getOrElse(spec, Vector.empty) :+
-                    VectorRecord(s.chunkId, u.embedding, meta)
-                )
+  /**
+   * Checks one unit, binds its index to the model and stores the run's text document. Returns the
+   * index and the vector metadata, None after a reject, or Left for an error of the whole call.
+   */
+  private def admit(
+      runId: String,
+      u: TextUnit,
+      modelVersion: String,
+      dimension: Option[Int]
+  ): Either[StorageError, Option[(VectorIndexSpec, VectorMetadata)]] = {
+    val invalid = if (u == null) Vector("unit missing") else TextUnit.validate(u)
+    def rejected(code: String, detail: String) = { reject(u, code, detail); Right(None) }
+    if (invalid.nonEmpty)
+      rejected(
+        if (invalid.exists(_.startsWith("provenance"))) RejectCode.MissingProvenance
+        else RejectCode.ContractViolation,
+        invalid.mkString("; ")
+      )
+    else
+      catalog.indexFor(u.documentType) match {
+        case None => rejected(RejectCode.ContractViolation, s"no index stores ${u.documentType}")
+        case Some(_) if u.runId != runId =>
+          rejected(RejectCode.RunMismatch, s"unit of run ${u.runId}")
+        case Some(_) if !ModelVersions.isValid(modelVersion) =>
+          rejected(RejectCode.MetadataMalformed, "model version")
+        case Some(spec) if dimension.exists(_ != spec.dimension) =>
+          rejected(
+            RejectCode.DimensionMismatch,
+            s"embedding has ${dimension.getOrElse(0)} dimensions; ${spec.indexName} has ${spec.dimension}"
+          )
+        case Some(spec) =>
+          binder.bind(spec, modelVersion, runId).flatMap { _ =>
+            texts.put(SemanticTextDocument.of(spec.indexName, u)) match {
+              case Left(err: StorageError.Invalid) =>
+                rejected(RejectCode.ContractViolation, err.message)
+              case Left(err: StorageError.Conflict) =>
+                rejected(RejectCode.ExistingConflict, err.message)
+              case Left(err) => Left(err)
+              case Right((loc, _)) =>
+                Right(Some(spec -> VectorFacets.metadata(u, modelVersion, loc.uri)))
             }
-        }
+          }
+      }
+  }
+
+  /** Records METADATA_REFRESHED for every refreshed key of one index write. */
+  private def recordRefreshes(
+      runId: String,
+      spec: VectorIndexSpec,
+      result: VectorWriteResult,
+      metas: Map[String, VectorMetadata]
+  ): Either[StorageError, Unit] =
+    result.outcomes.toVector.sortBy(_._1)(IdOrdering).collect {
+      case (key, KeyOutcome.MetadataRefreshed) => key
+    }.foldLeft[Either[StorageError, Unit]](Right(())) { (acc, key) =>
+      acc.flatMap { _ =>
+        val m = metas(key)
+        ledger.recordDone(
+          EmbeddingDone(
+            runId,
+            EmbeddingWorkId.of(runId, spec.indexName, key, m.textHash, m.modelVersion),
+            key,
+            spec.indexName,
+            m.textHash,
+            m.modelVersion,
+            EmbeddingOutcome.MetadataRefreshed,
+            0
+          )
+        ).map(_ => ())
       }
     }
-    fatal.toLeft(()).flatMap { _ =>
-      perIndex.toVector.sortBy(_._1.indexName)(IdOrdering).foldLeft[Either[
+
+  private def report(
+      reports: Map[String, VectorWriteReport],
+      units: Vector[TextUnit]
+  ): VectorLoadReport =
+    VectorLoadReport(
+      reports,
+      units.flatMap(VectorFacets.truncations).distinct.sortBy(t => (t.chunkId, t.facet))(
+        Ordering.Tuple2(IdOrdering, IdOrdering)
+      )
+    )
+
+  /** Persists embedded units (text document, then vector); see the class documentation. */
+  def load(runId: String, units: Vector[EmbeddedUnit]): Either[StorageError, VectorLoadReport] = {
+    val admitted =
+      units.foldLeft[Either[StorageError, Vector[(EmbeddedUnit, VectorIndexSpec, VectorMetadata)]]](
+        Right(Vector.empty)
+      ) { (acc, e) =>
+        acc.flatMap(out =>
+          admit(runId, e.unit, e.modelVersion, Some(e.embedding.size)).map {
+            case Some((spec, meta)) => out :+ ((e, spec, meta))
+            case None => out
+          }
+        )
+      }
+    admitted.flatMap { ok =>
+      ok.groupBy(_._2).toVector.sortBy(_._1.indexName)(IdOrdering).foldLeft[Either[
         StorageError,
         Map[String, VectorWriteReport]
-      ]](Right(Map.empty)) {
-        case (acc, (spec, records)) =>
-          acc.flatMap(m => writerFor(spec).write(records).map(r => m.updated(spec.indexName, r)))
-      }.map(reports =>
-        VectorLoadReport(
-          reports,
-          textsKept,
-          truncations.result().sortBy(t => (t.chunkId, t.facet))(Ordering.Tuple2(
-            IdOrdering,
-            IdOrdering
-          ))
+      ]](Right(Map.empty)) { case (acc, (spec, group)) =>
+        acc.flatMap { m =>
+          val records = group.map { case (e, _, meta) =>
+            VectorRecord(e.unit.chunkId, e.embedding, meta)
+          }
+          writerFor(spec).writeDetailed(records).flatMap { r =>
+            recordRefreshes(runId, spec, r, group.map(x => x._1.unit.chunkId -> x._3).toMap)
+              .map(_ => m.updated(spec.indexName, r.report))
+          }
+        }
+      }.map(reports => report(reports, ok.map(_._1.unit)))
+    }
+  }
+
+  /**
+   * Brings the stored vectors of units whose key already holds this text under `modelVersion`
+   * (skip-unchanged state Unchanged) to this run without embedding: stores the run's text document
+   * and refreshes the vector's metadata with the stored vector data. Per key: `unchanged` (metadata
+   * already identical), `metadataRefreshed`, or rejected (VECTOR_MISSING when no vector is stored
+   * under the key, which then needs [[load]]; EXISTING_CONFLICT for another text or model).
+   */
+  def refresh(
+      runId: String,
+      modelVersion: String,
+      units: Vector[TextUnit]
+  ): Either[StorageError, VectorLoadReport] = {
+    val admitted =
+      units.foldLeft[Either[StorageError, Vector[(TextUnit, VectorIndexSpec, VectorMetadata)]]](
+        Right(Vector.empty)
+      ) { (acc, u) =>
+        acc.flatMap(out =>
+          admit(runId, u, modelVersion, None).map {
+            case Some((spec, meta)) => out :+ ((u, spec, meta))
+            case None => out
+          }
         )
-      )
+      }
+    admitted.flatMap { ok =>
+      ok.groupBy(_._2).toVector.sortBy(_._1.indexName)(IdOrdering).foldLeft[Either[
+        StorageError,
+        Map[String, VectorWriteReport]
+      ]](Right(Map.empty)) { case (acc, (spec, group)) =>
+        acc.flatMap { m =>
+          val updates = group.map { case (u, _, meta) => u.chunkId -> meta }
+          writerFor(spec).refreshDetailed(updates).flatMap { r =>
+            // No vector to refresh: the unit needs an embedding (load), so it is rejected here.
+            val missing =
+              group.map(_._1).filter(u => r.outcomes.get(u.chunkId).contains(KeyOutcome.Missing))
+                .distinctBy(_.chunkId)
+            missing.foreach(u =>
+              reject(
+                u,
+                RejectCode.VectorMissing,
+                s"no vector under ${u.chunkId} in ${spec.indexName}"
+              )
+            )
+            recordRefreshes(runId, spec, r, updates.toMap).map(_ =>
+              m.updated(
+                spec.indexName,
+                r.report.copy(rejected = r.report.rejected + missing.size)
+              )
+            )
+          }
+        }
+      }.map(reports => report(reports, ok.map(_._1)))
     }
   }
 }

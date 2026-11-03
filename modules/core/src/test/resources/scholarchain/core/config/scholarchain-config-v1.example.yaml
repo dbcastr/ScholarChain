@@ -5,7 +5,8 @@
 #
 # Environment-specific values must be ${SCHOLARCHAIN_...} placeholders; literals are rejected for
 # application.*, storage.*, neptune.endpoint, neptune.readerEndpoint, neptune.bulkLoadRoleArn,
-# s3Vectors.vectorBucket, dynamodb.tables.*, models.*, and hadoop.inputRoot, hadoop.outputRoot,
+# s3Vectors.vectorBucket, dynamodb.tables.*, embeddingQueue.queueUrl,
+# embeddingQueue.deadLetterQueueUrl, models.*, and hadoop.inputRoot, hadoop.outputRoot,
 # hadoop.dblpDtdDirectory.
 configVersion: "scholarchain-config-v1"
 
@@ -78,6 +79,29 @@ storageRuntime:
     connectionTimeToLiveMs: 600000
     apiCallTimeoutMs: 60000
     apiCallAttemptTimeoutMs: 20000
+
+# Bounded embedding work queue (SQS). The URLs resolve to
+# https://sqs.<region>.amazonaws.com/<12-digit account>/<name>; queue and dead-letter queue differ.
+# receiveWaitTimeSeconds * 1000 must be < storageRuntime.http.socketTimeoutMs and
+# storageRuntime.http.apiCallAttemptTimeoutMs.
+# visibilityTimeoutSeconds * 1000 must be > the worst-case batch processing time
+#   ceil(receiveBatchSize / min(embeddingWorker.concurrency, receiveBatchSize))
+#   * (retry.maxAttempts * http.apiCallTimeoutMs + (retry.maxAttempts - 1) * retry.maxDelayMs)
+# Here: ceil(10 / 4) * (5 * 60000 + 4 * 5000) = 960000 ms, so the minimum is 961 s.
+embeddingQueue:
+  queueUrl: "${SCHOLARCHAIN_EMBEDDING_QUEUE_URL}"
+  deadLetterQueueUrl: "${SCHOLARCHAIN_EMBEDDING_DLQ_URL}"
+  maxReceiveCount: 5
+  visibilityTimeoutSeconds: 1200
+  receiveWaitTimeSeconds: 10
+  receiveBatchSize: 10
+  maxEnqueuePerRun: 20000
+
+# Bounds of one embedding worker run.
+embeddingWorker:
+  maxMessages: 15000
+  maxDurationMs: 3600000
+  concurrency: 4
 
 entityResolution:
   policyVersion: "er-v1"

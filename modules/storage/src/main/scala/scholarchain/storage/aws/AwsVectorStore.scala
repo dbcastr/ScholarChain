@@ -8,6 +8,7 @@ import scholarchain.storage.common.StorageError
 import scholarchain.storage.limits.ServiceLimits
 import scholarchain.storage.vectors.{
   IndexOutcome,
+  MetaValue,
   StoredVector,
   VectorFilter,
   VectorHit,
@@ -152,6 +153,20 @@ final class AwsVectorStore(client: S3VectorsClient) extends VectorStore {
       bucket: String,
       indexName: String,
       keys: Vector[String]
+  ): Either[StorageError, Vector[StoredVector]] = get(bucket, indexName, keys, returnData = true)
+
+  override def getMetadata(
+      bucket: String,
+      indexName: String,
+      keys: Vector[String]
+  ): Either[StorageError, Vector[(String, Map[String, MetaValue])]] =
+    get(bucket, indexName, keys, returnData = false).map(_.map(v => v.key -> v.metadata))
+
+  private def get(
+      bucket: String,
+      indexName: String,
+      keys: Vector[String],
+      returnData: Boolean
   ): Either[StorageError, Vector[StoredVector]] =
     if (keys.size > ServiceLimits.S3VectorsGetBatchMax.value)
       Left(StorageError.LimitExceeded(
@@ -166,7 +181,7 @@ final class AwsVectorStore(client: S3VectorsClient) extends VectorStore {
             .vectorBucketName(bucket)
             .indexName(indexName)
             .keys(keys.distinct.asJava)
-            .returnData(java.lang.Boolean.TRUE)
+            .returnData(java.lang.Boolean.valueOf(returnData))
             .returnMetadata(java.lang.Boolean.TRUE)
             .build()
         )

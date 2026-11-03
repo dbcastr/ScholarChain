@@ -202,26 +202,18 @@ class S3Suite extends munit.FunSuite {
     val texts = new SemanticTextStore(store, layout)
     val s =
       summary(r(0), "researcher-profile", "A long profile. " * 200, Vector(r(0)), Some(Window))
-    val doc = SemanticTextDocument(
-      SemanticTextDocument.SchemaVersion,
-      s.chunkId,
-      s.entityId,
-      s.documentType,
+    val doc = SemanticTextDocument.of(
       "researcher-profile-v1",
-      s.text,
-      s.textHash,
-      s.evidenceRefs,
-      Some(2015),
-      Some(2026),
-      s.runId,
-      s.provenance
+      scholarchain.storage.embedding.TextUnit.fromSummary(s, Some("comm-1"))
     )
+    assertEquals((doc.windowStartYear, doc.windowEndYear), (Some(2015), Some(2026)))
+    assertEquals(doc.schemaVersion, "semantic-text-v2")
     val (loc, out) = texts.put(doc).toOption.get
     assertEquals(out, TextPutOutcome.Created)
     assertEquals(texts.put(doc).map(_._2), Right(TextPutOutcome.AlreadyPresent))
     assertEquals(
       loc.uri,
-      s"s3://rag-bucket/semantic-context/researcher-profile-v1/${s.chunkId}.json"
+      s"s3://rag-bucket/semantic-context/researcher-profile-v1/run=$GraphRun/${s.chunkId}.json"
     )
     assertEquals(texts.get(loc).map(_.text), Right(s.text))
     assert(texts.put(doc.copy(textHash =
@@ -229,15 +221,208 @@ class S3Suite extends munit.FunSuite {
     )).left.exists(_.isInstanceOf[StorageError.Invalid]))
     assert(texts.put(doc.copy(provenance = null)).isLeft)
     assert(texts.put(doc.copy(runId = OtherRun)).isLeft)
-    // The same unit from a later graph run keeps the stored object (never overwritten); a unit
-    // that differs in anything but run and provenance under the same chunk key is a CONFLICT.
-    val later = doc.copy(runId = OtherRun, provenance = s.provenance.copy(runId = OtherRun))
+    // The same text in a later graph run, with that run's community: its own document under its
+    // own run segment. The earlier run's object is never touched and still holds its facets.
+    val later = doc.copy(
+      runId = OtherRun,
+      provenance = s.provenance.copy(runId = OtherRun),
+      communityId = Some("comm-2")
+    )
     val writes = store.writeCount
-    assertEquals(texts.put(later).map(_._2), Right(TextPutOutcome.KeptExisting(GraphRun)))
-    assertEquals(store.writeCount, writes)
-    assertEquals(texts.get(loc).map(_.runId), Right(GraphRun))
+    val (laterLoc, laterOut) = texts.put(later).fold(e => fail(e.toString), identity)
+    assertEquals(laterOut, TextPutOutcome.Created)
+    assertEquals(
+      laterLoc.uri,
+      s"s3://rag-bucket/semantic-context/researcher-profile-v1/run=$OtherRun/${s.chunkId}.json"
+    )
+    assertEquals(store.writeCount, writes + 1)
+    assertEquals(
+      texts.get(loc).map(d => (d.runId, d.communityId)),
+      Right((GraphRun, Some("comm-1")))
+    )
+    assertEquals(texts.get(laterLoc).map(_.communityId), Right(Some("comm-2")))
+    // Within one run, any other document under the same key is a CONFLICT; nothing is replaced.
     val changed = later.copy(evidenceRefs = Vector(r(0), r(1)).sorted(IdOrdering))
     assert(texts.put(changed).left.exists(_.isInstanceOf[StorageError.Conflict]))
+    assertEquals(texts.get(laterLoc).map(_.evidenceRefs), Right(later.evidenceRefs))
+    // A document whose chunk ID does not hash its own text identity is refused.
+    val rekeyed = doc.copy(chunkOrdinal = Some(1))
+    assert(texts.put(rekeyed).left.exists(e =>
+      e.isInstanceOf[StorageError.Invalid] && e.message.contains("ChunkId formula")
+    ))
+    // Unknown fields are refused on read.
+    val json = ujson.read(upickle.default.write(doc))
+    json("extra") = "x"
+    val bytes = ujson.write(json).getBytes(StandardCharsets.UTF_8)
+    val odd =
+      S3Location("rag-bucket", s"semantic-context/researcher-profile-v1/odd/${s.chunkId}.json")
+    store.putIfAbsent(
+      odd,
+      bytes,
+      ObjectMetadata(
+        ContentHash.ofBytes(bytes),
+        "semantic-text-v2",
+        GraphRun,
+        "application/json",
+        Vector("x")
+      )
+    )
+    assert(texts.get(odd).left.exists(_.isInstanceOf[StorageError.Corrupt]))
+  }
+
+  test(
+    "the read path follows a vector's textRef only into the text bucket, zone and chunk object"
+  ) {
+    val store = new InMemoryObjectStore(buckets)
+    val texts = new SemanticTextStore(store, layout)
+    val s = summary(r(0), "researcher-profile", "Profile text.", Vector(r(0)), Some(Window))
+    val other = summary(r(1), "researcher-profile", "Other text.", Vector(r(1)), Some(Window))
+    val unit = scholarchain.storage.embedding.TextUnit.fromSummary(s, None)
+    val (loc, _) =
+      texts.put(SemanticTextDocument.of("researcher-profile-v1", unit)).toOption.get
+    val (otherLoc, _) = texts.put(
+      SemanticTextDocument.of(
+        "researcher-profile-v1",
+        scholarchain.storage.embedding.TextUnit.fromSummary(other, None)
+      )
+    ).toOption.get
+    val idx = "researcher-profile-v1"
+    val runDir = s"semantic-context/$idx/run=$GraphRun"
+    assertEquals(
+      texts.resolve(loc.uri, s.chunkId, idx, GraphRun, s.textHash).map(_.text),
+      Right("Profile text.")
+    )
+    // Another bucket, another zone, another chunk's or another run's or index's location:
+    // refused before any read.
+    Vector(
+      s"s3://raw-bucket/$runDir/${s.chunkId}.json",
+      s"s3://rag-bucket/reports/$idx/run=$GraphRun/${s.chunkId}.json",
+      s"s3://rag-bucket/semantic-context/$idx/${s.chunkId}.json",
+      s"s3://rag-bucket/semantic-context/$idx/run=$OtherRun/${s.chunkId}.json",
+      s"s3://rag-bucket/semantic-context/paper-abstract-v1/run=$GraphRun/${s.chunkId}.json",
+      otherLoc.uri,
+      "https://example.org/x"
+    ).foreach(ref =>
+      assert(
+        texts.resolve(ref, s.chunkId, idx, GraphRun, s.textHash).left.exists(
+          _.isInstanceOf[StorageError.Invalid]
+        ),
+        ref
+      )
+    )
+    // The right object, but the vector names another hash: CORRUPT, not returned.
+    assert(texts.resolve(loc.uri, s.chunkId, idx, GraphRun, other.textHash).left.exists(
+      _.isInstanceOf[StorageError.Corrupt]
+    ))
+    // A pointer to the exact location of a missing object is NOT_FOUND.
+    val missing = summary(r(2), "researcher-profile", "Never stored.", Vector(r(2)), Some(Window))
+    assert(texts.resolve(
+      s"s3://rag-bucket/$runDir/${missing.chunkId}.json",
+      missing.chunkId,
+      idx,
+      GraphRun,
+      missing.textHash
+    ).left.exists(_.isInstanceOf[StorageError.NotFound]))
+    // At the vector's exact location, a document of another index, run or chunk is CORRUPT.
+    val foreign = SemanticTextDocument.of("paper-abstract-v1", unit)
+    val planted = S3Location("rag-bucket", s"$runDir/${missing.chunkId}.json")
+    val plantedBytes = upickle.default.write(foreign).getBytes(StandardCharsets.UTF_8)
+    store.putIfAbsent(
+      planted,
+      plantedBytes,
+      ObjectMetadata(
+        ContentHash.ofBytes(plantedBytes),
+        "semantic-text-v2",
+        GraphRun,
+        "application/json",
+        Vector("x")
+      )
+    )
+    assert(texts.resolve(planted.uri, missing.chunkId, idx, GraphRun, s.textHash).left.exists(
+      _.isInstanceOf[StorageError.Corrupt]
+    ))
+  }
+
+  test(
+    "pointer hardening: dot, empty and unusual key segments and look-alike pointers are refused"
+  ) {
+    val store = new InMemoryObjectStore(buckets)
+    val texts = new SemanticTextStore(store, layout)
+    val s = summary(r(0), "researcher-profile", "Profile text.", Vector(r(0)), Some(Window))
+    val (loc, _) = texts.put(
+      SemanticTextDocument.of(
+        "researcher-profile-v1",
+        scholarchain.storage.embedding.TextUnit.fromSummary(s, None)
+      )
+    ).toOption.get
+    val idx = "researcher-profile-v1"
+    val c = s.chunkId
+    val runSeg = s"run=$GraphRun"
+    // Every one of these names the vector's chunk object (or would after path normalization, or
+    // after URL decoding), but none is the exact generated location: each is INVALID before any
+    // read. Planting the target object at the literal key changes nothing.
+    val tricks = Vector(
+      s"s3://rag-bucket/semantic-context/../reports/x/$c.json",
+      s"s3://rag-bucket/semantic-context/$idx/$runSeg/../$runSeg/$c.json",
+      s"s3://rag-bucket/semantic-context/./$idx/$runSeg/$c.json",
+      s"s3://rag-bucket/semantic-context//$idx/$runSeg/$c.json",
+      s"s3://rag-bucket/semantic-context/$idx/$runSeg//$c.json",
+      s"s3://rag-bucket//semantic-context/$idx/$runSeg/$c.json",
+      s"s3://rag-bucket/semantic-context/$idx/.../$runSeg/$c.json",
+      s"s3://rag-bucket/semantic-context/%2e%2e/$idx/$runSeg/$c.json",
+      s"s3://rag-bucket/semantic-context/$idx%2F$runSeg/$c.json",
+      s"s3://rag-bucket/semantic-context/$idx/$runSeg\\..\\$c.json",
+      s"s3://rag-bucket/semantic-context/$idx/$runSeg/ $c.json",
+      s"s3://rag-bucket/semantic-context/$idx/$runSeg/$c.json?versionId=1",
+      s"s3://rag-bucket/semantic-context/$idx/$runSeg/$c.json#x",
+      s"s3://rag-bucket/semantic-context/$idx/$runSeg/$c.json/",
+      s"s3://rag-bucket/semantic-context/$idx/run＝$GraphRun/$c.json",
+      s"s3://rag-bucket/semantic-context․/$idx/$runSeg/$c.json",
+      s"s3://rag-bucket/SEMANTIC-CONTEXT/$idx/$runSeg/$c.json",
+      s"s3://rag-bucket/semantic-context"
+    )
+    tricks.foreach { ref =>
+      S3Location.parse(ref).foreach { l =>
+        val bytes = store.get(loc).toOption.flatten.get.bytes
+        store.putIfAbsent(
+          l,
+          bytes,
+          ObjectMetadata(
+            ContentHash.ofBytes(bytes),
+            "semantic-text-v2",
+            GraphRun,
+            "application/json",
+            Vector("x")
+          )
+        )
+      }
+      assert(
+        texts.resolve(ref, c, idx, GraphRun, s.textHash).left.exists(
+          _.isInstanceOf[StorageError.Invalid]
+        ),
+        ref
+      )
+    }
+    // The segment rule names the offending segment.
+    assert(texts.resolve(tricks.head, c, idx, GraphRun, s.textHash).left.exists(
+      _.message.contains("unsafe key segment '..'")
+    ))
+    Vector(".", "..", "...", "", "a b", "a\\b", "%2e", "．", "a?b").foreach(seg =>
+      assert(!SemanticTextStore.safeSegment(seg), seg)
+    )
+    Vector(idx, runSeg, s"$c.json", "it-abc123").foreach(seg =>
+      assert(SemanticTextStore.safeSegment(seg), seg)
+    )
+    // An injected locate that produces an unsafe location is refused on write too.
+    val sloppy = new SemanticTextStore(
+      store,
+      "rag-bucket",
+      (index, run, chunk) =>
+        Right(S3Location("rag-bucket", s"semantic-context/$index/../run=$run/$chunk.json"))
+    )
+    assert(sloppy.location(idx, GraphRun, c).left.exists(_.isInstanceOf[StorageError.Invalid]))
+    // The exact location still resolves.
+    assertEquals(texts.resolve(loc.uri, c, idx, GraphRun, s.textHash).map(_.chunkId), Right(c))
   }
 
   test("neptune load prefixes are run- and plan-scoped") {

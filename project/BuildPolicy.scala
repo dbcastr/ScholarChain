@@ -142,9 +142,40 @@ object BuildPolicy {
 
   /**
    * AWS SDK modules allowed only in Test scope: named-profile SSO credential resolution for the
-   * opt-in storage integration suite. Deployed services use their ECS task role, never SSO.
+   * opt-in storage integration suite and the opt-in real-Bedrock smoke test of rag. Deployed
+   * services use their ECS task role, never SSO.
    */
   val testOnlyLibraries: Seq[Pattern] = Seq(art(awsSdkOrg, "sso"), art(awsSdkOrg, "ssooidc"))
+
+  /**
+   * The exact set of AWS SDK v2 modules each project may declare, artifact -> scope ("compile" or
+   * "test"). A project not listed declares none. checkAwsSdkDeclarations fails on any declared SDK
+   * module outside this table, on a scope mismatch, on an entry that is not declared, and on a
+   * declaration that does not exclude every other SDK HTTP client (build.sbt awsSdkModule). Compile
+   * modules of storage and rag reach services and the service image by design (rag and services
+   * depend on storage); none may reach an EMR job jar (checkJobJarAwsSdk).
+   *   - storage: S3, DynamoDB, S3 Vectors, Neptune data API, SQS (bounded embedding work queue),
+   *     and the one approved HTTP client; SSO modules for the opt-in integration suite.
+   *   - rag: Bedrock Runtime (embedding and model calls); SSO modules for the opt-in real-Bedrock
+   *     smoke test.
+   */
+  val allowedAwsSdkModules: Map[String, Map[String, String]] = Map(
+    "storage" -> Map(
+      "s3" -> "compile",
+      "dynamodb" -> "compile",
+      "s3vectors" -> "compile",
+      "neptunedata" -> "compile",
+      "sqs" -> "compile",
+      approvedAwsHttpClient -> "compile",
+      "sso" -> "test",
+      "ssooidc" -> "test"
+    ),
+    "rag" -> Map(
+      "bedrockruntime" -> "compile",
+      "sso" -> "test",
+      "ssooidc" -> "test"
+    )
+  )
 
   /**
    * The Scala runtime, by origin: the standard library jars (scala-library, scala-reflect) and the
@@ -268,6 +299,58 @@ object BuildPolicy {
     }
     errors.result()
   }
+
+  /**
+   * Declared AWS SDK v2 modules per project equal allowedAwsSdkModules exactly (artifact and
+   * scope), and every declaration excludes all of otherAwsHttpClients, so that the approved client
+   * stays the only one on runtime classpaths. Version alignment is checked on the resolved
+   * classpaths (checkRuntimeClasspaths).
+   */
+  def checkAwsSdkDeclarations(byProject: Map[String, Seq[ModuleID]]): Seq[String] =
+    byProject.toSeq.sortBy(_._1).flatMap { case (p, mods) =>
+      val sdk = mods.filter(_.organization == awsSdkOrg)
+      val allowed = allowedAwsSdkModules.getOrElse(p, Map.empty)
+      val declared = sdk.map(m => m.name -> scopeOf(m))
+      val errors = Seq.newBuilder[String]
+      declared.groupBy(_._1).collect { case (n, ds) if ds.size > 1 => n }.toSeq.sorted.foreach {
+        n => errors += s"$p: AWS SDK module $awsSdkOrg:$n is declared more than once"
+      }
+      declared.foreach { case (n, scope) =>
+        allowed.get(n) match {
+          case None =>
+            errors +=
+              s"$p: AWS SDK module $awsSdkOrg:$n is not in BuildPolicy.allowedAwsSdkModules; route to build-engineer"
+          case Some(expected) if expected != scope =>
+            errors += s"$p: AWS SDK module $awsSdkOrg:$n must be '$expected' scope, found '$scope'"
+          case _ => ()
+        }
+      }
+      allowed.keySet.diff(declared.map(_._1).toSet).toSeq.sorted.foreach { n =>
+        errors +=
+          s"$p: BuildPolicy.allowedAwsSdkModules lists $awsSdkOrg:$n, which the project does not declare"
+      }
+      sdk.foreach { m =>
+        val excluded = m.exclusions.filter(_.organization == awsSdkOrg).map(_.name).toSet
+        val missing = otherAwsHttpClients.diff(excluded).toSeq.sorted
+        if (missing.nonEmpty)
+          errors +=
+            s"$p: AWS SDK module $awsSdkOrg:${m.name} does not exclude ${missing.mkString(", ")}; declare it with awsSdkModule"
+      }
+      errors.result()
+    }
+
+  /**
+   * EMR job jars bundle no AWS SDK v2 module: the SDK is a runtime-module dependency (storage, rag,
+   * services) and reaches the service image only. A job that needs S3 uses the Hadoop file system
+   * that EMR supplies.
+   */
+  def checkJobJarAwsSdk(bundled: Map[String, Seq[ModuleID]]): Seq[String] =
+    bundled.toSeq.filter { case (artifact, _) => jobModules.contains(artifact) }.sortBy(_._1)
+      .flatMap { case (artifact, mods) =>
+        mods.filter(_.organization == awsSdkOrg).map { m =>
+          s"$artifact job jar would bundle AWS SDK module ${m.organization}:${m.name}:${m.revision}; the AWS SDK belongs to runtime modules only"
+        }
+      }
 
   /** The Scala library that sbt declares for a Scala 3 project (scala3-library, Versions.scala). */
   private def isAutoScalaLibrary(m: ModuleID): Boolean =
@@ -655,6 +738,119 @@ object BuildPolicy {
     }
   }
 
+  /**
+   * Sources of truth for the opt-in rag suites' environment (owned by rag-engineer and
+   * domain-engineer respectively). The build only reads them; it never writes there.
+   *   - ragIntegrationProfile declares the SCHOLARCHAIN_RAG_IT* names;
+   *   - ragTestSources is searched so that a suite reading a SCHOLARCHAIN_RAG_IT* name directly,
+   *     outside the profile, is caught too;
+   *   - configLoaderSource declares `val ConfigFileEnvVar = "..."`;
+   *   - configExample is core's complete configuration v1 example, whose ${SCHOLARCHAIN_*}
+   *     placeholders are the names ragIntegration forwards for the deployment configuration file.
+   */
+  val ragIntegrationProfile: String =
+    "modules/rag/src/test/scala/scholarchain/rag/integration/RagIntegrationProfile.scala"
+  val ragTestSources: String = "modules/rag/src/test/scala"
+  val configLoaderSource: String =
+    "modules/core/src/main/scala/scholarchain/core/config/ConfigLoader.scala"
+  val configExample: String =
+    "modules/core/src/test/resources/scholarchain/core/config/scholarchain-config-v1.example.yaml"
+
+  /** A string literal that is exactly a SCHOLARCHAIN_RAG_IT* variable name. */
+  private val RagItName = "\"(SCHOLARCHAIN_RAG_IT[A-Z0-9_]*)\"".r
+
+  /** ConfigLoader's declaration of the configuration-file variable. */
+  private val ConfigFileDecl = "val\\s+ConfigFileEnvVar\\s*=\\s*\"([A-Z0-9_]+)\"".r
+
+  /** A configuration placeholder, as ConfigLoader resolves it: `${SCHOLARCHAIN_...}`. */
+  private val Placeholder = "\\$\\{(SCHOLARCHAIN_[A-Z0-9_]+)\\}".r
+
+  /** The SCHOLARCHAIN_RAG_IT* names declared as string literals in the given source text. */
+  def declaredRagIntegrationVars(source: String): Set[String] =
+    RagItName.findAllMatchIn(source).map(_.group(1)).toSet
+
+  /** The distinct ${SCHOLARCHAIN_*} placeholder names in a configuration file's text. */
+  def configPlaceholders(text: String): Set[String] =
+    Placeholder.findAllMatchIn(text).map(_.group(1)).toSet
+
+  /**
+   * Placeholders in a deployment configuration file that ragIntegration does not forward, sorted.
+   * Used by ragIntegration before forking (names only; values are never read or printed).
+   */
+  def unforwardedPlaceholders(text: String, forwarded: Seq[String]): Seq[String] =
+    (configPlaceholders(text) -- forwarded.toSet).toSeq.sorted
+
+  /** Set equality without duplicates between a forwarded list and its source of truth. */
+  private def sameNames(
+      listName: String,
+      forwarded: Seq[String],
+      sourceName: String,
+      declared: Set[String]
+  ): Seq[String] = {
+    val fwd = forwarded.toSet
+    forwarded.diff(forwarded.distinct).distinct.map(n => s"$listName lists $n more than once") ++
+      (declared -- fwd).toSeq.sorted.map(n =>
+        s"$n is declared in $sourceName but not forwarded by $listName"
+      ) ++
+      (fwd -- declared).toSeq.sorted.map(n =>
+        s"$listName forwards $n, which $sourceName does not declare"
+      )
+  }
+
+  /**
+   * The ragIntegration forwarded environment must match its sources of truth, so that a variable
+   * added to (or dropped from) the rag suites or the configuration contract fails `sbt check` until
+   * the build forwards it:
+   *   1. ragIntegrationEnv equals the SCHOLARCHAIN_RAG_IT* names declared in ragIntegrationProfile,
+   *      and no other rag test source uses a SCHOLARCHAIN_RAG_IT* name the profile does not
+   *      declare;
+   *   2. configFileEnv equals ConfigLoader.ConfigFileEnvVar;
+   *   3. configPlaceholderEnv equals the placeholders of configExample.
+   * Offline: reads source files, never the environment.
+   */
+  def checkRagIntegrationEnv(
+      root: File,
+      ragIntegrationEnv: Seq[String],
+      configFileEnv: String,
+      configPlaceholderEnv: Seq[String]
+  ): Seq[String] = {
+    def required(rel: String)(f: String => Seq[String]): Seq[String] = {
+      val src = root / rel
+      if (!src.isFile) Seq(s"$rel is missing; cannot verify ragIntegration env forwarding")
+      else f(IO.read(src))
+    }
+    val profile = required(ragIntegrationProfile) { text =>
+      val declared = declaredRagIntegrationVars(text)
+      if (declared.isEmpty) Seq(s"$ragIntegrationProfile declares no SCHOLARCHAIN_RAG_IT* names")
+      else {
+        val elsewhere = ((root / ragTestSources) ** "*.scala").get
+          .filterNot(_ == root / ragIntegrationProfile)
+          .flatMap { f =>
+            (declaredRagIntegrationVars(IO.read(f)) -- declared).toSeq.sorted.map(n =>
+              s"${IO.relativize(root, f).getOrElse(f.toString)} uses $n, which " +
+                s"$ragIntegrationProfile does not declare (declare it there so the build forwards it)"
+            )
+          }
+        sameNames("ragIntegrationEnv", ragIntegrationEnv, ragIntegrationProfile, declared) ++
+          elsewhere
+      }
+    }
+    val configFile = required(configLoaderSource) { text =>
+      ConfigFileDecl.findFirstMatchIn(text).map(_.group(1)) match {
+        case None => Seq(s"$configLoaderSource declares no ConfigFileEnvVar")
+        case Some(n) if n != configFileEnv =>
+          Seq(s"configFileEnv is $configFileEnv but $configLoaderSource reads $n")
+        case Some(_) => Nil
+      }
+    }
+    val placeholders = required(configExample) { text =>
+      val declared = configPlaceholders(text)
+      if (declared.isEmpty) Seq(s"$configExample has no $${SCHOLARCHAIN_*} placeholders")
+      else sameNames("configPlaceholderEnv", configPlaceholderEnv, configExample, declared)
+    }
+    profile ++ configFile ++ placeholders
+  }
+
   private def entryNames(jar: File): Vector[String] = {
     val zip = new ZipFile(jar)
     try zip.entries().asScala.map(_.getName).toVector
@@ -689,6 +885,7 @@ object BuildPolicy {
     val runtime = names.count(runtimeClasses)
     val emrModules = names.count(emrModuleClasses)
     val shaded = count("scholarchain/shaded/scala/")
+    val awsSdk = count("software/amazon/awssdk/")
     val errors = Seq.newBuilder[String]
     if (runtimeClasses.isEmpty)
       errors += "no Scala runtime jar found on the classpath; cannot verify the Scala runtime"
@@ -704,10 +901,13 @@ object BuildPolicy {
       errors += "no scholarchain/shaded/scala/ entries; the Scala 3 runtime was not shaded"
     if (!shadesScala && shaded > 0)
       errors += s"$shaded shaded Scala entries in a Scala 2.13 job jar (EMR supplies Scala)"
+    if (awsSdk > 0)
+      errors += s"$awsSdk software/amazon/awssdk/ entries (the AWS SDK belongs to runtime modules)"
     val summary =
       s"${names.size} entries; Scala runtime classes=$runtime, EMR-supplied Scala module " +
         s"classes=$emrModules, all scala/=$scalaPrefixed, scholarchain/shaded/scala/=$shaded, " +
-        s"org/apache/spark/=$spark, org/apache/hadoop/=$hadoopClasses"
+        s"org/apache/spark/=$spark, org/apache/hadoop/=$hadoopClasses, " +
+        s"software/amazon/awssdk/=$awsSdk"
     (errors.result(), summary)
   }
 

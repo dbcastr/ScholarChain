@@ -22,6 +22,17 @@ object RejectCode {
   val ExistingConflict = "EXISTING_CONFLICT"
   val ServiceRejected = "SERVICE_REJECTED"
   val RetriesExhausted = "RETRIES_EXHAUSTED"
+  val KeyTextMismatch = "KEY_TEXT_MISMATCH"
+  val BudgetExhausted = "BUDGET_EXHAUSTED"
+  val MalformedMessage = "MALFORMED_MESSAGE"
+  val ModelMismatch = "MODEL_MISMATCH"
+  val TextMissing = "TEXT_MISSING"
+  val TextMismatch = "TEXT_MISMATCH"
+  val EmbedRejected = "EMBED_REJECTED"
+  val TransientFailure = "TRANSIENT_FAILURE"
+
+  /** A metadata refresh found no stored vector under the key (it must be embedded instead). */
+  val VectorMissing = "VECTOR_MISSING"
 }
 
 /**

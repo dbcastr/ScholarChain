@@ -23,7 +23,9 @@ import software.amazon.awssdk.auth.credentials.{AwsCredentialsProvider, ProfileC
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient
 import software.amazon.awssdk.services.dynamodb.model.{AttributeValue, DeleteItemRequest}
 import software.amazon.awssdk.services.s3.S3Client
-import software.amazon.awssdk.services.s3.model.DeleteObjectRequest
+import software.amazon.awssdk.services.s3.model.{
+  Delete, DeleteObjectRequest, DeleteObjectsRequest, ObjectIdentifier
+}
 import software.amazon.awssdk.services.s3vectors.S3VectorsClient
 import software.amazon.awssdk.services.s3vectors.model.DeleteVectorsRequest
 
@@ -148,6 +150,13 @@ object IntegrationProfile {
  */
 trait ScopedCleanup {
   def deleteObject(created: CreatedResources, location: S3Location): Either[StorageError, Unit]
+
+  /** Deletes up to 1000 recorded, in-scope keys of one bucket; returns how many were deleted. */
+  def deleteObjects(
+      created: CreatedResources,
+      bucket: String,
+      keys: Vector[String]
+  ): Either[StorageError, Int]
   def deleteArtifactItem(
       created: CreatedResources,
       artifactName: String,
@@ -263,6 +272,38 @@ final class SdkScopedCleanup(
           )
         ).map(_ => ())
       )
+
+  def deleteObjects(
+      created: CreatedResources,
+      bucket: String,
+      keys: Vector[String]
+  ): Either[StorageError, Int] = {
+    val recorded = created.objects.toSet
+    if (keys.isEmpty) Right(0)
+    else if (keys.size > 1000) refuse("at most 1000 keys per DeleteObjects")
+    else if (keys.exists(k => !recorded.contains(S3Location(bucket, k)) || !created.inScope(k)))
+      refuse(s"an object in $bucket was not written by ${created.scope}")
+    else
+      s3.toRight(StorageError.NotFound("no S3 client")).flatMap(c =>
+        AwsErrors.call("s3:DeleteObjects", CallKind.Write, AwsErrors.s3)(
+          c.deleteObjects(
+            DeleteObjectsRequest
+              .builder()
+              .bucket(bucket)
+              .delete(
+                Delete.builder().objects(
+                  keys.map(k => ObjectIdentifier.builder().key(k).build()).asJava
+                ).quiet(java.lang.Boolean.FALSE).build()
+              )
+              .build()
+          )
+        ).flatMap { r =>
+          if (r.hasErrors && !r.errors().isEmpty)
+            Left(StorageError.Transient(s"DeleteObjects: ${r.errors().size()} keys not deleted"))
+          else Right(r.deleted().size())
+        }
+      )
+  }
 
   def deleteArtifactItem(
       created: CreatedResources,

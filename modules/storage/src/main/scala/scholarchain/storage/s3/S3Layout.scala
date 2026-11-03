@@ -109,16 +109,21 @@ final class S3Layout(config: StorageConfig) {
     } yield loc
 
   /**
-   * Long text behind a vector: `semantic-context/<indexName>/<chunkId>.json`. The chunk ID already
-   * hashes entity, summary version, document type and text hash, so the key is content-addressed.
+   * The text document of one vector in one run:
+   * `semantic-context/<indexName>/run=<runId>/<chunkId>.json`. The chunk ID hashes entity, summary
+   * version, document type, chunk ordinal and text hash (the text identity, which is also the
+   * vector key); the run segment keeps each run's document, with that run's filter facets and
+   * provenance, immutable next to the documents of earlier runs (a later run never rewrites an
+   * earlier run's object, and evidence citing the earlier run keeps resolving).
    */
-  def semanticText(indexName: String, chunkId: String): Either[String, S3Location] =
+  def semanticText(indexName: String, runId: String, chunkId: String): Either[String, S3Location] =
     for {
       _ <- S3Layout.require(VersionLabel.isValid(indexName), s"index '$indexName' is not versioned")
+      _ <- S3Layout.require(RunId.isValid(runId), s"malformed run ID '$runId'")
       _ <- S3Layout.require(ChunkId.isValid(chunkId), s"malformed chunk ID '$chunkId'")
       loc <- S3Layout.checked(
         bucketFor(S3Zone.SemanticContext),
-        s"${S3Zone.SemanticContext.prefix}/$indexName/$chunkId.json"
+        s"${S3Zone.SemanticContext.prefix}/$indexName/run=$runId/$chunkId.json"
       )
     } yield loc
 
@@ -168,7 +173,10 @@ object S3Layout {
       s"unsafe relative path '$path'"
     )
 
-  private def isSafeSegment(s: String): Boolean =
+  /**
+   * A non-empty key segment that is not `.` or `..` and has no whitespace, control or backslash.
+   */
+  def isSafeSegment(s: String): Boolean =
     s.nonEmpty && s != "." && s != ".." &&
       !s.exists(c => Character.isWhitespace(c) || Character.isISOControl(c) || c == '\\')
 

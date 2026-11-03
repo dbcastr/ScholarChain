@@ -15,6 +15,7 @@ import software.amazon.awssdk.services.dynamodb.model as ddb
 import software.amazon.awssdk.services.neptunedata.model as nep
 import software.amazon.awssdk.services.s3.model as s3m
 import software.amazon.awssdk.services.s3vectors.model as vec
+import software.amazon.awssdk.services.sqs.model as sqsm
 
 /**
  * Maps AWS SDK exceptions onto the [[StorageError]] taxonomy, so the storage [[Retrier]] decides
@@ -138,6 +139,29 @@ object AwsErrors {
     case x: vec.ServiceQuotaExceededException => StorageError.LimitExceeded(describe(op, x))
     case x: vec.ValidationException => StorageError.Invalid(describe(op, x))
     case x: vec.AccessDeniedException => StorageError.AccessDenied(describe(op, x))
+    case other => generic(op, kind, other)
+  }
+
+  /**
+   * Amazon SQS. OverLimit (too many in-flight messages) and batch-size violations are limits;
+   * malformed batches, contents and receipt handles are invalid requests; KMS throttling is
+   * retried.
+   */
+  def sqs(op: String, kind: CallKind, e: Throwable): StorageError = e match {
+    case x: sqsm.RequestThrottledException => StorageError.Throttled(describe(op, x))
+    case x: sqsm.KmsThrottledException => StorageError.Throttled(describe(op, x))
+    case x: sqsm.QueueDoesNotExistException => StorageError.NotFound(describe(op, x))
+    case x: sqsm.ResourceNotFoundException => StorageError.NotFound(describe(op, x))
+    case x: sqsm.OverLimitException => StorageError.LimitExceeded(describe(op, x))
+    case x: sqsm.BatchRequestTooLongException => StorageError.LimitExceeded(describe(op, x))
+    case x: sqsm.TooManyEntriesInBatchRequestException =>
+      StorageError.LimitExceeded(describe(op, x))
+    case x: sqsm.EmptyBatchRequestException => StorageError.Invalid(describe(op, x))
+    case x: sqsm.BatchEntryIdsNotDistinctException => StorageError.Invalid(describe(op, x))
+    case x: sqsm.InvalidBatchEntryIdException => StorageError.Invalid(describe(op, x))
+    case x: sqsm.InvalidMessageContentsException => StorageError.Invalid(describe(op, x))
+    case x: sqsm.ReceiptHandleIsInvalidException => StorageError.Invalid(describe(op, x))
+    case x: sqsm.KmsAccessDeniedException => StorageError.AccessDenied(describe(op, x))
     case other => generic(op, kind, other)
   }
 

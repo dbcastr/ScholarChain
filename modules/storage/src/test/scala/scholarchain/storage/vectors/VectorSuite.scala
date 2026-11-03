@@ -18,7 +18,8 @@ class VectorSuite extends munit.FunSuite {
       entity: String,
       window: Option[TimeWindow] = Some(Window),
       run: String = GraphRun,
-      model: String = "embed-model-v1"
+      model: String = "embed-model-v1",
+      text: String = null
   ): VectorMetadata =
     VectorMetadata(
       entity,
@@ -26,7 +27,7 @@ class VectorSuite extends munit.FunSuite {
       window,
       Vector("dblp", "openalex"),
       model,
-      scholarchain.core.ids.ContentHash.ofText(entity),
+      scholarchain.core.ids.ContentHash.ofText(if (text == null) entity else text),
       run,
       Vector(entity),
       Vector.empty,
@@ -37,14 +38,24 @@ class VectorSuite extends munit.FunSuite {
       s"s3://rag-bucket/semantic-context/researcher-profile-v1/$entity.json"
     )
 
+  private def text(i: Int): String = s"profile $i"
+
+  /** The metadata of record `i`: its text identity is the one its key was derived from. */
+  private def metaFor(
+      i: Int,
+      window: Option[TimeWindow] = Some(Window),
+      run: String = GraphRun,
+      model: String = "embed-model-v1"
+  ): VectorMetadata = meta(r(i % 6), window, run, model, text(i))
+
   private def key(i: Int): String =
-    summary(r(i % 6), "researcher-profile", s"profile $i", Vector(r(i % 6)), Some(Window)).chunkId
+    summary(r(i % 6), "researcher-profile", text(i), Vector(r(i % 6)), Some(Window)).chunkId
 
   private def vec(i: Int, seed: Float = 1f): Vector[Float] =
     Vector.tabulate(dim)(j => if (j == i % dim) seed else 0.1f)
 
   private def record(i: Int, m: VectorMetadata = null): VectorRecord =
-    VectorRecord(key(i), vec(i), if (m == null) meta(r(i % 6)) else m)
+    VectorRecord(key(i), vec(i), if (m == null) metaFor(i) else m)
 
   private def env(maxBatch: Int = 500) = {
     val store = new InMemoryVectorStore(Set(vectorBucket))
@@ -104,7 +115,11 @@ class VectorSuite extends munit.FunSuite {
     assert(m.wire.contains("windowStartYear") && m.wire.contains("windowEndYear"))
     assert(VectorMetadata.jsonBytes(m.filterable) <=
       ServiceLimits.S3VectorsFilterableMetadataBytes.value)
-    assertEquals(VectorMetadata.NonFilterableKeys.toSet, m.nonFilterable.keySet)
+    assertEquals(
+      VectorMetadata.NonFilterableKeys.toSet,
+      m.copy(chunkOrdinal = Some(0)).nonFilterable.keySet
+    )
+    assertEquals(m.nonFilterable.keySet, VectorMetadata.NonFilterableKeys.toSet - "chunkOrdinal")
     val stuffed = m.wire + ("text" -> MetaValue.Str("short"))
     assert(VectorMetadata.check(stuffed).exists(_._1 == RejectCode.MetadataTooLarge))
     val longEntity = meta("x" * 300)
@@ -193,7 +208,7 @@ class VectorSuite extends munit.FunSuite {
   ) {
     val (store, sink, writer) = env()
     val a = record(0)
-    val b = record(0, meta(r(0), model = "embed-model-v2"))
+    val b = record(0, metaFor(0, model = "embed-model-v2"))
     val rep = writer.write(Vector(a, record(1), record(1), b)).fold(e => fail(e.toString), identity)
     assertEquals((rep.written, rep.duplicatesCollapsed, rep.rejected), (1, 1, 2))
     assertEquals(
@@ -231,20 +246,78 @@ class VectorSuite extends munit.FunSuite {
   }
 
   test(
-    "an existing vector is never overwritten: a runId-only difference is kept, any other difference is rejected"
+    "an existing vector's text and model never change: a later run's metadata is refreshed with " +
+      "the stored data, another model is rejected"
   ) {
     val (store, sink, writer) = env()
     writer.write(Vector(record(0), record(1)))
-    val newerRun = record(0, meta(r(0), run = OtherRun))
-    val changed = record(1, meta(r(1), model = "embed-model-v2"))
+    // Same key, text and model; later run with another community: refreshed in place. The record
+    // carries other floats (a re-embedding); the first stored embedding is kept.
+    val newerRun = record(0, metaFor(0, run = OtherRun).copy(communityId = Some("comm-2")))
+      .copy(data = vec(0, seed = 0.5f))
+    val changed = record(1, metaFor(1, model = "embed-model-v2"))
     val rep = writer.write(Vector(newerRun, changed)).fold(e => fail(e.toString), identity)
-    assertEquals((rep.keptExisting, rep.rejected, rep.written), (1, 1, 0))
+    assertEquals((rep.metadataRefreshed, rep.rejected, rep.written), (1, 1, 0))
     assertEquals(
       sink.all.map(x => x.recordKey -> x.codes),
       Vector(changed.key -> Vector(RejectCode.ExistingConflict))
     )
     val stored = store.getVectors(vectorBucket, spec.indexName, Vector(key(0))).toOption.get.head
-    assertEquals(stored.metadata("runId"), MetaValue.Str(GraphRun))
+    assertEquals(VectorMetadata.fromWire(stored.metadata), Right(newerRun.metadata))
+    assertEquals(stored.data, vec(0))
+    val kept = store.getVectors(vectorBucket, spec.indexName, Vector(key(1))).toOption.get.head
+    assertEquals(VectorMetadata.fromWire(kept.metadata), Right(metaFor(1)))
+    // A filter on the new run's community finds the refreshed vector, the old one does not.
+    val byCommunity = (c: String) =>
+      store.queryVectors(
+        vectorBucket,
+        spec.indexName,
+        vec(0),
+        10,
+        VectorQueryFilters.none.copy(communityId = Some(c), runId = Some(OtherRun)).toFilter
+      ).toOption.get.map(_.key)
+    assertEquals(byCommunity("comm-2"), Vector(key(0)))
+    assertEquals(byCommunity("comm-1"), Vector.empty)
+    // Writing the same refreshed record again is unchanged.
+    assertEquals(writer.write(Vector(newerRun)).map(r => (r.unchanged, r.written)), Right((1, 0)))
+  }
+
+  test(
+    "refreshDetailed: metadata only, stored data reused; missing keys, other texts and models are not refreshed"
+  ) {
+    val (store, sink, writer) = env()
+    writer.write(Vector(record(0), record(1), record(2)))
+    val writes = store.vectorWriteCount
+    val res = writer.refreshDetailed(Vector(
+      key(0) -> metaFor(0, run = OtherRun),
+      key(1) -> metaFor(1),
+      key(2) -> metaFor(2, model = "embed-model-v2"),
+      key(3) -> metaFor(3, run = OtherRun)
+    )).fold(e => fail(e.toString), identity)
+    assertEquals(res.outcomes(key(0)), KeyOutcome.MetadataRefreshed)
+    assertEquals(res.outcomes(key(1)), KeyOutcome.Unchanged)
+    assertEquals(
+      res.outcomes(key(2)).asInstanceOf[KeyOutcome.Rejected].code,
+      RejectCode.ExistingConflict
+    )
+    // Nothing stored under key(3): nothing to refresh, not a reject (the caller embeds it).
+    assertEquals(res.outcomes(key(3)), KeyOutcome.Missing)
+    assertEquals(
+      (res.report.metadataRefreshed, res.report.unchanged, res.report.written, res.report.rejected),
+      (1, 1, 0, 1)
+    )
+    assertEquals(store.vectorWriteCount, writes + 1)
+    val stored = store.getVectors(vectorBucket, spec.indexName, Vector(key(0))).toOption.get.head
+    assertEquals((stored.data, stored.metadata("runId")), (vec(0), MetaValue.Str(OtherRun)))
+    assertEquals(sink.all.map(_.codes.head), Vector(RejectCode.ExistingConflict))
+    // A stored key with metadata whose text identity does not hash to it is KEY_TEXT_MISMATCH.
+    val mismatch = writer.refreshDetailed(Vector(key(1) -> metaFor(2, run = OtherRun)))
+      .fold(e => fail(e.toString), identity)
+    assertEquals(
+      mismatch.outcomes(key(1)).asInstanceOf[KeyOutcome.Rejected].code,
+      RejectCode.KeyTextMismatch
+    )
+    assertEquals(store.vectorWriteCount, writes + 1)
   }
 
   test("invalid vectors are rejected up front with their reason") {
@@ -253,7 +326,7 @@ class VectorSuite extends munit.FunSuite {
     val nan = record(1).copy(data = vec(1).updated(0, Float.NaN))
     val zero = record(2).copy(data = Vector.fill(dim)(0f))
     val badKey = record(3).copy(key = "profile-of-r3")
-    val noWindow = record(4, meta(r(4), window = None))
+    val noWindow = record(4, metaFor(4, window = None))
     val rep = writer.write(Vector(wrongDim, nan, zero, badKey, noWindow)).fold(
       e => fail(e.toString),
       identity
@@ -416,6 +489,64 @@ class VectorSuite extends munit.FunSuite {
     assert(!writer.isPerVector(StorageError.AccessDenied("x")))
     assert(!writer.isPerVector(StorageError.NotFound("x")))
     assert(!writer.isPerVector(StorageError.LimitExceeded("x")))
+  }
+
+  test(
+    "a vector key binds to exactly one text: a key that does not hash its text is refused, and a stored key is never rewritten with another text hash or model"
+  ) {
+    val (store, sink, writer) = env()
+    assertEquals(writer.write(Vector(record(0))).map(_.written), Right(1))
+    // Same key, metadata naming another text (hash of "profile 1"): the key does not hash it.
+    val otherText = record(0, meta(r(0), text = text(1)))
+    // Same key, same text, chunk ordinal added: the formula input changed, so the key no longer fits.
+    val ordinal = record(0, metaFor(0).copy(chunkOrdinal = Some(2)))
+    // Same key and text under another model: the stored vector is kept, the rewrite rejected.
+    val otherModel = record(0, metaFor(0, model = "embed-model-v2"))
+    val rep = writer.writeDetailed(Vector(otherText)).fold(e => fail(e.toString), identity)
+    assertEquals(
+      rep.outcomes(key(0)).asInstanceOf[KeyOutcome.Rejected].code,
+      RejectCode.KeyTextMismatch
+    )
+    assert(writer.write(Vector(ordinal)).exists(_.rejected == 1))
+    val model = writer.writeDetailed(Vector(otherModel)).fold(e => fail(e.toString), identity)
+    model.outcomes(key(0)) match {
+      case KeyOutcome.Rejected(code, detail) =>
+        assertEquals(code, RejectCode.ExistingConflict)
+        assert(detail.contains("embedding model version differs"), detail)
+      case other => fail(s"expected a rejection, got $other")
+    }
+    assertEquals(
+      sink.all.map(_.codes.head),
+      Vector(RejectCode.KeyTextMismatch, RejectCode.KeyTextMismatch, RejectCode.ExistingConflict)
+    )
+    // The stored vector still names the first text and model.
+    val stored = store.getVectors(vectorBucket, spec.indexName, Vector(key(0))).toOption.get.head
+    assertEquals(VectorMetadata.fromWire(stored.metadata), Right(metaFor(0)))
+    assertEquals(store.vectorWriteCount, 1)
+    // A chunked unit binds through its ordinal.
+    val chunkKey = scholarchain.core.ids.ChunkId
+      .of(r(0), SummaryVersion, "researcher-profile", Some(2), metaFor(0).textHash).toOption.get
+    assertEquals(VectorKeys.bindsText(chunkKey, metaFor(0).copy(chunkOrdinal = Some(2))), Right(()))
+    assert(VectorKeys.bindsText(chunkKey, metaFor(0)).isLeft)
+  }
+
+  test("per-key outcomes name what happened to every key of a write") {
+    val (_, _, writer) = env()
+    writer.write(Vector(record(0), record(1)))
+    val res = writer.writeDetailed(Vector(
+      record(0),
+      record(1, metaFor(1, run = OtherRun)),
+      record(2),
+      record(3).copy(data = Vector(1f))
+    )).fold(e => fail(e.toString), identity)
+    assertEquals(res.outcomes(key(0)), KeyOutcome.Unchanged)
+    assertEquals(res.outcomes(key(1)), KeyOutcome.MetadataRefreshed)
+    assertEquals(res.outcomes(key(2)), KeyOutcome.Written)
+    assertEquals(
+      res.outcomes(key(3)).asInstanceOf[KeyOutcome.Rejected].code,
+      RejectCode.DimensionMismatch
+    )
+    assertEquals(res.outcomes.values.count(KeyOutcome.stored), 3)
   }
 
   test("the fake compares non-filterable keys as a set, like the service and the writer") {

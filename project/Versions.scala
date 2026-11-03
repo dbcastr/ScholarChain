@@ -63,13 +63,15 @@ object Versions {
 
   /**
    * AWS SDK for Java v2: the release line of the software.amazon.awssdk:bom. Used by the storage
-   * runtime adapters (s3, dynamodb, s3vectors, neptunedata), their single synchronous HTTP client
-   * (apache-client), and the Test-scope sso and ssooidc modules. sbt 1.x cannot import a Maven BOM,
-   * so the BOM's guarantee (one SDK version for every module) is enforced instead by
-   * checkBuildPolicy: every software.amazon.awssdk module resolved on a storage, rag, or services
-   * classpath must equal this entry. s3vectors was first published in 2.32.0; 2.57.6 was the Maven
-   * Central <release> of both software.amazon.awssdk:bom and software.amazon.awssdk:s3vectors when
-   * added (2026-10-28), and its BOM lists s3vectors and neptunedata.
+   * runtime adapters (s3, dynamodb, s3vectors, neptunedata, sqs), their single synchronous HTTP
+   * client (apache-client), rag's bedrockruntime, and the Test-scope sso and ssooidc modules
+   * (storage and rag); the per-project set is BuildPolicy.allowedAwsSdkModules. sbt 1.x cannot
+   * import a Maven BOM, so the BOM's guarantee (one SDK version for every module) is enforced
+   * instead by checkBuildPolicy: every software.amazon.awssdk module resolved on a storage, rag, or
+   * services classpath must equal this entry. s3vectors was first published in 2.32.0; 2.57.6 was
+   * the Maven Central <release> of both software.amazon.awssdk:bom and
+   * software.amazon.awssdk:s3vectors when added (2026-10-28), and its BOM lists s3vectors and
+   * neptunedata.
    */
   val awsSdk = "2.57.6"
 

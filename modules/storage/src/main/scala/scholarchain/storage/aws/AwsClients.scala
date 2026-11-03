@@ -14,6 +14,7 @@ import software.amazon.awssdk.services.dynamodb.DynamoDbClient
 import software.amazon.awssdk.services.neptunedata.NeptunedataClient
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3vectors.S3VectorsClient
+import software.amazon.awssdk.services.sqs.SqsClient
 
 /**
  * Bounds of the Apache HTTP client and of every SDK call. All values are explicit and validated
@@ -180,6 +181,17 @@ object AwsClients {
 
   def s3Vectors(spec: AwsClientSpec): S3VectorsClient =
     S3VectorsClient
+      .builder()
+      .region(spec.region)
+      .credentialsProvider(spec.credentials)
+      .httpClient(httpClient(spec.http))
+      .overrideConfiguration(overrides(spec.http))
+      .fipsEnabled(false)
+      .dualstackEnabled(false)
+      .build()
+
+  def sqs(spec: AwsClientSpec): SqsClient =
+    SqsClient
       .builder()
       .region(spec.region)
       .credentialsProvider(spec.credentials)

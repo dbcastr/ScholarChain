@@ -34,12 +34,18 @@ object MetaValue {
 
 /**
  * Compact vector metadata. Filterable keys support the runtime filters (researcher, year window,
- * source dataset, topic, institution, community, document type, run); non-filterable keys carry the
- * identity of the embedded text (its hash and the S3 reference to the full text) and versions. The
- * text itself is never in metadata: it lives in ordinary S3 at `textRef`.
+ * source dataset, topic, institution, community, document type, embedding model, run);
+ * non-filterable keys carry the identity of the embedded text (its hash, its chunk ordinal and the
+ * S3 reference to the full text) and versions. The text itself is never in metadata: it lives in
+ * ordinary S3 at `textRef` (see [[scholarchain.storage.s3.SemanticTextStore.resolve]]).
  *
  * Required by the storage law: entity ID, window (for windowed document types), document type,
  * source datasets, model version, text hash, and run ID.
+ *
+ * `summaryVersion` is the version label of the text producer (Spark summary version or rag
+ * rendering-template version) and, with `entityId`, `documentType`, `chunkOrdinal` and `textHash`,
+ * is the input of the `core` ChunkId formula: the vector key is bound to its text by
+ * [[VectorKeys.bindsText]].
  */
 final case class VectorMetadata(
     entityId: String,
@@ -55,7 +61,8 @@ final case class VectorMetadata(
     communityId: Option[String],
     summaryVersion: String,
     metricVersion: String,
-    textRef: String
+    textRef: String,
+    chunkOrdinal: Option[Int] = None
 ) {
 
   def filterable: Map[String, MetaValue] =
@@ -80,21 +87,24 @@ final case class VectorMetadata(
       communityId.map(c => "communityId" -> MetaValue.Str(c))
 
   def nonFilterable: Map[String, MetaValue] =
-    Map(
+    Map[String, MetaValue](
       "textHash" -> MetaValue.Str(textHash),
       "textRef" -> MetaValue.Str(textRef),
       "summaryVersion" -> MetaValue.Str(summaryVersion),
       "metricVersion" -> MetaValue.Str(metricVersion)
-    )
+    ) ++ chunkOrdinal.map(o => "chunkOrdinal" -> MetaValue.Num(o.toDouble))
 
   def wire: Map[String, MetaValue] = filterable ++ nonFilterable
 }
 
 object VectorMetadata {
 
-  /** Keys declared non-filterable on every index (S3 Vectors allows at most 10). */
+  /**
+   * Keys declared non-filterable on every index (S3 Vectors allows at most 10, each 1..63
+   * characters). They are fixed at index creation; changing this list requires new index versions.
+   */
   val NonFilterableKeys: Vector[String] =
-    Vector("metricVersion", "summaryVersion", "textHash", "textRef")
+    Vector("chunkOrdinal", "metricVersion", "summaryVersion", "textHash", "textRef")
 
   /** Self-imposed bounds that keep metadata compact (well under the service limits). */
   val MaxStringChars = 256
@@ -176,6 +186,11 @@ object VectorMetadata {
       case Some(_) => errs += RejectCode.MetadataMalformed -> s"$k is not a year"; None
       case None => None
     }
+    def ordinal(k: String): Option[Int] = wire.get(k) match {
+      case Some(MetaValue.Num(d)) if d == math.rint(d) && d >= 0 && d <= 1000000 => Some(d.toInt)
+      case Some(_) => errs += RejectCode.MetadataMalformed -> s"$k is not a chunk ordinal"; None
+      case None => None
+    }
     def list(k: String, required: Boolean): Vector[String] = wire.get(k) match {
       case Some(MetaValue.StrList(xs)) => xs
       case Some(_) =>
@@ -194,6 +209,7 @@ object VectorMetadata {
     val community = str("communityId", false)
     val ws = int("windowStartYear")
     val we = int("windowEndYear")
+    val chunkOrdinal = ordinal("chunkOrdinal")
     val researchers = list("researcherIds", false)
     val topics = list("topicIds", false)
     val institutions = list("institutionIds", false)
@@ -240,7 +256,8 @@ object VectorMetadata {
           community,
           summary.get,
           metric.get,
-          ref.get
+          ref.get,
+          chunkOrdinal
         )
       )
   }
@@ -299,14 +316,22 @@ final case class VectorIndexCatalog(byDocumentType: Map[String, VectorIndexSpec]
 
 object VectorIndexCatalog {
 
-  /** Required base name -> document types stored in it (Spark `semantic-summaries` types). */
+  /**
+   * Required base name -> document types stored in it: the Spark `semantic-summaries` types, plus
+   * `paper-abstract` (one permitted abstract or abstract chunk, rag-engineer's chunking) and
+   * `institution-summary` (rag-engineer's institution renderings). A document type maps to exactly
+   * one index.
+   */
   val Required: Vector[(String, Vector[String])] = Vector(
     "researcher-profile" -> Vector("researcher-profile"),
     "collaboration-community" -> Vector("community-summary"),
-    "paper-abstract" -> Vector("work-summary"),
+    "paper-abstract" -> Vector("work-summary", "paper-abstract"),
     "collaboration-path" -> Vector("collaboration-path"),
-    "topic-institution-summary" -> Vector("topic-summary")
+    "topic-institution-summary" -> Vector("topic-summary", "institution-summary")
   )
+
+  /** Every document type the catalog stores. */
+  val DocumentTypes: Vector[String] = Required.flatMap(_._2)
 
   def baseName(versioned: String): String = versioned.replaceAll("-v[1-9][0-9]*$", "")
 
@@ -451,10 +476,29 @@ object VectorQueryFilters {
   )
 }
 
-/** Vector key rules: the chunk ID, within the service key length. */
+/**
+ * Vector key rules. The key is the `core` chunk ID, within the service key length, and it is bound
+ * to exactly one text: `ChunkId.of(entityId, summaryVersion, documentType, chunkOrdinal, textHash)`
+ * recomputed from the vector's own metadata must equal the key. A record whose key does not hash
+ * its text is refused (KEY_TEXT_MISMATCH), so one key can never name two texts; the embedding model
+ * is bound per index (see [[scholarchain.storage.embedding.VectorIndexBinder]]) and per stored
+ * vector (the writer's existing-key check).
+ */
 object VectorKeys {
   def validate(key: String): Either[String, Unit] =
     if (!ChunkId.isValid(key)) Left(s"vector key '$key' is not a chunk ID")
     else if (key.length > ServiceLimits.S3VectorsKeyMaxLength.value) Left("vector key too long")
     else Right(())
+
+  /** The chunk ID the metadata's text identity yields. */
+  def expectedKey(m: VectorMetadata): Either[String, String] =
+    ChunkId.of(m.entityId, m.summaryVersion, m.documentType, m.chunkOrdinal, m.textHash)
+
+  /** Right when `key` is the chunk ID of the metadata's text. */
+  def bindsText(key: String, m: VectorMetadata): Either[String, Unit] =
+    expectedKey(m) match {
+      case Right(k) if k == key => Right(())
+      case Right(k) => Left(s"vector key $key does not hash its text (expected $k)")
+      case Left(e) => Left(s"vector key $key: text identity is malformed ($e)")
+    }
 }

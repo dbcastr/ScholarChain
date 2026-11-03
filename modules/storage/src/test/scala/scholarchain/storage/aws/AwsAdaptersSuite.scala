@@ -419,8 +419,11 @@ class AwsAdaptersSuite extends munit.FunSuite {
       if (putFailures.nonEmpty) throw putFailures.dequeue()
       vec.PutVectorsResponse.builder().build()
     }
-    override def getVectors(r: vec.GetVectorsRequest): vec.GetVectorsResponse =
+    val gets = ArrayBuffer.empty[vec.GetVectorsRequest]
+    override def getVectors(r: vec.GetVectorsRequest): vec.GetVectorsResponse = {
+      gets += r
       vec.GetVectorsResponse.builder().vectors(java.util.List.of[vec.GetOutputVector]()).build()
+    }
     override def queryVectors(r: vec.QueryVectorsRequest): vec.QueryVectorsResponse = {
       queries += r
       vec.QueryVectorsResponse.builder().vectors(queryHits.asJava).build()
@@ -533,6 +536,11 @@ class AwsAdaptersSuite extends munit.FunSuite {
     val records = (0 until 3).toVector.map(record)
     val report = writer.write(records).fold(e => fail(e.toString), identity)
     assertEquals((report.written, report.rejected, report.putRequests), (3, 0, 2))
+    // The writer's existing-key check reads metadata only: no vector data comes back.
+    assert(stub.gets.nonEmpty)
+    assert(stub.gets.forall(g =>
+      g.returnData() == java.lang.Boolean.FALSE && g.returnMetadata() == java.lang.Boolean.TRUE
+    ))
     val sent = stub.puts.last.vectors().asScala.toVector
     assertEquals(sent.map(_.key()), records.map(_.key).sorted)
     sent.foreach { v =>

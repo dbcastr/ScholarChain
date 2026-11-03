@@ -3,7 +3,9 @@ package scholarchain.storage.loaders
 import scholarchain.core.model.{CollaborationMetric, TimeWindow}
 import scholarchain.storage.StorageFixtures
 import scholarchain.storage.common.{CollectingRejectSink, RejectCode, RejectedRecord}
-import scholarchain.storage.dynamodb.{InMemoryDynamoStore, LogicalTable}
+import scholarchain.storage.dynamodb.{ArtifactRegistryRepository, InMemoryDynamoStore, LogicalTable}
+import scholarchain.storage.embedding.{TextUnit, VectorIndexBinder}
+import scholarchain.storage.rows.SemanticSummary
 import scholarchain.storage.limits.ServiceLimits
 import scholarchain.storage.s3.{
   InMemoryObjectStore, PutOutcome, S3Layout, S3Location, SemanticTextStore
@@ -186,8 +188,17 @@ class LoadersSuite extends munit.FunSuite {
     val vectors = new InMemoryVectorStore(Set(vectorBucket))
     catalog.indexes.foreach(vectors.createIndex(vectorBucket, _))
     val sink = new CollectingRejectSink
+    val dynamo = new InMemoryDynamoStore
+    val binder =
+      new VectorIndexBinder(new ArtifactRegistryRepository(dynamo, retrier()), vectorBucket)
+    val ledger = new scholarchain.storage.dynamodb.EmbeddingLedgerRepository(
+      dynamo,
+      retrier(),
+      new FakeClock(1000000L)
+    )
+    val texts = new SemanticTextStore(objects, new S3Layout(storageConfig))
     val loader = new VectorLoader(
-      new SemanticTextStore(objects, new S3Layout(storageConfig)),
+      texts,
       catalog,
       spec =>
         new VectorWriter(
@@ -199,9 +210,22 @@ class LoadersSuite extends munit.FunSuite {
           100,
           ServiceLimits.S3VectorsPutPayloadBudgetBytes.value
         ),
+      binder,
+      ledger,
       sink
     )
+
+    def meta(index: String, chunkId: String): scholarchain.storage.vectors.VectorMetadata =
+      scholarchain.storage.vectors.VectorMetadata
+        .fromWire(vectors.getVectors(
+          vectorBucket,
+          index,
+          Vector(chunkId)
+        ).toOption.get.head.metadata)
+        .fold(e => fail(e.toString), identity)
   }
+
+  private def unit(s: SemanticSummary): TextUnit = VectorFacets.unitOf(s, communityOf)
 
   private val profile = summary(
     r(1),
@@ -214,18 +238,18 @@ class LoadersSuite extends munit.FunSuite {
     summary("openalex:T10", "topic-summary", "Topic ten.", Vector("openalex:T10", w(2)), None)
   private val community =
     summary("comm-1", "community-summary", "Community one.", Vector("comm-1"), Some(Window))
-  private def units = Vector(
-    EmbeddedUnit(profile, Vector(1f, 0f, 0f, 0f), "embed-model-v1"),
-    EmbeddedUnit(topicUnit, Vector(0f, 1f, 0f, 0f), "embed-model-v1"),
-    EmbeddedUnit(community, Vector(0f, 0f, 1f, 0f), "embed-model-v1")
-  )
-  private val communityOf: (String, TimeWindow) => Option[String] =
+  private def communityOf: (String, TimeWindow) => Option[String] =
     (id, w) => if (id == r(1) && w == Window) Some("comm-1") else None
+  private def units = Vector(
+    EmbeddedUnit(unit(profile), Vector(1f, 0f, 0f, 0f), "embed-model-v1"),
+    EmbeddedUnit(unit(topicUnit), Vector(0f, 1f, 0f, 0f), "embed-model-v1"),
+    EmbeddedUnit(unit(community), Vector(0f, 0f, 1f, 0f), "embed-model-v1")
+  )
 
   test("vector loading puts long text in S3 and only a reference plus compact facets in metadata") {
     val env = new VEnv
     val report =
-      env.loader.load(GraphRun, units, communityOf).fold(e => fail(e.toString), identity)
+      env.loader.load(GraphRun, units).fold(e => fail(e.toString), identity)
     val reports = report.perIndex
     assertEquals(report.facetTruncations, Vector.empty)
     assertEquals(
@@ -241,7 +265,7 @@ class LoadersSuite extends munit.FunSuite {
     val m = scholarchain.storage.vectors.VectorMetadata.fromWire(stored.metadata).toOption.get
     assertEquals(
       m.textRef,
-      s"s3://rag-bucket/semantic-context/researcher-profile-v1/${profile.chunkId}.json"
+      s"s3://rag-bucket/semantic-context/researcher-profile-v1/run=$GraphRun/${profile.chunkId}.json"
     )
     assertEquals(
       (m.entityId, m.textHash, m.runId, m.modelVersion),
@@ -270,9 +294,9 @@ class LoadersSuite extends munit.FunSuite {
 
   test("vector loading is idempotent: a reload creates no objects and no vectors") {
     val env = new VEnv
-    env.loader.load(GraphRun, units, communityOf)
+    env.loader.load(GraphRun, units)
     val (objects, vectors) = (env.objects.writeCount, env.vectors.vectorWriteCount)
-    val again = env.loader.load(GraphRun, units, communityOf).fold(e => fail(e.toString), identity)
+    val again = env.loader.load(GraphRun, units).fold(e => fail(e.toString), identity)
     assertEquals(again.perIndex.values.map(_.unchanged).sum, 3)
     assertEquals((env.objects.writeCount, env.vectors.vectorWriteCount), (objects, vectors))
     assert(env.sink.all.isEmpty)
@@ -283,26 +307,46 @@ class LoadersSuite extends munit.FunSuite {
   ) {
     val env = new VEnv
     val foreign = EmbeddedUnit(
-      summary(r(2), "researcher-profile", "x", Vector(r(2)), Some(Window), OtherRun),
+      unit(summary(r(2), "researcher-profile", "x", Vector(r(2)), Some(Window), OtherRun)),
       Vector(1f, 1f, 0f, 0f),
       "m-1"
     )
-    val unknown =
-      EmbeddedUnit(profile.copy(documentType = "free-text"), Vector(1f, 0f, 0f, 0f), "m-1")
-    val badModel = EmbeddedUnit(profile, Vector(1f, 0f, 0f, 0f), "model with spaces")
-    env.loader.load(GraphRun, Vector(foreign, unknown, badModel), communityOf)
+    // A document type no index stores (a valid unit, so only the catalog refuses it).
+    val freeText = summary(r(3), "free-text", "free", Vector(r(3)), None)
+    val unknown = EmbeddedUnit(unit(freeText), Vector(1f, 0f, 0f, 0f), "m-1")
+    val badModel = EmbeddedUnit(unit(profile), Vector(1f, 0f, 0f, 0f), "model with spaces")
+    val wrongDim = EmbeddedUnit(unit(profile), Vector(1f, 0f), "m-1")
+    val noProvenance =
+      EmbeddedUnit(unit(profile).copy(provenance = null), Vector(1f, 0f, 0f, 0f), "m-1")
+    env.loader.load(GraphRun, Vector(foreign, unknown, badModel, wrongDim, noProvenance))
     assertEquals(
-      env.sink.all.map(_.codes.head).toSet,
-      Set(RejectCode.RunMismatch, RejectCode.ContractViolation, RejectCode.MetadataMalformed)
+      env.sink.all.map(_.codes.head),
+      Vector(
+        RejectCode.RunMismatch,
+        RejectCode.ContractViolation,
+        RejectCode.MetadataMalformed,
+        RejectCode.DimensionMismatch,
+        RejectCode.MissingProvenance
+      )
     )
     assertEquals(env.objects.writeCount, 0)
+  }
+
+  test("an index bound to one embedding model refuses a load under another model") {
+    val env = new VEnv
+    env.loader.load(GraphRun, units).fold(e => fail(e.toString), identity)
+    val v2 = units.map(_.copy(modelVersion = "embed-model-v2"))
+    val refused = env.loader.load(GraphRun, v2)
+    assert(refused.left.exists(_.isInstanceOf[scholarchain.storage.common.StorageError.Conflict]))
+    assert(refused.left.exists(_.message.contains("embed-model-v1")), refused.toString)
+    assertEquals(env.vectors.vectorWriteCount, 3)
   }
 
   test(
     "loaded vectors are retrievable with typed filters (researcher, window, source, document type)"
   ) {
     val env = new VEnv
-    env.loader.load(GraphRun, units, communityOf)
+    env.loader.load(GraphRun, units)
     val reader = new VectorReader(env.vectors, vectorBucket, 10)
     val spec = catalog.indexFor("researcher-profile").get
     val f = VectorQueryFilters.none.copy(
@@ -350,34 +394,101 @@ class LoadersSuite extends munit.FunSuite {
     )
   }
 
-  test(
-    "an unchanged unit from a later graph run reaches keptExisting through the loader (text and vector)"
-  ) {
-    val env = new VEnv
-    env.loader.load(GraphRun, units, communityOf).fold(e => fail(e.toString), identity)
-    val (objects, vectors) = (env.objects.writeCount, env.vectors.vectorWriteCount)
-    def later(u: EmbeddedUnit): EmbeddedUnit = {
-      val s = u.summary
-      u.copy(summary =
-        summary(s.entityId, s.documentType, s.text, s.evidenceRefs, s.window, OtherRun)
+  /** The units of a later graph run: same texts (same keys), another community for the profile. */
+  private def laterRun(newCommunity: String): Vector[TextUnit] =
+    units.map { u =>
+      val s = u.unit
+      val later = summary(s.entityId, s.documentType, s.text, s.evidenceRefs, s.window, OtherRun)
+      VectorFacets.unitOf(
+        later,
+        (id, w) => if (id == r(1) && w == Window) Some(newCommunity) else None
       )
     }
-    val again = units.map(later)
-    assertEquals(again.map(_.summary.chunkId), units.map(_.summary.chunkId))
-    val report =
-      env.loader.load(OtherRun, again, communityOf).fold(e => fail(e.toString), identity)
-    assertEquals(report.textsKeptExisting, 3)
-    assertEquals(report.perIndex.values.map(_.keptExisting).sum, 3)
-    assertEquals(report.perIndex.values.map(_.rejected).sum, 0)
-    assert(env.sink.all.isEmpty, env.sink.all.toString)
-    // Nothing was rewritten: text objects and vectors still cite the first run.
-    assertEquals((env.objects.writeCount, env.vectors.vectorWriteCount), (objects, vectors))
-    val stored =
+
+  test(
+    "direct path: a later run's unchanged units are refreshed (run, community, text pointer) " +
+      "without embedding; the earlier run's documents stay"
+  ) {
+    val env = new VEnv
+    env.loader.load(GraphRun, units).fold(e => fail(e.toString), identity)
+    val dataBefore =
       env.vectors.getVectors(vectorBucket, "researcher-profile-v1", Vector(profile.chunkId))
-        .toOption.get.head
+        .toOption.get.head.data
+    val oldRef = env.meta("researcher-profile-v1", profile.chunkId).textRef
+    val later = laterRun("comm-9")
+    assertEquals(later.map(_.chunkId), units.map(_.unit.chunkId))
+    // refresh takes text units, no embeddings: rag calls it for units the check said Unchanged.
+    val report =
+      env.loader.refresh(OtherRun, "embed-model-v1", later).fold(e => fail(e.toString), identity)
+    assertEquals(report.perIndex.values.map(_.metadataRefreshed).sum, 3)
+    assertEquals(report.perIndex.values.map(r => r.written + r.rejected).sum, 0)
+    assert(env.sink.all.isEmpty, env.sink.all.toString)
+    val m = env.meta("researcher-profile-v1", profile.chunkId)
+    assertEquals((m.runId, m.communityId), (OtherRun, Some("comm-9")))
     assertEquals(
-      scholarchain.storage.vectors.VectorMetadata.fromWire(stored.metadata).map(_.runId),
-      Right(GraphRun)
+      m.textRef,
+      s"s3://rag-bucket/semantic-context/researcher-profile-v1/run=$OtherRun/${profile.chunkId}.json"
+    )
+    // The vector data is the first stored embedding; the new document carries the new facets.
+    assertEquals(
+      env.vectors.getVectors(vectorBucket, "researcher-profile-v1", Vector(profile.chunkId))
+        .toOption.get.head.data,
+      dataBefore
+    )
+    val spec = catalog.indexFor("researcher-profile").get
+    assertEquals(
+      env.texts.resolve(m.textRef, profile.chunkId, spec.indexName, OtherRun, m.textHash)
+        .map(d => (d.runId, d.communityId, d.provenance.runId)),
+      Right((OtherRun, Some("comm-9"), OtherRun))
+    )
+    assertEquals(
+      env.texts.resolve(oldRef, profile.chunkId, spec.indexName, GraphRun, m.textHash)
+        .map(_.communityId),
+      Right(Some("comm-1"))
+    )
+    // The refreshes are recorded in the later run's RunLedger.
+    assertEquals(
+      env.ledger.summary(OtherRun, 100).map(_.done),
+      Right(Map(scholarchain.storage.dynamodb.EmbeddingOutcome.MetadataRefreshed -> 3))
+    )
+    // Again: already current, nothing written.
+    val writes = env.vectors.vectorWriteCount
+    val again =
+      env.loader.refresh(OtherRun, "embed-model-v1", later).fold(e => fail(e.toString), identity)
+    assertEquals(again.perIndex.values.map(_.unchanged).sum, 3)
+    assertEquals(env.vectors.vectorWriteCount, writes)
+  }
+
+  test("direct path: refresh never embeds, never changes a model, and rejects a missing vector") {
+    val env = new VEnv
+    env.loader.load(GraphRun, units.take(2)).fold(e => fail(e.toString), identity)
+    val later = laterRun("comm-9")
+    // The community summary was never embedded: VECTOR_MISSING (it needs load, with an embedding).
+    val report =
+      env.loader.refresh(OtherRun, "embed-model-v1", later).fold(e => fail(e.toString), identity)
+    assertEquals(report.perIndex.values.map(_.metadataRefreshed).sum, 2)
+    assertEquals(report.perIndex("collaboration-community-v1").rejected, 1)
+    assertEquals(
+      env.sink.all.map(x => x.recordKey -> x.codes),
+      Vector(community.chunkId -> Vector(RejectCode.VectorMissing))
+    )
+    assertEquals(env.vectors.size(vectorBucket, "collaboration-community-v1"), 0)
+    // Another model: the index binding refuses it before anything is written.
+    val writes = (env.objects.writeCount, env.vectors.vectorWriteCount)
+    assert(env.loader.refresh(OtherRun, "embed-model-v2", later.take(1)).left.exists(
+      _.isInstanceOf[scholarchain.storage.common.StorageError.Conflict]
+    ))
+    assertEquals((env.objects.writeCount, env.vectors.vectorWriteCount), writes)
+    // Units of another run, or without provenance, are rejected as on the load path.
+    val before = env.sink.count
+    env.loader.refresh(
+      GraphRun,
+      "embed-model-v1",
+      Vector(later.head, later(1).copy(provenance = null))
+    )
+    assertEquals(
+      env.sink.all.drop(before).map(_.codes.head),
+      Vector(RejectCode.RunMismatch, RejectCode.MissingProvenance)
     )
   }
 
@@ -397,11 +508,10 @@ class LoadersSuite extends munit.FunSuite {
     val report = env.loader.load(
       GraphRun,
       Vector(
-        EmbeddedUnit(big, Vector(0f, 0f, 1f, 0f), "embed-model-v1"),
-        EmbeddedUnit(crowded, Vector(1f, 0f, 0f, 0f), "embed-model-v1"),
+        EmbeddedUnit(unit(big), Vector(0f, 0f, 1f, 0f), "embed-model-v1"),
+        EmbeddedUnit(unit(crowded), Vector(1f, 0f, 0f, 0f), "embed-model-v1"),
         units.head
-      ),
-      communityOf
+      )
     ).fold(e => fail(e.toString), identity)
     assertEquals(report.perIndex.values.map(_.written).sum, 3)
     assertEquals(report.truncatedUnits, 2)

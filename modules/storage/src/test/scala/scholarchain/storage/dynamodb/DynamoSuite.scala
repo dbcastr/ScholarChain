@@ -69,7 +69,7 @@ class DynamoSuite extends munit.FunSuite {
       TableDesigns.ResearcherMetricCache
     )
       .foreach(d => assert(d.immutable && d.ttlAttribute.isEmpty, d.table.name))
-    assertEquals(TableDesigns.RunLedger.mutableItems, Vector("HEAD"))
+    assertEquals(TableDesigns.RunLedger.mutableItems, Vector("HEAD", "EMB#BUDGET"))
   }
 
   // ---- conditional-write semantics ------------------------------------------------------------
@@ -741,6 +741,9 @@ class DynamoSuite extends munit.FunSuite {
       "RL3" -> "RL1-RL5",
       "RL4" -> "RL1-RL5",
       "RL5" -> "RL1-RL5",
+      "RL6" -> "EmbeddingLedgerSuite",
+      "RL7" -> "EmbeddingLedgerSuite",
+      "RL8" -> "EmbeddingLedgerSuite",
       "EL1" -> "EL1-EL3",
       "EL2" -> "EL1-EL3",
       "EL3" -> "EL1-EL3",

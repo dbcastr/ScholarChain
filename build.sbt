@@ -10,16 +10,23 @@
 // sbt-projectmatrix into two projects over the same sources: `core` (Scala 3, used by every
 // other module) and `core2_13` (Scala 2.13, used only by sparkAnalytics).
 //
-// Environment input surface: the build reads exactly eight environment variables, by name, and only
-// inside the opt-in `storageIntegration` task (storage/AwsIntegration/test), which forwards those
-// that are set to its forked test JVM: SCHOLARCHAIN_STORAGE_IT (enable, "1"),
-// SCHOLARCHAIN_STORAGE_IT_PROFILE (AWS named profile), SCHOLARCHAIN_STORAGE_IT_REGION,
-// SCHOLARCHAIN_STORAGE_IT_BUCKET, SCHOLARCHAIN_STORAGE_IT_TABLE,
-// SCHOLARCHAIN_STORAGE_IT_VECTOR_BUCKET, SCHOLARCHAIN_STORAGE_IT_VECTOR_INDEX,
-// SCHOLARCHAIN_STORAGE_IT_NEPTUNE_READER. The list (storageIntegrationEnv below) must equal the
-// names declared in IntegrationProfile.scala (storage test sources); checkBuildPolicy fails on drift.
-// `sbt check` reads none of them. Other external inputs: the `git` and `docker` executables on
-// PATH (dockerLocal).
+// Environment input surface: the build reads environment variables, by name, only inside the two
+// opt-in AWS integration tasks, which `sbt check` never runs; each forwards the listed names that
+// are set to its forked test JVM:
+//   - `storageIntegration` (storage/AwsIntegration/test): the eight names in storageIntegrationEnv,
+//     SCHOLARCHAIN_STORAGE_IT (enable, "1"), SCHOLARCHAIN_STORAGE_IT_PROFILE (AWS named profile),
+//     SCHOLARCHAIN_STORAGE_IT_REGION, SCHOLARCHAIN_STORAGE_IT_BUCKET, SCHOLARCHAIN_STORAGE_IT_TABLE,
+//     SCHOLARCHAIN_STORAGE_IT_VECTOR_BUCKET, SCHOLARCHAIN_STORAGE_IT_VECTOR_INDEX,
+//     SCHOLARCHAIN_STORAGE_IT_NEPTUNE_READER. Must equal storage's IntegrationProfile.scala.
+//   - `ragIntegration` (rag/AwsIntegration/test): the seven SCHOLARCHAIN_RAG_IT* names in
+//     ragIntegrationEnv (must equal rag's RagIntegrationProfile.scala), SCHOLARCHAIN_CONFIG_FILE
+//     (configFileEnv; must equal core's ConfigLoader.ConfigFileEnvVar), and the 27 configuration
+//     placeholder names in configPlaceholderEnv (must equal the ${SCHOLARCHAIN_*} placeholders of
+//     core's scholarchain-config-v1.example.yaml). Before forking, ragIntegration also reads the
+//     file named by SCHOLARCHAIN_CONFIG_FILE (placeholder names only, never printing values) and
+//     refuses to run if it references a placeholder outside configPlaceholderEnv.
+// checkBuildPolicy fails `sbt check` if any of these lists drifts from its source of truth. Other
+// external inputs: the `git` and `docker` executables on PATH (dockerLocal).
 
 import scala.sys.process.{Process, ProcessLogger}
 
@@ -57,8 +64,9 @@ lazy val hadoopLocalRunClasspath =
 lazy val projectFacts =
   settingKey[(String, String, Seq[ModuleID])]("(project id, scalaVersion, libraryDependencies).")
 
-// Opt-in AWS integration tests of the storage module: same test sources and classes as Test
-// (extends Test), but runs only the munit tag below. Invoked by the `storageIntegration` alias only.
+// Opt-in AWS integration tests of the storage and rag modules: same test sources and classes as
+// Test (extends Test), but runs only the munit tag below. Invoked only by the `storageIntegration`
+// and `ragIntegration` aliases (awsIntegrationSettings).
 lazy val AwsIntegrationTest = config("awsIntegration").extend(Test)
 lazy val awsIntegrationTag = "AwsIntegration"
 // Names only, never values. Must equal IntegrationProfile.AllVars, i.e. the SCHOLARCHAIN_STORAGE_IT*
@@ -73,6 +81,86 @@ lazy val storageIntegrationEnv = Seq(
   "SCHOLARCHAIN_STORAGE_IT_VECTOR_INDEX",
   "SCHOLARCHAIN_STORAGE_IT_NEPTUNE_READER"
 )
+
+// Opt-in AWS suites of rag (BedrockSmokeSuite, AwsIngestionSuite), run only by the `ragIntegration`
+// alias in the same AwsIntegrationTest configuration. Names only, never values. The forwarded set
+// is closed: exactly the three lists below, each checked by BuildPolicy.checkRagIntegrationEnv.
+// Must equal the SCHOLARCHAIN_RAG_IT* names declared in BuildPolicy.ragIntegrationProfile (and used
+// anywhere in rag's test sources).
+lazy val ragIntegrationEnv = Seq(
+  "SCHOLARCHAIN_RAG_IT",
+  "SCHOLARCHAIN_RAG_IT_PROFILE",
+  "SCHOLARCHAIN_RAG_IT_REGION",
+  "SCHOLARCHAIN_RAG_IT_MODEL_ID",
+  "SCHOLARCHAIN_RAG_IT_DIMENSION",
+  "SCHOLARCHAIN_RAG_IT_GRAPH_RUN_ID",
+  "SCHOLARCHAIN_RAG_IT_CODE_VERSION"
+)
+// The deployment configuration file selected by core's ConfigLoader (AwsIngestionSuite). Must equal
+// ConfigLoader.ConfigFileEnvVar (BuildPolicy.configLoaderSource).
+lazy val configFileEnv = "SCHOLARCHAIN_CONFIG_FILE"
+// The ${SCHOLARCHAIN_*} placeholder names of configuration v1. A deployment file's placeholders
+// cannot be enumerated statically, so the build forwards this fixed list, which must equal the
+// placeholders of core's complete v1 example (BuildPolicy.configExample), and ragIntegration refuses
+// to run a file that references any other placeholder (BuildPolicy.unforwardedPlaceholders).
+lazy val configPlaceholderEnv = Seq(
+  "SCHOLARCHAIN_ENVIRONMENT",
+  "SCHOLARCHAIN_AWS_REGION",
+  "SCHOLARCHAIN_AWS_ACCOUNT_ID",
+  "SCHOLARCHAIN_RAW_BUCKET",
+  "SCHOLARCHAIN_CURATED_BUCKET",
+  "SCHOLARCHAIN_GRAPH_BUCKET",
+  "SCHOLARCHAIN_RAG_BUCKET",
+  "SCHOLARCHAIN_REPORTS_BUCKET",
+  "SCHOLARCHAIN_LOGS_BUCKET",
+  "SCHOLARCHAIN_NEPTUNE_ENDPOINT",
+  "SCHOLARCHAIN_NEPTUNE_READER_ENDPOINT",
+  "SCHOLARCHAIN_NEPTUNE_BULK_LOAD_ROLE_ARN",
+  "SCHOLARCHAIN_VECTOR_BUCKET",
+  "SCHOLARCHAIN_DDB_RUN_LEDGER_TABLE",
+  "SCHOLARCHAIN_DDB_ENTITY_LINK_CACHE_TABLE",
+  "SCHOLARCHAIN_DDB_QUERY_SESSION_TABLE",
+  "SCHOLARCHAIN_DDB_EVIDENCE_BUNDLE_TABLE",
+  "SCHOLARCHAIN_DDB_ARTIFACT_REGISTRY_TABLE",
+  "SCHOLARCHAIN_DDB_RESEARCHER_METRIC_CACHE_TABLE",
+  "SCHOLARCHAIN_EMBEDDING_QUEUE_URL",
+  "SCHOLARCHAIN_EMBEDDING_DLQ_URL",
+  "SCHOLARCHAIN_EMBEDDING_MODEL_ID",
+  "SCHOLARCHAIN_SYNTHESIS_MODEL_ID",
+  "SCHOLARCHAIN_VERIFICATION_MODEL_ID",
+  "SCHOLARCHAIN_HADOOP_INPUT_ROOT",
+  "SCHOLARCHAIN_HADOOP_OUTPUT_ROOT",
+  "SCHOLARCHAIN_DBLP_DTD_DIR"
+)
+lazy val ragIntegrationForwardedEnv =
+  ragIntegrationEnv ++ Seq(configFileEnv) ++ configPlaceholderEnv
+
+// The listed variables that are set when the task runs (unset names are not forwarded).
+def forwardedEnv(names: Seq[String]): Map[String, String] =
+  names.flatMap(n => sys.env.get(n).map(n -> _)).toMap
+
+// Settings of a module with opt-in AWS suites tagged `AwsIntegration`:
+//   - Test (and so `sbt check`) excludes the tag, so those suites never run there, whatever the
+//     operator's opt-in switches say: `sbt check` is AWS-free by construction.
+//   - AwsIntegrationTest runs only the tagged tests, in a forked JVM whose extra environment is
+//     `env`. sbt cannot clear a forked JVM's environment, so the JVM also inherits the sbt process
+//     environment; each suite reads only its documented names and skips unless enabled.
+// All inside inConfig so that forkOptions reads this configuration's javaOptions and envVars
+// (outside it, Defaults.forkOptionsTask would read the project-level keys instead).
+def awsIntegrationSettings(env: Def.Initialize[Task[Map[String, String]]]): Seq[Setting[_]] =
+  Seq(
+    Test / testOptions +=
+      Tests.Argument(TestFrameworks.MUnit, s"--exclude-tags=$awsIntegrationTag")
+  ) ++ inConfig(AwsIntegrationTest)(
+    Defaults.testTasks ++ Seq(
+      testOptions :=
+        Seq(Tests.Argument(TestFrameworks.MUnit, s"--include-tags=$awsIntegrationTag")),
+      fork := true,
+      javaOptions := Seq("-Xmx512m"),
+      envVars := env.value,
+      forkOptions := Defaults.forkOptionsTask.value
+    )
+  )
 
 // ---------------------------------------------------------------------------------------------
 // Shared settings
@@ -371,44 +459,62 @@ lazy val storage = module("storage", "modules/storage")
   .settings(
     libraryDependencies ++= Seq(
       "org.slf4j" % "slf4j-api" % Versions.slf4j,
-      // Runtime adapters (S3, DynamoDB, S3 Vectors, Neptune data API) and their one sync HTTP
-      // client. They reach rag and services, and so the service image, by design.
+      // Runtime adapters (S3, DynamoDB, S3 Vectors, Neptune data API, SQS embedding work queue)
+      // and their one sync HTTP client. They reach rag and services, and so the service image, by
+      // design. The declared set is exactly BuildPolicy.allowedAwsSdkModules("storage").
       awsSdkModule("s3"),
       awsSdkModule("dynamodb"),
       awsSdkModule("s3vectors"),
       awsSdkModule("neptunedata"),
+      awsSdkModule("sqs"),
       awsSdkModule(BuildPolicy.approvedAwsHttpClient),
       // Named-profile IAM Identity Center (SSO) credentials for the opt-in integration suite only;
       // ProfileCredentialsProvider loads these modules reflectively for sso_* profiles.
       awsSdkModule("sso") % Test,
       awsSdkModule("ssooidc") % Test
     ),
-    // `sbt check` (storage/Test) never runs the AWS-tagged tests; they stay offline and AWS-free.
-    Test / testOptions +=
-      Tests.Argument(TestFrameworks.MUnit, s"--exclude-tags=$awsIntegrationTag"),
-    // storageIntegration: only the AWS-tagged tests, in a forked JVM. The build forwards exactly the
-    // eight documented SCHOLARCHAIN_STORAGE_IT* variables (read when the task runs; unset names are
-    // not forwarded). sbt cannot clear a forked JVM's environment, so the JVM also inherits the sbt
-    // process environment; the suite reads only the SCHOLARCHAIN_STORAGE_IT* names and skips
-    // unless SCHOLARCHAIN_STORAGE_IT=1.
-    // All inside inConfig so that forkOptions reads this configuration's javaOptions and envVars
-    // (outside it, Defaults.forkOptionsTask would read the project-level keys instead).
-    inConfig(AwsIntegrationTest)(
-      Defaults.testTasks ++ Seq(
-        testOptions :=
-          Seq(Tests.Argument(TestFrameworks.MUnit, s"--include-tags=$awsIntegrationTag")),
-        fork := true,
-        javaOptions := Seq("-Xmx512m"),
-        envVars := storageIntegrationEnv.flatMap(n => sys.env.get(n).map(n -> _)).toMap,
-        forkOptions := Defaults.forkOptionsTask.value
-      )
-    )
+    // `sbt check` (storage/Test) never runs the AWS-tagged tests; storageIntegration runs only
+    // them, forked, with exactly the eight SCHOLARCHAIN_STORAGE_IT* variables forwarded.
+    awsIntegrationSettings(Def.task(forwardedEnv(storageIntegrationEnv)))
   )
 
 lazy val rag = module("rag", "modules/rag")
   .dependsOn(core.jvm(Versions.scala), storage)
+  .configs(AwsIntegrationTest)
   .settings(
-    libraryDependencies += "org.slf4j" % "slf4j-api" % Versions.slf4j
+    libraryDependencies ++= Seq(
+      "org.slf4j" % "slf4j-api" % Versions.slf4j,
+      // Amazon Bedrock embedding and model calls. The SDK core and the one HTTP client
+      // (apache-client) come from storage; awsSdkModule excludes every other SDK HTTP client. The
+      // declared set is exactly BuildPolicy.allowedAwsSdkModules("rag").
+      awsSdkModule("bedrockruntime"),
+      // Named-profile IAM Identity Center (SSO) credentials for the opt-in real-Bedrock smoke test
+      // only (storage's Test-scope copies do not propagate through dependsOn). Never in the image.
+      awsSdkModule("sso") % Test,
+      awsSdkModule("ssooidc") % Test
+    ),
+    // `sbt check` (rag/Test) never runs the AWS-tagged suites (real Bedrock calls); ragIntegration
+    // runs only them, forked, with exactly ragIntegrationForwardedEnv forwarded, after refusing a
+    // configuration file whose placeholders are outside configPlaceholderEnv. Relative
+    // SCHOLARCHAIN_CONFIG_FILE paths resolve against modules/rag, the forked JVM's working directory.
+    awsIntegrationSettings(Def.task {
+      val base = baseDirectory.value
+      val log = streams.value.log
+      sys.env.get(configFileEnv).map(_.trim).filter(_.nonEmpty).foreach { path =>
+        val f = if (file(path).isAbsolute) file(path) else base / path
+        val problems =
+          if (!f.isFile)
+            Seq(s"$configFileEnv names no readable file (relative paths resolve against $base)")
+          else BuildPolicy.unforwardedPlaceholders(IO.read(f), configPlaceholderEnv).map(n =>
+            s"the $configFileEnv file references placeholder $n, which ragIntegration does not forward (configPlaceholderEnv)"
+          )
+        if (problems.nonEmpty) {
+          problems.foreach(p => log.error(s"ragIntegration: $p"))
+          throw new MessageOnlyException(s"ragIntegration: ${problems.size} environment problem(s)")
+        }
+      }
+      forwardedEnv(ragIntegrationForwardedEnv)
+    })
   )
 
 lazy val services = module("services", "modules/services")
@@ -571,6 +677,7 @@ lazy val scholarchain = (project in file("."))
         "storage" -> modulesOf((storage / Runtime / managedClasspath).value),
         "storage/Test" -> modulesOf((storage / Test / managedClasspath).value),
         "rag" -> modulesOf((rag / Runtime / managedClasspath).value),
+        "rag/Test" -> modulesOf((rag / Test / managedClasspath).value),
         "services" -> bundled("services")
       )
       val sparkPackagesScala = (sparkAnalytics / assemblyPackageScala / assembleArtifact).value
@@ -580,11 +687,13 @@ lazy val scholarchain = (project in file("."))
           BuildPolicy.checkGraph(edges) ++
           BuildPolicy.checkEdgeScalaVersions(edges, scalaVersions) ++
           BuildPolicy.checkDependencies(facts.map(f => f._1 -> f._3).toMap) ++
+          BuildPolicy.checkAwsSdkDeclarations(facts.map(f => f._1 -> f._3).toMap) ++
           BuildPolicy.checkTestProjectDependencies(facts.map(f => f._1 -> f._3).toMap) ++
           BuildPolicy.checkScalaVersions(scalaVersions) ++
           BuildPolicy.checkBundledClasspaths(bundled) ++
           BuildPolicy.checkRuntimeClasspaths(runtimeClasspaths) ++
           BuildPolicy.checkJobJarLogging(bundled) ++
+          BuildPolicy.checkJobJarAwsSdk(bundled) ++
           BuildPolicy.checkHadoopTestBinding(
             provided("hadoop").collect { case (m, evicted) if !evicted => m }
           ) ++
@@ -598,14 +707,21 @@ lazy val scholarchain = (project in file("."))
           ) ++
           BuildPolicy.checkLedger() ++
           BuildPolicy.checkMirrors(root) ++
-          BuildPolicy.checkStorageIntegrationEnv(root, storageIntegrationEnv)
+          BuildPolicy.checkStorageIntegrationEnv(root, storageIntegrationEnv) ++
+          BuildPolicy.checkRagIntegrationEnv(
+            root,
+            ragIntegrationEnv,
+            configFileEnv,
+            configPlaceholderEnv
+          )
       if (errors.nonEmpty) {
         errors.foreach(e => log.error(s"checkBuildPolicy: $e"))
         throw new MessageOnlyException(s"checkBuildPolicy: ${errors.size} violation(s)")
       }
       log.info(
         s"checkBuildPolicy: OK (${facts.size} projects; module graph, Scala versions, scopes, " +
-          "bundled classpaths, pins, mirrors, storageIntegration env)"
+          "AWS SDK allowlist, bundled classpaths, pins, mirrors, storageIntegration and " +
+          "ragIntegration env)"
       )
     }
   )
@@ -644,3 +760,8 @@ addCommandAlias("dockerLocal", "services/dockerBuildLocal")
 // SCHOLARCHAIN_STORAGE_IT=1 and the other SCHOLARCHAIN_STORAGE_IT* variables are set; see the
 // environment input surface at the top of this file.
 addCommandAlias("storageIntegration", "storage/AwsIntegration/test")
+
+// Opt-in AWS rag suites (never part of `check`; rag/Test excludes them). Skip unless
+// rag-integration.properties has enabled=true and SCHOLARCHAIN_RAG_IT=1; see the environment input
+// surface at the top of this file.
+addCommandAlias("ragIntegration", "rag/AwsIntegration/test")

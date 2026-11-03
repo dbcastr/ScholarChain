@@ -107,6 +107,16 @@ class IntegrationGateSuite extends munit.FunSuite {
         S3Location("it-bucket", s"reports/${p.runScope}/x")
       ).isLeft)
       assert(ports.cleanup.deleteArtifactItem(c, s"storage-it/${p.runScope}", "v1").isLeft)
+      val inScope = s"semantic-context/${p.runScope}/it-probe-v1/x.json"
+      assert(ports.cleanup.deleteObjects(c, "it-bucket", Vector(inScope)).isLeft)
+      c.recordObject(S3Location("it-bucket", inScope))
+      assert(ports.cleanup.deleteObjects(c, "other-bucket", Vector(inScope)).isLeft)
+      assert(ports.cleanup.deleteObjects(
+        c,
+        "it-bucket",
+        Vector(inScope, "semantic-context/x")
+      ).isLeft)
+      assertEquals(ports.cleanup.deleteObjects(c, "it-bucket", Vector.empty), Right(0))
       assert(ports.cleanup.deleteVectors(c, "it-vectors", "it-probe-v1", Vector("k")).isLeft)
       c.recordVector("it-vectors", "it-probe-v1", "k")
       assert(ports.cleanup.deleteVectors(

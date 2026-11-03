@@ -38,6 +38,19 @@ trait VectorStore {
       indexName: String,
       keys: Vector[String]
   ): Either[StorageError, Vector[StoredVector]]
+
+  /**
+   * Stored metadata of existing keys (absent keys are omitted), at most 100 keys a call. Used by
+   * the writer's existing-key check and the skip-unchanged check; the SDK adapter asks the service
+   * not to return the vector data.
+   */
+  def getMetadata(
+      bucket: String,
+      indexName: String,
+      keys: Vector[String]
+  ): Either[StorageError, Vector[(String, Map[String, MetaValue])]] =
+    getVectors(bucket, indexName, keys).map(_.map(v => v.key -> v.metadata))
+
   def queryVectors(
       bucket: String,
       indexName: String,

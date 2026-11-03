@@ -362,7 +362,12 @@ object OperationsConfig {
   }
 }
 
-/** Every section, for runtimes that need the whole configuration. */
+/**
+ * Every section, for runtimes that need the whole configuration. Cross-section rules checked here:
+ * `EmbeddingQueueConfig.checkLongPoll` (embeddingQueue against storageRuntime.http) and
+ * `EmbeddingQueueConfig.checkVisibilityTimeout` (embeddingQueue against embeddingWorker,
+ * storageRuntime.retry and storageRuntime.http).
+ */
 final case class ScholarChainConfig(
     configVersion: String,
     configHash: String,
@@ -372,6 +377,8 @@ final case class ScholarChainConfig(
     s3Vectors: S3VectorsConfig,
     dynamodb: DynamoDbConfig,
     storageRuntime: StorageRuntimeConfig,
+    embeddingQueue: EmbeddingQueueConfig,
+    embeddingWorker: EmbeddingWorkerConfig,
     entityResolution: EntityResolutionConfig,
     graph: GraphConfig,
     retrieval: RetrievalConfig,
@@ -387,12 +394,25 @@ object ScholarChainConfig {
     val sv = S3VectorsConfig.from(doc)
     val dd = DynamoDbConfig.from(doc)
     val sr = StorageRuntimeConfig.from(doc)
+    val eq = EmbeddingQueueConfig.from(doc)
+    val ew = EmbeddingWorkerConfig.from(doc)
+    // Cross-section rules, checked only when every participating section reads cleanly (their own
+    // errors are already reported).
+    val longPoll = (eq, sr) match {
+      case (Right(q), Right(r)) => EmbeddingQueueConfig.checkLongPoll(q, r.http)
+      case _ => Right(())
+    }
+    val visibility = (eq, ew, sr) match {
+      case (Right(q), Right(w), Right(r)) =>
+        EmbeddingQueueConfig.checkVisibilityTimeout(q, w, r.retry, r.http)
+      case _ => Right(())
+    }
     val er = EntityResolutionConfig.from(doc)
     val g = GraphConfig.from(doc)
     val r = RetrievalConfig.from(doc)
     val m = ModelsConfig.from(doc)
     val o = OperationsConfig.from(doc)
-    build(v, a, s, n, sv, dd, sr, er, g, r, m, o)(
+    build(v, a, s, n, sv, dd, sr, eq, ew, longPoll, visibility, er, g, r, m, o)(
       ScholarChainConfig(
         get(v),
         doc.canonicalHash,
@@ -402,6 +422,8 @@ object ScholarChainConfig {
         get(sv),
         get(dd),
         get(sr),
+        get(eq),
+        get(ew),
         get(er),
         get(g),
         get(r),
