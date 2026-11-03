@@ -1,0 +1,2 @@
+phase-08 storage-engineer and rag-engineer: create embeddings and populate S3 Vectors
+5bd4dd205a0aed565d5b745f5a39e950ec051393
