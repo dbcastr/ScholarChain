@@ -221,6 +221,31 @@ object CoauthorGraph {
     )
   }
 
+  /**
+   * The source evidence of the COAUTHORED_WITH graph edge of one window edge: its representative
+   * work IDs plus the window-scoped `coauthorEdgeId`, as one canonical set.
+   *
+   * Why the coauthor edge ID is evidence: the core `GraphEdgeId` formula hashes the edge type, the
+   * endpoints, the policy version and the source evidence, but no window. With the representative
+   * works alone, two windows whose representative works coincide (overlapping windows, or a pair
+   * that collaborated only inside the smaller one) minted one graph-edge ID for two edges with
+   * different properties. The `CoauthorEdgeId` does hash the window, so adding it separates the two
+   * IDs while every ID stays a function of core formulas only. Traceability to works is unchanged:
+   * the representative works are still listed, and the coauthor edge ID resolves to the complete
+   * supporting-work list (`supporting-work-ids`). A loader that expects only work IDs in this list
+   * must select the entries that are work IDs; the coauthor edge ID is also the edge's
+   * `coauthorEdgeId` property.
+   *
+   * Policy version: this rule is graph policy `coauthor-graph-v2`. Under `coauthor-graph-v1` the
+   * evidence was the representative works alone. Because the policy label is itself hashed into
+   * both `CoauthorEdgeId` and `GraphEdgeId`, a change to this rule needs a new label, so that one
+   * label always names one set of ID rules. The label is never written here: it comes only from
+   * `graph.policyVersion` in the configuration (see `modules/spark/config/spark-local-bounded.yaml`
+   * for the label history).
+   */
+  def graphEdgeEvidence(coauthorEdgeId: String, representatives: Vector[String]): Vector[String] =
+    Ids.bounded(representatives :+ coauthorEdgeId, representatives.size + 1)
+
   /** Builds and validates the pair of records for one aggregated window edge. */
   def buildEdge(
       windowStartYear: Int,
@@ -287,7 +312,7 @@ object CoauthorGraph {
               researcherA,
               researcherB,
               policyVersion,
-              representatives,
+              graphEdgeEvidence(edgeId, representatives),
               Map(
                 "jointPublicationCount" -> jointPublicationCount.toString,
                 "firstCollaborationYear" -> firstYear.toString,

@@ -40,6 +40,50 @@ object Collect {
       if (v >= 0) Right(v) else Left(Vector(ConfigError(path, "must be >= 0")))
     )
 
+  /** An integer within the inclusive range `[min, max]`. */
+  def intInRange(doc: ConfigDocument, path: String, min: Int, max: Int): R[Int] =
+    doc.int(path).flatMap { v =>
+      if (v >= min && v <= max) Right(v)
+      else Left(Vector(ConfigError(path, s"must be within $min..$max")))
+    }
+
+  /** A long integer within the inclusive range `[min, max]`. */
+  def longInRange(doc: ConfigDocument, path: String, min: Long, max: Long): R[Long] =
+    doc.long(path).flatMap { v =>
+      if (v >= min && v <= max) Right(v)
+      else Left(Vector(ConfigError(path, s"must be within $min..$max")))
+    }
+
+  /**
+   * A string from a closed vocabulary: `parse` returns `None` for an unknown value, and the error
+   * lists the allowed values.
+   */
+  def oneOf[A](doc: ConfigDocument, path: String, allowed: Vector[String])(
+      parse: String => Option[A]
+  ): R[A] =
+    doc.string(path).flatMap { s =>
+      parse(s).toRight(
+        Vector(ConfigError(path, s"expected one of ${allowed.mkString(", ")}"))
+      )
+    }
+
+  /**
+   * The mapping at `path` has no keys outside `allowed`. A missing or non-mapping value is an error
+   * here; each allowed key is then read (and reported if missing) by its own reader.
+   */
+  def noExtraKeys(doc: ConfigDocument, path: String, allowed: Vector[String]): R[Unit] =
+    doc.lookup(path) match {
+      case Some(ConfigValue.Mapping(entries)) =>
+        val extra = entries.map(_._1).filterNot(allowed.contains)
+        if (extra.isEmpty) Right(())
+        else
+          Left(extra.map(k =>
+            ConfigError(s"$path.$k", s"unknown key (allowed: ${allowed.mkString(", ")})")
+          ))
+      case Some(_) => Left(Vector(ConfigError(path, "expected a mapping")))
+      case None => Left(Vector(ConfigError(path, "required key is missing")))
+    }
+
   def unitInterval(doc: ConfigDocument, path: String): R[Double] =
     doc.double(path).flatMap { v =>
       if (v >= 0.0 && v <= 1.0) Right(v)
@@ -63,12 +107,19 @@ object ApplicationConfig {
   }
 }
 
-/** `storage`: S3 bucket names, all environment-specific placeholders. */
+/**
+ * `storage`: S3 bucket names, all environment-specific placeholders. `reportsBucket` holds run
+ * reports and rejected-record reports; `logsBucket` holds application and job logs. A deployment
+ * may point several keys at the same physical bucket (the code then separates zones by prefix), but
+ * that choice is made by configuration, not by code.
+ */
 final case class StorageConfig(
     rawBucket: String,
     curatedBucket: String,
     graphBucket: String,
-    ragBucket: String
+    ragBucket: String,
+    reportsBucket: String,
+    logsBucket: String
 )
 object StorageConfig {
   def from(doc: ConfigDocument): R[StorageConfig] = {
@@ -76,27 +127,84 @@ object StorageConfig {
     val cur = doc.envString("storage.curatedBucket")
     val graph = doc.envString("storage.graphBucket")
     val rag = doc.envString("storage.ragBucket")
-    build(raw, cur, graph, rag)(StorageConfig(get(raw), get(cur), get(graph), get(rag)))
+    val reports = doc.envString("storage.reportsBucket")
+    val logs = doc.envString("storage.logsBucket")
+    build(raw, cur, graph, rag, reports, logs)(
+      StorageConfig(get(raw), get(cur), get(graph), get(rag), get(reports), get(logs))
+    )
   }
 }
 
-/** `neptune`: endpoint (placeholder), port, and query timeout. */
-final case class NeptuneConfig(endpoint: String, port: Int, queryTimeoutMs: Int)
+/**
+ * `neptune`: writer `endpoint` and `readerEndpoint` (placeholders), port, query timeout, and the
+ * bulk loader settings: `bulkLoadRoleArn` (placeholder; an IAM role ARN
+ * `arn:<partition>:iam::<12-digit account>:role/<name>`) and `loadParallelism`.
+ */
+final case class NeptuneConfig(
+    endpoint: String,
+    readerEndpoint: String,
+    port: Int,
+    queryTimeoutMs: Int,
+    bulkLoadRoleArn: String,
+    loadParallelism: NeptuneLoadParallelism
+)
 object NeptuneConfig {
+  private val IamRoleArn = """arn:aws(-[a-z]+)*:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}""".r
+
   def from(doc: ConfigDocument): R[NeptuneConfig] = {
     val endpoint = doc.envString("neptune.endpoint")
-    val port = doc.int("neptune.port").flatMap { p =>
-      if (p >= 1 && p <= 65535) Right(p)
-      else Left(Vector(ConfigError("neptune.port", "must be within 1..65535")))
-    }
+    val reader = doc.envString("neptune.readerEndpoint")
+    val port = intInRange(doc, "neptune.port", 1, 65535)
     val timeout = positiveInt(doc, "neptune.queryTimeoutMs")
-    build(endpoint, port, timeout)(NeptuneConfig(get(endpoint), get(port), get(timeout)))
+    val role = doc.envString("neptune.bulkLoadRoleArn").flatMap { a =>
+      if (IamRoleArn.pattern.matcher(a).matches()) Right(a)
+      else
+        Left(
+          Vector(
+            ConfigError(
+              "neptune.bulkLoadRoleArn",
+              "expected an IAM role ARN arn:<partition>:iam::<12-digit account>:role/<name>"
+            )
+          )
+        )
+    }
+    val parallelism = oneOf(
+      doc,
+      "neptune.loadParallelism",
+      NeptuneLoadParallelism.values.map(_.wire)
+    )(NeptuneLoadParallelism.fromWire)
+    build(endpoint, reader, port, timeout, role, parallelism)(
+      NeptuneConfig(
+        get(endpoint),
+        get(reader),
+        get(port),
+        get(timeout),
+        get(role),
+        get(parallelism)
+      )
+    )
   }
 }
 
-/** `s3Vectors`: vector bucket (placeholder) and logical-name -> versioned index name. */
-final case class S3VectorsConfig(vectorBucket: String, indexes: Map[String, String])
+/**
+ * `s3Vectors`: vector bucket (placeholder), logical-name -> versioned index name, and the index and
+ * request bounds shared by every index: `dimension` (1..4096), `distanceMetric`, `putBatchSize`
+ * (vectors per PutVectors request, 1..500), and `maxTopK` (1..100). An index is bound to one
+ * dimension and distance metric; changing either requires new versioned index names.
+ */
+final case class S3VectorsConfig(
+    vectorBucket: String,
+    indexes: Map[String, String],
+    dimension: Int,
+    distanceMetric: VectorDistanceMetric,
+    putBatchSize: Int,
+    maxTopK: Int
+)
 object S3VectorsConfig {
+  val MaxDimension = 4096
+  val MaxPutBatchSize = 500
+  val MaxTopK = 100
+
   def from(doc: ConfigDocument): R[S3VectorsConfig] = {
     val bucket = doc.envString("s3Vectors.vectorBucket")
     val indexes = doc.stringMap("s3Vectors.indexes").flatMap { es =>
@@ -108,7 +216,24 @@ object S3VectorsConfig {
         ))
       else Right(es.toMap)
     }
-    build(bucket, indexes)(S3VectorsConfig(get(bucket), get(indexes)))
+    val dimension = intInRange(doc, "s3Vectors.dimension", 1, MaxDimension)
+    val metric = oneOf(
+      doc,
+      "s3Vectors.distanceMetric",
+      VectorDistanceMetric.values.map(_.wire)
+    )(VectorDistanceMetric.fromWire)
+    val batch = intInRange(doc, "s3Vectors.putBatchSize", 1, MaxPutBatchSize)
+    val topK = intInRange(doc, "s3Vectors.maxTopK", 1, MaxTopK)
+    build(bucket, indexes, dimension, metric, batch, topK)(
+      S3VectorsConfig(
+        get(bucket),
+        get(indexes),
+        get(dimension),
+        get(metric),
+        get(batch),
+        get(topK)
+      )
+    )
   }
 }
 
@@ -245,6 +370,8 @@ final case class ScholarChainConfig(
     storage: StorageConfig,
     neptune: NeptuneConfig,
     s3Vectors: S3VectorsConfig,
+    dynamodb: DynamoDbConfig,
+    storageRuntime: StorageRuntimeConfig,
     entityResolution: EntityResolutionConfig,
     graph: GraphConfig,
     retrieval: RetrievalConfig,
@@ -258,12 +385,14 @@ object ScholarChainConfig {
     val s = StorageConfig.from(doc)
     val n = NeptuneConfig.from(doc)
     val sv = S3VectorsConfig.from(doc)
+    val dd = DynamoDbConfig.from(doc)
+    val sr = StorageRuntimeConfig.from(doc)
     val er = EntityResolutionConfig.from(doc)
     val g = GraphConfig.from(doc)
     val r = RetrievalConfig.from(doc)
     val m = ModelsConfig.from(doc)
     val o = OperationsConfig.from(doc)
-    build(v, a, s, n, sv, er, g, r, m, o)(
+    build(v, a, s, n, sv, dd, sr, er, g, r, m, o)(
       ScholarChainConfig(
         get(v),
         doc.canonicalHash,
@@ -271,6 +400,8 @@ object ScholarChainConfig {
         get(s),
         get(n),
         get(sv),
+        get(dd),
+        get(sr),
         get(er),
         get(g),
         get(r),

@@ -81,8 +81,11 @@ print("researcher-cluster-crossref-promotes",
       researcher("er-v1", low + ["mention:crossref:10.5555/scholarchain-synthetic.0001#1"]))
 
 a, b = sorted(["orcid:0000-0000-0000-0028", "orcid:0000-0000-0000-001X"])
-edge = "coauthor-" + h("scholarchain:coauthor-edge:v1", [a, b, "2015", "2026", "coauthor-graph-v1"])
+edge = "coauthor-" + h("scholarchain:coauthor-edge:v1", [a, b, "2015", "2026", "coauthor-graph-v2"])
 print("coauthor-edge", edge)
+# The graph policy label is an input: a neutral synthetic alternate label gives a different ID.
+print("coauthor-edge-policy-alt", "coauthor-" + h(
+    "scholarchain:coauthor-edge:v1", [a, b, "2015", "2026", "coauthor-graph-test-alt-v1"]))
 
 gedge = "edge-" + h("scholarchain:graph-edge:v1", ["COAUTHORED_WITH", a, b, "graph-v1", [edge]])
 print("graph-edge", gedge)
@@ -110,11 +113,31 @@ run = "run-" + h("scholarchain:run:v1", [
 ])
 print("run", run)
 
-ev = "ev-" + h("scholarchain:evidence:v1", ["METRIC_RECORD", "metrics/orcid:0000-0000-0000-001X/2015-2026", run])
+# Metric record IDs (metric-record-v1): researcher, window start and end years, metric version.
+# The producing run is not hashed here; the evidence ID adds it.
+metric = "metric-" + h("scholarchain:metric-record:v1", [
+    "orcid:0000-0000-0000-001X", "2015", "2026", "collaboration-metrics-v1",
+])
+print("metric-record", metric)
+print("metric-record-metrics-v2", "metric-" + h("scholarchain:metric-record:v1", [
+    "orcid:0000-0000-0000-001X", "2015", "2026", "collaboration-metrics-v2",
+]))
+print("metric-record-window-2020", "metric-" + h("scholarchain:metric-record:v1", [
+    "orcid:0000-0000-0000-001X", "2020", "2026", "collaboration-metrics-v1",
+]))
+
+ev = "ev-" + h("scholarchain:evidence:v1", ["METRIC_RECORD", metric, run])
 print("evidence", ev)
 
 bundle = "bundle-" + h("scholarchain:evidence-bundle:v1", ["qry-example-1", cp_sorted([ev])])
 print("bundle", bundle)
+
+# The frozen evidence-bundle-v1 wire example: the metric evidence above plus the researcher-profile
+# semantic evidence over the chunk above.
+profile_ev = "ev-" + h("scholarchain:evidence:v1", ["RESEARCHER_PROFILE", chunk, run])
+print("evidence-profile", profile_ev)
+print("bundle-wire-example",
+      "bundle-" + h("scholarchain:evidence-bundle:v1", ["qry-example-1", cp_sorted([ev, profile_ev])]))
 
 # Match candidate IDs (match-candidate-v1): sides keyed "<id>|<source>|<sourceRecordId>", ordered
 # by code point; the feature policy version is not part of the identity.

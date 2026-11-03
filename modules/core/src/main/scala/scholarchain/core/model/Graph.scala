@@ -10,6 +10,7 @@ import scholarchain.core.ids.{
   GraphEdgeId,
   IdOrdering,
   InstitutionId,
+  MetricRecordId,
   ResearcherId,
   RunId,
   TopicId,
@@ -149,7 +150,16 @@ final case class ResearcherMetrics(
     bridgeScore: Option[Double],
     coreness: Option[Int],
     provenance: Provenance
-)
+) {
+
+  /**
+   * The stable ID of this record (`MetricRecordId.of(researcherId, windowStartYear, windowEndYear,
+   * metricVersion)`); it is the `referenceId` of METRIC_RECORD evidence citing this record. Not a
+   * wire field.
+   */
+  def metricRecordId: Either[String, String] =
+    MetricRecordId.of(researcherId, windowStartYear, windowEndYear, metricVersion)
+}
 
 object ResearcherMetrics {
   val SchemaVersion = "researcher-metrics-v1"

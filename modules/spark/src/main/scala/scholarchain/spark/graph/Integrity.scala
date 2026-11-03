@@ -79,7 +79,38 @@ object IntegrityCode {
 
   /** A derived output record that failed its core contract before export. */
   val OutputContractViolation = "OUTPUT_CONTRACT_VIOLATION"
+
+  /**
+   * Two `graph-edges` rows share one edge ID. A graph-edge ID is a vertex-independent stable key a
+   * loader upserts on, so this fails the run before any dataset is exported.
+   */
+  val GraphEdgeIdCollision = "GRAPH_EDGE_ID_COLLISION"
+
+  /** A load-export row holds NaN or an infinity, which JSON cannot represent; fails the run. */
+  val LoadExportNonFiniteDouble = "LOAD_EXPORT_NON_FINITE_DOUBLE"
+
+  /** A load-export row holds an integer beyond 2^53, which a JSON reader cannot hold exactly. */
+  val LoadExportUnrepresentableInteger = "LOAD_EXPORT_UNREPRESENTABLE_INTEGER"
+
+  /** A load-export row holds a value of a type the encoding does not define; fails the run. */
+  val LoadExportUnencodableValue = "LOAD_EXPORT_UNENCODABLE_VALUE"
+
+  /** The load export of a dataset does not hold exactly the Parquet export's records. */
+  val LoadExportCountMismatch = "LOAD_EXPORT_COUNT_MISMATCH"
+
+  /** The files of a load export on storage differ from what its writers reported. */
+  val LoadExportFileMismatch = "LOAD_EXPORT_FILE_MISMATCH"
 }
+
+/**
+ * A run-level invariant that does not hold. Unlike an [[IntegrityViolation]], which keeps one
+ * record out of one table and is written to `integrity-violations`, this stops the run: the
+ * published contract itself would be broken (for example two different edges under one stable ID),
+ * so no partial result is declared complete. The pipeline turns it into the run's `Left` error, and
+ * no load-export manifest is written for a failed run.
+ */
+final class RunInvariantFailure(val code: String, val detail: String)
+    extends RuntimeException(s"$code: $detail")
 
 /** Bounded, canonical identifier sets: the one serialization of an evidence list. */
 object Ids {

@@ -83,6 +83,47 @@ class DriverCollectionGuardSuite extends munit.FunSuite {
     )
   }
 
+  test("the scan covers the load export and the graph invariants, and has teeth there") {
+    val sources = mainSources
+    val names = sources.map(p => p.getParent.getFileName.toString + "/" + p.getFileName).toSet
+    assert(
+      Set(
+        "exports/LoadExport.scala",
+        "exports/LoadJson.scala",
+        "exports/Exporter.scala",
+        "graph/GraphInvariants.scala"
+      ).subsetOf(names),
+      s"the scan must read the load-export sources: ${names.toVector.sorted.mkString(", ")}"
+    )
+    def source(suffix: String): String =
+      read(sources.find(_.toString.endsWith(suffix)).getOrElse(fail(s"$suffix not found")))
+    val loadExport = source("exports/LoadExport.scala")
+    assert(
+      Set("rows", "encoded", "failures", "keyed", "sorted", "written").subsetOf(
+        DriverActionScan.distributedNames(DriverActionScan.strip(loadExport), context)
+      ),
+      "every RDD of the load-export writer is a distributed name to the scan"
+    )
+    // The writer with its bounded file-entry collection replaced by a plain collect, and the
+    // invariant with its bounded sample replaced by a take, are both caught.
+    val bounded = "Bounded.take(written, files, s\"load-export files of $name\")"
+    assert(loadExport.contains(bounded), "precondition: the writer collects through Bounded.take")
+    val collecting = loadExport.replace(bounded, "written.collect().toVector")
+    assert(
+      DriverActionScan.offenders("LoadExport.scala", collecting, context)
+        .exists(_.endsWith("written.collect")),
+      "a load-export writer that collects to the driver must be caught"
+    )
+    val invariants = source("graph/GraphInvariants.scala")
+    val sampling = invariants.replace("val shown = Bounded.topK(", "val shown = collisions.take(")
+    assert(sampling != invariants, "precondition: the invariant samples through Bounded.topK")
+    assert(
+      DriverActionScan.offenders("GraphInvariants.scala", sampling, context)
+        .exists(_.endsWith("collisions.take")),
+      "an invariant that takes its collisions unbounded must be caught"
+    )
+  }
+
   test("the scan catches every planted offender") {
     val planted =
       """package scholarchain.spark.planted

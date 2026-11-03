@@ -27,10 +27,71 @@ class LoadManifestSuite extends munit.FunSuite {
     dataset("semantic-summaries", Seq("documentType"))
   ).map(d => (d.name, d)).toMap
 
+  private def load(name: String) =
+    LoadExportedDataset(
+      name,
+      s"$name-v1",
+      s"load-exports/$name",
+      name,
+      "id",
+      7L,
+      7L,
+      Vector(LoadExportFile(s"load-exports/$name/part-00001.jsonl.gz", 7L, 99L, "ab" * 32))
+    )
+
+  /** Every dataset of the load export except path-evidence, which has none. */
+  private val loads = LoadExport.Datasets.map(n => (n, load(n))).toMap
+
   private lazy val neptune =
-    ujson.read(LoadManifests.neptune(runId, TestConfig.config, datasets))
+    ujson.read(LoadManifests.neptune(runId, TestConfig.config, datasets, loads))
   private lazy val dynamoDb =
-    ujson.read(LoadManifests.dynamoDb(runId, TestConfig.config, datasets))
+    ujson.read(LoadManifests.dynamoDb(runId, TestConfig.config, datasets, loads))
+  private lazy val s3Vectors =
+    ujson.read(LoadManifests.s3Vectors(runId, TestConfig.config, datasets, loads))
+  private lazy val s3 =
+    ujson.read(
+      LoadManifests.s3(runId, TestConfig.config, datasets.values.toVector, loads, "/run", "/cp")
+    )
+
+  test("each dataset entry points the loader at the load export and keeps Parquet, labeled") {
+    val entries = Vector(
+      neptune("vertices")(0)("dataset"),
+      neptune("edges")(0)("dataset"),
+      neptune("edges")(1)("dataset"),
+      s3Vectors("textUnits")("dataset")
+    ) ++ dynamoDb("items").arr.toVector.flatMap(_.obj.get("dataset")) ++ s3("datasets").arr
+    val byName = entries.map(e => e("name").str -> e).toMap
+    assertEquals(
+      byName.keySet,
+      Set(
+        "graph-nodes",
+        "graph-edges",
+        "coauthor-edges",
+        "researcher-metrics",
+        "path-evidence",
+        "semantic-summaries"
+      )
+    )
+    entries.foreach { e =>
+      val name = e("name").str
+      assertEquals(e("parquet")("format").str, "parquet", name)
+      assertEquals(e("parquet")("path").str, name)
+      assert(e("parquet")("partitionColumns").arr.nonEmpty, name)
+      if (name == "path-evidence") {
+        assertEquals(e("loadFrom").str, "parquet")
+        assert(e("loadExport").isNull, "a dataset without a load export must not claim one")
+      } else {
+        assertEquals(e("loadFrom").str, "loadExport", name)
+        assertEquals(e("loadExport")("path").str, s"load-exports/$name")
+        assertEquals(e("loadExport")("format").str, "jsonl-gzip")
+        assertEquals(e("loadExport")("schemaVersion").str, "graph-load-export-v1")
+        assertEquals(e("loadExport")("manifest").str, "load-exports/_manifest.json")
+        assertEquals(e("loadExport")("fileCount").num, 1.0)
+        assertEquals(e("loadExport")("recordCount").num, 7.0)
+      }
+    }
+    assert(s3("documents").arr.exists(_.str == "load-exports/_manifest.json"))
+  }
 
   test("the exclusion rule names the violation code and the per-window closure counters") {
     val rule = LoadManifests.WindowGraphExclusionRule

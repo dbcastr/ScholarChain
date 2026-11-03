@@ -513,9 +513,43 @@ object ChunkId {
 }
 
 /**
+ * Metric record IDs (the `referenceId` of METRIC_RECORD evidence): `metric-<hex64>`, SHA-256 over
+ * `["scholarchain:metric-record:v1", researcherId, windowStartYear, windowEndYear, metricVersion]`.
+ * One ID names one researcher's metric record (all measures) for one window under one metric
+ * version. The producing run is not part of the ID: the evidence ID adds it, so the same record
+ * from two runs yields one metric record ID and two evidence IDs.
+ */
+object MetricRecordId {
+  val Prefix = "metric-"
+  val DomainTag = "scholarchain:metric-record:v1"
+
+  def of(
+      researcherId: String,
+      windowStartYear: Int,
+      windowEndYear: Int,
+      metricVersion: String
+  ): Either[String, String] =
+    for {
+      _ <- Shapes.require(ResearcherId.isValid(researcherId), "malformed researcher ID")
+      _ <- Shapes.require(windowStartYear <= windowEndYear, "window start year > end year")
+      _ <- Shapes.require(VersionLabel.isValid(metricVersion), "invalid metric version")
+    } yield Prefix + Hashing.digest(
+      DomainTag,
+      Vector(
+        str(researcherId),
+        int(windowStartYear.toLong),
+        int(windowEndYear.toLong),
+        str(metricVersion)
+      )
+    )
+
+  def isValid(id: String): Boolean = Shapes.isPrefixedHash(id, Prefix)
+}
+
+/**
  * Evidence IDs: `ev-<hex64>`, SHA-256 over
  * `["scholarchain:evidence:v1", evidenceType, referenceId, runId]`, where referenceId is the ID of
- * the immutable record the evidence points at (metric record key, edge ID, chunk ID, path ID, or
+ * the immutable record the evidence points at (metric record ID, edge ID, chunk ID, path ID, or
  * work ID) and runId is the run that produced that record.
  */
 object EvidenceId {

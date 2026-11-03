@@ -3,31 +3,13 @@ package scholarchain.core.config
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path}
 
-import scholarchain.core.TestResources
 import scholarchain.core.model.TimeWindow
 
 class ConfigSuite extends munit.FunSuite {
-  private val exampleText =
-    TestResources.text("/scholarchain/core/config/scholarchain-config-v1.example.yaml")
+  private val exampleText = ConfigFixtures.ExampleText
 
   /** Dummy values only. */
-  private val env: Map[String, String] = Map(
-    "SCHOLARCHAIN_ENVIRONMENT" -> "test",
-    "SCHOLARCHAIN_AWS_REGION" -> "test-region-1",
-    "SCHOLARCHAIN_AWS_ACCOUNT_ID" -> "000000000000",
-    "SCHOLARCHAIN_RAW_BUCKET" -> "dummy-raw",
-    "SCHOLARCHAIN_CURATED_BUCKET" -> "dummy-curated",
-    "SCHOLARCHAIN_GRAPH_BUCKET" -> "dummy-graph",
-    "SCHOLARCHAIN_RAG_BUCKET" -> "dummy-rag",
-    "SCHOLARCHAIN_NEPTUNE_ENDPOINT" -> "dummy-neptune.invalid",
-    "SCHOLARCHAIN_VECTOR_BUCKET" -> "dummy-vectors",
-    "SCHOLARCHAIN_EMBEDDING_MODEL_ID" -> "dummy-embedding-model",
-    "SCHOLARCHAIN_SYNTHESIS_MODEL_ID" -> "dummy-synthesis-model",
-    "SCHOLARCHAIN_VERIFICATION_MODEL_ID" -> "dummy-verification-model",
-    "SCHOLARCHAIN_HADOOP_INPUT_ROOT" -> "file:///dummy/input",
-    "SCHOLARCHAIN_HADOOP_OUTPUT_ROOT" -> "file:///dummy/output",
-    "SCHOLARCHAIN_DBLP_DTD_DIR" -> "file:///dummy/dtd"
-  )
+  private val env: Map[String, String] = ConfigFixtures.Env
 
   private def doc(text: String, e: Map[String, String] = env): ConfigDocument =
     ConfigLoader.fromText(text, "test.yaml", e).fold(es => fail(es.toString), identity)
@@ -47,8 +29,31 @@ class ConfigSuite extends munit.FunSuite {
     val c = ScholarChainConfig.from(doc(exampleText)).fold(es => fail(es.toString), identity)
     assertEquals(c.configVersion, "scholarchain-config-v1")
     assertEquals(c.application, ApplicationConfig("test", "test-region-1", "000000000000"))
-    assertEquals(c.storage, StorageConfig("dummy-raw", "dummy-curated", "dummy-graph", "dummy-rag"))
-    assertEquals(c.neptune, NeptuneConfig("dummy-neptune.invalid", 8182, 5000))
+    assertEquals(
+      c.storage,
+      StorageConfig(
+        "dummy-raw",
+        "dummy-curated",
+        "dummy-graph",
+        "dummy-rag",
+        "dummy-reports",
+        "dummy-logs"
+      )
+    )
+    assertEquals(
+      c.neptune,
+      NeptuneConfig(
+        "dummy-neptune.invalid",
+        "dummy-neptune-ro.invalid",
+        8182,
+        5000,
+        "arn:aws:iam::000000000000:role/dummy-neptune-load",
+        NeptuneLoadParallelism.Medium
+      )
+    )
+    assertEquals(c.s3Vectors.dimension, 1024)
+    assertEquals(c.dynamodb.tables.querySession, "dummy-query-session")
+    assertEquals(c.storageRuntime.retry.maxAttempts, 5)
     assertEquals(c.s3Vectors.indexes("researchers"), "researcher-profile-v1")
     assertEquals(c.s3Vectors.indexes.size, 5)
     assertEquals(c.entityResolution, EntityResolutionConfig("er-v1", 0.93, 0.35, 0.65, 0.93))

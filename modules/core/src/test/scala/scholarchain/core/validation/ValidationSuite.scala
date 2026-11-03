@@ -255,7 +255,7 @@ class ValidationSuite extends munit.FunSuite {
   test("IDs that disagree with their formula are rejected") {
     assertRejects(Mention1.copy(mentionId = Mention2.mentionId), IdMismatch)
     assertRejects(Edge.copy(edgeId = "coauthor-" + "0" * 64), IdMismatch)
-    assertRejects(Edge.copy(policyVersion = "coauthor-graph-v2"), IdMismatch)
+    assertRejects(Edge.copy(policyVersion = "coauthor-graph-test-alt-v1"), IdMismatch)
     assertRejects(CoauthorGraphEdge.copy(edgeId = "edge-" + "0" * 64), IdMismatch)
     assertRejects(MetricEvidence.copy(referenceId = "metrics/other"), IdMismatch)
     assertRejects(Bundle.copy(queryId = "qry-other"), IdMismatch)
@@ -431,6 +431,31 @@ class ValidationSuite extends munit.FunSuite {
     )
     assertRejects(Authorship.copy(researcherId = None), Inconsistent)
     assertRejects(Authorship.copy(position = 2), Inconsistent)
+  }
+
+  test("evidence: METRIC_RECORD references a metric record ID computed from the record") {
+    assertEquals(MetricEvidence.referenceId, right(Metrics.metricRecordId))
+    // A legacy free-form reference with a matching evidence ID is still rejected as malformed.
+    val legacyRef = "metrics/" + ResearcherA + "/2015-2026"
+    val legacy = MetricEvidence.copy(
+      evidenceId = right(EvidenceId.of(EvidenceType.MetricRecord, legacyRef, Run)),
+      referenceId = legacyRef
+    )
+    assertEquals(codes(legacy), Vector(MalformedId))
+    // A different, well-formed metric record (other metric version) with its own evidence ID is valid.
+    val v2Ref = right(Metrics.copy(metricVersion = "collaboration-metrics-v2").metricRecordId)
+    assertNotEquals(v2Ref, MetricEvidence.referenceId)
+    val v2 = MetricEvidence.copy(
+      evidenceId = right(EvidenceId.of(EvidenceType.MetricRecord, v2Ref, Run)),
+      referenceId = v2Ref
+    )
+    assertEquals(codes(v2), Vector.empty)
+    // The metric-record shape is required only for METRIC_RECORD: a coauthor edge ID is not one.
+    val edgeRef = MetricEvidence.copy(
+      evidenceId = right(EvidenceId.of(EvidenceType.MetricRecord, Edge.edgeId, Run)),
+      referenceId = Edge.edgeId
+    )
+    assertEquals(codes(edgeRef), Vector(MalformedId))
   }
 
   test("evidence: semantic types need a chunk; graph paths need two nodes") {

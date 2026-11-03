@@ -1,0 +1,493 @@
+package scholarchain.storage.loaders
+
+import scholarchain.core.config.StorageRuntimeConfig
+import scholarchain.core.ids.{ContentHash, IdOrdering, MetricRecordId, ResearcherId, RunId}
+import scholarchain.core.json.CoreJson
+import scholarchain.core.model.{CollaborationMetric, ResearcherMetrics, TimeWindow}
+import scholarchain.storage.common.{RejectCode, RejectedRecord, Retrier, StorageError}
+import scholarchain.storage.dynamodb.AttrValue.S
+import scholarchain.storage.dynamodb.{
+  AttrValue,
+  DynamoStore,
+  ImmutableWrites,
+  Item,
+  KeyCondition,
+  LogicalTable,
+  WriteOutcome
+}
+import scholarchain.storage.rows.{MetricsRow, RowSource, SparkExportRows}
+
+/**
+ * Keys of the ResearcherMetricCache table (see TableDesigns.ResearcherMetricCache). The metric
+ * item's sort key starts with the graph run, then the metric version, then the window, so one
+ * `begins_with` prefix selects exactly one run and metric version (access pattern RM2) and the full
+ * key selects one window (RM1). Run IDs and version labels contain no `#`, so a prefix ending in
+ * `#` cannot match another run or version.
+ */
+object MetricKeys {
+  private def y(v: Int): String = f"$v%04d"
+
+  def metricPk(researcherId: String): String = s"R#$researcherId"
+
+  /** RM2 prefix: every window of one graph run and metric version. */
+  def metricWindowsPrefix(runId: String, metricVersion: String): String =
+    s"R#$runId#M#$metricVersion#W#"
+
+  def metricSk(w: TimeWindow, metricVersion: String, runId: String): String =
+    s"${metricWindowsPrefix(runId, metricVersion)}${y(w.startYear)}-${y(w.endYear)}"
+
+  /**
+   * RM2 continuation tokens bind the researcher: `<metricPk(researcherId)>|<sort key>`. A token is
+   * accepted only when it starts with [[metricWindowsCursorPrefix]] of the requested researcher,
+   * run and metric version. Valid researcher IDs contain no `|`, so no token of one researcher is a
+   * prefix match for another.
+   */
+  def metricWindowsCursor(researcherId: String, sk: String): String =
+    s"${metricPk(researcherId)}|$sk"
+
+  def metricWindowsCursorPrefix(
+      researcherId: String,
+      runId: String,
+      metricVersion: String
+  ): String = metricWindowsCursor(researcherId, metricWindowsPrefix(runId, metricVersion))
+
+  def rankingPk(
+      runId: String,
+      w: TimeWindow,
+      metricVersion: String,
+      metric: CollaborationMetric
+  ): String =
+    s"K#$runId#${y(w.startYear)}-${y(w.endYear)}#$metricVersion#${metric.wire}"
+
+  def rankSk(rank: Int): String = f"$rank%06d"
+
+  /** The metric value used for ranking; None when the metric is not defined for the row. */
+  def value(m: ResearcherMetrics, metric: CollaborationMetric): Option[Double] = metric match {
+    case CollaborationMetric.PublicationCount => Some(m.publicationCount.toDouble)
+    case CollaborationMetric.DistinctCoauthorCount => Some(m.distinctCoauthorCount.toDouble)
+    case CollaborationMetric.TotalCoauthorOccurrences => Some(m.totalCoauthorOccurrences.toDouble)
+    case CollaborationMetric.AverageCoauthorsPerPaper => Some(m.averageCoauthorsPerPaper)
+    case CollaborationMetric.MaximumCoauthorsOnOnePaper =>
+      Some(m.maximumCoauthorsOnOnePaper.toDouble)
+    case CollaborationMetric.WeightedDegree => Some(m.weightedDegree)
+    case CollaborationMetric.BridgeScore => m.bridgeScore
+    case CollaborationMetric.Coreness => m.coreness.map(_.toDouble)
+  }
+}
+
+final case class MetricsLoadReport(
+    metricItemsCreated: Int,
+    metricItemsUnchanged: Int,
+    rankingItemsCreated: Int,
+    rankingItemsUnchanged: Int,
+    duplicatesCollapsed: Int,
+    rejects: Vector[RejectedRecord]
+)
+
+/**
+ * One rank of an exact top-k ranking. `metricRecordId` is the `core` MetricRecordId of the cited
+ * metric record (`ResearcherMetrics.metricRecordId`), the `referenceId` of METRIC_RECORD evidence.
+ */
+final case class RankedResearcher(
+    rank: Int,
+    researcherId: String,
+    value: Double,
+    metricRecordId: String
+)
+
+/**
+ * Loads Spark `researcher-metrics` rows into ResearcherMetricCache:
+ *   - one immutable metric item per (researcher, window, metric version, graph run), holding the
+ *     validated `core` ResearcherMetrics JSON (point lookup, access pattern RM1/RM2);
+ *   - for every (window, metric version, metric), the exact top `rankingDepth` researchers as rank
+ *     items (access pattern RM3). Order: value descending, then researcher ID ascending; ranks are
+ *     positions 1..N, and ties remain visible through equal values.
+ * Only researchers with a metric row are written: a coauthor-edge endpoint without an in-window
+ * publication gets no synthesized item (Spark's window-graph exclusion rule).
+ */
+final class MetricsLoader(store: DynamoStore, retrier: Retrier) {
+  val Target = "dynamodb-researcher-metrics"
+  private val T = LogicalTable.ResearcherMetricCache
+  val MaxRankingDepth = 10000
+
+  /**
+   * A load bounded by `core` StorageRuntimeConfig: `metricsRankingDepth` ranks per ranking and at
+   * most `loadMaxRecords` input rows.
+   */
+  def load(
+      graphRunId: String,
+      rows: RowSource,
+      runtime: StorageRuntimeConfig
+  ): Either[StorageError, MetricsLoadReport] =
+    load(graphRunId, rows, runtime.metricsRankingDepth, runtime.loadMaxRecords)
+
+  def load(
+      graphRunId: String,
+      rows: RowSource,
+      rankingDepth: Int,
+      maxRecords: Int
+  ): Either[StorageError, MetricsLoadReport] =
+    if (!RunId.isValid(graphRunId)) Left(StorageError.Invalid("malformed graph run ID"))
+    else if (rankingDepth < 1 || rankingDepth > MaxRankingDepth)
+      Left(StorageError.Invalid(s"rankingDepth outside 1..$MaxRankingDepth"))
+    else {
+      val rejects = Vector.newBuilder[RejectedRecord]
+      val versions =
+        scala.collection.mutable.LinkedHashMap.empty[(String, TimeWindow, String), Vector[(
+            MetricsRow,
+            String
+        )]]
+      var n = 0
+      var over = false
+      rows.open().takeWhile { _ => n += 1; if (n > maxRecords) over = true; !over }.foreach {
+        case Left(e) => rejects += e.toReject(Target, rows.dataset)
+        case Right(row) =>
+          SparkExportRows.researcherMetrics(row) match {
+            case Left(e) => rejects += e.toReject(Target, rows.dataset)
+            case Right(mr) if mr.metrics.provenance.runId != graphRunId =>
+              rejects += RejectedRecord.of(
+                Target,
+                rows.dataset,
+                mr.metrics.researcherId,
+                Vector(RejectCode.RunMismatch),
+                s"run ${mr.metrics.provenance.runId}",
+                Some(mr.metrics.provenance.runId),
+                Some(row.payloadHash)
+              )
+            case Right(mr) =>
+              val m = mr.metrics
+              val k =
+                (m.researcherId, TimeWindow(m.windowStartYear, m.windowEndYear), m.metricVersion)
+              versions.update(k, versions.getOrElse(k, Vector.empty) :+ (mr -> row.payloadHash))
+          }
+      }
+      if (over) Left(
+        StorageError.LimitExceeded(s"input exceeds maxRecords $maxRecords; refusing a partial load")
+      )
+      else {
+        var collapsed = 0
+        val accepted = versions.toVector.flatMap { case ((rid, _, _), vs) =>
+          val distinct = vs.map(_._1).distinct
+          if (distinct.size > 1) {
+            vs.foreach { case (mr, h) =>
+              rejects += RejectedRecord.of(
+                Target,
+                rows.dataset,
+                rid,
+                Vector(RejectCode.ConflictingDuplicate),
+                s"${distinct.size} different metric rows",
+                Some(mr.metrics.provenance.runId),
+                Some(h)
+              )
+            }
+            None
+          } else {
+            collapsed += vs.size - 1
+            Some(distinct.head)
+          }
+        }
+        writeAll(graphRunId, accepted, rankingDepth, rows.dataset, rejects).map {
+          case (mc, mu, rc, ru) =>
+            MetricsLoadReport(
+              mc,
+              mu,
+              rc,
+              ru,
+              collapsed,
+              rejects.result().sortBy(r => (r.recordKey, r.codes.mkString(",")))(Ordering.Tuple2(
+                IdOrdering,
+                IdOrdering
+              ))
+            )
+        }
+      }
+    }
+
+  def metricItem(graphRunId: String, mr: MetricsRow): Either[StorageError, Item.Item] = {
+    val m = mr.metrics
+    for {
+      json <- CoreJson.encode(m).left.map(e =>
+        StorageError.Invalid(e.violations.map(_.code).mkString(","))
+      )
+      recordId <- m.metricRecordId.left.map(StorageError.Invalid(_))
+    } yield {
+      Map(
+        "pk" -> S(MetricKeys.metricPk(m.researcherId)),
+        "sk" -> S(MetricKeys.metricSk(
+          TimeWindow(m.windowStartYear, m.windowEndYear),
+          m.metricVersion,
+          graphRunId
+        )),
+        "researcherId" -> S(m.researcherId),
+        "metricRecordId" -> S(recordId),
+        "graphRunId" -> S(graphRunId),
+        "graphPolicyVersion" -> S(mr.graphPolicyVersion),
+        "metricsJson" -> S(json),
+        ImmutableWrites.ContentHashAttr -> S(ContentHash.ofText(json))
+      ) ++ mr.communitySize.map(s => "communitySize" -> AttrValue.n(s))
+    }
+  }
+
+  /** Exact ranking of one metric over the accepted rows of one window and metric version. */
+  def rank(
+      rows: Vector[ResearcherMetrics],
+      metric: CollaborationMetric,
+      depth: Int
+  ): Vector[RankedResearcher] =
+    rows
+      .flatMap(m =>
+        for {
+          v <- MetricKeys.value(m, metric)
+          recordId <- m.metricRecordId.toOption
+        } yield (m.researcherId, v, recordId)
+      )
+      .sortBy { case (id, v, _) => (-v, id) }(Ordering.Tuple2(
+        Ordering.Double.TotalOrdering,
+        IdOrdering
+      ))
+      .take(depth)
+      .zipWithIndex
+      .map { case ((id, v, recordId), i) => RankedResearcher(i + 1, id, v, recordId) }
+
+  private def writeAll(
+      graphRunId: String,
+      accepted: Vector[MetricsRow],
+      depth: Int,
+      dataset: String,
+      rejects: scala.collection.mutable.Builder[RejectedRecord, Vector[RejectedRecord]]
+  ): Either[StorageError, (Int, Int, Int, Int)] = {
+    var mc, mu, rc, ru = 0
+    var fatal: Option[StorageError] = None
+    val written = accepted.filter { mr =>
+      fatal.isEmpty &&
+      (metricItem(graphRunId, mr).flatMap(ImmutableWrites.put(store, retrier, T, _)) match {
+        case Right(WriteOutcome.Created) => mc += 1; true
+        case Right(WriteOutcome.Unchanged) => mu += 1; true
+        case Left(e @ StorageError.Conflict(_)) =>
+          rejects += RejectedRecord.of(
+            Target,
+            dataset,
+            mr.metrics.researcherId,
+            Vector(RejectCode.ExistingConflict),
+            e.message,
+            Some(graphRunId),
+            None
+          )
+          false
+        case Left(e @ StorageError.LimitExceeded(_)) =>
+          rejects += RejectedRecord.of(
+            Target,
+            dataset,
+            mr.metrics.researcherId,
+            Vector(RejectCode.Oversize),
+            e.message,
+            Some(graphRunId),
+            None
+          )
+          false
+        case Left(e) => fatal = Some(e); false
+      })
+    }
+    fatal.toLeft(()).flatMap { _ =>
+      val groups = written.map(_.metrics).groupBy(m =>
+        (TimeWindow(m.windowStartYear, m.windowEndYear), m.metricVersion)
+      )
+      val writes = for {
+        ((w, mv), ms) <-
+          groups.toVector.sortBy { case ((w, mv), _) => (w.startYear, w.endYear, mv) }
+        metric <- CollaborationMetric.values
+        r <- rank(ms, metric, depth)
+      } yield {
+        val skOfMetric = MetricKeys.metricSk(w, mv, graphRunId)
+        val payload =
+          s"${metric.wire}|${r.rank}|${r.researcherId}|${r.value}|$skOfMetric|${r.metricRecordId}"
+        AttrValue.num(r.value).left.map(StorageError.Invalid(_)).map { num =>
+          Map(
+            "pk" -> S(MetricKeys.rankingPk(graphRunId, w, mv, metric)),
+            "sk" -> S(MetricKeys.rankSk(r.rank)),
+            "researcherId" -> S(r.researcherId),
+            "value" -> num,
+            "metricItemSk" -> S(skOfMetric),
+            "metricRecordId" -> S(r.metricRecordId),
+            ImmutableWrites.ContentHashAttr -> S(ContentHash.ofText(payload))
+          )
+        }
+      }
+      writes.foldLeft[Either[StorageError, Unit]](Right(())) { (acc, item) =>
+        acc.flatMap(_ =>
+          item.flatMap(ImmutableWrites.put(store, retrier, T, _)).map {
+            case WriteOutcome.Created => rc += 1
+            case WriteOutcome.Unchanged => ru += 1
+          }
+        )
+      }
+    }.map(_ => (mc, mu, rc, ru))
+  }
+}
+
+/**
+ * One page of a researcher's metric windows (RM2). `next` is the opaque continuation: pass it back
+ * as `after` to read the following page; None when the run has no more windows.
+ */
+final case class MetricWindowPage(metrics: Vector[ResearcherMetrics], next: Option[String])
+
+/** Runtime reads of ResearcherMetricCache (point lookup, windows of one run, top-k ranking). */
+final class MetricsReader(store: DynamoStore, retrier: Retrier, maxK: Int) {
+  private val T = LogicalTable.ResearcherMetricCache
+  val MaxWindowPage = 100
+
+  /**
+   * Verifies one metric item: payload hash, core decoding, the stored metricRecordId, and that the
+   * record is the one its key names (researcher, window, metric version; the run is the key's).
+   */
+  private def decodeMetricItem(
+      it: Item.Item,
+      researcherId: String,
+      graphRunId: String
+  ): Either[StorageError, ResearcherMetrics] =
+    for {
+      json <- Item.str(it, "metricsJson").toRight(StorageError.Corrupt("metricsJson missing"))
+      _ <-
+        if (Item.str(it, ImmutableWrites.ContentHashAttr).contains(ContentHash.ofText(json)))
+          Right(())
+        else Left(StorageError.Corrupt("metric item hash mismatch"))
+      m <- CoreJson.decode[ResearcherMetrics](json).left.map(e =>
+        StorageError.Corrupt(e.violations.map(_.code).mkString(","))
+      )
+      expected <- m.metricRecordId.left.map(StorageError.Corrupt(_))
+      _ <-
+        if (Item.str(it, "metricRecordId").contains(expected)) Right(())
+        else Left(StorageError.Corrupt("metric item metricRecordId differs from its record"))
+      _ <- {
+        val sk = MetricKeys.metricSk(
+          TimeWindow(m.windowStartYear, m.windowEndYear),
+          m.metricVersion,
+          graphRunId
+        )
+        if (
+          m.researcherId == researcherId && Item.str(it, "sk").contains(sk) &&
+          Item.str(it, "graphRunId").contains(graphRunId)
+        ) Right(())
+        else Left(StorageError.Corrupt(s"metric item ${Item.str(it, "sk").getOrElse("")} " +
+          s"does not hold the record its key names"))
+      }
+    } yield m
+
+  /** RM1: the metrics of one researcher in one graph run, metric version and window. */
+  def metrics(
+      researcherId: String,
+      w: TimeWindow,
+      metricVersion: String,
+      graphRunId: String
+  ): Either[StorageError, Option[ResearcherMetrics]] =
+    retrier
+      .run(_ =>
+        store.getItem(
+          T,
+          Map(
+            "pk" -> S(MetricKeys.metricPk(researcherId)),
+            "sk" -> S(MetricKeys.metricSk(w, metricVersion, graphRunId))
+          )
+        )
+      )
+      .result
+      .flatMap {
+        case None => Right(None)
+        case Some(it) => decodeMetricItem(it, researcherId, graphRunId).map(Some(_))
+      }
+
+  /**
+   * RM2: one researcher's metric windows for one graph run and metric version, in window order,
+   * `limit` (1..[[MaxWindowPage]]) per page. The `next` token binds the researcher, run and metric
+   * version ([[MetricKeys.metricWindowsCursor]]); a continuation issued for another researcher, run
+   * or metric version, or a bare sort key, is refused, so paging cannot skip or cross into another
+   * researcher's or run's windows.
+   */
+  def metricWindows(
+      researcherId: String,
+      graphRunId: String,
+      metricVersion: String,
+      limit: Int,
+      after: Option[String]
+  ): Either[StorageError, MetricWindowPage] = {
+    val prefix = MetricKeys.metricWindowsPrefix(graphRunId, metricVersion)
+    val pk = MetricKeys.metricPk(researcherId)
+    val cursorPrefix = MetricKeys.metricWindowsCursorPrefix(researcherId, graphRunId, metricVersion)
+    // The sort key a token names, once its researcher, run and version binding is checked.
+    val afterSk = after.map(a =>
+      if (a.startsWith(cursorPrefix) && a.length > cursorPrefix.length)
+        Some(a.substring(pk.length + 1))
+      else None
+    )
+    if (!ResearcherId.isValid(researcherId)) Left(StorageError.Invalid("malformed researcher ID"))
+    else if (!RunId.isValid(graphRunId)) Left(StorageError.Invalid("malformed graph run ID"))
+    else if (limit < 1 || limit > MaxWindowPage)
+      Left(StorageError.Invalid(s"limit outside 1..$MaxWindowPage"))
+    else if (afterSk.contains(None))
+      Left(StorageError.Invalid("continuation does not belong to this researcher, run and version"))
+    else
+      retrier
+        .run(_ =>
+          store.query(
+            T,
+            None,
+            KeyCondition("pk", S(pk), Some("sk"), Some(prefix)),
+            limit,
+            afterSk.flatten.map(sk => Map("pk" -> S(pk), "sk" -> S(sk)))
+          )
+        )
+        .result
+        .flatMap { page =>
+          val decoded = page.items.map(decodeMetricItem(_, researcherId, graphRunId))
+          decoded.collectFirst { case Left(e) => e }.toLeft {
+            val ms = decoded.collect { case Right(m) => m }
+            MetricWindowPage(
+              ms,
+              page.lastEvaluatedKey
+                .flatMap(Item.str(_, "sk"))
+                .filter(_.startsWith(prefix))
+                .map(MetricKeys.metricWindowsCursor(researcherId, _))
+            )
+          }
+        }
+  }
+
+  def topK(
+      graphRunId: String,
+      w: TimeWindow,
+      metricVersion: String,
+      metric: CollaborationMetric,
+      k: Int
+  ): Either[StorageError, Vector[RankedResearcher]] =
+    if (k < 1 || k > maxK) Left(StorageError.Invalid(s"k outside 1..$maxK"))
+    else
+      retrier
+        .run(_ =>
+          store.query(
+            T,
+            None,
+            KeyCondition(
+              "pk",
+              S(MetricKeys.rankingPk(graphRunId, w, metricVersion, metric)),
+              None,
+              None
+            ),
+            k,
+            None
+          )
+        )
+        .result
+        .flatMap { page =>
+          val ranks = page.items.map { it =>
+            (for {
+              r <- Item.str(it, "sk").flatMap(_.toIntOption)
+              id <- Item.str(it, "researcherId")
+              v <- it.get("value").collect { case AttrValue.N(x) => x.toDouble }
+              recordId <- Item.str(it, "metricRecordId").filter(MetricRecordId.isValid)
+            } yield RankedResearcher(r, id, v, recordId)).toRight(
+              StorageError.Corrupt("ranking item lacks rank, researcher, value or metricRecordId")
+            )
+          }
+          ranks.collectFirst { case Left(e) => e }.toLeft(ranks.collect { case Right(r) => r })
+        }
+}

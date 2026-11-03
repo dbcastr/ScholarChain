@@ -14,8 +14,9 @@ class StableIdContractSuite extends munit.FunSuite {
   private val A = "orcid:0000-0000-0000-001X"
   private val B = "orcid:0000-0000-0000-0028"
   private val Run = "run-4681bc852c6de2aa809f72084d95d973eb17626090b523defa22c9cecddf1115"
+  private val Policy = "coauthor-graph-v2"
   private val CoauthorKnown =
-    "coauthor-57dac54bf83f092430550c0a977045bdea21c3a6ee97b849c28a12165e1dfcb8"
+    "coauthor-e1a269b5be8e27f173bc8709ba37204c25f19f29760af6536a6f8d192b35bf06"
 
   test("work ID fallback known answer") {
     assertEquals(
@@ -229,24 +230,30 @@ class StableIdContractSuite extends munit.FunSuite {
   }
 
   test("coauthor edge ID known answer, independent of argument order") {
-    assertEquals(right(CoauthorEdgeId.of(A, B, 2015, 2026, "coauthor-graph-v1")), CoauthorKnown)
-    assertEquals(right(CoauthorEdgeId.of(B, A, 2015, 2026, "coauthor-graph-v1")), CoauthorKnown)
+    assertEquals(right(CoauthorEdgeId.of(A, B, 2015, 2026, Policy)), CoauthorKnown)
+    assertEquals(right(CoauthorEdgeId.of(B, A, 2015, 2026, Policy)), CoauthorKnown)
   }
 
   test("coauthor edge ID varies with window and policy version; rejects bad input") {
-    assertNotEquals(right(CoauthorEdgeId.of(A, B, 2016, 2026, "coauthor-graph-v1")), CoauthorKnown)
-    assertNotEquals(right(CoauthorEdgeId.of(A, B, 2015, 2026, "coauthor-graph-v2")), CoauthorKnown)
-    assertEquals(CoauthorEdgeId.of(A, A, 2015, 2026, "coauthor-graph-v1"), Left("self-pair"))
+    assertNotEquals(right(CoauthorEdgeId.of(A, B, 2016, 2026, Policy)), CoauthorKnown)
+    // The policy label is a hashed input: a synthetic alternate label gives a different, pinned ID.
+    val alt = right(CoauthorEdgeId.of(A, B, 2015, 2026, "coauthor-graph-test-alt-v1"))
+    assertNotEquals(alt, CoauthorKnown)
     assertEquals(
-      CoauthorEdgeId.of(A, B, 2027, 2026, "coauthor-graph-v1"),
+      alt,
+      "coauthor-9aad08213c38bcc39a0b72e7ff95580ef5f99130aa01644be3c748c8661e8e2f"
+    )
+    assertEquals(CoauthorEdgeId.of(A, A, 2015, 2026, Policy), Left("self-pair"))
+    assertEquals(
+      CoauthorEdgeId.of(A, B, 2027, 2026, Policy),
       Left("window start year > end year")
     )
-    assert(CoauthorEdgeId.of(A, "openalex:A1", 2015, 2026, "coauthor-graph-v1").isLeft)
+    assert(CoauthorEdgeId.of(A, "openalex:A1", 2015, 2026, Policy).isLeft)
   }
 
   test("graph edge ID known answers; undirected endpoints and evidence order are canonical") {
     val ev = Vector(CoauthorKnown)
-    val expected = "edge-6c250006c3f14b6a4410d28a0aa8a25b05b135b18759d69bfd9045ff7543a1bd"
+    val expected = "edge-50346875b91093b4fd973c6f1aa9dd9bd2a70494951bd548ecc24ece46be5c03"
     assertEquals(
       right(GraphEdgeId.of(GraphEdgeType.CoauthoredWith, A, B, "graph-v1", ev)),
       expected
@@ -341,14 +348,45 @@ class StableIdContractSuite extends munit.FunSuite {
     assertEquals(Fixtures.Run, expected)
   }
 
-  test("evidence and bundle ID known answers") {
-    val ev = right(
-      EvidenceId.of(EvidenceType.MetricRecord, "metrics/orcid:0000-0000-0000-001X/2015-2026", Run)
+  private val MetricKnown =
+    "metric-f04a2e2197b8880251e63eae089179f5a9d0c46d78736ebb1ed885d7877e7928"
+
+  test("metric record ID known answers; every formula input changes the ID; run is excluded") {
+    val r = "orcid:0000-0000-0000-001X"
+    val v1 = "collaboration-metrics-v1"
+    assertEquals(right(MetricRecordId.of(r, 2015, 2026, v1)), MetricKnown)
+    assertEquals(
+      right(MetricRecordId.of(r, 2015, 2026, "collaboration-metrics-v2")),
+      "metric-e4c0f0e56df14d6c93e9752ec6028ee58e2a19eaf686d5bf47a6bd43c6d929a4"
     )
-    assertEquals(ev, "ev-6311ba39cceac2bdd0a1e080a7de59a17d0176be27f777e92610fae4d40d2aed")
+    assertEquals(
+      right(MetricRecordId.of(r, 2020, 2026, v1)),
+      "metric-95be485226189886371094ec538d26470adf63072f3dd0f261688a2d28d51502"
+    )
+    assertNotEquals(right(MetricRecordId.of(r, 2015, 2025, v1)), MetricKnown)
+    assertNotEquals(right(MetricRecordId.of(Fixtures.ResearcherB, 2015, 2026, v1)), MetricKnown)
+    assertEquals(right(MetricRecordId.of(r, 2020, 2020, v1)).length, "metric-".length + 64)
+    assertEquals(right(Fixtures.Metrics.metricRecordId), MetricKnown)
+    assertEquals(Fixtures.MetricEvidence.referenceId, MetricKnown)
+    assert(MetricRecordId.of(r, 2026, 2015, v1).isLeft, "start year > end year")
+    assert(MetricRecordId.of("researcher-1", 2015, 2026, v1).isLeft, "malformed researcher")
+    assert(MetricRecordId.of(r, 2015, 2026, "metrics").isLeft, "unversioned metric version")
+    assert(MetricRecordId.isValid(MetricKnown))
+    assert(!MetricRecordId.isValid(MetricKnown.toUpperCase))
+    assert(!MetricRecordId.isValid(MetricKnown.dropRight(1)))
+    assert(!MetricRecordId.isValid("metrics/orcid:0000-0000-0000-001X/2015-2026"))
+  }
+
+  test("evidence and bundle ID known answers") {
+    val ev = right(EvidenceId.of(EvidenceType.MetricRecord, MetricKnown, Run))
+    assertEquals(ev, "ev-997df07f8518ab01297cf465c443ee546ff5e4e96268616d0f6577465da9a8f7")
     assertEquals(
       right(EvidenceBundleId.of("qry-example-1", Vector(ev, ev))),
-      "bundle-f9c2b1691f6ab2b19cf68b8a7158bb888163cff591ed1fb3e5919978fe5c192a"
+      "bundle-0485a2e0253020709cb66316135240555fb300cf103efe3f9f2292526b2a34e5"
+    )
+    assertEquals(
+      Fixtures.Bundle.bundleId,
+      "bundle-4643921b5b60445ed0dbd1c81908708f131bb0be74b5103f646c1a4227cbee7f"
     )
     assert(EvidenceId.of(EvidenceType.MetricRecord, "m", "run-x").isLeft)
   }

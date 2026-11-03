@@ -9,8 +9,25 @@ import org.apache.spark.sql.functions.col
 import scholarchain.core.json.CoreJson
 import scholarchain.core.model.RunManifest
 import scholarchain.spark.SparkFixture
-import scholarchain.spark.fixtures.{CollaborationFixture, TestConfig, Upstream, WorkSpec}
-import scholarchain.spark.exports.LoadManifests
+import scholarchain.spark.fixtures.{
+  CollaborationFixture,
+  LoadExportFiles,
+  TestConfig,
+  Upstream,
+  WorkSpec
+}
+import scholarchain.spark.exports.{
+  CoauthorEdgeRow,
+  GraphEdgeRow,
+  GraphNodeRow,
+  LoadExport,
+  LoadJson,
+  LoadManifests,
+  ResearcherMetricsRow,
+  SemanticSummaryRow,
+  SupportingWorkRow
+}
+import scholarchain.spark.graph.{IntegrityCode, RunInvariantFailure}
 import scholarchain.spark.io.PathIo
 import scholarchain.spark.report.MetricsCollector
 import scholarchain.spark.runtime.Bounded
@@ -555,7 +572,13 @@ class PipelineSuite extends munit.FunSuite {
       s"the run directory must hold no scratch: $children"
     )
     val declared = summary.datasets.map(_.relativePath).toSet ++
-      Set("run-manifest.json", "graph-analytics-manifest.json", "load-manifests", "reports")
+      Set(
+        "run-manifest.json",
+        "graph-analytics-manifest.json",
+        "load-manifests",
+        "reports",
+        "load-exports"
+      )
     assertEquals(children.toSet.diff(declared), Set.empty[String], "undeclared run-directory entry")
     val scratch = ujson.read(text("load-manifests/s3.json"))("scratch")
     val checkpointDirectory = scratch("checkpointDirectory").str
@@ -662,5 +685,215 @@ class PipelineSuite extends munit.FunSuite {
       cfg.windows.map(w => (w.startYear, w.endYear)).toSet,
       "the exported windows are exactly the configured windows"
     )
+  }
+
+  // ---- the JSON Lines load export ----------------------------------------------------------------
+
+  private def loadManifestText: String = text("load-exports/_manifest.json")
+
+  private def loadLines(dataset: String): Vector[String] = {
+    val entry = ujson.read(loadManifestText)("datasets")(dataset)
+    entry("files").arr.toVector.flatMap(f =>
+      LoadExportFiles.lines(runDirectory.resolve(f("path").str))
+    )
+  }
+
+  test("the load-export manifest counts every record and hashes every file") {
+    val doc = ujson.read(loadManifestText)
+    assertEquals(doc("schemaVersion").str, "graph-load-export-v1")
+    assertEquals(doc("runId").str, summary.runId)
+    assertEquals(doc("datasets").obj.keySet.toSet, LoadExport.Datasets.toSet)
+    assertEquals(summary.loadExports.map(_.name).sorted, LoadExport.Datasets)
+    LoadExport.Datasets.foreach { dataset =>
+      val entry = doc("datasets")(dataset)
+      val parquetCount = read(dataset).count()
+      assert(parquetCount > 0L, s"$dataset: the fixture exports rows")
+      assertEquals(entry("recordCount").num.toLong, parquetCount, s"$dataset: equals Parquet")
+      assertEquals(entry("parquetRecordCount").num.toLong, parquetCount, dataset)
+      val files = entry("files").arr.toVector
+      assertEquals(files.map(_("recordCount").num.toLong).sum, parquetCount, dataset)
+      files.foreach { f =>
+        val bytes = Files.readAllBytes(runDirectory.resolve(f("path").str))
+        assertEquals(LoadExportFiles.sha256(bytes), f("sha256").str, f("path").str)
+        assertEquals(bytes.length.toDouble, f("bytes").num, f("path").str)
+        assertEquals(LoadExportFiles.lines(bytes).size.toLong, f("recordCount").num.toLong)
+        assert(f("path").str.matches(s"load-exports/$dataset/part-[0-9]{5}\\.jsonl\\.gz"))
+      }
+      assertEquals(
+        LoadExportFiles.visibleFiles(runDirectory.resolve(s"load-exports/$dataset")),
+        files.map(_("path").str.split('/').last).sorted,
+        s"$dataset: exactly the manifest's files, no temporary directory, no Hive partitions"
+      )
+    }
+    assertEquals(
+      LoadExportFiles.visibleFiles(runDirectory.resolve("load-exports")),
+      ("_manifest.json" +: LoadExport.Datasets).sorted
+    )
+    val datasetManifest = ujson.read(text("graph-analytics-manifest.json"))
+    assertEquals(
+      datasetManifest("loadExport")("manifestSha256").str,
+      scholarchain.core.ids.ContentHash.ofText(loadManifestText),
+      "the dataset manifest pins the load-export manifest by hash"
+    )
+  }
+
+  test("the load export holds exactly the Parquet records, field for field") {
+    import spark.implicits.*
+    def parquetLines(dataset: String, rows: Array[? <: Product]): Vector[String] =
+      rows.toVector.map(r => LoadJson.line(r).fold(e => fail(s"$dataset: $e"), identity)).sorted
+    val expected: Map[String, Vector[String]] = Map(
+      "graph-nodes" -> parquetLines("graph-nodes", read("graph-nodes").as[GraphNodeRow].collect()),
+      "graph-edges" -> parquetLines("graph-edges", read("graph-edges").as[GraphEdgeRow].collect()),
+      "coauthor-edges" ->
+        parquetLines("coauthor-edges", read("coauthor-edges").as[CoauthorEdgeRow].collect()),
+      "supporting-work-ids" -> parquetLines(
+        "supporting-work-ids",
+        read("supporting-work-ids").as[SupportingWorkRow].collect()
+      ),
+      "researcher-metrics" -> parquetLines(
+        "researcher-metrics",
+        read("researcher-metrics").as[ResearcherMetricsRow].collect()
+      ),
+      "semantic-summaries" -> parquetLines(
+        "semantic-summaries",
+        read("semantic-summaries").as[SemanticSummaryRow].collect()
+      )
+    )
+    LoadExport.Datasets.foreach { dataset =>
+      val lines = loadLines(dataset)
+      assertEquals(lines.sorted, expected(dataset), dataset)
+      lines.map(ujson.read(_)).foreach { record =>
+        assertEquals(record.obj.keySet.toSet, LoadExportFiles.StorageKeys(dataset), dataset)
+        assertEquals(record("runId").str, summary.runId)
+        assertEquals(record("provenance")("runId").str, summary.runId)
+        assert(record("provenance")("sources").arr.forall(_.str.contains('/')), dataset)
+      }
+    }
+  }
+
+  test("load-export records decode as valid core records under the storage reader's rules") {
+    import scholarchain.core.model.{CoauthorEdge, GraphEdge, GraphNode, ResearcherMetrics}
+    def decodeAll[A](dataset: String, keys: Vector[String])(implicit
+        r: upickle.default.Reader[A],
+        v: scholarchain.core.validation.Validator[A]
+    ): Vector[A] =
+      loadLines(dataset).map { line =>
+        CoreJson
+          .decodeValue[A](LoadExportFiles.coreShape(ujson.read(line), keys))
+          .fold(e => fail(s"$dataset: $e in $line"), identity)
+      }
+    val nodes = decodeAll[GraphNode](
+      "graph-nodes",
+      Vector("schemaVersion", "nodeId", "nodeType", "properties")
+    )
+    val edges = decodeAll[GraphEdge](
+      "graph-edges",
+      Vector(
+        "schemaVersion",
+        "edgeId",
+        "edgeType",
+        "fromId",
+        "toId",
+        "policyVersion",
+        "sourceEvidence",
+        "properties"
+      )
+    )
+    val coauthor = decodeAll[CoauthorEdge](
+      "coauthor-edges",
+      Vector(
+        "schemaVersion",
+        "edgeId",
+        "researcherA",
+        "researcherB",
+        "windowStartYear",
+        "windowEndYear",
+        "policyVersion",
+        "jointPublicationCount",
+        "firstCollaborationYear",
+        "lastCollaborationYear",
+        "representativeWorkIds",
+        "supportingWorkIdsRef"
+      )
+    )
+    val metrics = decodeAll[ResearcherMetrics](
+      "researcher-metrics",
+      LoadExportFiles.StorageKeys("researcher-metrics").toVector
+        .filterNot(Set("communitySize", "graphPolicyVersion", "runId", "provenance"))
+    )
+    assertEquals(nodes.size.toLong, read("graph-nodes").count())
+    assertEquals(metrics.size.toLong, read("researcher-metrics").count())
+    // Every COAUTHORED_WITH graph edge names its window-scoped coauthor edge as evidence, next to
+    // works only, and the coauthor edges are exactly those IDs.
+    val coauthorIds = coauthor.map(_.edgeId).toSet
+    val coauthored =
+      edges.filter(_.edgeType == scholarchain.core.model.GraphEdgeType.CoauthoredWith)
+    assertEquals(coauthored.size, coauthor.size)
+    assertEquals(coauthored.map(_.properties("coauthorEdgeId")).toSet, coauthorIds)
+    coauthored.foreach { e =>
+      val (scoped, works) = e.sourceEvidence.partition(_.startsWith("coauthor-"))
+      assertEquals(scoped, Vector(e.properties("coauthorEdgeId")))
+      assert(works.nonEmpty && works.forall(scholarchain.core.ids.WorkId.isValid), works.toString)
+    }
+  }
+
+  test("the run manifest, every load manifest and every edge record name graph policy v2") {
+    // The label comes from the committed configuration only; the run records it everywhere a
+    // loader or an auditor reads it, so a v2 edge ID is never presented under the v1 label.
+    val label = "coauthor-graph-v2"
+    assertEquals(cfg.graph.policyVersion, label, "the committed configuration")
+    val manifest = CoreJson
+      .decode[RunManifest](text("run-manifest.json"))
+      .fold(e => fail(s"invalid run manifest: $e"), identity)
+    assertEquals(manifest.parameters("graphPolicyVersion"), label)
+    assertEquals(ujson.read(text("graph-analytics-manifest.json"))("graphPolicyVersion").str, label)
+    assertEquals(
+      ujson.read(text("reports/spark-run-report.json"))("policy")("graphPolicyVersion").str,
+      label
+    )
+    val manifestTexts = Vector("neptune", "dynamodb", "s3-vectors", "s3").map { target =>
+      val body = text(s"load-manifests/$target.json")
+      assertEquals(ujson.read(body)("graphPolicyVersion").str, label, target)
+      target -> body
+    } ++ Vector(
+      "run-manifest" -> text("run-manifest.json"),
+      "graph-analytics-manifest" -> text("graph-analytics-manifest.json"),
+      "load-export manifest" -> loadManifestText
+    )
+    manifestTexts.foreach { case (name, body) =>
+      assert(!body.contains("coauthor-graph-v1"), s"$name names the previous graph policy")
+    }
+    val graphEdges = loadLines("graph-edges").map(ujson.read(_))
+    val coauthorEdges = loadLines("coauthor-edges").map(ujson.read(_))
+    assert(graphEdges.nonEmpty && coauthorEdges.nonEmpty)
+    (graphEdges ++ coauthorEdges).foreach(r => assertEquals(r("policyVersion").str, label))
+    loadLines("researcher-metrics").map(ujson.read(_)).foreach { r =>
+      assertEquals(r("graphPolicyVersion").str, label)
+    }
+    assertEquals(
+      read("graph-edges").filter(col("policyVersion") =!= label).count(),
+      0L,
+      "the Parquet copy carries the same label"
+    )
+  }
+
+  test("graph-edge IDs are unique across the whole graph-edges dataset") {
+    val edges = read("graph-edges")
+    val total = edges.count()
+    assertEquals(edges.select("edgeId").distinct().count(), total)
+    assertEquals(
+      edges.filter(col("edgeType") === "COAUTHORED_WITH").count(),
+      read("coauthor-edges").count(),
+      "one COAUTHORED_WITH row per window edge, none merged by an ID collision"
+    )
+  }
+
+  test("a broken run invariant fails the run with its code") {
+    val failed = GraphAnalyticsPipeline.guarded(
+      throw new RunInvariantFailure(IntegrityCode.LoadExportNonFiniteDouble, "row x")
+    )
+    assert(failed.isLeft)
+    assert(failed.swap.exists(_.contains("LOAD_EXPORT_NON_FINITE_DOUBLE: row x")), failed.toString)
+    assertEquals(GraphAnalyticsPipeline.guarded(summary), Right(summary))
   }
 }

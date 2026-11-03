@@ -10,8 +10,16 @@
 // sbt-projectmatrix into two projects over the same sources: `core` (Scala 3, used by every
 // other module) and `core2_13` (Scala 2.13, used only by sparkAnalytics).
 //
-// Environment input surface: this build reads NO environment variables. Its only external
-// inputs are the `git` and `docker` executables on PATH (used by dockerLocal alone).
+// Environment input surface: the build reads exactly eight environment variables, by name, and only
+// inside the opt-in `storageIntegration` task (storage/AwsIntegration/test), which forwards those
+// that are set to its forked test JVM: SCHOLARCHAIN_STORAGE_IT (enable, "1"),
+// SCHOLARCHAIN_STORAGE_IT_PROFILE (AWS named profile), SCHOLARCHAIN_STORAGE_IT_REGION,
+// SCHOLARCHAIN_STORAGE_IT_BUCKET, SCHOLARCHAIN_STORAGE_IT_TABLE,
+// SCHOLARCHAIN_STORAGE_IT_VECTOR_BUCKET, SCHOLARCHAIN_STORAGE_IT_VECTOR_INDEX,
+// SCHOLARCHAIN_STORAGE_IT_NEPTUNE_READER. The list (storageIntegrationEnv below) must equal the
+// names declared in IntegrationProfile.scala (storage test sources); checkBuildPolicy fails on drift.
+// `sbt check` reads none of them. Other external inputs: the `git` and `docker` executables on
+// PATH (dockerLocal).
 
 import scala.sys.process.{Process, ProcessLogger}
 
@@ -40,12 +48,31 @@ lazy val jobJarShadesScala =
   settingKey[Boolean]("True if the job jar bundles a shaded Scala runtime (Scala 3 jobs).")
 lazy val emrScalaModuleJars =
   taskKey[Seq[File]]("Jars of Scala modules (org.scala-lang.modules) that EMR supplies (Provided).")
+lazy val verifyServicesJar =
+  taskKey[File]("Build the services assembly jar and fail if its contents violate policy.")
 lazy val dockerBuildLocal =
   taskKey[String]("Build the local services image tagged with the Git SHA; returns the tag.")
 lazy val hadoopLocalRunClasspath =
   taskKey[Classpath]("Classpath of the forked local hadoop/run and hadoop/runMain.")
 lazy val projectFacts =
   settingKey[(String, String, Seq[ModuleID])]("(project id, scalaVersion, libraryDependencies).")
+
+// Opt-in AWS integration tests of the storage module: same test sources and classes as Test
+// (extends Test), but runs only the munit tag below. Invoked by the `storageIntegration` alias only.
+lazy val AwsIntegrationTest = config("awsIntegration").extend(Test)
+lazy val awsIntegrationTag = "AwsIntegration"
+// Names only, never values. Must equal IntegrationProfile.AllVars, i.e. the SCHOLARCHAIN_STORAGE_IT*
+// names in BuildPolicy.storageIntegrationProfile; checkBuildPolicy fails `sbt check` on drift.
+lazy val storageIntegrationEnv = Seq(
+  "SCHOLARCHAIN_STORAGE_IT",
+  "SCHOLARCHAIN_STORAGE_IT_PROFILE",
+  "SCHOLARCHAIN_STORAGE_IT_REGION",
+  "SCHOLARCHAIN_STORAGE_IT_BUCKET",
+  "SCHOLARCHAIN_STORAGE_IT_TABLE",
+  "SCHOLARCHAIN_STORAGE_IT_VECTOR_BUCKET",
+  "SCHOLARCHAIN_STORAGE_IT_VECTOR_INDEX",
+  "SCHOLARCHAIN_STORAGE_IT_NEPTUNE_READER"
+)
 
 // ---------------------------------------------------------------------------------------------
 // Shared settings
@@ -149,6 +176,18 @@ lazy val hadoopTestDependencies = Seq(
   "org.slf4j" % "slf4j-simple" % Versions.slf4jHadoop % Test
 )
 
+// AWS SDK for Java v2 module at the ledger release (Versions.awsSdk; the BOM's single version,
+// enforced by BuildPolicy.checkRuntimeClasspaths). Every SDK service module pulls apache5-client and
+// netty-nio-client at runtime scope; both are excluded on every SDK dependency (the exclusions travel
+// with storage's module descriptor to rag and services) so that apache-client, declared explicitly,
+// is the one HTTP client on runtime classpaths and in the service image.
+def awsSdkModule(name: String): ModuleID =
+  ("software.amazon.awssdk" % name % Versions.awsSdk).excludeAll(
+    BuildPolicy.otherAwsHttpClients.toSeq.sorted.map(c =>
+      ExclusionRule("software.amazon.awssdk", c)
+    ): _*
+  )
+
 lazy val assemblyMergeSettings = Seq(
   assembly / assemblyMergeStrategy := {
     val default = (assembly / assemblyMergeStrategy).value
@@ -158,6 +197,13 @@ lazy val assemblyMergeSettings = Seq(
       case PathList("META-INF", file)
           if file.endsWith(".SF") || file.endsWith(".DSA") || file.endsWith(".RSA") =>
         MergeStrategy.discard
+      // AWS SDK registrations. The SDK 2.57.6 jars register through ServiceLoader files under
+      // META-INF/services (SdkHttpService, and one SdkWarmUpProvider per service jar at the same
+      // path), which the sbt-assembly default merges with filterDistinctLines. They ship no
+      // execution.interceptors and no codegen-resources files; should a jar add an interceptor
+      // registration file, the SDK reads every copy at run time, so keep the union of their lines.
+      // verifyServicesJar fails if any registration line of the runtime classpath is dropped.
+      case path if BuildPolicy.isSdkRegistrationFile(path) => MergeStrategy.filterDistinctLines
       case other => default(other)
     }
   }
@@ -321,8 +367,42 @@ lazy val sparkAnalytics = module("sparkAnalytics", "modules/spark")
 
 lazy val storage = module("storage", "modules/storage")
   .dependsOn(core.jvm(Versions.scala))
+  .configs(AwsIntegrationTest)
   .settings(
-    libraryDependencies += "org.slf4j" % "slf4j-api" % Versions.slf4j
+    libraryDependencies ++= Seq(
+      "org.slf4j" % "slf4j-api" % Versions.slf4j,
+      // Runtime adapters (S3, DynamoDB, S3 Vectors, Neptune data API) and their one sync HTTP
+      // client. They reach rag and services, and so the service image, by design.
+      awsSdkModule("s3"),
+      awsSdkModule("dynamodb"),
+      awsSdkModule("s3vectors"),
+      awsSdkModule("neptunedata"),
+      awsSdkModule(BuildPolicy.approvedAwsHttpClient),
+      // Named-profile IAM Identity Center (SSO) credentials for the opt-in integration suite only;
+      // ProfileCredentialsProvider loads these modules reflectively for sso_* profiles.
+      awsSdkModule("sso") % Test,
+      awsSdkModule("ssooidc") % Test
+    ),
+    // `sbt check` (storage/Test) never runs the AWS-tagged tests; they stay offline and AWS-free.
+    Test / testOptions +=
+      Tests.Argument(TestFrameworks.MUnit, s"--exclude-tags=$awsIntegrationTag"),
+    // storageIntegration: only the AWS-tagged tests, in a forked JVM. The build forwards exactly the
+    // eight documented SCHOLARCHAIN_STORAGE_IT* variables (read when the task runs; unset names are
+    // not forwarded). sbt cannot clear a forked JVM's environment, so the JVM also inherits the sbt
+    // process environment; the suite reads only the SCHOLARCHAIN_STORAGE_IT* names and skips
+    // unless SCHOLARCHAIN_STORAGE_IT=1.
+    // All inside inConfig so that forkOptions reads this configuration's javaOptions and envVars
+    // (outside it, Defaults.forkOptionsTask would read the project-level keys instead).
+    inConfig(AwsIntegrationTest)(
+      Defaults.testTasks ++ Seq(
+        testOptions :=
+          Seq(Tests.Argument(TestFrameworks.MUnit, s"--include-tags=$awsIntegrationTag")),
+        fork := true,
+        javaOptions := Seq("-Xmx512m"),
+        envVars := storageIntegrationEnv.flatMap(n => sys.env.get(n).map(n -> _)).toMap,
+        forkOptions := Defaults.forkOptionsTask.value
+      )
+    )
   )
 
 lazy val rag = module("rag", "modules/rag")
@@ -340,9 +420,27 @@ lazy val services = module("services", "modules/services")
       "org.slf4j" % "slf4j-api" % Versions.slf4j,
       "ch.qos.logback" % "logback-classic" % Versions.logback % Runtime
     ),
-    dockerBuildLocal := {
+    // The services assembly, checked: no Hadoop, Spark, Netty or second SDK HTTP client, and no
+    // dropped AWS SDK interceptor or ServiceLoader registration (BuildPolicy.inspectServicesJar).
+    verifyServicesJar := {
       val log = streams.value.log
       val jar = assembly.value
+      val runtimeJars = (Runtime / fullClasspath).value.map(
+        _.data
+      ).filter(_.getName.endsWith(".jar"))
+      val (errors, summary) = BuildPolicy.inspectServicesJar(jar, runtimeJars)
+      if (errors.nonEmpty) {
+        errors.foreach(e => log.error(s"verifyServicesJar: $e"))
+        throw new MessageOnlyException(
+          s"verifyServicesJar: ${errors.size} violation(s) in ${jar.getName}"
+        )
+      }
+      log.info(s"verifyServicesJar: OK ${jar.getName} ($summary)")
+      jar
+    },
+    dockerBuildLocal := {
+      val log = streams.value.log
+      val jar = verifyServicesJar.value
       val root = (ThisBuild / baseDirectory).value
       val dockerfile = root / "packaging" / "services" / "Dockerfile"
       val context = target.value / "docker-context"
@@ -468,6 +566,13 @@ lazy val scholarchain = (project in file("."))
         "entityResolution" -> (entityResolution / jobJarShadesScala).value,
         "sparkAnalytics" -> (sparkAnalytics / jobJarShadesScala).value
       )
+      // Resolved classpaths of the runtime modules, where the AWS SDK lives (checkRuntimeClasspaths).
+      val runtimeClasspaths = Map(
+        "storage" -> modulesOf((storage / Runtime / managedClasspath).value),
+        "storage/Test" -> modulesOf((storage / Test / managedClasspath).value),
+        "rag" -> modulesOf((rag / Runtime / managedClasspath).value),
+        "services" -> bundled("services")
+      )
       val sparkPackagesScala = (sparkAnalytics / assemblyPackageScala / assembleArtifact).value
       val scalaVersions = facts.map(f => f._1 -> f._2).toMap
       val errors =
@@ -478,6 +583,7 @@ lazy val scholarchain = (project in file("."))
           BuildPolicy.checkTestProjectDependencies(facts.map(f => f._1 -> f._3).toMap) ++
           BuildPolicy.checkScalaVersions(scalaVersions) ++
           BuildPolicy.checkBundledClasspaths(bundled) ++
+          BuildPolicy.checkRuntimeClasspaths(runtimeClasspaths) ++
           BuildPolicy.checkJobJarLogging(bundled) ++
           BuildPolicy.checkHadoopTestBinding(
             provided("hadoop").collect { case (m, evicted) if !evicted => m }
@@ -491,14 +597,15 @@ lazy val scholarchain = (project in file("."))
             bundled("sparkAnalytics")
           ) ++
           BuildPolicy.checkLedger() ++
-          BuildPolicy.checkMirrors(root)
+          BuildPolicy.checkMirrors(root) ++
+          BuildPolicy.checkStorageIntegrationEnv(root, storageIntegrationEnv)
       if (errors.nonEmpty) {
         errors.foreach(e => log.error(s"checkBuildPolicy: $e"))
         throw new MessageOnlyException(s"checkBuildPolicy: ${errors.size} violation(s)")
       }
       log.info(
         s"checkBuildPolicy: OK (${facts.size} projects; module graph, Scala versions, scopes, " +
-          "bundled classpaths, pins, mirrors)"
+          "bundled classpaths, pins, mirrors, storageIntegration env)"
       )
     }
   )
@@ -532,3 +639,8 @@ addCommandAlias(
 )
 
 addCommandAlias("dockerLocal", "services/dockerBuildLocal")
+
+// Opt-in AWS storage integration tests (never part of `check`). Skips unless
+// SCHOLARCHAIN_STORAGE_IT=1 and the other SCHOLARCHAIN_STORAGE_IT* variables are set; see the
+// environment input surface at the top of this file.
+addCommandAlias("storageIntegration", "storage/AwsIntegration/test")

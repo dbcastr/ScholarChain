@@ -16,7 +16,11 @@ import scholarchain.spark.exports.{
   GraphNodeRow,
   InputRejectRow,
   IntegrityViolationRow,
+  LoadExport,
+  LoadExportedDataset,
   LoadManifests,
+  ResearcherMetricsRow,
+  SemanticSummaryRow,
   ProvRow,
   RowContracts,
   RowSchemas,
@@ -25,10 +29,12 @@ import scholarchain.spark.exports.{
 import scholarchain.spark.graph.{
   CanonicalGraph,
   CoauthorGraph,
+  GraphInvariants,
   IntegrityCode,
   IntegrityViolation,
   Producer,
   ProvenanceContext,
+  RunInvariantFailure,
   WorkIdentity
 }
 import scholarchain.spark.input.{EntityResolutionRun, HadoopExport}
@@ -61,7 +67,8 @@ final case class RunSummary(
     runId: String,
     runDirectory: String,
     datasets: Vector[ExportedDataset],
-    report: ujson.Value
+    report: ujson.Value,
+    loadExports: Vector[LoadExportedDataset]
 )
 
 /**
@@ -86,7 +93,8 @@ final case class RunSummary(
  *      [9 temporal comparison]      [10 semantic summaries]
  *                      \                 /
  *                       v               v
- *              [11 partitioned Parquet export + load manifests + run report]
+ *              [11 partitioned Parquet export + JSON Lines load export
+ *                  + load manifests + run report]
  * }}}
  *
  * Reproducibility: the run ID is the content address of the run manifest (code version, config
@@ -131,19 +139,35 @@ object GraphAnalyticsPipeline {
       manifestJson <- CoreJson.encode(manifest).left.map(e => s"invalid run manifest: $e")
       runDirectory = io.path(settings.outputRoot, s"run=${manifest.runId}")
       _ <- io.writeOnce(io.path(runDirectory, RunManifestFile), manifestJson)
-    } yield execute(
-      spark,
-      io,
-      cfg,
-      settings,
-      collector,
-      community,
-      bridge,
-      hadoop,
-      er,
-      manifest,
-      runDirectory
-    )
+      summary <- guarded(
+        execute(
+          spark,
+          io,
+          cfg,
+          settings,
+          collector,
+          community,
+          bridge,
+          hadoop,
+          er,
+          manifest,
+          runDirectory
+        )
+      )
+    } yield summary
+
+  /**
+   * A broken run-level invariant ([[RunInvariantFailure]]: a graph-edge ID collision, a value the
+   * load export cannot encode, a count or file mismatch) fails the run with its code; any other
+   * exception is a defect and propagates unchanged.
+   */
+  private[pipeline] def guarded(body: => RunSummary): Either[String, RunSummary] =
+    try Right(body)
+    catch {
+      case f: RunInvariantFailure =>
+        Left(s"run invariant failed, the run is incomplete and has no load-export manifest: " +
+          f.getMessage)
+    }
 
   /** The run manifest parameters: every knob that changes a number in the outputs. */
   def parameters(
@@ -320,6 +344,15 @@ object GraphAnalyticsPipeline {
     )
     val rejects = sc.union(Vector(hadoop.rejects, er.rejects))
     val runId = manifest.runId
+
+    // Invariant: graph-edge IDs are unique across the whole graph-edges dataset. Checked before
+    // anything is exported, so a collision never reaches a published table.
+    // The load-export manifest of an earlier attempt is removed first, so that no failure path
+    // below leaves a manifest describing files this attempt did not write.
+    LoadExport.clearManifest(spark, runDirectory)
+    val graphEdges: RDD[scholarchain.core.model.GraphEdge] =
+      tables.edges.union(coauthor.graphEdges).persist(StorageLevel.MEMORY_AND_DISK)
+    GraphInvariants.requireUniqueEdgeIds(graphEdges, part)
     val outParts = cfg.spark.outputPartitions
     val unresolvedMentionCount = tables.unresolvedMentions.count()
     val resolutionCount = tables.resolution.count()
@@ -327,8 +360,9 @@ object GraphAnalyticsPipeline {
     val researchersWithMetricsCount = researchersWithMetrics.count()
     val researchersWithoutMetricsCount = researchersWithoutMetrics.count()
 
-    val exported = Vector(
-      Exporter.write(
+    // The six datasets the Phase 7 loaders read: Parquet plus the JSON Lines load export.
+    val loaded: Vector[(ExportedDataset, LoadExportedDataset)] = Vector(
+      Exporter.writeWithLoadExport[GraphNodeRow](
         spark,
         tables.nodes.map(GraphNodeRow.of),
         "graph-nodes",
@@ -336,19 +370,23 @@ object GraphAnalyticsPipeline {
         scholarchain.core.model.GraphNode.SchemaVersion,
         Seq("nodeType"),
         runDirectory,
-        outParts
+        outParts,
+        "nodeId",
+        _.nodeId
       ),
-      Exporter.write(
+      Exporter.writeWithLoadExport[GraphEdgeRow](
         spark,
-        tables.edges.union(coauthor.graphEdges).map(GraphEdgeRow.of),
+        graphEdges.map(GraphEdgeRow.of),
         "graph-edges",
         "graph-edges",
         scholarchain.core.model.GraphEdge.SchemaVersion,
         Seq("edgeType"),
         runDirectory,
-        outParts
+        outParts,
+        "edgeId",
+        _.edgeId
       ),
-      Exporter.write(
+      Exporter.writeWithLoadExport[CoauthorEdgeRow](
         spark,
         coauthorEdges.map(CoauthorEdgeRow.of),
         "coauthor-edges",
@@ -356,9 +394,11 @@ object GraphAnalyticsPipeline {
         scholarchain.core.model.CoauthorEdge.SchemaVersion,
         Seq("windowStartYear", "windowEndYear"),
         runDirectory,
-        outParts
+        outParts,
+        "edgeId",
+        _.edgeId
       ),
-      Exporter.write(
+      Exporter.writeWithLoadExport[SupportingWorkRow](
         spark,
         supportingAttempts.flatMap(_.toOption),
         "supporting-work-ids",
@@ -366,8 +406,38 @@ object GraphAnalyticsPipeline {
         RowSchemas.SupportingWork,
         Seq("windowStartYear", "windowEndYear"),
         runDirectory,
-        outParts
+        outParts,
+        "edgeId|workId",
+        r => s"${r.edgeId}|${r.workId}"
       ),
+      Exporter.writeWithLoadExport[ResearcherMetricsRow](
+        spark,
+        sc.union(perWindow.map { case (_, o) => o.metrics }),
+        "researcher-metrics",
+        "researcher-metrics",
+        scholarchain.core.model.ResearcherMetrics.SchemaVersion,
+        Seq("windowStartYear", "windowEndYear"),
+        runDirectory,
+        outParts,
+        "researcherId|windowStartYear|windowEndYear",
+        r => f"${r.researcherId}|${r.windowStartYear}%06d|${r.windowEndYear}%06d"
+      ),
+      Exporter.writeWithLoadExport[SemanticSummaryRow](
+        spark,
+        summaries.rows,
+        "semantic-summaries",
+        "semantic-summaries",
+        RowSchemas.SemanticSummary,
+        Seq("documentType"),
+        runDirectory,
+        outParts,
+        "chunkId",
+        _.chunkId
+      )
+    )
+    val loadExports = loaded.map(_._2)
+
+    val exported = loaded.map(_._1) ++ Vector(
       Exporter.write(
         spark,
         workIdentity.rows,
@@ -375,16 +445,6 @@ object GraphAnalyticsPipeline {
         "work-identity-links",
         WorkIdentity.SchemaVersion,
         Seq.empty,
-        runDirectory,
-        outParts
-      ),
-      Exporter.write(
-        spark,
-        sc.union(perWindow.map { case (_, o) => o.metrics }),
-        "researcher-metrics",
-        "researcher-metrics",
-        scholarchain.core.model.ResearcherMetrics.SchemaVersion,
-        Seq("windowStartYear", "windowEndYear"),
         runDirectory,
         outParts
       ),
@@ -460,16 +520,6 @@ object GraphAnalyticsPipeline {
       ),
       Exporter.write(
         spark,
-        summaries.rows,
-        "semantic-summaries",
-        "semantic-summaries",
-        RowSchemas.SemanticSummary,
-        Seq("documentType"),
-        runDirectory,
-        outParts
-      ),
-      Exporter.write(
-        spark,
         violations.map(v => IntegrityViolationRow.of(v, runId)),
         "integrity-violations",
         "integrity-violations",
@@ -492,25 +542,35 @@ object GraphAnalyticsPipeline {
 
     // ---- manifests and report ----------------------------------------------------------------
     val byName = exported.map(d => d.name -> d).toMap
+    val loadsByName = loadExports.map(d => d.name -> d).toMap
+    val loadExportManifest = LoadExport.manifest(runId, outParts, loadExports)
     io.writeText(
       io.path(runDirectory, DatasetManifestFile),
-      datasetManifest(manifest, hadoop.runId, er.runId, cfg, exported, checkpointDirectory)
+      datasetManifest(
+        manifest,
+        hadoop.runId,
+        er.runId,
+        cfg,
+        exported,
+        checkpointDirectory,
+        loadExportManifest
+      )
     )
     io.writeText(
       io.path(runDirectory, "load-manifests/neptune.json"),
-      LoadManifests.neptune(runId, cfg, byName)
+      LoadManifests.neptune(runId, cfg, byName, loadsByName)
     )
     io.writeText(
       io.path(runDirectory, "load-manifests/dynamodb.json"),
-      LoadManifests.dynamoDb(runId, cfg, byName)
+      LoadManifests.dynamoDb(runId, cfg, byName, loadsByName)
     )
     io.writeText(
       io.path(runDirectory, "load-manifests/s3-vectors.json"),
-      LoadManifests.s3Vectors(runId, cfg, byName)
+      LoadManifests.s3Vectors(runId, cfg, byName, loadsByName)
     )
     io.writeText(
       io.path(runDirectory, "load-manifests/s3.json"),
-      LoadManifests.s3(runId, cfg, exported, runDirectory, checkpointDirectory)
+      LoadManifests.s3(runId, cfg, exported, loadsByName, runDirectory, checkpointDirectory)
     )
     val windowReports: Vector[WindowReport] = perWindow.map { case (_, o) => o.report }
     val report = RunReport.of(
@@ -546,7 +606,10 @@ object GraphAnalyticsPipeline {
       io.path(runDirectory, "reports/spark-run-report.json"),
       ujson.write(report, indent = 2)
     )
-    RunSummary(runId, runDirectory, exported, report)
+    // Last: the load-export manifest is the commit marker of the load export.
+    io.writeText(LoadExport.manifestPath(runDirectory), loadExportManifest)
+    val _ = graphEdges.unpersist(false)
+    RunSummary(runId, runDirectory, exported, report, loadExports)
   }
 
   private def violationCounts(
@@ -584,7 +647,8 @@ object GraphAnalyticsPipeline {
       erRunId: String,
       cfg: GraphAnalyticsConfig,
       datasets: Vector[ExportedDataset],
-      checkpointDirectory: String
+      checkpointDirectory: String,
+      loadExportManifest: String
   ): String =
     ujson.write(
       ujson.Obj(
@@ -608,9 +672,16 @@ object GraphAnalyticsPipeline {
         "format" -> "Apache Parquet, partitioned as declared per dataset",
         "runDirectoryContents" ->
           ("only the datasets below plus run-manifest.json, graph-analytics-manifest.json, " +
-            "load-manifests/*.json and reports/spark-run-report.json; iterative checkpoints are " +
+            "load-manifests/*.json, reports/spark-run-report.json and the load export under " +
+            "load-exports/ (described by load-exports/_manifest.json); iterative checkpoints are " +
             "scratch and are written outside this directory"),
         "checkpointDirectory" -> checkpointDirectory,
+        "loadExport" -> ujson.Obj(
+          "manifest" -> s"${LoadExport.Directory}/${LoadExport.ManifestFile}",
+          "schemaVersion" -> LoadExport.SchemaVersion,
+          "manifestSha256" -> scholarchain.core.ids.ContentHash.ofText(loadExportManifest),
+          "datasets" -> ujson.Arr.from(LoadExport.Datasets.map(ujson.Str(_)))
+        ),
         "checkpointDirectoryNote" ->
           ("scratch written by the iterative algorithms to truncate their lineage; it is not " +
             "part of the published run, is safe to delete once the run has finished, and is " +

@@ -25,7 +25,7 @@ class ConfigSuite extends munit.FunSuite {
     val cfg = TestConfig.config
     assertEquals(cfg.configVersion, "scholarchain-config-v1")
     assert(cfg.configHash.startsWith("sha256:"))
-    assertEquals(cfg.graph.policyVersion, "coauthor-graph-v1")
+    assertEquals(cfg.graph.policyVersion, "coauthor-graph-v2")
     assertEquals(cfg.spark.metricVersion, "graph-metrics-v1")
     assertEquals(cfg.spark.summaryVersion, "graph-summary-v1")
     assertEquals(

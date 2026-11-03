@@ -9,6 +9,7 @@ import scholarchain.core.ids.{
   EvidenceId,
   GitSha,
   IdOrdering,
+  MetricRecordId,
   QueryId,
   ResearcherId,
   RunId,
@@ -25,7 +26,7 @@ import upickle.implicits.allowUnknownKeys
  * One piece of evidence. `evidenceId` must equal `EvidenceId.of(evidenceType, referenceId,
  * provenance.runId)`. Semantic evidence types (non-deterministic) must reference a chunk;
  * GRAPH_PATH needs a path of at least two nodes; COAUTHOR_EDGE references a coauthor edge ID;
- * PUBLICATION needs a work ID.
+ * METRIC_RECORD references a metric record ID (`MetricRecordId`); PUBLICATION needs a work ID.
  */
 @allowUnknownKeys(false)
 final case class EvidenceItem(
@@ -75,6 +76,8 @@ object EvidenceItem {
         )
       case EvidenceType.CoauthorEdge =>
         c.id(s"$path.referenceId", e.referenceId, CoauthorEdgeId.isValid, "coauthor edge")
+      case EvidenceType.MetricRecord =>
+        c.id(s"$path.referenceId", e.referenceId, MetricRecordId.isValid, "metric record")
       case EvidenceType.Publication =>
         c.check(
           e.workId.isDefined,

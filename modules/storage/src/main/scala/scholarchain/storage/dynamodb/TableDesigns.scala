@@ -1,0 +1,261 @@
+package scholarchain.storage.dynamodb
+
+/** Logical DynamoDB tables. Physical names come from configuration (see the Phase 7 report). */
+sealed abstract class LogicalTable(val name: String) extends Product with Serializable
+object LogicalTable {
+  case object RunLedger extends LogicalTable("RunLedger")
+  case object EntityLinkCache extends LogicalTable("EntityLinkCache")
+  case object QuerySession extends LogicalTable("QuerySession")
+  case object EvidenceBundle extends LogicalTable("EvidenceBundle")
+  case object ArtifactRegistry extends LogicalTable("ArtifactRegistry")
+  case object ResearcherMetricCache extends LogicalTable("ResearcherMetricCache")
+
+  val values: Vector[LogicalTable] = Vector(
+    RunLedger,
+    EntityLinkCache,
+    QuerySession,
+    EvidenceBundle,
+    ArtifactRegistry,
+    ResearcherMetricCache
+  )
+}
+
+final case class KeySchema(partitionKey: String, sortKey: Option[String])
+
+final case class GsiDesign(name: String, keys: KeySchema, projection: String)
+
+/** How an access pattern is served: one GetItem or one bounded Query on a key schema. */
+sealed abstract class AccessOp extends Product with Serializable
+object AccessOp {
+  case object GetItem extends AccessOp
+  final case class Query(index: Option[String], usesSortPrefix: Boolean) extends AccessOp
+}
+
+final case class AccessPattern(id: String, description: String, op: AccessOp)
+
+/**
+ * A table design: keys, indexes, TTL, write discipline, and the access patterns that justify each
+ * key. `immutable` tables accept only `attribute_not_exists` puts (audit records are never
+ * overwritten); `mutableItems` names the sort-key values that may be replaced under optimistic
+ * concurrency.
+ */
+final case class TableDesign(
+    table: LogicalTable,
+    keys: KeySchema,
+    gsis: Vector[GsiDesign],
+    ttlAttribute: Option[String],
+    ttlJustification: Option[String],
+    immutable: Boolean,
+    mutableItems: Vector[String],
+    accessPatterns: Vector[AccessPattern]
+) {
+  def keyFor(index: Option[String]): Option[KeySchema] = index match {
+    case None => Some(keys)
+    case Some(n) => gsis.find(_.name == n).map(_.keys)
+  }
+}
+
+/**
+ * The six table designs. Every key is justified by at least one access pattern, every GSI is used
+ * by at least one pattern, and TTL is set only on QuerySession (genuinely disposable runtime
+ * state). All key attributes are strings; composite sort keys put the selecting component first (a
+ * pattern's `begins_with` prefix is a whole key prefix ending in `#`) and use fixed-width numbers,
+ * so a prefix never matches another run, policy or version. Each pattern names the repository
+ * method that serves it; DynamoSuite proves each one against data of a second run/policy/query that
+ * must not leak into the result.
+ */
+object TableDesigns {
+  val Pk = "pk"
+  val Sk = "sk"
+
+  val RunLedger: TableDesign = TableDesign(
+    LogicalTable.RunLedger,
+    KeySchema("runId", Some("recordKey")),
+    Vector(GsiDesign("byStage", KeySchema("pipelineStage", Some("stageSortKey")), "KEYS_ONLY")),
+    None,
+    None,
+    immutable = false,
+    mutableItems = Vector("HEAD"),
+    accessPatterns = Vector(
+      AccessPattern(
+        "RL1",
+        "get the manifest record of a run (runId, MANIFEST): getManifest",
+        AccessOp.GetItem
+      ),
+      AccessPattern(
+        "RL2",
+        "list the events (begins_with EVENT#) or the load claims (begins_with LOAD#) of one run: " +
+          "events, loadClaims",
+        AccessOp.Query(None, usesSortPrefix = true)
+      ),
+      AccessPattern(
+        "RL3",
+        "read the current status head of a run (runId, HEAD): head",
+        AccessOp.GetItem
+      ),
+      AccessPattern(
+        "RL4",
+        "list run IDs of one pipeline stage (byStage: pipelineStage, stageSortKey=runId; sparse, " +
+          "manifest items only; KEYS_ONLY, so only runId is read): runsOfStage",
+        AccessOp.Query(Some("byStage"), usesSortPrefix = false)
+      ),
+      AccessPattern(
+        "RL5",
+        "get the submission record of one load claim (runId, SUBMIT#<target>#<planHash>): submission",
+        AccessOp.GetItem
+      )
+    )
+  )
+
+  val EntityLinkCache: TableDesign = TableDesign(
+    LogicalTable.EntityLinkCache,
+    KeySchema("sourceId", Some("policyRun")),
+    Vector(GsiDesign("byTarget", KeySchema("targetId", Some("targetSortKey")), "ALL")),
+    None,
+    None,
+    immutable = true,
+    mutableItems = Vector.empty,
+    accessPatterns = Vector(
+      AccessPattern(
+        "EL1",
+        "resolve one author mention under a policy version and ER run " +
+          "(sourceId, policyRun=<policyVersion>#<runId>): get",
+        AccessOp.GetItem
+      ),
+      AccessPattern(
+        "EL2",
+        "list the decisions for a mention under one policy version, one per ER run " +
+          "(begins_with <policyVersion>#): decisionsForMention",
+        AccessOp.Query(None, usesSortPrefix = true)
+      ),
+      AccessPattern(
+        "EL3",
+        "list mentions accepted for a researcher under one policy and run (byTarget: targetId, " +
+          "begins_with <policyVersion>#<runId>#; sparse, ACCEPTED only): acceptedMentions",
+        AccessOp.Query(Some("byTarget"), usesSortPrefix = true)
+      )
+    )
+  )
+
+  val QuerySession: TableDesign = TableDesign(
+    LogicalTable.QuerySession,
+    KeySchema("queryId", Some("recordKey")),
+    Vector.empty,
+    Some("expiresAt"),
+    Some(
+      "runtime session state (plan and answer copies) is disposable after the configured " +
+        "retention; the audit trail lives in EvidenceBundle (no TTL) and the answer hash"
+    ),
+    immutable = true,
+    mutableItems = Vector.empty,
+    accessPatterns = Vector(
+      AccessPattern(
+        "QS1",
+        "get the plan (queryId, PLAN) or the answer (queryId, ANSWER) of one query: getPlan, " +
+          "getAnswer",
+        AccessOp.GetItem
+      )
+    )
+  )
+
+  val EvidenceBundle: TableDesign = TableDesign(
+    LogicalTable.EvidenceBundle,
+    KeySchema("bundleId", Some("recordKey")),
+    Vector(GsiDesign("byQuery", KeySchema("queryId", Some("bundleId")), "KEYS_ONLY")),
+    None,
+    None,
+    immutable = true,
+    mutableItems = Vector.empty,
+    accessPatterns = Vector(
+      AccessPattern(
+        "EB1",
+        "load a whole bundle: GetItem (bundleId, HEADER), then Query begins_with EV# bounded by " +
+          "the header's evidenceCount: get",
+        AccessOp.Query(None, usesSortPrefix = true)
+      ),
+      AccessPattern(
+        "EB2",
+        "get one evidence item of a committed bundle (bundleId, EV#<evidenceId>), after its " +
+          "HEADER: evidenceItem",
+        AccessOp.GetItem
+      ),
+      AccessPattern(
+        "EB3",
+        "find the bundle IDs of a query (byQuery: queryId, bundleId; sparse, header items only; " +
+          "KEYS_ONLY, so only bundleId is read): bundlesForQuery",
+        AccessOp.Query(Some("byQuery"), usesSortPrefix = false)
+      )
+    )
+  )
+
+  val ArtifactRegistry: TableDesign = TableDesign(
+    LogicalTable.ArtifactRegistry,
+    KeySchema("artifactName", Some("version")),
+    Vector(GsiDesign("byRun", KeySchema("runId", Some("artifactVersionKey")), "ALL")),
+    None,
+    None,
+    immutable = true,
+    mutableItems = Vector.empty,
+    accessPatterns = Vector(
+      AccessPattern(
+        "AR1",
+        "get one version of an artifact (artifactName, version), including the Neptune cluster " +
+          "lock (neptune-graph/<cluster>, CURRENT): get",
+        AccessOp.GetItem
+      ),
+      AccessPattern(
+        "AR2",
+        "list versions of an artifact (for example the plans of each graph run loaded into one " +
+          "Neptune cluster): versions",
+        AccessOp.Query(None, usesSortPrefix = false)
+      ),
+      AccessPattern(
+        "AR3",
+        "list artifacts produced by one run (byRun: runId, artifactVersionKey; ALL): byRun",
+        AccessOp.Query(Some("byRun"), usesSortPrefix = false)
+      )
+    )
+  )
+
+  val ResearcherMetricCache: TableDesign = TableDesign(
+    LogicalTable.ResearcherMetricCache,
+    KeySchema(Pk, Some(Sk)),
+    Vector.empty,
+    None,
+    None,
+    immutable = true,
+    mutableItems = Vector.empty,
+    accessPatterns = Vector(
+      AccessPattern(
+        "RM1",
+        "get the metrics of one researcher in one graph run, metric version and window " +
+          "(pk=R#<researcherId>, sk=R#<runId>#M#<metricVersion>#W#<start:4>-<end:4>): metrics",
+        AccessOp.GetItem
+      ),
+      AccessPattern(
+        "RM2",
+        "list one researcher's metric windows for one graph run and metric version, paged " +
+          "(pk=R#<researcherId>, begins_with R#<runId>#M#<metricVersion>#W#): metricWindows",
+        AccessOp.Query(None, usesSortPrefix = true)
+      ),
+      AccessPattern(
+        "RM3",
+        "top-k researchers by one metric in one graph run, window and metric version, exact and " +
+          "precomputed (pk=K#<runId>#<start:4>-<end:4>#<metricVersion>#<METRIC>, " +
+          "sk=<rank:000000>, Limit k): topK",
+        AccessOp.Query(None, usesSortPrefix = false)
+      )
+    )
+  )
+
+  val all: Vector[TableDesign] = Vector(
+    RunLedger,
+    EntityLinkCache,
+    QuerySession,
+    EvidenceBundle,
+    ArtifactRegistry,
+    ResearcherMetricCache
+  )
+
+  def of(t: LogicalTable): TableDesign = all.find(_.table == t).get
+}

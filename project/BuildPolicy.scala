@@ -120,6 +120,32 @@ object BuildPolicy {
     org("org.json")
   )
 
+  /** AWS SDK for Java v2 organization; every module of it must resolve to Versions.awsSdk. */
+  val awsSdkOrg = "software.amazon.awssdk"
+
+  /**
+   * The one HTTP client of the runtime AWS SDK: the synchronous Apache HttpClient 4 client. Chosen
+   * over url-connection-client for its bounded, configurable connection pool (maximum connections,
+   * acquisition timeout, connection time-to-live, idle reaper), which a long-running multi-threaded
+   * service needs. Its jars (apache-client, httpclient 4.5.13, httpcore 4.4.16, commons-codec
+   * 1.17.1, commons-logging 1.2) add about 1.6 MB.
+   */
+  val approvedAwsHttpClient = "apache-client"
+
+  /**
+   * Other SDK HTTP clients: forbidden on runtime classpaths (storage, rag, services) and therefore
+   * in the service image. The SDK service modules pull apache5-client and netty-nio-client at
+   * runtime scope, so storage excludes them on every SDK dependency (build.sbt awsSdkModule).
+   */
+  val otherAwsHttpClients: Set[String] =
+    Set("netty-nio-client", "apache5-client", "url-connection-client", "aws-crt-client")
+
+  /**
+   * AWS SDK modules allowed only in Test scope: named-profile SSO credential resolution for the
+   * opt-in storage integration suite. Deployed services use their ECS task role, never SSO.
+   */
+  val testOnlyLibraries: Seq[Pattern] = Seq(art(awsSdkOrg, "sso"), art(awsSdkOrg, "ssooidc"))
+
   /**
    * The Scala runtime, by origin: the standard library jars (scala-library, scala-reflect) and the
    * Scala 3 library. Scala platform modules such as org.scala-lang.modules:scala-xml are ordinary
@@ -235,6 +261,9 @@ object BuildPolicy {
         }
         if (runtimeModules.contains(p) && isEmrSupplied(m.organization))
           errors += s"$p: runtime module must not declare Hadoop or Spark ($id)"
+        if (testOnlyLibraries.exists(_.matches(m)) && scope != "test")
+          errors +=
+            s"$p: $id is for the opt-in integration suite and must be Test scope, found '$scope'"
       }
     }
     errors.result()
@@ -285,6 +314,39 @@ object BuildPolicy {
       mods.filter(m => isEmrSupplied(m.organization)).map { m =>
         s"$artifact bundles ${m.organization}:${m.name}:${m.revision} (transitively); Hadoop and Spark must stay Provided by EMR and out of service images"
       }
+    }
+
+  /**
+   * Resolved classpaths of the runtime modules (storage, rag, services Runtime, and storage Test)
+   * may carry the AWS SDK, but only as one aligned release (Versions.awsSdk, the BOM guarantee),
+   * with exactly the approved synchronous HTTP client and no other SDK HTTP client, no Netty, and
+   * no AWS SDK v1. Hadoop and Spark are refused here as on every bundled classpath (rule 3).
+   */
+  def checkRuntimeClasspaths(classpaths: Map[String, Seq[ModuleID]]): Seq[String] =
+    classpaths.toSeq.sortBy(_._1).flatMap { case (cp, mods) =>
+      val errors = Seq.newBuilder[String]
+      def id(m: ModuleID) = s"${m.organization}:${m.name}:${m.revision}"
+      val sdk = mods.filter(_.organization == awsSdkOrg)
+      sdk.filter(_.revision != Versions.awsSdk).foreach { m =>
+        errors +=
+          s"$cp resolves ${id(m)}; every AWS SDK module must be Versions.awsSdk ${Versions.awsSdk}"
+      }
+      sdk.filter(m => otherAwsHttpClients(m.name)).foreach { m =>
+        errors +=
+          s"$cp resolves ${id(m)}; the only AWS SDK HTTP client allowed is $approvedAwsHttpClient (exclude it in awsSdkModule)"
+      }
+      if (sdk.nonEmpty && !sdk.exists(_.name == approvedAwsHttpClient))
+        errors += s"$cp has AWS SDK modules but not the approved HTTP client $approvedAwsHttpClient"
+      mods.filter(_.organization == "io.netty").foreach { m =>
+        errors += s"$cp resolves ${id(m)}; Netty must not reach runtime classpaths"
+      }
+      mods.filter(_.organization == "com.amazonaws").foreach { m =>
+        errors += s"$cp resolves AWS SDK v1 ${id(m)}; runtime code uses AWS SDK v2 only"
+      }
+      mods.filter(m => isEmrSupplied(m.organization)).foreach { m =>
+        errors += s"$cp resolves ${id(m)}; Hadoop and Spark must never reach runtime modules"
+      }
+      errors.result()
     }
 
   /**
@@ -412,6 +474,7 @@ object BuildPolicy {
       "slf4jHadoop" -> Versions.slf4jHadoop,
       "logback" -> Versions.logback,
       "munit" -> Versions.munit,
+      "awsSdk" -> Versions.awsSdk,
       "scalafmt" -> Versions.scalafmt,
       "sbt" -> Versions.sbt
     ) ++ Versions.sbtPlugins.toSeq
@@ -549,6 +612,49 @@ object BuildPolicy {
     errors.result()
   }
 
+  /**
+   * Source of truth for the opt-in storage integration suite's variable names (owned by
+   * storage-engineer). The build only reads it; it never writes there.
+   */
+  val storageIntegrationProfile: String =
+    "modules/storage/src/test/scala/scholarchain/storage/integration/IntegrationProfile.scala"
+
+  /** A string literal that is exactly a SCHOLARCHAIN_STORAGE_IT* variable name. */
+  private val StorageItName = "\"(SCHOLARCHAIN_STORAGE_IT[A-Z0-9_]*)\"".r
+
+  /** The SCHOLARCHAIN_STORAGE_IT* names declared as string literals in the given source text. */
+  def declaredStorageIntegrationVars(source: String): Set[String] =
+    StorageItName.findAllMatchIn(source).map(_.group(1)).toSet
+
+  /**
+   * The names the build forwards to the storageIntegration JVM must equal, as a set and without
+   * duplicates, the SCHOLARCHAIN_STORAGE_IT* names declared in storageIntegrationProfile, so a
+   * variable added to (or dropped from) the suite fails `sbt check` until the build forwards it.
+   * Offline: reads one source file, never the environment.
+   */
+  def checkStorageIntegrationEnv(root: File, forwarded: Seq[String]): Seq[String] = {
+    val src = root / storageIntegrationProfile
+    if (!src.exists)
+      Seq(s"$storageIntegrationProfile is missing; cannot verify storageIntegration env forwarding")
+    else {
+      val declared = declaredStorageIntegrationVars(IO.read(src))
+      val fwd = forwarded.toSet
+      val dupes = forwarded.diff(forwarded.distinct).distinct
+      val notForwarded = (declared -- fwd).toSeq.sorted
+      val undeclared = (fwd -- declared).toSeq.sorted
+      (if (declared.isEmpty)
+         Seq(s"$storageIntegrationProfile declares no SCHOLARCHAIN_STORAGE_IT* names")
+       else Nil) ++
+        dupes.map(n => s"storageIntegrationEnv lists $n more than once") ++
+        notForwarded.map(n =>
+          s"$n is declared in $storageIntegrationProfile but not forwarded by storageIntegrationEnv"
+        ) ++
+        undeclared.map(n =>
+          s"storageIntegrationEnv forwards $n, which $storageIntegrationProfile does not declare"
+        )
+    }
+  }
+
   private def entryNames(jar: File): Vector[String] = {
     val zip = new ZipFile(jar)
     try zip.entries().asScala.map(_.getName).toVector
@@ -602,6 +708,86 @@ object BuildPolicy {
       s"${names.size} entries; Scala runtime classes=$runtime, EMR-supplied Scala module " +
         s"classes=$emrModules, all scala/=$scalaPrefixed, scholarchain/shaded/scala/=$shaded, " +
         s"org/apache/spark/=$spark, org/apache/hadoop/=$hadoopClasses"
+    (errors.result(), summary)
+  }
+
+  /** Resource files that the AWS SDK discovers at run time and that the assembly must keep. */
+  def isSdkRegistrationFile(path: String): Boolean =
+    path.startsWith("software/amazon/awssdk/") && path.endsWith("/execution.interceptors")
+
+  private def nonBlankLines(bytes: Array[Byte]): Set[String] =
+    new String(bytes, "UTF-8").split("\r?\n").map(_.trim).filter(l =>
+      l.nonEmpty && !l.startsWith("#")
+    ).toSet
+
+  /** (entry name -> non-blank lines) of every entry selected by `select` in the given jars. */
+  private def textEntries(jars: Seq[File], select: String => Boolean): Map[String, Set[String]] =
+    jars.filter(_.isFile).flatMap { jar =>
+      val zip = new ZipFile(jar)
+      try
+        zip.entries().asScala.filter(e => !e.isDirectory && select(e.getName)).map { e =>
+          val in = zip.getInputStream(e)
+          try e.getName -> nonBlankLines(IO.readBytes(in))
+          finally in.close()
+        }.toVector
+      finally zip.close()
+    }.groupBy(_._1).map { case (k, vs) => k -> vs.flatMap(_._2).toSet }
+
+  val sdkHttpServiceFile = "META-INF/services/software.amazon.awssdk.http.SdkHttpService"
+
+  /**
+   * Inspects the services assembly jar (the service image content). No Hadoop, Spark, or Netty
+   * classes (CLAUDE.md rule 3; one AWS SDK HTTP client); the SDK's ServiceLoader file must name
+   * exactly the approved HTTP client; every META-INF/services file and every AWS SDK
+   * execution.interceptors file found in the runtime classpath jars must be present in the assembly
+   * with all of its lines (no dropped provider or interceptor registrations). Returns (errors,
+   * summary).
+   */
+  def inspectServicesJar(jar: File, runtimeJars: Seq[File]): (Seq[String], String) = {
+    val names = entryNames(jar)
+    def count(prefix: String) = names.count(n => n.startsWith(prefix) && !n.endsWith("/"))
+    val spark = count("org/apache/spark/")
+    val hadoopClasses = count("org/apache/hadoop/")
+    val netty = count("io/netty/") + count("software/amazon/awssdk/http/nio/")
+    val apache5 = count("software/amazon/awssdk/http/apache5/")
+    val urlConn = count("software/amazon/awssdk/http/urlconnection/")
+    val codegen = count("codegen-resources/")
+    def registration(n: String) = isSdkRegistrationFile(n) || n.startsWith("META-INF/services/")
+    val expected = textEntries(runtimeJars, registration)
+    val actual = textEntries(Seq(jar), registration)
+    val errors = Seq.newBuilder[String]
+    if (spark > 0) errors += s"$spark org/apache/spark/ entries (Spark must stay out of services)"
+    if (hadoopClasses > 0)
+      errors += s"$hadoopClasses org/apache/hadoop/ entries (Hadoop must stay out of services)"
+    if (netty > 0) errors += s"$netty Netty or SDK async HTTP client entries"
+    if (apache5 + urlConn > 0)
+      errors +=
+        s"${apache5 + urlConn} entries of an SDK HTTP client other than $approvedAwsHttpClient"
+    if (!names.contains("software/amazon/awssdk/http/apache/ApacheHttpClient.class"))
+      errors += s"the approved SDK HTTP client $approvedAwsHttpClient is missing"
+    actual.get(sdkHttpServiceFile) match {
+      case Some(lines) if lines == Set("software.amazon.awssdk.http.apache.ApacheSdkHttpService") =>
+        ()
+      case other =>
+        errors +=
+          s"$sdkHttpServiceFile must list only ApacheSdkHttpService, found ${other.getOrElse(Set.empty).toSeq.sorted.mkString(", ")}"
+    }
+    if (!expected.keys.exists(_.startsWith("META-INF/services/software.amazon.awssdk.")))
+      errors += "no AWS SDK ServiceLoader registrations on the runtime classpath; cannot verify"
+    expected.toSeq.sortBy(_._1).foreach { case (path, lines) =>
+      actual.get(path) match {
+        case None => errors += s"$path is on the runtime classpath but missing from the assembly"
+        case Some(got) if !lines.subsetOf(got) =>
+          errors += s"$path lost registrations: ${(lines -- got).toSeq.sorted.mkString(", ")}"
+        case _ => ()
+      }
+    }
+    val interceptors = expected.keys.count(isSdkRegistrationFile)
+    val summary =
+      s"${names.size} entries; org/apache/spark/=$spark, org/apache/hadoop/=$hadoopClasses, " +
+        s"netty/async=$netty, other SDK HTTP clients=${apache5 + urlConn}, " +
+        s"codegen-resources/=$codegen, execution.interceptors files kept=$interceptors, " +
+        s"META-INF/services files kept=${expected.size - interceptors}"
     (errors.result(), summary)
   }
 }

@@ -4,8 +4,9 @@
 # evaluated values.
 #
 # Environment-specific values must be ${SCHOLARCHAIN_...} placeholders; literals are rejected for
-# application.*, storage.*, neptune.endpoint, s3Vectors.vectorBucket, models.*, and
-# hadoop.inputRoot, hadoop.outputRoot, hadoop.dblpDtdDirectory.
+# application.*, storage.*, neptune.endpoint, neptune.readerEndpoint, neptune.bulkLoadRoleArn,
+# s3Vectors.vectorBucket, dynamodb.tables.*, models.*, and hadoop.inputRoot, hadoop.outputRoot,
+# hadoop.dblpDtdDirectory.
 configVersion: "scholarchain-config-v1"
 
 application:
@@ -18,20 +19,65 @@ storage:
   curatedBucket: "${SCHOLARCHAIN_CURATED_BUCKET}"
   graphBucket: "${SCHOLARCHAIN_GRAPH_BUCKET}"
   ragBucket: "${SCHOLARCHAIN_RAG_BUCKET}"
+  reportsBucket: "${SCHOLARCHAIN_REPORTS_BUCKET}"
+  logsBucket: "${SCHOLARCHAIN_LOGS_BUCKET}"
 
 neptune:
   endpoint: "${SCHOLARCHAIN_NEPTUNE_ENDPOINT}"
+  readerEndpoint: "${SCHOLARCHAIN_NEPTUNE_READER_ENDPOINT}"
   port: 8182
   queryTimeoutMs: 5000
+  bulkLoadRoleArn: "${SCHOLARCHAIN_NEPTUNE_BULK_LOAD_ROLE_ARN}"
+  # One of LOW, MEDIUM, HIGH, OVERSUBSCRIBE (Neptune bulk loader parallelism).
+  loadParallelism: "MEDIUM"
 
 s3Vectors:
   vectorBucket: "${SCHOLARCHAIN_VECTOR_BUCKET}"
+  # Bound to the embedding model; a change needs new versioned index names.
+  dimension: 1024
+  # One of cosine, euclidean.
+  distanceMetric: "cosine"
+  putBatchSize: 500
+  maxTopK: 100
   indexes:
     researchers: "researcher-profile-v1"
     communities: "collaboration-community-v1"
     abstracts: "paper-abstract-v1"
     paths: "collaboration-path-v1"
     topicInstitutions: "topic-institution-summary-v1"
+
+dynamodb:
+  # Exactly these six logical tables; physical names are environment-specific.
+  tables:
+    runLedger: "${SCHOLARCHAIN_DDB_RUN_LEDGER_TABLE}"
+    entityLinkCache: "${SCHOLARCHAIN_DDB_ENTITY_LINK_CACHE_TABLE}"
+    querySession: "${SCHOLARCHAIN_DDB_QUERY_SESSION_TABLE}"
+    evidenceBundle: "${SCHOLARCHAIN_DDB_EVIDENCE_BUNDLE_TABLE}"
+    artifactRegistry: "${SCHOLARCHAIN_DDB_ARTIFACT_REGISTRY_TABLE}"
+    researcherMetricCache: "${SCHOLARCHAIN_DDB_RESEARCHER_METRIC_CACHE_TABLE}"
+  querySessionTtlSeconds: 86400
+
+storageRuntime:
+  retry:
+    maxAttempts: 5
+    baseDelayMs: 100
+    maxDelayMs: 5000
+    maxElapsedMs: 60000
+  load:
+    maxRecords: 100000
+  neptune:
+    csvRowsPerFile: 100000
+  metrics:
+    rankingDepth: 100
+  # Storage HTTP client pool and SDK call bounds; every key is required.
+  http:
+    maxConnections: 50
+    connectionTimeoutMs: 2000
+    socketTimeoutMs: 30000
+    connectionAcquisitionTimeoutMs: 10000
+    connectionTimeToLiveMs: 600000
+    apiCallTimeoutMs: 60000
+    apiCallAttemptTimeoutMs: 20000
 
 entityResolution:
   policyVersion: "er-v1"
@@ -41,7 +87,7 @@ entityResolution:
   llmBandMax: 0.93
 
 graph:
-  policyVersion: "coauthor-graph-v1"
+  policyVersion: "coauthor-graph-v2"
   windows: ["2015-2026", "2020-2026"]
   maxRepresentativeWorkIds: 20
   bridge:

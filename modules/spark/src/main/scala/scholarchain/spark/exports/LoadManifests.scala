@@ -40,14 +40,40 @@ object LoadManifests {
       "the edge store can therefore exceed distinctCoauthorCount from the metric store for the " +
       "same researcher and window, and must say which store it came from."
 
-  private def datasetEntry(d: ExportedDataset): ujson.Obj =
+  /**
+   * One dataset entry. A dataset with a load export names it as the copy to load (`loadFrom`) and
+   * keeps its Parquet export as a labeled analytical copy; a dataset without one says so with a
+   * null `loadExport` and `loadFrom: parquet`.
+   */
+  private def datasetEntry(d: ExportedDataset, load: Option[LoadExportedDataset]): ujson.Obj =
     ujson.Obj(
       "name" -> d.name,
-      "path" -> d.relativePath,
-      "format" -> d.format,
       "schemaVersion" -> d.schemaVersion,
-      "partitionColumns" -> ujson.Arr.from(d.partitionColumns.map(ujson.Str(_))),
-      "recordCount" -> ujson.Num(d.recordCount.toDouble)
+      "recordCount" -> ujson.Num(d.recordCount.toDouble),
+      "loadFrom" -> (if (load.isDefined) "loadExport" else "parquet"),
+      "loadExport" -> load.fold[ujson.Value](ujson.Null) { l =>
+        ujson.Obj(
+          "format" -> LoadExport.Format,
+          "schemaVersion" -> LoadExport.SchemaVersion,
+          "path" -> l.relativePath,
+          "manifest" -> s"${LoadExport.Directory}/${LoadExport.ManifestFile}",
+          "recordCount" -> ujson.Num(l.recordCount.toDouble),
+          "fileCount" -> ujson.Num(l.files.size.toDouble),
+          "note" ->
+            ("gzip JSON Lines, one record per line, every field present (partition columns " +
+              "included); file paths, record counts and SHA-256 hashes are in the manifest")
+        )
+      },
+      "parquet" -> ujson.Obj(
+        "format" -> d.format,
+        "path" -> d.relativePath,
+        "partitionColumns" -> ujson.Arr.from(d.partitionColumns.map(ujson.Str(_))),
+        "recordCount" -> ujson.Num(d.recordCount.toDouble),
+        "note" ->
+          (if (load.isDefined)
+             "analytical copy of the same records; partition columns live in the directory names"
+           else "the only export of this dataset")
+      )
     )
 
   private def header(
@@ -71,10 +97,11 @@ object LoadManifests {
   def neptune(
       runId: String,
       cfg: GraphAnalyticsConfig,
-      datasets: Map[String, ExportedDataset]
+      datasets: Map[String, ExportedDataset],
+      loads: Map[String, LoadExportedDataset]
   ): String = {
     def entry(name: String): ujson.Value =
-      datasets.get(name).map(datasetEntry).getOrElse(ujson.Null)
+      datasets.get(name).map(d => datasetEntry(d, loads.get(name))).getOrElse(ujson.Null)
     val doc = ujson.Obj.from(
       header("neptune", runId, cfg) ++ Vector(
         "vertices" -> ujson.Arr(
@@ -97,7 +124,12 @@ object LoadManifests {
             "propertyColumn" -> "properties",
             "note" ->
               ("COAUTHORED_WITH rows are undirected and already canonical " +
-                "(fromId < toId); the loader must not create a second reversed edge"),
+                "(fromId < toId); the loader must not create a second reversed edge. There is " +
+                "one COAUTHORED_WITH row per window edge, and its sourceEvidence is the " +
+                "representative work IDs plus the window-scoped coauthor edge ID (also its " +
+                "coauthorEdgeId property), which is what makes the edge ID window-scoped; a " +
+                "loader that resolves evidence to Work vertices selects the work IDs. Edge IDs " +
+                "are unique across the whole dataset (checked by this stage before export)"),
             "windowGraphExclusion" -> WindowGraphExclusionRule
           ),
           ujson.Obj(
@@ -127,10 +159,11 @@ object LoadManifests {
   def dynamoDb(
       runId: String,
       cfg: GraphAnalyticsConfig,
-      datasets: Map[String, ExportedDataset]
+      datasets: Map[String, ExportedDataset],
+      loads: Map[String, LoadExportedDataset]
   ): String = {
     def entry(name: String): ujson.Value =
-      datasets.get(name).map(datasetEntry).getOrElse(ujson.Null)
+      datasets.get(name).map(d => datasetEntry(d, loads.get(name))).getOrElse(ujson.Null)
     val doc = ujson.Obj.from(
       header("dynamodb", runId, cfg) ++ Vector(
         "items" -> ujson.Arr(
@@ -176,10 +209,11 @@ object LoadManifests {
   def s3Vectors(
       runId: String,
       cfg: GraphAnalyticsConfig,
-      datasets: Map[String, ExportedDataset]
+      datasets: Map[String, ExportedDataset],
+      loads: Map[String, LoadExportedDataset]
   ): String = {
     def entry(name: String): ujson.Value =
-      datasets.get(name).map(datasetEntry).getOrElse(ujson.Null)
+      datasets.get(name).map(d => datasetEntry(d, loads.get(name))).getOrElse(ujson.Null)
     val doc = ujson.Obj.from(
       header("s3-vectors", runId, cfg) ++ Vector(
         "textUnits" -> ujson.Obj(
@@ -224,17 +258,21 @@ object LoadManifests {
       runId: String,
       cfg: GraphAnalyticsConfig,
       datasets: Vector[ExportedDataset],
+      loads: Map[String, LoadExportedDataset],
       runDirectory: String,
       checkpointDirectory: String
   ): String = {
     val doc = ujson.Obj.from(
       header("s3", runId, cfg) ++ Vector(
         "runDirectory" -> ujson.Str(runDirectory),
-        "datasets" -> ujson.Arr.from(datasets.sortBy(_.name).map(datasetEntry)),
+        "datasets" -> ujson.Arr.from(
+          datasets.sortBy(_.name).map(d => datasetEntry(d, loads.get(d.name)))
+        ),
         "documents" -> ujson.Arr.from(
           Vector(
             "run-manifest.json",
             "graph-analytics-manifest.json",
+            s"${LoadExport.Directory}/${LoadExport.ManifestFile}",
             "reports/spark-run-report.json",
             "load-manifests/neptune.json",
             "load-manifests/dynamodb.json",
@@ -252,7 +290,10 @@ object LoadManifests {
         ),
         "invariants" -> ujson.Arr(
           ujson.Str("the run directory is content-addressed by its run ID and is immutable"),
-          ujson.Str("every dataset is Parquet with the partition columns listed above"),
+          ujson.Str("every dataset is Parquet with the partition columns listed above; the " +
+            "datasets with a loadExport entry are also written as gzip JSON Lines under " +
+            "load-exports/, described with per-file record counts and SHA-256 hashes by " +
+            "load-exports/_manifest.json, which is written last and marks the export complete"),
           ujson.Str("the run directory contains only the datasets and documents listed above " +
             "(a local filesystem additionally writes its own hidden .crc checksum sidecars); " +
             "scratch (checkpoints) lives outside it, at the path named under `scratch`")

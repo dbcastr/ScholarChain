@@ -60,7 +60,7 @@ object Fixtures {
     sourceRecordIds = Vector(WorkId1, WorkId2),
     runId = Run,
     producer = "spark.coauthor-graph",
-    producerVersion = "coauthor-graph-v1",
+    producerVersion = "coauthor-graph-v2",
     contentHash = None
   )
 
@@ -153,7 +153,7 @@ object Fixtures {
   )
 
   val EdgeId: String =
-    right(CoauthorEdgeId.of(ResearcherA, ResearcherB, 2015, 2026, "coauthor-graph-v1"))
+    right(CoauthorEdgeId.of(ResearcherA, ResearcherB, 2015, 2026, "coauthor-graph-v2"))
 
   val Edge: CoauthorEdge = CoauthorEdge(
     schemaVersion = CoauthorEdge.SchemaVersion,
@@ -162,7 +162,7 @@ object Fixtures {
     researcherB = ResearcherB,
     windowStartYear = 2015,
     windowEndYear = 2026,
-    policyVersion = "coauthor-graph-v1",
+    policyVersion = "coauthor-graph-v2",
     jointPublicationCount = 2,
     firstCollaborationYear = 2021,
     lastCollaborationYear = 2022,
@@ -269,7 +269,7 @@ object Fixtures {
   }
 
   val MetricEvidence: EvidenceItem = {
-    val ref = "metrics/" + ResearcherA + "/2015-2026"
+    val ref = right(Metrics.metricRecordId)
     EvidenceItem(
       schemaVersion = EvidenceItem.SchemaVersion,
       evidenceId = right(EvidenceId.of(EvidenceType.MetricRecord, ref, Run)),

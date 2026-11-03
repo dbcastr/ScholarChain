@@ -16,9 +16,9 @@ import scholarchain.core.ids.ContentHash
  *      replaced by that environment variable. A referenced variable that is unset or empty is an
  *      error; there are no placeholder defaults.
  *   3. Nothing else overrides a value: no system properties, no implicit environment overrides.
- * Environment-specific keys (buckets, endpoints, Region, account ID, environment name, model IDs)
- * must be written as placeholders; a literal value for such a key is rejected by the typed section
- * readers.
+ * Environment-specific keys (buckets, endpoints, DynamoDB table names, IAM role ARNs, Region,
+ * account ID, environment name, model IDs) must be written as placeholders; a literal value for
+ * such a key is rejected by the typed section readers.
  */
 object ConfigLoader {
   val ConfigFileEnvVar = "SCHOLARCHAIN_CONFIG_FILE"

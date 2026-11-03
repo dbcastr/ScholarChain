@@ -16,8 +16,16 @@ configVersion: "scholarchain-config-v1"
 
 graph:
   # Version of the graph construction policy. It is hashed into every coauthor edge ID and graph
-  # edge ID, so changing it mints new edge identities and requires a new label.
-  policyVersion: "coauthor-graph-v1"
+  # edge ID, so changing it mints new edge identities and requires a new label. The code reads the
+  # label only from here; it has no default and no built-in value.
+  # Label history (a change to any rule that produces an edge ID needs a new label):
+  #   coauthor-graph-v1  COAUTHORED_WITH graph-edge sourceEvidence = the representative work IDs.
+  #                      Two windows with the same representative works minted one graph-edge ID.
+  #   coauthor-graph-v2  COAUTHORED_WITH graph-edge sourceEvidence = the representative work IDs
+  #                      plus the window-scoped coauthorEdgeId, so every window edge has its own
+  #                      graph-edge ID (CoauthorGraph.graphEdgeEvidence). Pair law, windows,
+  #                      weights and the CoauthorEdge record are otherwise unchanged from v1.
+  policyVersion: "coauthor-graph-v2"
   # Analysis windows, inclusive, as YYYY-YYYY. Ordered by start year, then end year, by the job.
   #   1936-2026  the full dblp year range of the samples (hadoop.dblp.yearStart..yearEnd)
   #   2003-2014  and
