@@ -49,7 +49,10 @@ class WireContractSuite extends munit.FunSuite {
   frozen(EvidenceBundle.SchemaVersion, Bundle)
   frozen(QueryPlan.SchemaVersion, Plan)
   frozen(AnswerResponse.SchemaVersion, Answer)
+  frozenAs("answer-response-v1-abstained-no-model", AbstainedAnswer)
   frozen(RunManifest.SchemaVersion, Manifest)
+  frozen(QueryAuditRecord.SchemaVersion, Audit)
+  frozenAs("query-audit-v1-abstained", AbstainedAudit)
 
   private val workJson = TestResources.text("/scholarchain/core/wire/work-v2.json")
   private val workV1Json = TestResources.text("/scholarchain/core/wire/work-v1.json")
@@ -79,6 +82,9 @@ class WireContractSuite extends munit.FunSuite {
   test("None is written as an explicit null") {
     assert(workJson.contains("\"venueId\":null"))
     assert(workJson.contains("\"abstractTextRef\":null"))
+    val audit = TestResources.text("/scholarchain/core/wire/query-audit-v1-abstained.json")
+    assert(audit.contains("\"inputTokens\":null,\"outputTokens\":null"), audit)
+    assert(audit.contains("\"modelIds\":[],\"modelAttempts\":[]"), audit)
   }
 
   test("an absent optional key is rejected: nullability is explicit") {
@@ -281,6 +287,14 @@ class WireContractSuite extends munit.FunSuite {
       Vector("VERIFIED", "PARTIALLY_SUPPORTED", "UNSUPPORTED", "CONFLICTING")
     )
     assertEquals(
+      IdentityOutcomeStatus.values.map(_.wire),
+      Vector("RESOLVED", "AMBIGUOUS", "LOW_CONFIDENCE", "NOT_FOUND", "LOOKUP_FAILED")
+    )
+    assertEquals(
+      ModelAttemptOutcome.values.map(_.wire),
+      Vector("VALID", "INVALID_OUTPUT", "MODEL_FAILURE")
+    )
+    assertEquals(
       GraphNodeType.values.map(_.wire),
       Vector(
         "Researcher",
@@ -327,7 +341,8 @@ class WireContractSuite extends munit.FunSuite {
       EvidenceBundle.SupportedSchemaVersions -> "evidence-bundle-v1",
       QueryPlan.SupportedSchemaVersions -> "query-plan-v1",
       AnswerResponse.SupportedSchemaVersions -> "answer-response-v1",
-      RunManifest.SupportedSchemaVersions -> "run-manifest-v1"
+      RunManifest.SupportedSchemaVersions -> "run-manifest-v1",
+      QueryAuditRecord.SupportedSchemaVersions -> "query-audit-v1"
     )
     declared.foreach { case (set, v) => assertEquals(set, Set(v)) }
   }

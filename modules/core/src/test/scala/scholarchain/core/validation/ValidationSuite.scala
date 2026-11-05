@@ -173,6 +173,41 @@ class ValidationSuite extends munit.FunSuite {
     assertRejects(Answer.copy(provenance = p.copy(answerHash = "abc")), MissingProvenance)
   }
 
+  test("answer provenance: empty modelIds only for an answer that abstained without a model") {
+    val modelIdsViolations = (a: AnswerResponse) =>
+      Validator.validate(a).filter(_.path == "provenance.modelIds").map(_.code)
+    // Newly allowed: abstained, no claims, no model called.
+    assertEquals(codes(AbstainedAnswer), Vector.empty)
+    assert(AbstainedAnswer.abstained && AbstainedAnswer.claims.isEmpty)
+    assertEquals(AbstainedAnswer.provenance.modelIds, Vector.empty)
+    // Still rejected: a non-abstaining answer without model IDs.
+    val nonAbstaining = Answer.copy(provenance = Answer.provenance.copy(modelIds = Vector.empty))
+    assertEquals(modelIdsViolations(nonAbstaining), Vector(MissingProvenance))
+    assertEquals(
+      modelIdsViolations(AbstainedAnswer.copy(abstained = false, claims = Vector(Claim))),
+      Vector(MissingProvenance)
+    )
+    // Still rejected: an abstained answer that carries claims (claims are model output).
+    val unsupported = Claim.copy(
+      verificationStatus = VerificationStatus.Unsupported,
+      evidenceIds = Vector.empty,
+      uncertainty = Some("Not supported by the evidence.")
+    )
+    assertEquals(
+      modelIdsViolations(AbstainedAnswer.copy(claims = Vector(unsupported))),
+      Vector(MissingProvenance)
+    )
+    // Unchanged: an abstained answer may name the models it called; blank IDs are rejected.
+    val withModel = AbstainedAnswer.provenance.copy(modelIds = Vector("example-synthesis-model"))
+    assertEquals(codes(AbstainedAnswer.copy(provenance = withModel)), Vector.empty)
+    assertEquals(
+      modelIdsViolations(
+        AbstainedAnswer.copy(provenance = withModel.copy(modelIds = Vector(" ")))
+      ),
+      Vector(MissingProvenance)
+    )
+  }
+
   // ---- confidence ---------------------------------------------------------------------------
 
   test("confidence outside [0, 1] is rejected") {

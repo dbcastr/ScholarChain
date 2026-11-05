@@ -343,7 +343,12 @@ object AnswerClaim {
     }
 }
 
-/** Audit provenance of one answer: which graph run, planner, prompts, and models produced it. */
+/**
+ * Audit provenance of one answer: which graph run, planner, prompts, and models produced it.
+ * `modelIds` names every model called for the answer. It may be empty only for an answer that
+ * abstained without calling any model, which therefore has no claims (claims are model output);
+ * every other answer names at least one model.
+ */
 @allowUnknownKeys(false)
 final case class AnswerProvenance(
     graphRunId: String,
@@ -356,7 +361,17 @@ final case class AnswerProvenance(
 object AnswerProvenance {
   implicit val rw: ReadWriter[AnswerProvenance] = macroRW
 
-  def check(c: Checks, path: String, p: AnswerProvenance): Unit =
+  /**
+   * `abstained` and `hasClaims` describe the answer that carries `p`; they decide whether an empty
+   * `modelIds` is allowed (abstained, no claims) or missing provenance.
+   */
+  def check(
+      c: Checks,
+      path: String,
+      p: AnswerProvenance,
+      abstained: Boolean,
+      hasClaims: Boolean
+  ): Unit =
     if (p == null) c.fail(path, ViolationCode.MissingProvenance, "provenance is missing")
     else {
       c.check(
@@ -378,10 +393,16 @@ object AnswerProvenance {
         "prompt versions are required version labels"
       )
       c.check(
-        p.modelIds.nonEmpty && p.modelIds.forall(_.trim.nonEmpty),
+        p.modelIds.forall(_.trim.nonEmpty),
         s"$path.modelIds",
         ViolationCode.MissingProvenance,
-        "model IDs are required"
+        "model IDs must not be blank"
+      )
+      c.check(
+        p.modelIds.nonEmpty || (abstained && !hasClaims),
+        s"$path.modelIds",
+        ViolationCode.MissingProvenance,
+        "model IDs are required unless the answer abstained without calling a model (no claims)"
       )
       c.check(
         ContentHash.isValid(p.answerHash),
@@ -440,7 +461,7 @@ object AnswerResponse {
             )
           }
         }
-        AnswerProvenance.check(c, "provenance", r.provenance)
+        AnswerProvenance.check(c, "provenance", r.provenance, r.abstained, r.claims.nonEmpty)
       }
     }
 }

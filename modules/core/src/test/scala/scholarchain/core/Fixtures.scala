@@ -378,6 +378,110 @@ object Fixtures {
     )
   )
 
+  /** An answer that abstained without calling any model: no claims, no model IDs. */
+  val AbstainedAnswer: AnswerResponse = Answer.copy(
+    abstained = true,
+    summary = "The name 'Wei Zhang' matches several researchers; no answer was produced.",
+    claims = Vector.empty,
+    provenance = Answer.provenance.copy(
+      promptVersions = Vector("abstention-v1"),
+      modelIds = Vector.empty,
+      answerHash = ContentHash.ofText("abstained answer")
+    )
+  )
+
+  // ---- query audit (query-audit-v1) -----------------------------------------------------------
+
+  /** The plan the audit fixture was produced from: rule-based (no planner model). */
+  val AuditPlan: QueryPlan = Plan.copy(modelId = None, promptVersion = None)
+
+  val SynthesisModel = "example-synthesis-model"
+
+  val OmittedEvidenceId: String = right(EvidenceId.of(EvidenceType.CoauthorEdge, EdgeId, Run))
+
+  val Audit: QueryAuditRecord = QueryAuditRecord(
+    schemaVersion = QueryAuditRecord.SchemaVersion,
+    queryId = QueryId1,
+    questionHash = Plan.questionHash,
+    plannerVersion = "query-planner-v1",
+    operations = Plan.operations,
+    resolvedResearcherIds = Vector(ResearcherA),
+    identityOutcomes = Vector(
+      IdentityOutcome("Ilsa Varnquist", IdentityOutcomeStatus.Resolved, Some(ResearcherA))
+    ),
+    evidenceBundleId = Bundle.bundleId,
+    graphEvidenceIds = Vector(MetricEvidence.evidenceId),
+    semanticEvidenceIds = Vector(ProfileEvidence.evidenceId),
+    omittedEvidenceIds = Vector(OmittedEvidenceId),
+    metricVersions = Vector("collaboration-metrics-v1"),
+    graphRunId = Run,
+    graphPolicyVersion = "coauthor-graph-v2",
+    promptVersions = Answer.provenance.promptVersions,
+    schemaVersions =
+      Vector("query-plan-v1", "evidence-bundle-v1", "answer-response-v1", "query-audit-v1"),
+    stageVersions = Vector(
+      "query-planner-v1",
+      "researcher-resolver-v1",
+      "evidence-builder-v1",
+      "claim-verification-v1"
+    ),
+    modelIds = Vector(SynthesisModel),
+    modelAttempts = Vector(
+      ModelAttempt(
+        SynthesisModel,
+        1,
+        ModelAttemptOutcome.InvalidOutput,
+        Some(1200),
+        Some(80),
+        900L
+      ),
+      ModelAttempt(SynthesisModel, 2, ModelAttemptOutcome.Valid, Some(1250), Some(140), 1100L)
+    ),
+    inputTokens = Some(2450L),
+    outputTokens = Some(220L),
+    inputTokenEstimate = Some(1180),
+    stageTimings = Vector(
+      StageTiming("plan", 3L),
+      StageTiming("resolve", 12L),
+      StageTiming("answer-synthesis", 2001L),
+      StageTiming("audit", 15L)
+    ),
+    latencyMs = 2041L,
+    verification = Vector(ClaimVerification("claim-1", VerificationStatus.Verified)),
+    abstained = false,
+    answerHash = Answer.provenance.answerHash,
+    issues = Vector(
+      StageIssue(
+        "semantic-context-agent-v1",
+        "SEMANTIC_CONTEXT_TRUNCATED",
+        "2 semantic hits dropped by the context budget"
+      )
+    ),
+    recordedAt = "2026-11-03T16:52:00.125Z"
+  )
+
+  /**
+   * The audit of [[AbstainedAnswer]]: an ambiguous name, no model called, no claims, and token
+   * totals null.
+   */
+  val AbstainedAudit: QueryAuditRecord = Audit.copy(
+    resolvedResearcherIds = Vector.empty,
+    identityOutcomes = Vector(IdentityOutcome("Wei Zhang", IdentityOutcomeStatus.Ambiguous, None)),
+    promptVersions = AbstainedAnswer.provenance.promptVersions,
+    modelIds = Vector.empty,
+    modelAttempts = Vector.empty,
+    inputTokens = None,
+    outputTokens = None,
+    inputTokenEstimate = None,
+    stageTimings = Vector(StageTiming("plan", 2L), StageTiming("resolve", 9L)),
+    latencyMs = 14L,
+    verification = Vector.empty,
+    abstained = true,
+    answerHash = AbstainedAnswer.provenance.answerHash,
+    issues = Vector.empty,
+    recordedAt = "2026-11-03T16:53:07Z"
+  )
+
   // ---- ingestion-stage contracts (promoted from the Phase 04 hadoop drafts) -----------------
 
   val DblpSnapshot: SourceSnapshot = SourceSnapshot(SourceType.Dblp, "2026-10-03")

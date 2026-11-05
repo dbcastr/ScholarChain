@@ -171,6 +171,26 @@ class ConfigSuite extends munit.FunSuite {
     assertEquals(es.map(_.path), Vector("neptune.port"))
   }
 
+  test("operations.maxWorkflowRetries is within 0..3; anything else is an error at that path") {
+    assertEquals((OperationsConfig.MinWorkflowRetries, OperationsConfig.MaxWorkflowRetries), (0, 3))
+    val original = "  maxWorkflowRetries: 2\n"
+    assertEquals(exampleText.split(original, -1).length, 2, "the example has exactly one such line")
+    def withValue(v: String): ConfigDocument =
+      doc(exampleText.replace(original, s"  maxWorkflowRetries: $v\n"))
+    Seq(0, 3).foreach { v =>
+      val o = OperationsConfig.from(withValue(v.toString)).fold(es => fail(es.toString), identity)
+      assertEquals(o, OperationsConfig(15000, v, 8))
+      val whole = ScholarChainConfig.from(withValue(v.toString))
+      assertEquals(whole.map(_.operations.maxWorkflowRetries), Right(v))
+    }
+    Seq("4", "-1", "1000").foreach { v =>
+      val es = OperationsConfig.from(withValue(v)).fold(identity, o => fail(s"$v accepted: $o"))
+      assertEquals(es, Vector(ConfigError("operations.maxWorkflowRetries", "must be within 0..3")))
+      val whole = ScholarChainConfig.from(withValue(v)).fold(identity, _ => fail(s"$v accepted"))
+      assertEquals(whole.map(_.path), Vector("operations.maxWorkflowRetries"))
+    }
+  }
+
   test("entity-resolution thresholds must be ordered and within [0, 1]") {
     val inverted = exampleText.replace("rejectThreshold: 0.35", "rejectThreshold: 0.95")
     assert(EntityResolutionConfig.from(doc(inverted)).isLeft)

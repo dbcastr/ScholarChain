@@ -33,6 +33,24 @@ object RejectCode {
 
   /** A metadata refresh found no stored vector under the key (it must be embedded instead). */
   val VectorMissing = "VECTOR_MISSING"
+
+  /** An ER record or decision was produced under another ER policy version than the load's. */
+  val PolicyMismatch = "POLICY_MISMATCH"
+
+  /** A researcher has an assignment decision that is not ACCEPTED (it is not name-indexed). */
+  val NotAccepted = "NOT_ACCEPTED"
+
+  /** A researcher's assignment decisions do not cover all of its mentions (or there are none). */
+  val DecisionsIncomplete = "DECISIONS_INCOMPLETE"
+
+  /** A name has no `name-key-v1` key, or its key exceeds the index's key bound (not indexed). */
+  val NameKeyUnavailable = "NAME_KEY_UNAVAILABLE"
+
+  /**
+   * A researcher or row excluded from the name index has name keys but no name marker could be
+   * built for it (no readable source provenance, or the marker does not validate).
+   */
+  val MarkerUnavailable = "MARKER_UNAVAILABLE"
 }
 
 /**

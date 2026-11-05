@@ -1,7 +1,14 @@
 package scholarchain.storage.loaders
 
 import scholarchain.core.config.StorageRuntimeConfig
-import scholarchain.core.ids.{ContentHash, IdOrdering, MetricRecordId, ResearcherId, RunId}
+import scholarchain.core.ids.{
+  ContentHash,
+  IdOrdering,
+  MetricRecordId,
+  ResearcherId,
+  RunId,
+  VersionLabel
+}
 import scholarchain.core.json.CoreJson
 import scholarchain.core.model.{CollaborationMetric, ResearcherMetrics, TimeWindow}
 import scholarchain.storage.common.{RejectCode, RejectedRecord, Retrier, StorageError}
@@ -331,6 +338,19 @@ final class MetricsLoader(store: DynamoStore, retrier: Retrier) {
  */
 final case class MetricWindowPage(metrics: Vector[ResearcherMetrics], next: Option[String])
 
+/**
+ * One stored metric item with its export-only columns: the `core` record, the size of its community
+ * (Spark's `communitySize`; set exactly when `metrics.communityId` is), the graph policy version of
+ * the graph run, and the item's `metricRecordId` (the `referenceId` of METRIC_RECORD evidence). The
+ * graph run is `metrics.provenance.runId`.
+ */
+final case class StoredResearcherMetrics(
+    metrics: ResearcherMetrics,
+    communitySize: Option[Long],
+    graphPolicyVersion: String,
+    metricRecordId: String
+)
+
 /** Runtime reads of ResearcherMetricCache (point lookup, windows of one run, top-k ranking). */
 final class MetricsReader(store: DynamoStore, retrier: Retrier, maxK: Int) {
   private val T = LogicalTable.ResearcherMetricCache
@@ -373,13 +393,12 @@ final class MetricsReader(store: DynamoStore, retrier: Retrier, maxK: Int) {
       }
     } yield m
 
-  /** RM1: the metrics of one researcher in one graph run, metric version and window. */
-  def metrics(
+  private def metricItem(
       researcherId: String,
       w: TimeWindow,
       metricVersion: String,
       graphRunId: String
-  ): Either[StorageError, Option[ResearcherMetrics]] =
+  ): Either[StorageError, Option[Item.Item]] =
     retrier
       .run(_ =>
         store.getItem(
@@ -391,9 +410,59 @@ final class MetricsReader(store: DynamoStore, retrier: Retrier, maxK: Int) {
         )
       )
       .result
-      .flatMap {
+
+  /** RM1: the metrics of one researcher in one graph run, metric version and window. */
+  def metrics(
+      researcherId: String,
+      w: TimeWindow,
+      metricVersion: String,
+      graphRunId: String
+  ): Either[StorageError, Option[ResearcherMetrics]] =
+    metricItem(researcherId, w, metricVersion, graphRunId).flatMap {
+      case None => Right(None)
+      case Some(it) => decodeMetricItem(it, researcherId, graphRunId).map(Some(_))
+    }
+
+  /**
+   * RM1 with the item's export-only columns: the same verified record as [[metrics]], plus the
+   * stored `communitySize`, `graphPolicyVersion` and `metricRecordId`. The read is refused as
+   * CORRUPT when the community size is present without a community ID (or absent with one), is not
+   * an integer >= 1, or the graph policy version is not a version label. IDs are validated first;
+   * the read is retried through the configured Retrier and writes nothing.
+   */
+  def metricsWithCommunitySize(
+      researcherId: String,
+      w: TimeWindow,
+      metricVersion: String,
+      graphRunId: String
+  ): Either[StorageError, Option[StoredResearcherMetrics]] =
+    if (!ResearcherId.isValid(researcherId)) Left(StorageError.Invalid("malformed researcher ID"))
+    else if (!RunId.isValid(graphRunId)) Left(StorageError.Invalid("malformed graph run ID"))
+    else if (!VersionLabel.isValid(metricVersion))
+      Left(StorageError.Invalid("malformed metric version"))
+    else if (w.startYear > w.endYear) Left(StorageError.Invalid("window start > end"))
+    else
+      metricItem(researcherId, w, metricVersion, graphRunId).flatMap {
         case None => Right(None)
-        case Some(it) => decodeMetricItem(it, researcherId, graphRunId).map(Some(_))
+        case Some(it) =>
+          for {
+            m <- decodeMetricItem(it, researcherId, graphRunId)
+            size <- it.get("communitySize") match {
+              case None => Right(None)
+              case Some(AttrValue.N(n)) if n.matches("[1-9][0-9]{0,17}") => Right(Some(n.toLong))
+              case Some(_) =>
+                Left(StorageError.Corrupt("communitySize is not an integer >= 1"))
+            }
+            _ <-
+              if (size.isDefined == m.communityId.isDefined) Right(())
+              else Left(StorageError.Corrupt("communitySize and communityId must be set together"))
+            gpv <- Item.str(it, "graphPolicyVersion").filter(VersionLabel.isValid).toRight(
+              StorageError.Corrupt("graphPolicyVersion missing or malformed")
+            )
+            recordId <- Item.str(it, "metricRecordId").toRight(
+              StorageError.Corrupt("metricRecordId missing")
+            )
+          } yield Some(StoredResearcherMetrics(m, size, gpv, recordId))
       }
 
   /**

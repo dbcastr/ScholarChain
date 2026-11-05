@@ -624,4 +624,147 @@ class StorageComponentsSuite extends munit.FunSuite {
       )
     ).isLeft)
   }
+
+  // ---- Phase 9 runtime ports -------------------------------------------------------------------
+
+  private val erRun = "run-" + scholarchain.core.ids.Hashing.sha256Hex("er".getBytes("UTF-8"))
+
+  private def erRows(policy: String, n: Int): (Vector[ujson.Value], Vector[ujson.Value]) = {
+    import scholarchain.core.json.CoreJson
+    import scholarchain.core.model.{
+      CanonicalResearcher,
+      MatchDecision,
+      MatchEntityKind,
+      MatchOutcome,
+      Provenance
+    }
+    val rows = (0 until n).toVector.map { i =>
+      val mention = s"mention:dblp:conf/test/p$i#1"
+      val rid = s"sc-researcher:$policy:" +
+        scholarchain.core.ids.Hashing.sha256Hex(s"c$i".getBytes("UTF-8"))
+      val prov =
+        Provenance.canonical(
+          Vector(Dblp),
+          Vector(mention),
+          erRun,
+          "entity-resolution.resolve",
+          policy,
+          None
+        )
+      val r = CanonicalResearcher(
+        CanonicalResearcher.SchemaVersion,
+        rid,
+        "Wei Zhang",
+        None,
+        Vector.empty,
+        Vector("Wei Zhang"),
+        Vector.empty,
+        1L,
+        policy,
+        prov
+      )
+      val d = MatchDecision(
+        MatchDecision.SchemaVersion,
+        MatchEntityKind.Researcher,
+        mention,
+        rid,
+        Map.empty,
+        Vector("CLUSTER_ASSIGNMENT"),
+        MatchOutcome.Accepted,
+        0.99,
+        Vector("CLUSTER_MEMBER"),
+        policy,
+        None,
+        None,
+        "2026-11-01T00:00:00Z",
+        erRun,
+        prov
+      )
+      (ujson.read(CoreJson.encode(r).toOption.get), ujson.read(CoreJson.encode(d).toOption.get))
+    }
+    (rows.map(_._1), rows.map(_._2))
+  }
+
+  test("name index: the configured entityResolution.policyVersion binds reads and loads") {
+    val env = new Env
+    assertEquals(cfg.entityResolution.policyVersion, "er-v1")
+    val (rs, ds) = erRows("er-v1", 2)
+    val rep = env.c
+      .loadResearcherNameIndex(
+        erRun,
+        source("rs", rs),
+        source("ds", ds),
+        "s3://curated-bucket/er/",
+        None,
+        10
+      )
+      .fold(e => fail(e.toString), identity)
+    assertEquals((rep.candidatesCreated, rep.rejects), (2, Vector.empty))
+    val idx = env.c.researcherNameIndex(erRun).fold(e => fail(e.toString), identity)
+    assertEquals((idx.erPolicyVersion, idx.erRunId), ("er-v1", erRun))
+    assertEquals(
+      idx.candidatesByName("wei zhang", 5).map(l => (l.candidates.size, l.markers.size)),
+      Right((2, 0))
+    )
+    // Rows of another policy are refused by a load bound to the configured one.
+    val (otherRs, otherDs) = erRows("er-v2", 1)
+    val other = env.c
+      .loadResearcherNameIndex(
+        erRun,
+        source("rs", otherRs),
+        source("ds", otherDs),
+        "s3://curated-bucket/er/",
+        None,
+        10
+      )
+      .fold(e => fail(e.toString), identity)
+    assertEquals(other.candidatesCreated, 0)
+    assert(
+      other.rejects.nonEmpty && other.rejects.forall(_.codes == Vector("POLICY_MISMATCH")),
+      other.rejects
+    )
+    // A configuration with another policy binds the reader to that policy: nothing of er-v1 shows.
+    val v9 = cfg.copy(entityResolution = cfg.entityResolution.copy(policyVersion = "er-v9"))
+    val env9 = new Env(v9)
+    assertEquals(env9.c.researcherNameIndex(erRun).map(_.erPolicyVersion), Right("er-v9"))
+    assert(env.c.researcherNameIndex("run-x").isLeft)
+  }
+
+  test("name index loads are bounded by storageRuntime.load.maxRecords and maxIdsPerList") {
+    val env = new Env
+    assertEquals(cfg.storageRuntime.loadMaxRecords, 40)
+    val (rs, ds) = erRows("er-v1", 41)
+    assert(env.c
+      .loadResearcherNameIndex(
+        erRun,
+        source("rs", rs),
+        source("ds", ds),
+        "s3://curated-bucket/er/",
+        None,
+        10
+      )
+      .left.exists(_.isInstanceOf[StorageError.LimitExceeded]))
+    val (rs40, ds40) = erRows("er-v1", 40)
+    assert(env.c
+      .loadResearcherNameIndex(
+        erRun,
+        source("rs", rs40),
+        source("ds", ds40),
+        "s3://curated-bucket/er/",
+        None,
+        0
+      )
+      .left.exists(_.isInstanceOf[StorageError.Invalid]))
+    assertEquals(env.dynamo.writeCount, 0)
+  }
+
+  test("query audits are composed on the configured EvidenceBundle table and are immutable") {
+    val env = new Env
+    assertEquals(env.c.queryAudits.get("qry-none"), Right(None))
+    assert(env.c.queryAudits.get("bad").left.exists(_.isInstanceOf[StorageError.Invalid]))
+    assertEquals(
+      DynamoTableNames.from(cfg.dynamodb).physical(LogicalTable.EvidenceBundle),
+      Right("t-evidence")
+    )
+  }
 }

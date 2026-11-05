@@ -84,6 +84,25 @@ object Collect {
       case None => Left(Vector(ConfigError(path, "required key is missing")))
     }
 
+  /**
+   * The scalar at `path`, if present, is a literal written in the versioned file: it contained no
+   * `${SCHOLARCHAIN_...}` placeholder, whole or partial. A missing key passes here; its own reader
+   * reports it.
+   */
+  def literal(doc: ConfigDocument, path: String): R[Unit] =
+    doc.lookup(path) match {
+      case Some(s: ConfigValue.Scalar) if s.containsPlaceholder =>
+        Left(
+          Vector(
+            ConfigError(
+              path,
+              "must be a literal value in the versioned file, not an environment placeholder"
+            )
+          )
+        )
+      case _ => Right(())
+    }
+
   def unitInterval(doc: ConfigDocument, path: String): R[Double] =
     doc.double(path).flatMap { v =>
       if (v >= 0.0 && v <= 1.0) Right(v)
@@ -347,16 +366,25 @@ object ModelsConfig {
   }
 }
 
-/** `operations`: deadlines, retry and concurrency limits. */
+/**
+ * `operations`: deadlines, retry and concurrency limits.
+ *
+ * `maxWorkflowRetries` (structured-output retries per model call) is bounded to the inclusive range
+ * `MinWorkflowRetries..MaxWorkflowRetries` (0..3), so one question can make at most four paid model
+ * calls per call site however long the deadline is.
+ */
 final case class OperationsConfig(
     synchronousDeadlineMs: Int,
     maxWorkflowRetries: Int,
     maxConcurrentLlmCalls: Int
 )
 object OperationsConfig {
+  val MinWorkflowRetries: Int = 0
+  val MaxWorkflowRetries: Int = 3
+
   def from(doc: ConfigDocument): R[OperationsConfig] = {
     val d = positiveInt(doc, "operations.synchronousDeadlineMs")
-    val r = nonNegativeInt(doc, "operations.maxWorkflowRetries")
+    val r = intInRange(doc, "operations.maxWorkflowRetries", MinWorkflowRetries, MaxWorkflowRetries)
     val c = positiveInt(doc, "operations.maxConcurrentLlmCalls")
     build(d, r, c)(OperationsConfig(get(d), get(r), get(c)))
   }
@@ -364,9 +392,10 @@ object OperationsConfig {
 
 /**
  * Every section, for runtimes that need the whole configuration. Cross-section rules checked here:
- * `EmbeddingQueueConfig.checkLongPoll` (embeddingQueue against storageRuntime.http) and
+ * `EmbeddingQueueConfig.checkLongPoll` (embeddingQueue against storageRuntime.http),
  * `EmbeddingQueueConfig.checkVisibilityTimeout` (embeddingQueue against embeddingWorker,
- * storageRuntime.retry and storageRuntime.http).
+ * storageRuntime.retry and storageRuntime.http), and `RagRuntimeConfig.checkRetrieval` (ragRuntime
+ * against retrieval).
  */
 final case class ScholarChainConfig(
     configVersion: String,
@@ -383,7 +412,8 @@ final case class ScholarChainConfig(
     graph: GraphConfig,
     retrieval: RetrievalConfig,
     models: ModelsConfig,
-    operations: OperationsConfig
+    operations: OperationsConfig,
+    ragRuntime: RagRuntimeConfig
 )
 object ScholarChainConfig {
   def from(doc: ConfigDocument): R[ScholarChainConfig] = {
@@ -412,7 +442,12 @@ object ScholarChainConfig {
     val r = RetrievalConfig.from(doc)
     val m = ModelsConfig.from(doc)
     val o = OperationsConfig.from(doc)
-    build(v, a, s, n, sv, dd, sr, eq, ew, longPoll, visibility, er, g, r, m, o)(
+    val rr = RagRuntimeConfig.from(doc)
+    val ragRetrieval = (rr, r) match {
+      case (Right(x), Right(y)) => RagRuntimeConfig.checkRetrieval(x, y)
+      case _ => Right(())
+    }
+    build(v, a, s, n, sv, dd, sr, eq, ew, longPoll, visibility, er, g, r, m, o, rr, ragRetrieval)(
       ScholarChainConfig(
         get(v),
         doc.canonicalHash,
@@ -428,7 +463,8 @@ object ScholarChainConfig {
         get(g),
         get(r),
         get(m),
-        get(o)
+        get(o),
+        get(rr)
       )
     )
   }

@@ -120,6 +120,12 @@ final case class EdgeEvidence(
 final case class PathHit(researcherPath: Vector[String], edgeIds: Vector[String], hops: Int)
 
 /**
+ * One Work vertex returned by [[GraphReader.works]]: its stable ID and its string-valued properties
+ * as loaded (`title`, `year`, `venueId`, ... and the loader's provenance properties).
+ */
+final case class WorkVertex(workId: String, properties: Map[String, String])
+
+/**
  * Executes a [[CypherRequest]] (SDK adapter: neptunedata ExecuteOpenCypherQuery, read-only role).
  */
 trait CypherExecutor {
@@ -253,30 +259,79 @@ final class GraphReader(executor: CypherExecutor, bounds: GraphQueryBounds) {
               _ <- if (reps.forall(WorkId.isValid)) Right(())
               else Left(StorageError.Corrupt("malformed work ID in edge"))
               take = reps.take(maxWorks)
-              workRows <- executor.run(
-                req(
-                  "works-by-ids-v1",
-                  CypherTemplates.WorksByIds,
-                  "workIds" -> ujson.Arr.from(take.map(ujson.Str(_))),
-                  "limit" -> take.size
-                )
-              )
-              wchecked <- bounded(workRows, take.size)
-              works <- all(wchecked.map { w =>
-                for {
-                  id <- field(w, "workId")(_.str)
-                  props <- field(w, "props")(_.obj.toVector.collect { case (k, ujson.Str(s)) =>
-                    k -> s
-                  }.toMap)
-                } yield id -> props
-              })
+              works <- fetchWorks(take)
               _ <-
-                if (works.map(_._1).toSet == take.toSet) Right(())
+                if (works.map(_.workId).toSet == take.toSet) Right(())
                 else Left(StorageError.Corrupt(
-                  s"edge $edgeId cites works missing from the graph: ${take.filterNot(works.map(_._1).toSet).mkString(",")}"
+                  s"edge $edgeId cites works missing from the graph: ${take.filterNot(works.map(_.workId).toSet).mkString(",")}"
                 ))
-            } yield Some(EdgeEvidence(edgeId, a, b, n, TimeWindow(ws, we), reps, ev, works))
+            } yield Some(EdgeEvidence(
+              edgeId,
+              a,
+              b,
+              n,
+              TimeWindow(ws, we),
+              reps,
+              ev,
+              works.map(w => w.workId -> w.properties)
+            ))
         }
+      } yield out
+
+  /**
+   * One works-by-ids-v1 request for `ids` (valid, distinct, at most the configured bound), with
+   * `LIMIT ids.size`. Every returned row must be one of the requested works and appear once; rows
+   * come back in IdOrdering of their work ID.
+   */
+  private def fetchWorks(ids: Vector[String]): Either[StorageError, Vector[WorkVertex]] =
+    if (ids.isEmpty) Right(Vector.empty)
+    else
+      for {
+        rows <- executor.run(
+          req(
+            "works-by-ids-v1",
+            CypherTemplates.WorksByIds,
+            "workIds" -> ujson.Arr.from(ids.map(ujson.Str(_))),
+            "limit" -> ids.size
+          )
+        )
+        checked <- bounded(rows, ids.size)
+        works <- all(checked.map { w =>
+          for {
+            id <- field(w, "workId")(_.str)
+            props <- field(w, "props")(_.obj.toVector.collect { case (k, ujson.Str(s)) =>
+              k -> s
+            }.toMap)
+          } yield WorkVertex(id, props)
+        })
+        _ <-
+          if (
+            works.forall(w => ids.contains(w.workId)) &&
+            works.map(_.workId).distinct == works.map(_.workId)
+          )
+            Right(())
+          else Left(StorageError.Corrupt("works-by-ids-v1 returned a work that was not requested"))
+      } yield works.sortBy(_.workId)(scholarchain.core.ids.IdOrdering)
+
+  /**
+   * The Work vertices of `workIds` (works-by-ids-v1), for example the titles of a researcher's
+   * maximum-team works (`ResearcherMetrics.maximumTeamWorkIds`). `limit` must be within 1..the
+   * configured graph limit and every ID a valid WorkId; duplicates are collapsed, and more distinct
+   * IDs than `limit` is INVALID (refused, not truncated). The result holds the works the graph has,
+   * in IdOrdering of their ID; a requested work missing from the graph is absent, so callers
+   * compare the returned IDs with the requested ones. Read-only and parameterized: the IDs travel
+   * only as the `workIds` parameter.
+   */
+  def works(workIds: Vector[String], limit: Int): Either[StorageError, Vector[WorkVertex]] =
+    if (workIds == null || workIds.exists(id => !WorkId.isValid(id))) invalid("malformed work ID")
+    else
+      for {
+        _ <- checkLimit(limit)
+        ids = scholarchain.core.ids.IdOrdering.canonicalSet(workIds)
+        _ <-
+          if (ids.size <= limit) Right(())
+          else invalid(s"${ids.size} distinct work IDs exceed limit $limit")
+        out <- fetchWorks(ids)
       } yield out
 
   def paths(

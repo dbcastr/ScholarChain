@@ -143,6 +143,27 @@ operations:
   maxWorkflowRetries: 2
   maxConcurrentLlmCalls: 8
 
+# Runtime bounds of the collaboration-analysis workflow (modules/rag). Literal values only: an
+# environment placeholder in this section is rejected, and so is any unknown key.
+# semanticTopKPerIndex must not exceed retrieval.vectorLimit.
+ragRuntime:
+  defaultRankingSize: 10
+  maxResearcherNames: 4
+  maxNameLength: 120
+  maxFilterTermLength: 80
+  resolverCandidateLimit: 20
+  coauthorContextSize: 5
+  maxEdgeEvidenceFetches: 10
+  maxWorksPerEdge: 5
+  maxPaths: 3
+  maxGraphEvidenceItems: 200
+  maxGraphEvidenceTokens: 6000
+  semanticTopKPerIndex: 5
+  maxInputTokens: 24000
+  maxOutputTokens: 2048
+  maxClaims: 12
+  temperature: 0.0
+
 hadoop:
   inputRoot: "${SCHOLARCHAIN_HADOOP_INPUT_ROOT}"
   outputRoot: "${SCHOLARCHAIN_HADOOP_OUTPUT_ROOT}"

@@ -19,10 +19,16 @@ object ConfigValue {
   /**
    * A scalar. `text` is the value after unquoting (and, once resolved, after placeholder
    * substitution). `fromEnvironment` is true only when the whole scalar was exactly one
-   * `${SCHOLARCHAIN_...}` placeholder (no surrounding literal text).
+   * `${SCHOLARCHAIN_...}` placeholder (no surrounding literal text). `containsPlaceholder` is true
+   * when the scalar contained at least one placeholder anywhere (whole or partial); literal-only
+   * sections such as `ragRuntime` reject such scalars.
    */
-  final case class Scalar(text: String, quoted: Boolean, fromEnvironment: Boolean)
-      extends ConfigValue
+  final case class Scalar(
+      text: String,
+      quoted: Boolean,
+      fromEnvironment: Boolean,
+      containsPlaceholder: Boolean = false
+  ) extends ConfigValue
 }
 
 /**

@@ -129,3 +129,24 @@ operations:
   synchronousDeadlineMs: 15000
   maxWorkflowRetries: 2
   maxConcurrentLlmCalls: 8
+
+# Runtime bounds of the collaboration-analysis workflow (core RagRuntimeConfig; literal values
+# only, no placeholders). semanticTopKPerIndex (5) <= retrieval.vectorLimit (10). Tests that need
+# another bound rewrite exactly one of these lines (WorkflowHarness.config).
+ragRuntime:
+  defaultRankingSize: 5
+  maxResearcherNames: 4
+  maxNameLength: 120
+  maxFilterTermLength: 120
+  resolverCandidateLimit: 5
+  coauthorContextSize: 5
+  maxEdgeEvidenceFetches: 10
+  maxWorksPerEdge: 5
+  maxPaths: 3
+  maxGraphEvidenceItems: 200
+  maxGraphEvidenceTokens: 40000
+  semanticTopKPerIndex: 5
+  maxInputTokens: 60000
+  maxOutputTokens: 8000
+  maxClaims: 30
+  temperature: 0.0

@@ -208,4 +208,65 @@ class GraphQuerySuite extends munit.FunSuite {
     assertEquals(props("name").str, "Researcher 0")
     assertEquals(props("sc_runId").str, GraphRun)
   }
+
+  // ---- works (works-by-ids-v1) ---------------------------------------------------------------------
+
+  test("works returns the requested Work vertices in ID order through the constant template") {
+    val (g, rec) = reader()
+    val got = g.works(Vector(w(2), w(1), w(1)), 5).fold(e => fail(e.toString), identity)
+    assertEquals(got.map(_.workId), Vector(w(1), w(2)))
+    assertEquals(
+      got.map(_.properties("title")),
+      Vector("Paper \"1\", part one", "Paper \"2\", part one")
+    )
+    assertEquals(rec.seen.size, 1)
+    val req = rec.seen.head
+    assertEquals((req.templateId, req.text), ("works-by-ids-v1", CypherTemplates.WorksByIds))
+    assertEquals(req.parameters("workIds").arr.map(_.str).toVector, Vector(w(1), w(2)))
+    assertEquals(req.parameters("limit").num.toInt, 2)
+    assertEquals(req.timeoutMs, 2000)
+    assert(!req.text.contains(w(1)))
+  }
+
+  test("works absent from the graph are simply absent; an empty request sends nothing") {
+    val (g, rec) = reader()
+    assertEquals(
+      g.works(Vector(w(1), "dblp:conf/test/p99"), 5).map(_.map(_.workId)),
+      Right(Vector(w(1)))
+    )
+    assertEquals(g.works(Vector.empty, 5), Right(Vector.empty))
+    assertEquals(rec.seen.size, 1)
+  }
+
+  test("works refuses bad limits, too many IDs and malformed or injected IDs before any request") {
+    val (g, rec) = reader()
+    Vector(
+      g.works(Vector(w(1)), 0),
+      g.works(Vector(w(1)), bounds.maxLimit + 1),
+      g.works(Vector(w(1), w(2), w(3)), 2),
+      g.works(Vector(w(1), "x' OR 1=1 RETURN n //"), 5),
+      g.works(Vector("MATCH (n) DETACH DELETE n"), 5),
+      g.works(Vector(w(1), ""), 5),
+      g.works(null, 5)
+    ).foreach(out => assert(out.left.exists(_.isInstanceOf[StorageError.Invalid]), out))
+    assertEquals(rec.seen.size, 0)
+    assert(g.works(Vector(w(1)), bounds.maxLimit).isRight)
+  }
+
+  test("an executor returning an unrequested work or too many rows is treated as corrupt") {
+    val stray = new CypherExecutor {
+      def run(r: CypherRequest): Either[StorageError, Vector[ujson.Obj]] =
+        Right(Vector(ujson.Obj("workId" -> w(3), "props" -> ujson.Obj("title" -> "t"))))
+    }
+    val g = new GraphReader(stray, bounds)
+    assert(g.works(Vector(w(1)), 5).left.exists(_.isInstanceOf[StorageError.Corrupt]))
+    val flood = new CypherExecutor {
+      def run(r: CypherRequest): Either[StorageError, Vector[ujson.Obj]] =
+        Right(Vector(w(1), w(1)).map(id => ujson.Obj("workId" -> id, "props" -> ujson.Obj())))
+    }
+    assert(new GraphReader(
+      flood,
+      bounds
+    ).works(Vector(w(1)), 5).left.exists(_.isInstanceOf[StorageError.Corrupt]))
+  }
 }

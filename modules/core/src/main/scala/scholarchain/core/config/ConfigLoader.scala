@@ -18,7 +18,9 @@ import scholarchain.core.ids.ContentHash
  *   3. Nothing else overrides a value: no system properties, no implicit environment overrides.
  * Environment-specific keys (buckets, endpoints, DynamoDB table names, IAM role ARNs, SQS queue
  * URLs, Region, account ID, environment name, model IDs) must be written as placeholders; a literal
- * value for such a key is rejected by the typed section readers.
+ * value for such a key is rejected by the typed section readers. Conversely, versioned literal-only
+ * sections (`ragRuntime`) reject any scalar that contained a placeholder, whole or partial: their
+ * values are reviewed in the versioned file, never injected from the environment.
  */
 object ConfigLoader {
   val ConfigFileEnvVar = "SCHOLARCHAIN_CONFIG_FILE"
@@ -156,7 +158,8 @@ object ConfigLoader {
       ConfigValue.Scalar(
         out.toString,
         s.quoted,
-        fromEnvironment = WholePlaceholder.pattern.matcher(text).matches()
+        fromEnvironment = WholePlaceholder.pattern.matcher(text).matches(),
+        containsPlaceholder = true
       )
     }
   }
@@ -265,7 +268,7 @@ final class ConfigDocument(val root: ConfigValue.Mapping, val sourceName: String
         }
       case ConfigValue.Sequence(items) =>
         lines += s"$p=[${items.map(i => ujson.Str(i.text).render()).mkString(",")}]"
-      case ConfigValue.Scalar(t, _, _) => lines += s"$p=${ujson.Str(t).render()}"
+      case ConfigValue.Scalar(t, _, _, _) => lines += s"$p=${ujson.Str(t).render()}"
     }
     walk(root, "")
     ContentHash.ofText(lines.result().mkString("", "\n", "\n"))

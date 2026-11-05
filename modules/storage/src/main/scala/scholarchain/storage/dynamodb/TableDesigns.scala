@@ -151,6 +151,21 @@ object TableDesigns {
         "list mentions accepted for a researcher under one policy and run (byTarget: targetId, " +
           "begins_with <policyVersion>#<runId>#; sparse, ACCEPTED only): acceptedMentions",
         AccessOp.Query(Some("byTarget"), usesSortPrefix = true)
+      ),
+      AccessPattern(
+        "EL4",
+        "get the name-index candidate of one researcher under one ER policy and run " +
+          "(sourceId=R#<researcherId>, policyRun=<policyVersion>#<erRunId>): " +
+          "DynamoResearcherNameIndex.candidateById",
+        AccessOp.GetItem
+      ),
+      AccessPattern(
+        "EL5",
+        "list the entries under one name-key-v1 key for one ER policy and run: non-resolvable " +
+          "markers (policyRun suffix !<markerId>) first, then candidates in researcher-ID order " +
+          "(sourceId=N#<nameKey>, begins_with <policyVersion>#<erRunId>#, Limit 1..50, markers " +
+          "count toward it): DynamoResearcherNameIndex.candidatesByName",
+        AccessOp.Query(None, usesSortPrefix = true)
       )
     )
   )
@@ -202,6 +217,12 @@ object TableDesigns {
         "find the bundle IDs of a query (byQuery: queryId, bundleId; sparse, header items only; " +
           "KEYS_ONLY, so only bundleId is read): bundlesForQuery",
         AccessOp.Query(Some("byQuery"), usesSortPrefix = false)
+      ),
+      AccessPattern(
+        "EB4",
+        "get the audit record of one query (bundleId=QA#<queryId>, recordKey=QUERY_AUDIT; no " +
+          "queryId attribute, so byQuery stays header-only): QueryAuditRepository.get",
+        AccessOp.GetItem
       )
     )
   )

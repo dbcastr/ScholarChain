@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "scholarchain:prompts:answer-synthesis-output-v1",
+  "title": "ScholarChain answer-synthesis model output (answer-synthesis-output-v1)",
+  "description": "The only accepted output of the answer-synthesis model (prompt answer-synthesis-v1). Owner: rag-engineer. Validated before use by scholarchain.rag.workflow.JsonSchemaSubset, then decoded and checked by AnswerSynthesis.decode; every claim is then checked against the evidence bundle by ClaimVerifier. summary and missingEvidence are recorded but never shown: the answer summary is built from verified claims only. Decoding also rejects (retry, then fail closed) any assertion field its kind does not use (it must be null, researcherIds empty) and any claim with more than one count-bearing assertion, more than one RANK_POSITION, a RANK_POSITION with a count other than the METRIC_VALUE of the same researcher, metric and window, or more than one PUBLICATION year; and, by the claim-shape-v1 subject rules, any claim that combines a single-researcher value or rank (METRIC_VALUE, RANK_POSITION, COMPONENT_SIZE, COMMUNITY_SIZE, CROSS_COMMUNITY_COAUTHORS, NEIGHBOR_COMMUNITIES) with a relational assertion (COAUTHOR_EDGE, SAME_/DIFFERENT_COMPONENT, SAME_/DIFFERENT_COMMUNITY, PATH), carries more than one relational assertion or more than one IDENTITY, or carries an IDENTITY beside other assertions that are not a value, rank or relation of its researcher. The claim verifier (claim-verification-v1 with claim-text-v1) then reads each claim text: every count (digits or number words, including once, thrice and compounds such as thirty-one) must be the verified value of the claim's one count assertion, and a text that names that assertion's measure must state its value; superlative, ordinal and comparative wording implies a rank that only a RANK_POSITION with that rank supports; with a windowed assertion a single year is accepted only as since/from the window start, until/through the window end, or in y for a y-y window, and a publication's year only from its PUBLICATION assertion when the text names that publication by workId or quoted title; number one and no. 1 are rank 1; a digit ordinal that does not fit an integer is a rank that cannot be checked; the text of a single-researcher value or rank claim must name that researcher (full name, an unambiguous single name, or researcher ID) and may name no other researcher except the cross-community coauthors of its own community view (never its same-community coauthors); any other claim may name only the researchers of its assertions or, when its only assertion is one PUBLICATION, the researchers whose largest team it is; a merely cited fact covers no one. An exception inside verification makes the whole answer abstain (VERIFICATION_FAILED), and the abstention is audited. There is no reasoning field: hidden chain-of-thought is never requested, accepted, stored or returned.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "abstain", "summary", "claims", "missingEvidence"],
+  "properties": {
+    "schemaVersion": { "const": "answer-synthesis-output-v1" },
+    "abstain": { "type": "boolean" },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 1500 },
+    "claims": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/claim" } },
+    "missingEvidence": {
+      "type": "array",
+      "maxItems": 10,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    }
+  },
+  "$defs": {
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["startYear", "endYear"],
+      "properties": {
+        "startYear": { "type": "integer", "minimum": 1000, "maximum": 2999 },
+        "endYear": { "type": "integer", "minimum": 1000, "maximum": 2999 }
+      }
+    },
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["claimId", "text", "evidenceIds", "assertions"],
+      "properties": {
+        "claimId": { "type": "string", "pattern": "^claim-[0-9A-Za-z][0-9A-Za-z-]{0,63}$" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "evidenceIds": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "type": "string", "pattern": "^ev-[0-9a-f]{64}$" }
+        },
+        "assertions": { "type": "array", "maxItems": 10, "items": { "$ref": "#/$defs/assertion" } }
+      }
+    },
+    "assertion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "researcherIds", "metric", "window", "value", "rank", "path", "workId", "title"],
+      "properties": {
+        "kind": {
+          "enum": [
+            "METRIC_VALUE", "RANK_POSITION", "COAUTHOR_EDGE", "PATH", "SAME_COMPONENT",
+            "DIFFERENT_COMPONENT", "SAME_COMMUNITY", "DIFFERENT_COMMUNITY", "COMPONENT_SIZE",
+            "COMMUNITY_SIZE", "CROSS_COMMUNITY_COAUTHORS", "NEIGHBOR_COMMUNITIES", "PUBLICATION",
+            "IDENTITY"
+          ]
+        },
+        "researcherIds": {
+          "type": "array",
+          "maxItems": 2,
+          "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+        },
+        "metric": {
+          "enum": [
+            "PUBLICATION_COUNT", "DISTINCT_COAUTHOR_COUNT", "TOTAL_COAUTHOR_OCCURRENCES",
+            "AVERAGE_COAUTHORS_PER_PAPER", "MAXIMUM_COAUTHORS_ON_ONE_PAPER", "WEIGHTED_DEGREE",
+            "BRIDGE_SCORE", "CORENESS", null
+          ]
+        },
+        "window": { "oneOf": [{ "$ref": "#/$defs/window" }, { "type": "null" }] },
+        "value": { "type": ["number", "null"] },
+        "rank": { "type": ["integer", "null"], "minimum": 1 },
+        "path": {
+          "oneOf": [
+            {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 7,
+              "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+            },
+            { "type": "null" }
+          ]
+        },
+        "workId": { "type": ["string", "null"], "minLength": 1, "maxLength": 300 },
+        "title": { "type": ["string", "null"], "minLength": 1, "maxLength": 600 }
+      }
+    }
+  }
+}

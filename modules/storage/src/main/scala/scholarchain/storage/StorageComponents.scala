@@ -8,7 +8,9 @@ import scholarchain.storage.dynamodb.{
   EmbeddingLedgerRepository,
   EntityLinkCacheRepository,
   EvidenceBundleRepository,
+  QueryAuditRepository,
   QuerySessionRepository,
+  ResearcherNameIndex,
   RunLedgerRepository
 }
 import scholarchain.storage.embedding.{
@@ -21,7 +23,17 @@ import scholarchain.storage.embedding.{
   SemanticRetrieval,
   VectorIndexBinder
 }
-import scholarchain.storage.loaders.{MetricsLoadReport, MetricsLoader, MetricsReader, VectorLoader}
+import scholarchain.storage.loaders.{
+  InstitutionNameSource,
+  MetricsLoadReport,
+  MetricsLoader,
+  MetricsReader,
+  NameIndexBounds,
+  NameIndexInput,
+  NameIndexLoadReport,
+  ResearcherNameIndexLoader,
+  VectorLoader
+}
 import scholarchain.storage.queue.MessageQueue
 import scholarchain.storage.neptune.{
   CoauthorSource,
@@ -81,6 +93,49 @@ final class StorageComponents private (
   val evidenceBundles: EvidenceBundleRepository =
     new EvidenceBundleRepository(ports.dynamo, retrier)
   val artifacts: ArtifactRegistryRepository = new ArtifactRegistryRepository(ports.dynamo, retrier)
+
+  /** Immutable, never-expiring query audit records (EvidenceBundle table, EB4). */
+  val queryAudits: QueryAuditRepository = new QueryAuditRepository(ports.dynamo, retrier)
+
+  /**
+   * The read-only researcher name index of one ER run under the configured ER policy
+   * (`entityResolution.policyVersion`); EntityLinkCache EL4/EL5.
+   */
+  def researcherNameIndex(erRunId: String): Either[StorageError, ResearcherNameIndex] =
+    ResearcherNameIndex.fromConfig(ports.dynamo, retrier, config.entityResolution, erRunId)
+
+  val researcherNameIndexLoader: ResearcherNameIndexLoader =
+    new ResearcherNameIndexLoader(ports.dynamo, retrier)
+
+  /**
+   * Loads the name index of one ER run under the configured ER policy, each input bounded by
+   * `storageRuntime.load.maxRecords` and every stored list by `maxIdsPerList`.
+   */
+  def loadResearcherNameIndex(
+      erRunId: String,
+      researchers: RowSource,
+      assignments: RowSource,
+      researchersUri: String,
+      institutionNames: Option[InstitutionNameSource],
+      maxIdsPerList: Int
+  ): Either[StorageError, NameIndexLoadReport] =
+    NameIndexBounds
+      .of(maxIdsPerList, config.storageRuntime.loadMaxRecords)
+      .left
+      .map(StorageError.Invalid(_))
+      .flatMap(b =>
+        researcherNameIndexLoader.load(
+          NameIndexInput(
+            config.entityResolution.policyVersion,
+            erRunId,
+            researchers,
+            assignments,
+            researchersUri,
+            institutionNames
+          ),
+          b
+        )
+      )
   val metricsLoader: MetricsLoader = new MetricsLoader(ports.dynamo, retrier)
   val metricsReader: MetricsReader =
     new MetricsReader(ports.dynamo, retrier, config.storageRuntime.metricsRankingDepth)
