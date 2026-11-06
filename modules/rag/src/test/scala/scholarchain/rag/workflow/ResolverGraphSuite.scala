@@ -10,7 +10,10 @@ class ResolverGraphSuite extends munit.FunSuite {
 
   private val cfg = WorkflowHarness.config()
   private def run(q: String, b: WorkflowHarness.Built = WorkflowHarness.build()): WorkflowResult =
-    b.workflow.run(WorkflowHarness.queryId(), q).fold(e => fail(e.toString), identity)
+    b.workflow.run(WorkflowHarness.queryId(), q, WorkflowHarness.Principal).fold(
+      e => fail(e.toString),
+      identity
+    )
 
   private def resolver(dir: ResearcherDirectory = directory(), c: WorkflowConfig = cfg) =
     new ResearcherResolver(dir, shared.env.storage.graphReader(graph()), c)

@@ -86,6 +86,55 @@ object WritePolicy {
             s"${design.table.name}: item ${sortValue.getOrElse("")} is not mutable"
           ))
         case WriteCondition.VersionEquals(_, _) => Right(())
+        case WriteCondition.NotExistsOrExpired(pk, _, _) if pk != keys.partitionKey =>
+          Left(StorageError.Invalid(
+            s"${design.table.name}: NotExistsOrExpired must name '${keys.partitionKey}', not '$pk'"
+          ))
+        case WriteCondition.NotExistsOrExpired(_, ttl, _) if !design.ttlAttribute.contains(ttl) =>
+          Left(StorageError.Invalid(
+            s"${design.table.name}: '$ttl' is not the table's TTL attribute"
+          ))
+        case WriteCondition.NotExistsOrExpired(_, ttl, _) if Item.long(item, ttl).isEmpty =>
+          Left(StorageError.Invalid(
+            s"${design.table.name}: the item must carry its numeric TTL attribute '$ttl'"
+          ))
+        case WriteCondition.AttributesEqual(expected)
+            if expected.isEmpty || expected.size > WriteCondition.AttributesEqual.MaxAttributes ||
+              expected.map(_._1).distinct.size != expected.size ||
+              expected.exists(e => e._1 == null || e._1.isEmpty) =>
+          Left(StorageError.Invalid(
+            s"${design.table.name}: AttributesEqual needs 1..${WriteCondition.AttributesEqual.MaxAttributes} distinct attribute names"
+          ))
+        case WriteCondition.AttributesEqualAndLive(expected, _, _)
+            if expected.isEmpty || expected.size > WriteCondition.AttributesEqual.MaxAttributes ||
+              expected.map(_._1).distinct.size != expected.size ||
+              expected.exists(e => e._1 == null || e._1.isEmpty) =>
+          Left(StorageError.Invalid(
+            s"${design.table.name}: AttributesEqualAndLive needs 1..${WriteCondition.AttributesEqual.MaxAttributes} distinct attribute names"
+          ))
+        case WriteCondition.AttributesEqualAndLive(_, ttl, _)
+            if !design.ttlAttribute.contains(ttl) =>
+          Left(StorageError.Invalid(
+            s"${design.table.name}: '$ttl' is not the table's TTL attribute"
+          ))
+        case WriteCondition.AttributesEqualAndLive(_, ttl, _) if Item.long(item, ttl).isEmpty =>
+          Left(StorageError.Invalid(
+            s"${design.table.name}: the item must carry its numeric TTL attribute '$ttl'"
+          ))
+        case WriteCondition.NotExistsOrExpired(_, _, _) | WriteCondition.AttributesEqual(_) |
+            WriteCondition.AttributesEqualAndLive(_, _, _) if design.immutable =>
+          Left(StorageError.Invalid(
+            s"${design.table.name} is immutable: only put-if-absent is allowed"
+          ))
+        case WriteCondition.NotExistsOrExpired(_, _, _) | WriteCondition.AttributesEqual(_) |
+            WriteCondition.AttributesEqualAndLive(_, _, _)
+            if !sortValue.exists(design.mutableItems.contains) =>
+          Left(StorageError.Invalid(
+            s"${design.table.name}: item ${sortValue.getOrElse("")} is not mutable"
+          ))
+        case WriteCondition.NotExistsOrExpired(_, _, _) | WriteCondition.AttributesEqual(_) |
+            WriteCondition.AttributesEqualAndLive(_, _, _) =>
+          Right(())
       }
   }
 }
@@ -148,6 +197,22 @@ object DynamoTableNames {
       )
     )
   }
+
+  /**
+   * The six tables of `dynamodb.tables` plus the two service-owned tables of
+   * `servicesRuntime.tables` (QueryJob -> `queryJobs`, Idempotency -> `idempotency`), for the REST
+   * microservices.
+   */
+  def from(
+      cfg: scholarchain.core.config.DynamoDbConfig,
+      services: scholarchain.core.config.ServicesTablesConfig
+  ): DynamoTableNames =
+    DynamoTableNames(
+      from(cfg).byTable ++ Map(
+        LogicalTable.QueryJob -> services.queryJobs,
+        LogicalTable.Idempotency -> services.idempotency
+      )
+    )
 }
 
 /** Result of an idempotent immutable put. */
@@ -263,6 +328,17 @@ final class InMemoryDynamoStore extends DynamoStore {
               case WriteCondition.NotExists(_) => !t.contains(k)
               case WriteCondition.VersionEquals(attr, expected) =>
                 t.get(k).exists(existing => Item.long(existing, attr).contains(expected))
+              case WriteCondition.NotExistsOrExpired(_, ttl, now) =>
+                t.get(k).forall(existing => Item.long(existing, ttl).exists(_ <= now))
+              case WriteCondition.AttributesEqual(expected) =>
+                t.get(k).exists(existing =>
+                  expected.forall { case (n, v) => existing.get(n).contains(v) }
+                )
+              case WriteCondition.AttributesEqualAndLive(expected, ttl, now) =>
+                t.get(k).exists(existing =>
+                  expected.forall { case (n, v) => existing.get(n).contains(v) } &&
+                    Item.long(existing, ttl).exists(_ > now)
+                )
             }
             if (!ok) Left(StorageError.ConditionFailed(s"${table.name} ${condition.expression}"))
             else {

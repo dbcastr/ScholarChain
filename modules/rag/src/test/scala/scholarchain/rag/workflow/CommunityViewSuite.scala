@@ -57,7 +57,10 @@ class CommunityViewSuite extends munit.FunSuite {
     )
 
   private def run(wf: CollaborationWorkflow, q: String): WorkflowResult =
-    wf.run(WorkflowHarness.queryId(), q).fold(e => fail(e.toString), identity)
+    wf.run(WorkflowHarness.queryId(), q, WorkflowHarness.Principal).fold(
+      e => fail(e.toString),
+      identity
+    )
 
   private def views(r: WorkflowResult): Vector[(String, CommunityViewFact)] =
     EvidenceBuilder.facts(r.bundle).toVector.collect { case (e, v: CommunityViewFact) => e -> v }

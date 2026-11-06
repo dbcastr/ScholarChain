@@ -2,12 +2,13 @@ package scholarchain.storage.aws
 
 import scala.util.control.NonFatal
 
-import scholarchain.core.config.ScholarChainConfig
+import scholarchain.core.config.{ScholarChainConfig, ServicesConfig}
 import scholarchain.storage.StoragePorts
+import scholarchain.storage.common.{RejectSink, Retrier, RetryPolicy}
 import scholarchain.storage.dynamodb.DynamoTableNames
 import scholarchain.storage.embedding.EmbeddingQueueBounds
 import scholarchain.storage.neptune.{CypherExecutor, NeptuneBulkLoader}
-import scholarchain.storage.queue.MessageQueue
+import scholarchain.storage.queue.{MessageQueue, QueryJobQueue, QueryJobQueueBounds}
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider
 import software.amazon.awssdk.utils.SdkAutoCloseable
 
@@ -57,6 +58,14 @@ object AwsStorage {
       credentials: AwsCredentialsProvider,
       maxObjectBytes: Long
   ): Either[String, (StoragePorts, AwsClientSet)] =
+    portsWith(config, DynamoTableNames.from(config.dynamodb), credentials, maxObjectBytes)
+
+  private def portsWith(
+      config: ScholarChainConfig,
+      tableNames: DynamoTableNames,
+      credentials: AwsCredentialsProvider,
+      maxObjectBytes: Long
+  ): Either[String, (StoragePorts, AwsClientSet)] =
     for {
       s <- spec(config, credentials)
       _ <-
@@ -69,7 +78,7 @@ object AwsStorage {
       (
         StoragePorts(
           new S3ObjectStore(s3, maxObjectBytes),
-          new AwsDynamoStore(ddb, DynamoTableNames.from(config.dynamodb)),
+          new AwsDynamoStore(ddb, tableNames),
           new AwsVectorStore(vec)
         ),
         AwsClientSet.of(Vector(s3, ddb, vec))
@@ -93,6 +102,48 @@ object AwsStorage {
     } yield {
       val c = AwsClients.sqs(s)
       (new SqsMessageQueue(c), AwsClientSet.of(Vector(c)))
+    }
+
+  /**
+   * The S3, DynamoDB and S3 Vectors ports for the REST microservices: as [[ports]] (on
+   * `config.scholarChain`), with the DynamoDB adapter also mapping the two service tables QueryJob
+   * and Idempotency to `servicesRuntime.tables`.
+   */
+  def servicePorts(
+      config: ServicesConfig,
+      credentials: AwsCredentialsProvider,
+      maxObjectBytes: Long
+  ): Either[String, (StoragePorts, AwsClientSet)] =
+    portsWith(
+      config.scholarChain,
+      DynamoTableNames.from(config.scholarChain.dynamodb, config.servicesRuntime.tables),
+      credentials,
+      maxObjectBytes
+    )
+
+  /**
+   * The asynchronous query-job queue on SQS for the REST microservices, with the Region and HTTP
+   * bounds of the storage clients and the retry policy of `storageRuntime.retry`. The
+   * `servicesRuntime.query` job-queue keys must be valid ([[QueryJobQueueBounds.fromConfig]]), and
+   * `jobReceiveWaitTimeSeconds` is checked against the client's socket and attempt timeouts
+   * ([[SqsMessageQueue.checkTimeouts]]).
+   */
+  def queryJobQueue(
+      config: ServicesConfig,
+      credentials: AwsCredentialsProvider,
+      rejects: RejectSink
+  ): Either[String, (QueryJobQueue, AwsClientSet)] =
+    for {
+      bounds <- QueryJobQueueBounds.fromConfig(config)
+      policy <- RetryPolicy.fromConfig(config.scholarChain.storageRuntime.retry)
+      s <- spec(config.scholarChain, credentials)
+      _ <- SqsMessageQueue.checkTimeouts(s.http, bounds.receiveWaitTimeSeconds)
+    } yield {
+      val c = AwsClients.sqs(s)
+      (
+        new QueryJobQueue(new SqsMessageQueue(c), bounds, Retrier.system(policy), rejects),
+        AwsClientSet.of(Vector(c))
+      )
     }
 
   /** The read-only graph executor on the reader endpoint. */

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "graph-node-v1",
+  "nodeId": "sc-researcher:er-v1:82f3e9c695dc6b8d1b11818d5701919e286de8d47f7c3eb3100c485f79e57828",
+  "nodeType": "Researcher",
+  "properties": {
+    "name": "Researcher 1",
+    "sc_producer": "spark.canonical-graph",
+    "sc_producerVersion": "coauthor-graph-v2",
+    "sc_provenance": "{\"sources\":[{\"source\":\"dblp\",\"snapshot\":\"2026-10-03\"},{\"source\":\"openalex\",\"snapshot\":\"2026-10-14\"}],\"sourceRecordIds\":[\"sc-researcher:er-v1:82f3e9c695dc6b8d1b11818d5701919e286de8d47f7c3eb3100c485f79e57828\"],\"runId\":\"run-7ff148e5707b21471e79d74410a4060726df12e2ee3b584d1a76b8517d1fa3fc\",\"producer\":\"spark.canonical-graph\",\"producerVersion\":\"coauthor-graph-v2\",\"contentHash\":null}",
+    "sc_runId": "run-7ff148e5707b21471e79d74410a4060726df12e2ee3b584d1a76b8517d1fa3fc",
+    "sc_sources": "dblp/2026-10-03,openalex/2026-10-14"
+  }
+}

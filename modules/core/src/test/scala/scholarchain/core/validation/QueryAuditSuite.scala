@@ -6,7 +6,10 @@ import scholarchain.core.json.{CodecError, CoreJson}
 import scholarchain.core.model.*
 import scholarchain.core.validation.ViolationCode.*
 
-/** `query-audit-v1` field rules, cross-record rules, and the no-model abstention rule. */
+/**
+ * `query-audit-v2` field rules (with the submitting principal), the legacy read-only
+ * `query-audit-v1`, principal scoping, cross-record rules, and the no-model abstention rule.
+ */
 class QueryAuditSuite extends munit.FunSuite {
 
   private def violations(a: QueryAuditRecord): Vector[Violation] = Validator.validate(a)
@@ -36,6 +39,73 @@ class QueryAuditSuite extends munit.FunSuite {
         AbstainedAnswer
       ),
       Vector.empty
+    )
+  }
+
+  test("query-audit-v2 requires the submitting principal: missing or malformed is rejected") {
+    rejects(Audit.copy(principalId = None), "principalId", MissingProvenance)
+    Vector("", "Demo-Client", "demo client", "-demo", "a" * 65, "démo").foreach { p =>
+      rejects(Audit.copy(principalId = Some(p)), "principalId", MissingProvenance)
+    }
+    Vector("a", "0", "demo-client", "a" * 64, "client-2").foreach { p =>
+      assertEquals(codes(Audit.copy(principalId = Some(p))), Vector.empty, p)
+    }
+    assertEquals(codes(Audit.copy(principalId = Some(null))), Vector(NullField))
+  }
+
+  test("legacy query-audit-v1 validates without a principal and rejects one") {
+    assertEquals(violations(LegacyAudit), Vector.empty)
+    assertEquals(violations(LegacyAbstainedAudit), Vector.empty)
+    assertEquals(LegacyAudit.principalId, None)
+    rejects(LegacyAudit.copy(principalId = Some(AuditPrincipal)), "principalId", Inconsistent)
+    // The cross-record rules are the same for both versions.
+    assertEquals(
+      QueryAuditRecord.checkAgainst(LegacyAudit, Some(AuditPlan), Bundle, Answer),
+      Vector.empty
+    )
+  }
+
+  test("isRecordedFor: only the recorded principal; nobody for a legacy v1 record") {
+    import QueryAuditRecord.isRecordedFor
+    assert(isRecordedFor(Audit, AuditPrincipal))
+    assert(isRecordedFor(AbstainedAudit, AuditPrincipal))
+    Vector("other-client", "demo-client-2", "demo", "", "Demo-Client", null).foreach { p =>
+      assert(!isRecordedFor(Audit, p), String.valueOf(p))
+    }
+    assert(!isRecordedFor(LegacyAudit, AuditPrincipal))
+    assert(!isRecordedFor(Audit.copy(principalId = None), AuditPrincipal))
+    // A malformed recorded value never matches, even byte for byte.
+    assert(!isRecordedFor(Audit.copy(principalId = Some("Bad Id")), "Bad Id"))
+    assert(!isRecordedFor(null, AuditPrincipal))
+  }
+
+  test("checkPrincipal: ID_MISMATCH for another principal, MISSING_PROVENANCE without one") {
+    import QueryAuditRecord.checkPrincipal
+    def pc(r: QueryAuditRecord, p: String) = checkPrincipal(r, p).map(v => v.path -> v.code)
+    assertEquals(pc(Audit, AuditPrincipal), Vector.empty)
+    assertEquals(pc(Audit, "other-client"), Vector("principalId" -> IdMismatch))
+    assertEquals(pc(Audit, "Not Valid"), Vector("principalId" -> MissingProvenance))
+    assertEquals(pc(Audit, null), Vector("principalId" -> MissingProvenance))
+    assertEquals(pc(LegacyAudit, AuditPrincipal), Vector("principalId" -> MissingProvenance))
+    assertEquals(pc(null, AuditPrincipal), Vector("principalId" -> MissingProvenance))
+  }
+
+  test("checkForWrite: only valid query-audit-v2 records are persisted") {
+    import QueryAuditRecord.checkForWrite
+    assertEquals(checkForWrite(Audit), Vector.empty)
+    assertEquals(checkForWrite(AbstainedAudit), Vector.empty)
+    assertEquals(
+      checkForWrite(LegacyAudit).map(v => v.path -> v.code),
+      Vector("schemaVersion" -> UnsupportedSchemaVersion)
+    )
+    assertEquals(
+      checkForWrite(Audit.copy(principalId = None)).map(v => v.path -> v.code),
+      Vector("principalId" -> MissingProvenance)
+    )
+    // An unknown version is reported once, by the validator.
+    assertEquals(
+      checkForWrite(Audit.copy(schemaVersion = "query-audit-v0")).map(_.code),
+      Vector(UnsupportedSchemaVersion)
     )
   }
 

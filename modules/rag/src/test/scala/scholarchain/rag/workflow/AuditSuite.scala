@@ -14,8 +14,9 @@ import scholarchain.storage.dynamodb.{
 
 /**
  * The audit stage, against storage's QuerySession, EvidenceBundle and QueryAudit repositories
- * (in-memory fakes): the `core` query-audit-v1 record, its persistence through `putChecked`,
- * monotonic stage timings, sanitized issues, idempotent reruns, and fail-closed audit failures.
+ * (in-memory fakes): the `core` query-audit-v2 record naming the submitting principal, its
+ * persistence through `putChecked`, monotonic stage timings, sanitized issues, idempotent reruns,
+ * principal-scoped replays, and fail-closed audit failures.
  */
 class AuditSuite extends munit.FunSuite {
   import WorkflowWorld.*
@@ -35,7 +36,10 @@ class AuditSuite extends munit.FunSuite {
     val clock = new ManualWorkflowClock()
     val model = new TimedModel(clock, 7)
     val b = WorkflowHarness.build(model, clock = clock)
-    val r = b.workflow.run("qry-audit-1", question).fold(e => fail(e.toString), identity)
+    val r = b.workflow.run("qry-audit-1", question, WorkflowHarness.Principal).fold(
+      e => fail(e.toString),
+      identity
+    )
     assertEquals(
       r.writes,
       AuditWrites(
@@ -59,8 +63,10 @@ class AuditSuite extends munit.FunSuite {
       QueryAuditRecord.checkAgainst(a, r.planned.map(_.plan), r.bundle, r.answer),
       Vector.empty
     )
-    assertEquals(a.schemaVersion, "query-audit-v1")
+    assertEquals(a.schemaVersion, "query-audit-v2")
     assertEquals(a.queryId, "qry-audit-1")
+    assertEquals(a.principalId, Some(WorkflowHarness.Principal))
+    assertEquals(QueryAuditRecord.checkForWrite(a), Vector.empty)
     assertEquals(a.questionHash, r.planned.get.plan.questionHash)
     assertEquals(a.resolvedResearcherIds, Vector(id("bruno"), id("esther")))
     assertEquals(
@@ -80,7 +86,7 @@ class AuditSuite extends munit.FunSuite {
     assert(a.stageVersions.contains("claim-verification-v1") &&
       a.stageVersions.contains("query-planner-v1") && a.stageVersions.contains("name-key-v1"))
     assert(a.schemaVersions.contains("answer-synthesis-output-v1") &&
-      a.schemaVersions.contains("query-audit-v1"))
+      a.schemaVersions.contains("query-audit-v2") && !a.schemaVersions.contains("query-audit-v1"))
     assertEquals(
       a.modelAttempts.map(m => (m.modelId, m.attempt, m.outcome, m.latencyMs)),
       Vector(
@@ -114,10 +120,16 @@ class AuditSuite extends munit.FunSuite {
   test("a repeated identical query is idempotent; a different one under the same ID fails closed") {
     val clock = new ManualWorkflowClock()
     val b = WorkflowHarness.build(clock = clock)
-    val first = b.workflow.run("qry-audit-2", question).fold(e => fail(e.toString), identity)
+    val first = b.workflow.run("qry-audit-2", question, WorkflowHarness.Principal).fold(
+      e => fail(e.toString),
+      identity
+    )
     clock.wall = Instant.parse("2026-11-03T13:30:00Z")
     clock.advance(5)
-    val again = b.workflow.run("qry-audit-2", question).fold(e => fail(e.toString), identity)
+    val again = b.workflow.run("qry-audit-2", question, WorkflowHarness.Principal).fold(
+      e => fail(e.toString),
+      identity
+    )
     assertEquals(
       again.writes,
       AuditWrites(
@@ -130,13 +142,21 @@ class AuditSuite extends munit.FunSuite {
     assertEquals(again.answer, first.answer)
     assertEquals(again.audit, first.audit, "the stored audit of the first run is returned")
     assertEquals(storage.queryAudits.get("qry-audit-2").toOption.flatten, Some(first.audit))
-    val clash = b.workflow.run("qry-audit-2", "Who are the coauthors of Carmen Diaz?")
+    val clash = b.workflow.run(
+      "qry-audit-2",
+      "Who are the coauthors of Carmen Diaz?",
+      WorkflowHarness.Principal
+    )
     assert(clash.left.exists(_.isInstanceOf[WorkflowError.AuditFailed]), clash.toString)
   }
 
   test("abstentions are audited too: no model, empty modelIds, candidates in the bundle") {
     val r =
-      WorkflowHarness.build().workflow.run("qry-audit-3", "Who are the coauthors of Wei Zhang?")
+      WorkflowHarness.build().workflow.run(
+        "qry-audit-3",
+        "Who are the coauthors of Wei Zhang?",
+        WorkflowHarness.Principal
+      )
         .fold(e => fail(e.toString), identity)
     assert(r.answer.abstained)
     assertEquals(r.answer.provenance.modelIds, Vector.empty, "no sentinel model ID")
@@ -161,7 +181,8 @@ class AuditSuite extends munit.FunSuite {
   test("a refused plan is answered and audited without a plan record; bad requests are errors") {
     val r = WorkflowHarness.build().workflow.run(
       "qry-audit-4",
-      "Who has the most coauthors between 2026 and 2015?"
+      "Who has the most coauthors between 2026 and 2015?",
+      WorkflowHarness.Principal
     )
       .fold(e => fail(e.toString), identity)
     assert(r.answer.abstained && r.answer.summary.contains("INVALID_WINDOW"))
@@ -170,7 +191,11 @@ class AuditSuite extends munit.FunSuite {
     assertEquals(r.audit.identityOutcomes, Vector.empty)
     assertEquals(storage.querySessions.getAnswer("qry-audit-4").toOption.flatten, Some(r.answer))
     assertEquals(storage.queryAudits.get("qry-audit-4").toOption.flatten, Some(r.audit))
-    assert(WorkflowHarness.build().workflow.run("not-a-query-id", question).left.exists(_.code ==
+    assert(WorkflowHarness.build().workflow.run(
+      "not-a-query-id",
+      question,
+      WorkflowHarness.Principal
+    ).left.exists(_.code ==
       "INVALID_REQUEST"))
   }
 
@@ -213,7 +238,7 @@ class AuditSuite extends munit.FunSuite {
         new ManualWorkflowClock()
       )
       val qid = WorkflowHarness.queryId()
-      val out = wf.run(qid, question)
+      val out = wf.run(qid, question, WorkflowHarness.Principal)
       assert(out.left.exists(_.isInstanceOf[WorkflowError.AuditFailed]), out.toString)
       assert(failing.refused >= 1)
       assertEquals(storage.queryAudits.get(qid).toOption.flatten, None)
@@ -272,15 +297,18 @@ class AuditSuite extends munit.FunSuite {
     val first = workflow(
       new EchoModel(),
       ports.copy(audits = new QueryAuditRepository(failing, storage.retrier))
-    ).run(qid, question)
+    ).run(qid, question, WorkflowHarness.Principal)
     assert(first.left.exists(_.isInstanceOf[WorkflowError.AuditFailed]), first.toString)
     assertEquals(storage.querySessions.getAnswer(qid).toOption.flatten, None)
     assertEquals(
-      CollaborationWorkflow.servableAnswer(ports, qid).left.map(_.code),
+      CollaborationWorkflow.servableAnswer(ports, qid, WorkflowHarness.Principal).left.map(_.code),
       Left("NO_ANSWER")
     )
     // The retry's model output differs; no CONFLICT, because no answer or audit was stored.
-    val retry = workflow(otherModel).run(qid, question).fold(e => fail(e.toString), identity)
+    val retry = workflow(otherModel).run(qid, question, WorkflowHarness.Principal).fold(
+      e => fail(e.toString),
+      identity
+    )
     assertEquals(
       retry.writes,
       AuditWrites(
@@ -290,7 +318,10 @@ class AuditSuite extends munit.FunSuite {
         WriteOutcome.Created
       )
     )
-    assertEquals(CollaborationWorkflow.servableAnswer(ports, qid), Right(retry.answer))
+    assertEquals(
+      CollaborationWorkflow.servableAnswer(ports, qid, WorkflowHarness.Principal),
+      Right(retry.answer)
+    )
   }
 
   test("an answer write failure after the audit: the same answer completes, another fails closed") {
@@ -302,33 +333,39 @@ class AuditSuite extends munit.FunSuite {
     )
     val broken = ports.copy(sessions = sessions)
     val qid = WorkflowHarness.queryId()
-    val first = workflow(new EchoModel(), broken).run(qid, question)
+    val first = workflow(new EchoModel(), broken).run(qid, question, WorkflowHarness.Principal)
     assert(first.left.exists(_.code == "ANSWER_WRITE_FAILED"), first.toString)
     val audited = storage.queryAudits.get(qid).toOption.flatten
     assert(audited.isDefined, "the audit landed first")
     assertEquals(storage.querySessions.getAnswer(qid).toOption.flatten, None)
     assertEquals(
-      CollaborationWorkflow.servableAnswer(ports, qid).left.map(_.code),
+      CollaborationWorkflow.servableAnswer(ports, qid, WorkflowHarness.Principal).left.map(_.code),
       Left("NO_ANSWER")
     )
     // The retry computes the same answer: the stored audit is consistent, the answer is stored.
-    val retry = workflow(new EchoModel()).run(qid, question).fold(e => fail(e.toString), identity)
+    val retry = workflow(new EchoModel()).run(qid, question, WorkflowHarness.Principal).fold(
+      e => fail(e.toString),
+      identity
+    )
     assertEquals(retry.audit, audited.get, "the first audit is the audit of the served answer")
     assertEquals(
       (retry.writes.audit, retry.writes.answer),
       (WriteOutcome.Unchanged, WriteOutcome.Created)
     )
     assertEquals(retry.audit.answerHash, retry.answer.provenance.answerHash)
-    assertEquals(CollaborationWorkflow.servableAnswer(ports, qid), Right(retry.answer))
+    assertEquals(
+      CollaborationWorkflow.servableAnswer(ports, qid, WorkflowHarness.Principal),
+      Right(retry.answer)
+    )
 
     // A retry with different output cannot complete under the same query ID; nothing is served.
     val qid2 = WorkflowHarness.queryId()
-    assert(workflow(new EchoModel(), broken).run(qid2, question).isLeft)
-    val other = workflow(otherModel).run(qid2, question)
+    assert(workflow(new EchoModel(), broken).run(qid2, question, WorkflowHarness.Principal).isLeft)
+    val other = workflow(otherModel).run(qid2, question, WorkflowHarness.Principal)
     assert(other.left.exists(_.isInstanceOf[WorkflowError.AuditFailed]), other.toString)
     assertEquals(storage.querySessions.getAnswer(qid2).toOption.flatten, None)
     assertEquals(
-      CollaborationWorkflow.servableAnswer(ports, qid2).left.map(_.code),
+      CollaborationWorkflow.servableAnswer(ports, qid2, WorkflowHarness.Principal).left.map(_.code),
       Left("NO_ANSWER")
     )
   }
@@ -357,13 +394,17 @@ class AuditSuite extends munit.FunSuite {
     assert(storage.evidenceBundles.put(empty).isRight)
     assert(storage.querySessions.putAnswer(orphan).isRight)
     assertEquals(
-      CollaborationWorkflow.servableAnswer(ports, qid).left.map(_.code),
+      CollaborationWorkflow.servableAnswer(ports, qid, WorkflowHarness.Principal).left.map(_.code),
       Left("UNAUDITED")
     )
-    val served = WorkflowHarness.build().workflow.run(WorkflowHarness.queryId(), question)
+    val served = WorkflowHarness.build().workflow.run(
+      WorkflowHarness.queryId(),
+      question,
+      WorkflowHarness.Principal
+    )
       .fold(e => fail(e.toString), identity)
     assertEquals(
-      CollaborationWorkflow.servableAnswer(ports, served.audit.queryId),
+      CollaborationWorkflow.servableAnswer(ports, served.audit.queryId, WorkflowHarness.Principal),
       Right(served.answer)
     )
   }
@@ -403,8 +444,9 @@ class AuditSuite extends munit.FunSuite {
   }
 
   test("N5: an answer rewritten out of band with its provenance hash kept is never served") {
-    val served = workflow(new EchoModel()).run(WorkflowHarness.queryId(), question)
-      .fold(e => fail(e.toString), identity)
+    val served =
+      workflow(new EchoModel()).run(WorkflowHarness.queryId(), question, WorkflowHarness.Principal)
+        .fold(e => fail(e.toString), identity)
     val qid = served.audit.queryId
     assert(served.answer.claims.nonEmpty)
     def portsServing(
@@ -420,7 +462,7 @@ class AuditSuite extends munit.FunSuite {
       )
     // The unmodified answer is served through the same read path.
     assertEquals(
-      CollaborationWorkflow.servableAnswer(portsServing(identity), qid),
+      CollaborationWorkflow.servableAnswer(portsServing(identity), qid, WorkflowHarness.Principal),
       Right(served.answer)
     )
     val rewrites
@@ -457,7 +499,11 @@ class AuditSuite extends munit.FunSuite {
       assertNotEquals(tampered, served.answer, what)
       assertEquals(tampered.provenance.answerHash, served.audit.answerHash, s"$what: hash kept")
       assertEquals(
-        CollaborationWorkflow.servableAnswer(portsServing(f), qid).left.map(_.code),
+        CollaborationWorkflow.servableAnswer(
+          portsServing(f),
+          qid,
+          WorkflowHarness.Principal
+        ).left.map(_.code),
         Left("ANSWER_HASH_MISMATCH"),
         what
       )
@@ -465,8 +511,9 @@ class AuditSuite extends munit.FunSuite {
   }
 
   test("N5: servableAnswer optionally re-checks metric facts against the metric store") {
-    val served = workflow(new EchoModel()).run(WorkflowHarness.queryId(), question)
-      .fold(e => fail(e.toString), identity)
+    val served =
+      workflow(new EchoModel()).run(WorkflowHarness.queryId(), question, WorkflowHarness.Principal)
+        .fold(e => fail(e.toString), identity)
     val qid = served.audit.queryId
     assert(served.bundle.graphEvidence.exists(
       _.evidenceType == scholarchain.core.model.EvidenceType.MetricRecord
@@ -474,7 +521,7 @@ class AuditSuite extends munit.FunSuite {
     val cfg = WorkflowHarness.config()
     val access = new GraphAccess(storage.graphReader(graph()), storage.metricsReader, cfg)
     assertEquals(
-      CollaborationWorkflow.servableAnswer(ports, qid, Some(access)),
+      CollaborationWorkflow.servableAnswer(ports, qid, WorkflowHarness.Principal, Some(access)),
       Right(served.answer)
     )
     // A metric store without the cited records: the re-check refuses.
@@ -496,7 +543,12 @@ class AuditSuite extends munit.FunSuite {
       cfg
     )
     assertEquals(
-      CollaborationWorkflow.servableAnswer(ports, qid, Some(emptyMetrics)).left.map(_.code),
+      CollaborationWorkflow.servableAnswer(
+        ports,
+        qid,
+        WorkflowHarness.Principal,
+        Some(emptyMetrics)
+      ).left.map(_.code),
       Left("EVIDENCE_RECHECK_FAILED")
     )
     // A re-check bound to another graph run refuses too.
@@ -511,7 +563,12 @@ class AuditSuite extends munit.FunSuite {
     ).fold(e => fail(e), identity)
     val other = new GraphAccess(storage.graphReader(graph()), storage.metricsReader, otherRun)
     assertEquals(
-      CollaborationWorkflow.servableAnswer(ports, qid, Some(other)).left.map(_.code),
+      CollaborationWorkflow.servableAnswer(
+        ports,
+        qid,
+        WorkflowHarness.Principal,
+        Some(other)
+      ).left.map(_.code),
       Left("EVIDENCE_RECHECK_FAILED")
     )
   }
@@ -524,7 +581,10 @@ class AuditSuite extends munit.FunSuite {
     }
     val b = WorkflowHarness.build(stepping, clock = clock)
     val r =
-      b.workflow.run(WorkflowHarness.queryId(), question).fold(e => fail(e.toString), identity)
+      b.workflow.run(WorkflowHarness.queryId(), question, WorkflowHarness.Principal).fold(
+        e => fail(e.toString),
+        identity
+      )
     assert(r.audit.stageTimings.nonEmpty)
     assert(r.audit.stageTimings.forall(_.millis >= 0), r.audit.stageTimings.toString)
     assert(r.audit.modelAttempts.forall(_.latencyMs >= 0))
@@ -556,12 +616,172 @@ class AuditSuite extends munit.FunSuite {
     // Issues of a real run (a Neptune timeout) pass the audit validator and are stored.
     val tight = WorkflowHarness.build(executor = graph(maxExpansions = 1))
     val r =
-      tight.workflow.run(WorkflowHarness.queryId(), question).fold(e => fail(e.toString), identity)
+      tight.workflow.run(WorkflowHarness.queryId(), question, WorkflowHarness.Principal).fold(
+        e => fail(e.toString),
+        identity
+      )
     assert(r.audit.issues.exists(_.code == "TIMEOUT"))
     assert(r.audit.issues.forall(x =>
       !x.message.exists(Character.isISOControl) && x.message.codePointCount(0, x.message.length) <=
         300
     ))
     assertEquals(storage.queryAudits.get(r.audit.queryId).toOption.flatten, Some(r.audit))
+  }
+
+  // ---- the submitting principal (query-audit-v2, repair-07) -----------------------------------
+
+  test("the authenticated principal is recorded in the stored audit") {
+    Vector(WorkflowHarness.Principal, "analyst-7", "0").foreach { principal =>
+      val qid = WorkflowHarness.queryId()
+      val r = workflow(new EchoModel()).run(qid, question, principal)
+        .fold(e => fail(e.toString), identity)
+      assertEquals(r.audit.principalId, Some(principal))
+      assertEquals(r.audit.schemaVersion, QueryAuditRecord.SchemaVersion)
+      val stored = storage.queryAudits.get(qid).toOption.flatten
+      assertEquals(stored, Some(r.audit))
+      assertEquals(stored.flatMap(_.principalId), Some(principal), "the principal survives storage")
+      assert(QueryAuditRecord.isRecordedFor(stored.get, principal))
+      assert(!QueryAuditRecord.isRecordedFor(stored.get, "someone-else"))
+      assertEquals(
+        CollaborationWorkflow.servableAnswer(ports, qid, principal),
+        Right(r.answer)
+      )
+    }
+    // Abstaining paths record the principal too (refused plan, unparsed name, unresolved name).
+    Vector(
+      "Who has the most coauthors between 2026 and 2015?",
+      "Who are the coauthors of Zhang?",
+      "Who are the coauthors of Wei Zhang?"
+    ).foreach { q =>
+      val r = workflow(new EchoModel()).run(WorkflowHarness.queryId(), q, "analyst-7")
+        .fold(e => fail(e.toString), identity)
+      assert(r.answer.abstained, q)
+      assertEquals(r.audit.principalId, Some("analyst-7"), q)
+      assertEquals(storage.queryAudits.get(r.audit.queryId).toOption.flatten, Some(r.audit), q)
+    }
+  }
+
+  test("a malformed principal is an INVALID_REQUEST: nothing is written, no stage is reported") {
+    val malformed = Vector(
+      null,
+      "",
+      "Not A Principal",
+      "Demo-Client",
+      "-demo",
+      "demo_client",
+      "demo-client\n",
+      "a" * 65
+    )
+    malformed.foreach { principal =>
+      val stages = scala.collection.mutable.ArrayBuffer.empty[String]
+      val listener: StageListener = (stage, _) => { stages += stage; () }
+      val model = new EchoModel()
+      val wf = workflow(model)
+      val qid = WorkflowHarness.queryId()
+      val withListener = wf.run(qid, question, principal, listener)
+      assertEquals(
+        withListener.left.map(e => (e.code, e.message)),
+        Left(("INVALID_REQUEST", "malformed principal ID")),
+        String.valueOf(principal)
+      )
+      assertEquals(wf.run(qid, question, principal).left.map(_.code), Left("INVALID_REQUEST"))
+      assertEquals(stages.toVector, Vector.empty, "no stage is reported")
+      assert(model.requests.isEmpty, "no model call")
+      assertEquals(storage.querySessions.getPlan(qid).toOption.flatten, None)
+      assertEquals(storage.querySessions.getAnswer(qid).toOption.flatten, None)
+      assertEquals(storage.queryAudits.get(qid).toOption.flatten, None)
+      assertEquals(
+        CollaborationWorkflow.servableAnswer(ports, qid, principal).left.map(_.code),
+        Left(CollaborationWorkflow.PrincipalMismatch)
+      )
+    }
+  }
+
+  test("the same query ID under another principal fails closed and serves nothing of the first") {
+    val qid = WorkflowHarness.queryId()
+    val first = workflow(new EchoModel()).run(qid, question, WorkflowHarness.Principal)
+      .fold(e => fail(e.toString), identity)
+    // Same question, same evidence, same model output: only the principal differs.
+    val other = workflow(new EchoModel()).run(qid, question, "other-client")
+    other match {
+      case Left(e: WorkflowError.AuditFailed) =>
+        assert(!e.message.contains(WorkflowHarness.Principal), "the other principal is not named")
+      case x => fail(s"expected AUDIT_FAILED, got $x")
+    }
+    // The stored audit and answer are untouched and still served to their own principal only.
+    assertEquals(storage.queryAudits.get(qid).toOption.flatten, Some(first.audit))
+    assertEquals(storage.querySessions.getAnswer(qid).toOption.flatten, Some(first.answer))
+    assertEquals(
+      CollaborationWorkflow.servableAnswer(ports, qid, "other-client").left.map(_.code),
+      Left(CollaborationWorkflow.PrincipalMismatch)
+    )
+    assertEquals(
+      CollaborationWorkflow.servableAnswer(ports, qid, WorkflowHarness.Principal),
+      Right(first.answer)
+    )
+    // The owner's identical replay is still idempotent.
+    val again = workflow(new EchoModel()).run(qid, question, WorkflowHarness.Principal)
+      .fold(e => fail(e.toString), identity)
+    assertEquals((again.audit, again.answer), (first.audit, first.answer))
+    assertEquals(again.writes.audit, WriteOutcome.Unchanged)
+  }
+
+  /**
+   * Serves every query audit item (`QA#` partition) re-encoded as a legacy query-audit-v1 record.
+   */
+  private final class AuditAsLegacyV1(inner: DynamoStore) extends DynamoStore {
+    def putItem(t: LogicalTable, item: Item.Item, c: WriteCondition) = inner.putItem(t, item, c)
+    def getItem(t: LogicalTable, key: Item.Item) = inner.getItem(t, key).map(_.map { it =>
+      if (!Item.str(it, "bundleId").exists(_.startsWith("QA#"))) it
+      else {
+        val stored = upickle.default.read[QueryAuditRecord](Item.str(it, "auditJson").get)
+        val legacy = stored.copy(
+          schemaVersion = QueryAuditRecord.LegacySchemaVersionV1,
+          principalId = None,
+          schemaVersions = stored.schemaVersions.map(v =>
+            if (v == QueryAuditRecord.SchemaVersion) QueryAuditRecord.LegacySchemaVersionV1 else v
+          )
+        )
+        val json = upickle.default.write(legacy)
+        it ++ Map(
+          "auditJson" -> scholarchain.storage.dynamodb.AttrValue.S(json),
+          "auditSchemaVersion" ->
+            scholarchain.storage.dynamodb.AttrValue.S(QueryAuditRecord.LegacySchemaVersionV1),
+          scholarchain.storage.dynamodb.ImmutableWrites.ContentHashAttr ->
+            scholarchain.storage.dynamodb.AttrValue.S(
+              scholarchain.core.ids.ContentHash.ofText(json)
+            )
+        )
+      }
+    })
+    def query(
+        t: LogicalTable,
+        index: Option[String],
+        c: KeyCondition,
+        limit: Int,
+        start: Option[Item.Item]
+    ): Either[StorageError, QueryPage] = inner.query(t, index, c, limit, start)
+  }
+
+  test("a stored legacy query-audit-v1 audit (no principal) serves its answer to nobody") {
+    val qid = WorkflowHarness.queryId()
+    val first = workflow(new EchoModel()).run(qid, question, WorkflowHarness.Principal)
+      .fold(e => fail(e.toString), identity)
+    val legacyPorts =
+      ports.copy(audits =
+        new QueryAuditRepository(new AuditAsLegacyV1(shared.env.dynamo), storage.retrier)
+      )
+    val legacy = legacyPorts.audits.get(qid).toOption.flatten
+    assertEquals(legacy.map(r => (r.schemaVersion, r.principalId)), Some(("query-audit-v1", None)))
+    assertEquals(
+      CollaborationWorkflow.servableAnswer(legacyPorts, qid, WorkflowHarness.Principal)
+        .left.map(_.code),
+      Left(CollaborationWorkflow.PrincipalMismatch)
+    )
+    // A replay over the legacy audit is not adopted either: no principal is recorded on it.
+    val replay =
+      workflow(new EchoModel(), legacyPorts).run(qid, question, WorkflowHarness.Principal)
+    assert(replay.left.exists(_.isInstanceOf[WorkflowError.AuditFailed]), replay.toString)
+    assertEquals(storage.querySessions.getAnswer(qid).toOption.flatten, Some(first.answer))
   }
 }

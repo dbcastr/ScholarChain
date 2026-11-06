@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "query-response-v1",
+  "queryId": "qry-fixture-1",
+  "mode": "SYNC",
+  "status": "COMPLETED",
+  "answer": {
+    "schemaVersion": "answer-response-v1",
+    "queryId": "qry-fixture-1",
+    "abstained": false,
+    "summary": "Ada has one distinct coauthor in 2015-2026.",
+    "claims": [
+      {
+        "claimId": "claim-1",
+        "text": "orcid:0000-0002-1825-0097 has 1 distinct coauthor in 2015-2026.",
+        "evidenceIds": [
+          "ev-9a7f06935004b5959265c05cf597b2cc14c74f82171728b3907be8ccb28a959b"
+        ],
+        "verificationStatus": "VERIFIED",
+        "uncertainty": null
+      },
+      {
+        "claimId": "claim-2",
+        "text": "orcid:0000-0002-1825-0097 and orcid:0000-0002-1694-233X coauthored in 2015-2026.",
+        "evidenceIds": [
+          "ev-775a8f142a1010e1bf1ddb1eb526a626cb7cba3a43d56e218f38ec46fabaa42e"
+        ],
+        "verificationStatus": "VERIFIED",
+        "uncertainty": null
+      }
+    ],
+    "evidenceBundleId": "bundle-ec47304bf3b82ba6ce934fefdd6ac1358c3f6d1a7cede4e651b99f9eb178026b",
+    "evidenceIds": [
+      "ev-9a7f06935004b5959265c05cf597b2cc14c74f82171728b3907be8ccb28a959b",
+      "ev-775a8f142a1010e1bf1ddb1eb526a626cb7cba3a43d56e218f38ec46fabaa42e",
+      "ev-3718044208213e4d3995decf7cbb97fa53eb569720e589ca5528f733f05d6d82"
+    ],
+    "provenance": {
+      "graphRunId": "run-a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "plannerVersion": "query-planner-v1",
+      "promptVersions": [
+        "answer-synthesis-v1"
+      ],
+      "modelIds": [
+        "fake-synthesis-v1"
+      ],
+      "answerHash": "sha256:48c466435ba357ed356810eb864d1c44cca7780d6283c4fdf7c734bd72f4cd16"
+    }
+  },
+  "links": {
+    "explain": "/v1/explain/qry-fixture-1",
+    "evidence": [
+      "/v1/evidence/ev-9a7f06935004b5959265c05cf597b2cc14c74f82171728b3907be8ccb28a959b?bundleId=bundle-ec47304bf3b82ba6ce934fefdd6ac1358c3f6d1a7cede4e651b99f9eb178026b",
+      "/v1/evidence/ev-775a8f142a1010e1bf1ddb1eb526a626cb7cba3a43d56e218f38ec46fabaa42e?bundleId=bundle-ec47304bf3b82ba6ce934fefdd6ac1358c3f6d1a7cede4e651b99f9eb178026b",
+      "/v1/evidence/ev-3718044208213e4d3995decf7cbb97fa53eb569720e589ca5528f733f05d6d82?bundleId=bundle-ec47304bf3b82ba6ce934fefdd6ac1358c3f6d1a7cede4e651b99f9eb178026b"
+    ]
+  }
+}

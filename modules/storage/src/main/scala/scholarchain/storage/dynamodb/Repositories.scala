@@ -532,6 +532,31 @@ final class QuerySessionRepository(
     )
 }
 
+/** One evidence item and the committed bundle it was read from ([[EvidenceBundleRepository]]). */
+final case class LocatedEvidence(bundleId: String, item: EvidenceItem)
+
+object EvidenceBundleRepository {
+
+  /**
+   * The attribute that puts an `EV#` item into the sparse `byEvidence` index. Only evidence items
+   * carry it (headers and query audit items do not), so the index lists exactly the (evidence ID,
+   * bundle ID) pairs.
+   */
+  val EvidenceIdAttr = "evidenceId"
+
+  /**
+   * Self-imposed bound of [[EvidenceBundleRepository.evidenceItemById]]: at most this many
+   * candidate bundles (index entries) are examined for one evidence ID. Not an environment value:
+   * it bounds the work of one lookup, like `NeptuneCsvRowsPerFileCap`. Only uncommitted bundles
+   * (EV# items written, HEADER missing after a crash) are skipped, so a committed bundle is found
+   * within the first candidates in practice.
+   */
+  val MaxEvidenceCandidates = 25
+
+  /** Index entries read per `byEvidence` Query page. */
+  val EvidenceCandidatePage = 10
+}
+
 /**
  * EvidenceBundle: an audit record, never overwritten and never expired. One `HEADER` item (the
  * commit marker, written last) plus one `EV#<evidenceId>` item per evidence item, so a bundle never
@@ -539,6 +564,83 @@ final class QuerySessionRepository(
  */
 final class EvidenceBundleRepository(store: DynamoStore, retrier: Retrier) {
   private val T = LogicalTable.EvidenceBundle
+  import EvidenceBundleRepository.{EvidenceCandidatePage, EvidenceIdAttr, MaxEvidenceCandidates}
+
+  /**
+   * One evidence item by its evidence ID alone (access pattern EB5, then EB2), for
+   * `GET /v1/evidence/{evidenceId}` without a bundle or query.
+   *
+   * Evidence IDs are content-derived (`ev-` hash of evidence type, reference ID and producing run),
+   * so the same ID appears in the bundle of every query that cited the same evidence, and the
+   * bundle-specific fields (score, rank) can differ between them. Determinism rule: the item is
+   * read from the '''first committed bundle in ascending bundle-ID order''' (DynamoDB orders the
+   * `byEvidence` sort key `bundleId` by UTF-8 bytes, which is `IdOrdering`); bundles whose HEADER
+   * is missing (uncommitted) are skipped. The same stored data therefore always yields the same
+   * answer, independent of write order or of which query asks. Callers that need the item as one
+   * particular query saw it use [[evidenceItem]] with that query's bundle ID.
+   *
+   * Bounds: at most [[EvidenceBundleRepository.MaxEvidenceCandidates]] index entries are examined,
+   * read in pages of [[EvidenceBundleRepository.EvidenceCandidatePage]]; if that many are all
+   * uncommitted and more remain, the lookup is LIMIT_EXCEEDED instead of an unbounded scan.
+   * Consistency: the GSI is eventually consistent, so a bundle committed moments ago may not be
+   * visible yet (None); the item itself is read with a strongly consistent GetItem. Returns None
+   * when the ID is in no committed bundle; INVALID_REQUEST for a malformed ID; CORRUPT when the
+   * stored item does not verify or names another evidence ID.
+   */
+  def evidenceItemById(evidenceId: String): Either[StorageError, Option[LocatedEvidence]] =
+    if (!scholarchain.core.ids.EvidenceId.isValid(evidenceId))
+      Left(StorageError.Invalid("malformed evidence ID"))
+    else {
+      var start: Option[Item] = None
+      var examined = 0
+      var result: Option[Either[StorageError, Option[LocatedEvidence]]] = None
+      while (result.isEmpty) {
+        val pageLimit = math.min(EvidenceCandidatePage, MaxEvidenceCandidates - examined)
+        retrier
+          .run(_ =>
+            store.query(
+              T,
+              Some("byEvidence"),
+              KeyCondition(EvidenceIdAttr, S(evidenceId), None, None),
+              pageLimit,
+              start
+            )
+          )
+          .result match {
+          case Left(e) => result = Some(Left(e))
+          case Right(page) =>
+            val candidates = page.items.flatMap(Item.str(_, "bundleId"))
+            if (candidates.size != page.items.size)
+              result = Some(Left(StorageError.Corrupt("byEvidence entry without bundleId")))
+            else {
+              val it = candidates.iterator
+              while (result.isEmpty && it.hasNext) {
+                val bundleId = it.next()
+                examined += 1
+                evidenceItem(bundleId, evidenceId) match {
+                  case Left(e) => result = Some(Left(e))
+                  case Right(None) => () // uncommitted bundle: skip
+                  case Right(Some(item)) if item.evidenceId != evidenceId =>
+                    result = Some(Left(StorageError.Corrupt(
+                      s"bundle $bundleId: item EV#$evidenceId holds ${item.evidenceId}"
+                    )))
+                  case Right(Some(item)) =>
+                    result = Some(Right(Some(LocatedEvidence(bundleId, item))))
+                }
+              }
+              if (result.isEmpty) {
+                start = page.lastEvaluatedKey
+                if (start.isEmpty) result = Some(Right(None))
+                else if (examined >= MaxEvidenceCandidates)
+                  result = Some(Left(StorageError.LimitExceeded(
+                    s"evidence $evidenceId: the first $MaxEvidenceCandidates bundles are uncommitted"
+                  )))
+              }
+            }
+        }
+      }
+      result.get
+    }
 
   def put(bundle: EvidenceBundle): Either[StorageError, WriteOutcome] =
     for {
@@ -560,6 +662,7 @@ final class EvidenceBundleRepository(store: DynamoStore, retrier: Retrier) {
                   Map(
                     "bundleId" -> S(bundle.bundleId),
                     "recordKey" -> S(s"EV#${e.evidenceId}"),
+                    EvidenceBundleRepository.EvidenceIdAttr -> S(e.evidenceId),
                     "section" -> S(section),
                     "position" -> AttrValue.n(i),
                     "evidenceJson" -> S(ej),

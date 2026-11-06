@@ -1,7 +1,7 @@
 package scholarchain.core.json
 
 import scholarchain.core.Fixtures.*
-import scholarchain.core.TestResources
+import scholarchain.core.{JobFixtures, TestResources}
 import scholarchain.core.model.*
 import scholarchain.core.validation.{Validator, ViolationCode}
 import upickle.default.ReadWriter
@@ -52,7 +52,14 @@ class WireContractSuite extends munit.FunSuite {
   frozenAs("answer-response-v1-abstained-no-model", AbstainedAnswer)
   frozen(RunManifest.SchemaVersion, Manifest)
   frozen(QueryAuditRecord.SchemaVersion, Audit)
-  frozenAs("query-audit-v1-abstained", AbstainedAudit)
+  frozenAs("query-audit-v2-abstained", AbstainedAudit)
+  // The legacy query-audit-v1 examples, committed in Phase 9, still read and write byte for byte.
+  frozenAs("query-audit-v1", LegacyAudit)
+  frozenAs("query-audit-v1-abstained", LegacyAbstainedAudit)
+  frozen(QueryJob.SchemaVersion, JobFixtures.Running)
+  frozenAs("query-job-v1-failed", JobFixtures.FailedRetry)
+  frozen(IdempotencyRecord.SchemaVersion, JobFixtures.Idempotency)
+  frozen(QueryJobMessage.SchemaVersion, JobFixtures.Message)
 
   private val workJson = TestResources.text("/scholarchain/core/wire/work-v2.json")
   private val workV1Json = TestResources.text("/scholarchain/core/wire/work-v1.json")
@@ -91,6 +98,61 @@ class WireContractSuite extends munit.FunSuite {
     val o = workObj
     o.remove("venueId")
     assert(CoreJson.decode[WorkRecord](ujson.write(o)).isLeft)
+  }
+
+  private val auditV2Json = TestResources.text("/scholarchain/core/wire/query-audit-v2.json")
+  private val auditV1Json = TestResources.text("/scholarchain/core/wire/query-audit-v1.json")
+
+  test("query-audit-v2 writes principalId right after queryId and requires the key on read") {
+    assert(
+      auditV2Json.startsWith(
+        "{\"schemaVersion\":\"query-audit-v2\",\"queryId\":\"qry-example-1\",\"principalId\":\"demo-client\","
+      ),
+      auditV2Json
+    )
+    val o = ujson.read(auditV2Json).obj
+    o.remove("principalId")
+    val r = CoreJson.decode[QueryAuditRecord](ujson.write(o))
+    assertEquals(codes(r), Vector("MALFORMED_JSON"))
+    assert(
+      r.swap.exists(
+        _.violations.head.message.contains("query-audit-v2 requires the principalId key")
+      ),
+      r.toString
+    )
+  }
+
+  test("a query-audit-v2 principal that is null or malformed is rejected, not defaulted") {
+    Vector(ujson.Null, ujson.Str(""), ujson.Str("Demo Client"), ujson.Str("-demo")).foreach { p =>
+      val o = ujson.read(auditV2Json).obj
+      o("principalId") = p
+      val r = CoreJson.decode[QueryAuditRecord](ujson.write(o))
+      assertEquals(
+        r.left.map(_.violations.map(v => v.path -> v.code)),
+        Left(Vector("principalId" -> ViolationCode.MissingProvenance)),
+        p.toString
+      )
+    }
+  }
+
+  test("legacy query-audit-v1 (no principalId key) decodes with no principal") {
+    assert(!auditV1Json.contains("principalId"))
+    val r = CoreJson.decode[QueryAuditRecord](auditV1Json)
+    assertEquals(r, Right(LegacyAudit))
+    assertEquals(r.map(_.principalId), Right(None))
+    assertEquals(CoreJson.encode(LegacyAudit), Right(auditV1Json))
+  }
+
+  test("a query-audit-v1 object carrying a principalId key is rejected") {
+    Vector(ujson.Str("demo-client"), ujson.Null).foreach { p =>
+      val o = ujson.read(auditV1Json).obj
+      o("principalId") = p
+      assertEquals(
+        codes(CoreJson.decode[QueryAuditRecord](ujson.write(o))),
+        Vector("MALFORMED_JSON"),
+        p.toString
+      )
+    }
   }
 
   test("legacy work-v1 (no externalIds key) still decodes, with externalIds empty") {
@@ -320,6 +382,13 @@ class WireContractSuite extends munit.FunSuite {
         "SUPPORTED_BY" -> false
       )
     )
+    assertEquals(
+      QueryJobState.values.map(s => s.wire -> s.terminal),
+      Vector("QUEUED" -> false, "RUNNING" -> false, "SUCCEEDED" -> true, "FAILED" -> true)
+    )
+    assertEquals(QueryExecutionMode.values.map(_.wire), Vector("SYNC", "ASYNC"))
+    assertEquals(IdempotencyState.values.map(_.wire), Vector("IN_PROGRESS", "COMPLETED"))
+    assertEquals(IdempotentOperation.values.map(_.wire), Vector("POST /v1/query"))
   }
 
   test("every versioned record declares exactly its own schema version as supported") {
@@ -342,9 +411,17 @@ class WireContractSuite extends munit.FunSuite {
       QueryPlan.SupportedSchemaVersions -> "query-plan-v1",
       AnswerResponse.SupportedSchemaVersions -> "answer-response-v1",
       RunManifest.SupportedSchemaVersions -> "run-manifest-v1",
-      QueryAuditRecord.SupportedSchemaVersions -> "query-audit-v1"
+      QueryJob.SupportedSchemaVersions -> "query-job-v1",
+      IdempotencyRecord.SupportedSchemaVersions -> "idempotency-record-v1",
+      QueryJobMessage.SupportedSchemaVersions -> "query-job-message-v1"
     )
     declared.foreach { case (set, v) => assertEquals(set, Set(v)) }
+  }
+
+  test("the query audit writes query-audit-v2 and still reads query-audit-v1") {
+    assertEquals(QueryAuditRecord.SchemaVersion, "query-audit-v2")
+    assertEquals(QueryAuditRecord.LegacySchemaVersionV1, "query-audit-v1")
+    assertEquals(QueryAuditRecord.SupportedSchemaVersions, Set("query-audit-v1", "query-audit-v2"))
   }
 
   test("ingestion contracts declare their frozen schema versions") {

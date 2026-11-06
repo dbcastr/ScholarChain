@@ -65,7 +65,10 @@ class IdentitySafetySuite extends munit.FunSuite {
   private lazy val mixed = indexWith(Vector(weiAMarker), drop = Set(id("weiA")))
 
   private def run(b: WorkflowHarness.Built, q: String): WorkflowResult =
-    b.workflow.run(WorkflowHarness.queryId(), q).fold(e => fail(e.toString), identity)
+    b.workflow.run(WorkflowHarness.queryId(), q, WorkflowHarness.Principal).fold(
+      e => fail(e.toString),
+      identity
+    )
 
   // ---- finding 1: markers ------------------------------------------------------------------------
 

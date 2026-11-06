@@ -1,8 +1,12 @@
 package scholarchain.rag.workflow
 
+import java.util.concurrent.atomic.AtomicLong
+
 import scala.util.control.NonFatal
 
-import scholarchain.core.ids.{ContentHash, EvidenceBundleId, IdOrdering, NameKey, QueryId}
+import scholarchain.core.ids.{
+  ContentHash, EvidenceBundleId, IdOrdering, NameKey, PrincipalId, QueryId
+}
 import scholarchain.core.model.{
   AnswerResponse, ClaimVerification, EvidenceBundle, IdentityOutcome, ModelAttempt,
   QueryAuditRecord, QueryOperation, QueryPlan, StageIssue, StageTiming
@@ -21,7 +25,7 @@ import scholarchain.storage.neptune.{CypherExecutor, GraphReader}
 
 /**
  * What the audit stage wrote, each with its outcome (CREATED or UNCHANGED): the plan (none for a
- * refused question), the evidence bundle, the answer, and the `query-audit-v1` record. The write
+ * refused question), the evidence bundle, the answer, and the `query-audit-v2` record. The write
  * order is plan, bundle, audit, answer (see [[CollaborationWorkflow]]).
  */
 final case class AuditWrites(
@@ -87,7 +91,8 @@ final case class AuditPorts(
  *   8. AnswerSynthesisAgent: schema-validated structured output within the retry bound.
  *   9. ClaimVerificationAgent: every claim checked against the bundle; the answer policy removes,
  *      weakens or labels what is not verified.
- *   10. Audit: the plan and the bundle, then the `core` QueryAuditRecord (`query-audit-v1`) through
+ *   10. Audit: the plan and the bundle, then the `core` QueryAuditRecord (`query-audit-v2`, naming
+ *       the authenticated principal that submitted the query) through
  *       `QueryAuditRepository.putChecked` (validated and checked against the plan, bundle and
  *       answer before an immutable write), and only then the answer. The audit is the commit
  *       record: it names the answer hash, so it is the audit intent written before the answer.
@@ -163,10 +168,34 @@ final class CollaborationWorkflow private[workflow] (
     TitleKey.Version
   )
 
-  private final class Run(queryId: String, question: String) {
+  private val listenerFailures = new AtomicLong(0L)
+
+  /**
+   * How many times a [[StageListener]] threw a non-fatal exception on this workflow instance, over
+   * all runs. Only the count is kept: the exception and its message are discarded, so nothing a
+   * listener raises reaches the result, the audit record or a log.
+   */
+  def stageListenerFailures: Long = listenerFailures.get()
+
+  private final class Run(
+      queryId: String,
+      question: String,
+      principalId: String,
+      progress: StageListener
+  ) {
     val stages = new StageClock(clock)
     val issues = scala.collection.mutable.ArrayBuffer.empty[StageIssue]
-    def mark(stage: String): Unit = stages.mark(stage)
+
+    /**
+     * Ends `stage` and reports it with the duration just recorded. The listener runs after the
+     * timing is recorded, and its exceptions are counted and dropped.
+     */
+    def mark(stage: String): Unit = {
+      stages.mark(stage)
+      val (name, millis) = stages.timings.last
+      try progress.stageCompleted(name, millis)
+      catch { case NonFatal(_) => listenerFailures.incrementAndGet(); () }
+    }
     def overDeadline: Boolean = stages.elapsedMillis > cfg.deadlineMs
     def deadlineIssue(stage: String): StageIssue =
       Issues.of(
@@ -176,13 +205,41 @@ final class CollaborationWorkflow private[workflow] (
       )
     val qid: String = queryId
     val text: String = question
+    val principal: String = principalId
   }
 
-  def run(queryId: String, question: String): Either[WorkflowError, WorkflowResult] =
+  /** Answers `question` under `queryId` for `principalId`, reporting no progress. */
+  def run(
+      queryId: String,
+      question: String,
+      principalId: String
+  ): Either[WorkflowError, WorkflowResult] =
+    run(queryId, question, principalId, StageListener.NoOp)
+
+  /**
+   * Answers `question` under `queryId` for the authenticated principal `principalId` and reports
+   * each completed stage to `progress` synchronously, in order (see [[StageListener]]).
+   *   - The principal is recorded in the query audit (`query-audit-v2`). A malformed principal
+   *     (core `PrincipalId`), like a malformed query ID, a null question or a null listener, is an
+   *     INVALID_REQUEST: nothing is written and no stage is reported.
+   *   - A query ID whose stored audit names another principal is never served: the run fails closed
+   *     with AUDIT_FAILED and returns neither that audit nor its answer.
+   *   - The listener never changes the outcome: the result is the same as from
+   *     `run(queryId, question, principalId)`.
+   */
+  def run(
+      queryId: String,
+      question: String,
+      principalId: String,
+      progress: StageListener
+  ): Either[WorkflowError, WorkflowResult] =
     if (!QueryId.isValid(queryId)) Left(WorkflowError.InvalidRequest("malformed query ID"))
+    else if (!PrincipalId.isValid(principalId))
+      Left(WorkflowError.InvalidRequest("malformed principal ID"))
     else if (question == null) Left(WorkflowError.InvalidRequest("no question"))
+    else if (progress == null) Left(WorkflowError.InvalidRequest("no progress listener"))
     else {
-      val r = new Run(queryId, question)
+      val r = new Run(queryId, question, principalId, progress)
       planner.plan(queryId, question) match {
         case Left(refusal) =>
           r.mark("query-planner")
@@ -562,7 +619,7 @@ final class CollaborationWorkflow private[workflow] (
         written <- records
         (p, b) = written
         record = auditRecord(r, plan, resolution, built, answer, model, questionHash)
-        stored <- writeAudit(record, plan, built.bundle, answer)
+        stored <- writeAudit(record, r.principal, plan, built.bundle, answer)
         a <- audit.sessions.putAnswer(answer).left.map(e =>
           WorkflowError.AnswerWriteFailed(s"answer: $e")
         )
@@ -584,11 +641,14 @@ final class CollaborationWorkflow private[workflow] (
    * The audit record through `QueryAuditRepository.putChecked` (validated, cross-checked against
    * the plan, bundle and answer about to be served, written once). A CONFLICT means an audit is
    * already stored for this query: a repeated identical query, or a retry after the answer write
-   * failed. The stored record is used when it is consistent with this run's plan, bundle and answer
-   * (same answer hash, evidence and claim statuses); otherwise the query fails closed.
+   * failed. The stored record is used only when it was recorded for this run's principal
+   * (`QueryAuditRecord.checkPrincipal`) and is consistent with this run's plan, bundle and answer
+   * (same answer hash, evidence and claim statuses); otherwise the query fails closed, and the
+   * stored record (another principal's, or another answer's) is never returned.
    */
   private def writeAudit(
       record: QueryAuditRecord,
+      principalId: String,
       plan: Option[QueryPlan],
       bundle: EvidenceBundle,
       answer: AnswerResponse
@@ -597,6 +657,11 @@ final class CollaborationWorkflow private[workflow] (
       case Right(o) => Right(record -> o)
       case Left(_: StorageError.Conflict) =>
         audit.audits.get(record.queryId) match {
+          case Right(Some(prior)) if QueryAuditRecord.checkPrincipal(prior, principalId).nonEmpty =>
+            Left(WorkflowError.AuditFailed(
+              "query audit: the audit stored for this query ID was not recorded for this " +
+                "principal; use a new query ID"
+            ))
           case Right(Some(prior))
               if QueryAuditRecord.checkAgainst(prior, plan, bundle, answer).isEmpty =>
             Right(prior -> WriteOutcome.Unchanged)
@@ -625,6 +690,7 @@ final class CollaborationWorkflow private[workflow] (
     QueryAuditRecord(
       QueryAuditRecord.SchemaVersion,
       r.qid,
+      Some(r.principal),
       questionHash,
       QueryPlanner.PlannerVersion,
       plan.toVector.flatMap(_.operations),
@@ -672,8 +738,20 @@ object CollaborationWorkflow {
   val VerificationFailed = "VERIFICATION_FAILED"
 
   /**
-   * The stored answer of a query, only when it is servable:
+   * The issue code of a stored answer whose audit was not recorded for the caller's principal.
+   */
+  val PrincipalMismatch = "PRINCIPAL_MISMATCH"
+
+  /**
+   * The stored answer of a query for the authenticated principal `principalId`, only when it is
+   * servable:
+   *   - `principalId` is a well-formed core PrincipalId (PRINCIPAL_MISMATCH otherwise, before any
+   *     read);
    *   - the answer, its audit record and its evidence bundle are all stored;
+   *   - the audit was recorded for `principalId` (`QueryAuditRecord.checkPrincipal`;
+   *     PRINCIPAL_MISMATCH otherwise, checked right after the audit is read and before anything
+   *     else of the answer is examined). A query-audit-v1 record names no principal and is servable
+   *     to nobody;
    *   - the answer hash recomputed with [[AnswerPolicy.answerHash]] from the stored answer's own
    *     query ID, abstention flag, summary, claims (texts, statuses and labels), bundle ID and
    *     evidence IDs equals the audit's `answerHash` and the answer's `provenance.answerHash`
@@ -690,15 +768,22 @@ object CollaborationWorkflow {
   def servableAnswer(
       ports: AuditPorts,
       queryId: String,
+      principalId: String,
       recheck: Option[GraphAccess] = None
   ): Either[NotServable, AnswerResponse] = {
     def read[A](what: String, x: Either[StorageError, Option[A]]): Either[NotServable, Option[A]] =
       x.left.map(e => NotServable("READ_FAILED", s"$what: ${e.code}"))
+    val notForCaller =
+      NotServable(PrincipalMismatch, "the answer was not recorded for this principal")
     for {
+      _ <- if (PrincipalId.isValid(principalId)) Right(()) else Left(notForCaller)
       answer <- read("answer", ports.sessions.getAnswer(queryId))
         .flatMap(_.toRight(NotServable("NO_ANSWER", "no answer is stored for this query")))
       record <- read("audit", ports.audits.get(queryId))
         .flatMap(_.toRight(NotServable("UNAUDITED", "the answer has no audit record")))
+      _ <-
+        if (QueryAuditRecord.checkPrincipal(record, principalId).isEmpty) Right(())
+        else Left(notForCaller)
       _ <- {
         val recomputed = AnswerPolicy.answerHash(
           answer.queryId,

@@ -157,7 +157,7 @@ class StorageComponentsSuite extends munit.FunSuite {
     )
     val names = DynamoTableNames.from(cfg.dynamodb)
     assertEquals(
-      LogicalTable.values.map(t => names.physical(t).toOption.get),
+      LogicalTable.pipelineTables.map(t => names.physical(t).toOption.get),
       Vector(
         "t-run-ledger",
         "t-entity-links",

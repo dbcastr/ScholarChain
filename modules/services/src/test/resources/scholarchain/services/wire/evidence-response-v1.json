@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "evidence-response-v1",
+  "evidenceId": "ev-3718044208213e4d3995decf7cbb97fa53eb569720e589ca5528f733f05d6d82",
+  "bundleId": "bundle-ec47304bf3b82ba6ce934fefdd6ac1358c3f6d1a7cede4e651b99f9eb178026b",
+  "evidenceType": "RESEARCHER_PROFILE",
+  "deterministic": false,
+  "referenceId": "chunk-87311a61148f8082a1310c3c576477a86db90bf78df9bec334360d33eb51989d",
+  "researcherIds": [
+    "orcid:0000-0002-1825-0097"
+  ],
+  "workId": null,
+  "window": null,
+  "sourceUri": "s3://rag-bucket/rag/semantic-units/run=run-a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/profiles/part-00000.jsonl",
+  "sourceRecordIds": [
+    "chunk-87311a61148f8082a1310c3c576477a86db90bf78df9bec334360d33eb51989d"
+  ],
+  "provenance": {
+    "sources": [
+      {
+        "source": "dblp",
+        "snapshot": "2026-10-01"
+      }
+    ],
+    "sourceRecordIds": [
+      "chunk-87311a61148f8082a1310c3c576477a86db90bf78df9bec334360d33eb51989d"
+    ],
+    "runId": "run-a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "producer": "rag.semantic-units",
+    "producerVersion": "semantic-units-v1",
+    "contentHash": null
+  },
+  "graphPath": null,
+  "textPointer": {
+    "chunkId": "chunk-87311a61148f8082a1310c3c576477a86db90bf78df9bec334360d33eb51989d",
+    "sourceUri": "s3://rag-bucket/rag/semantic-units/run=run-a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/profiles/part-00000.jsonl"
+  },
+  "score": 0.42,
+  "content": "Ada works on collaboration networks and temporal graph analytics. Ada works on collaboration networks and temporal graph",
+  "contentTruncated": true
+}

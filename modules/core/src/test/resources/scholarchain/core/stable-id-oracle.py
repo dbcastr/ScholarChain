@@ -158,3 +158,14 @@ print("candidate-work", candidate("WORK", cand_w_dblp, cand_w_crossref, "blockin
 print("candidate-researcher-blocking-v2",
       candidate("RESEARCHER", cand_r_dblp, cand_r_crossref, "blocking-v2"))
 print("content-abstract", content("We study bounded coauthor graphs."))
+
+# Idempotency record IDs (idempotency-record-v1): principal, operation wire string, and the
+# ContentHash of the Idempotency-Key. The raw key is never an input.
+idem_key_hash = content("example-idempotency-key-0001")
+print("idempotency-key-hash", idem_key_hash)
+print("idempotency-record", "idem-" + h("scholarchain:idempotency:v1", [
+    "demo-client", "POST /v1/query", idem_key_hash,
+]))
+print("idempotency-record-other-principal", "idem-" + h("scholarchain:idempotency:v1", [
+    "other-client", "POST /v1/query", idem_key_hash,
+]))

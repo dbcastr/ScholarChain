@@ -107,7 +107,8 @@ class NameIndexDirectorySuite extends munit.FunSuite {
   test("an institution without a name is shown by its ID and cannot match an institution name") {
     val r = WorkflowHarness.build().workflow.run(
       WorkflowHarness.queryId(),
-      "What does Lena Fischer work on?"
+      "What does Lena Fischer work on?",
+      WorkflowHarness.Principal
     )
       .fold(e => fail(e.toString), identity)
     assert(r.answer.abstained && r.answer.summary.contains("LOW_CONFIDENCE"))
@@ -124,7 +125,11 @@ class NameIndexDirectorySuite extends munit.FunSuite {
     assert(full.reason.contains("candidate page is full"), full.reason)
     assert(full.candidates.forall(_.reasons.contains("CANDIDATE_LIMIT_REACHED")))
     val wf = WorkflowHarness.build(cfg = one)
-    val res = wf.workflow.run(WorkflowHarness.queryId(), "Who are the coauthors of Carmen Diaz?")
+    val res = wf.workflow.run(
+      WorkflowHarness.queryId(),
+      "Who are the coauthors of Carmen Diaz?",
+      WorkflowHarness.Principal
+    )
       .fold(e => fail(e.toString), identity)
     assert(res.answer.abstained)
     assertEquals(wf.directory.calls.toVector.map(_._2).distinct, Vector(1))
@@ -180,7 +185,10 @@ class NameIndexDirectorySuite extends munit.FunSuite {
     ).fold(e => fail(e), identity)
     val qid = WorkflowHarness.queryId()
     val r =
-      wf.run(qid, "Who are the coauthors of Carmen Diaz?").fold(e => fail(e.toString), identity)
+      wf.run(qid, "Who are the coauthors of Carmen Diaz?", WorkflowHarness.Principal).fold(
+        e => fail(e.toString),
+        identity
+      )
     // No index was loaded into the DynamoDB fake for this ER run: the name is not found.
     assertEquals(r.resolution.resolutions.map(_.status), Vector(IdentityOutcomeStatus.NotFound))
     assert(r.answer.abstained && model.requests.isEmpty)

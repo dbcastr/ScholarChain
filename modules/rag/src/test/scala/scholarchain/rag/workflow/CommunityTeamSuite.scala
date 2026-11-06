@@ -16,7 +16,10 @@ class CommunityTeamSuite extends munit.FunSuite {
 
   private val cfg = WorkflowHarness.config()
   private def run(q: String, b: WorkflowHarness.Built = WorkflowHarness.build()): WorkflowResult =
-    b.workflow.run(WorkflowHarness.queryId(), q).fold(e => fail(e.toString), identity)
+    b.workflow.run(WorkflowHarness.queryId(), q, WorkflowHarness.Principal).fold(
+      e => fail(e.toString),
+      identity
+    )
   private def facts(r: WorkflowResult): Map[String, Fact] = EvidenceBuilder.facts(r.bundle)
   private val W = Some(TimeWindow(2015, 2026))
   private def a(

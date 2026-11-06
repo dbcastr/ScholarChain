@@ -1,0 +1,12 @@
+{
+  "schemaVersion": "job-result-v1",
+  "jobId": "job-route-0001",
+  "queryId": "qry-route-1",
+  "state": "QUEUED",
+  "answer": null,
+  "error": null,
+  "links": {
+    "explain": "/v1/explain/qry-route-1",
+    "evidence": []
+  }
+}

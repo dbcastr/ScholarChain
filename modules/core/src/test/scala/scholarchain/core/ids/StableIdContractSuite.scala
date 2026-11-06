@@ -2,7 +2,7 @@ package scholarchain.core.ids
 
 import scholarchain.core.Fixtures
 import scholarchain.core.Fixtures.right
-import scholarchain.core.model.{EvidenceType, GraphEdgeType, SourceType}
+import scholarchain.core.model.{EvidenceType, GraphEdgeType, IdempotentOperation, SourceType}
 
 /**
  * Frozen stable-ID formulas. Every expected ID below was computed by the independent Python oracle
@@ -523,5 +523,84 @@ class StableIdContractSuite extends munit.FunSuite {
     assert(MatchCandidateId.isValid(CandResearcherKnown))
     assert(!MatchCandidateId.isValid("cand-" + "A" * 64))
     assert(!MatchCandidateId.isValid("candidate-" + "0" * 64))
+  }
+
+  // Idempotency record IDs (oracle: idempotency-key-hash, idempotency-record,
+  // idempotency-record-other-principal).
+  private val IdemKeyHash =
+    "sha256:890565209724e5ce377109c6f35cfb7d3573560d379f400c7e61ef99fd67e74b"
+  private val IdemKnown =
+    "idem-43b4ab342e996a2b9dc6926dca1efe4e59a6d88ad495c1d3264f15b57a589632"
+  private val IdemOtherPrincipal =
+    "idem-3a1e313d21b65bfaa148b0f31bf955901acfd3cca86f084de498745ef01ff8be"
+
+  test("idempotency record ID formula is frozen") {
+    assertEquals(IdempotencyRecordId.DomainTag, "scholarchain:idempotency:v1")
+    assertEquals(IdempotentOperation.PostQuery.wire, "POST /v1/query")
+    assertEquals(ContentHash.ofText("example-idempotency-key-0001"), IdemKeyHash)
+    assertEquals(
+      right(IdempotencyRecordId.of("demo-client", IdempotentOperation.PostQuery, IdemKeyHash)),
+      IdemKnown
+    )
+    assertEquals(
+      right(IdempotencyRecordId.of("other-client", IdempotentOperation.PostQuery, IdemKeyHash)),
+      IdemOtherPrincipal
+    )
+    assertEquals(scholarchain.core.JobFixtures.Idempotency.recordId, IdemKnown)
+    // The raw key is not an input: hashing it a second time or passing it raw is refused or differs.
+    assert(
+      IdempotencyRecordId.of(
+        "demo-client",
+        IdempotentOperation.PostQuery,
+        "example-idempotency-key-0001"
+      )
+        .isLeft
+    )
+    assertNotEquals(
+      right(
+        IdempotencyRecordId.of(
+          "demo-client",
+          IdempotentOperation.PostQuery,
+          ContentHash.ofText("example-idempotency-key-0002")
+        )
+      ),
+      IdemKnown
+    )
+  }
+
+  test("idempotency record ID rejects malformed principals and key hashes") {
+    val op = IdempotentOperation.PostQuery
+    assert(IdempotencyRecordId.of("Demo-Client", op, IdemKeyHash).isLeft)
+    assert(IdempotencyRecordId.of("", op, IdemKeyHash).isLeft)
+    assert(IdempotencyRecordId.of("-demo", op, IdemKeyHash).isLeft)
+    assert(IdempotencyRecordId.of("demo-client", op, IdemKeyHash.toUpperCase).isLeft)
+    assert(IdempotencyRecordId.of("demo-client", op, IdemKeyHash.drop(7)).isLeft)
+    assert(IdempotencyRecordId.of("demo-client", null, IdemKeyHash).isLeft)
+    assert(IdempotencyRecordId.isValid(IdemKnown))
+    assert(!IdempotencyRecordId.isValid("idem-" + "A" * 64))
+    assert(!IdempotencyRecordId.isValid("idempotency-" + "0" * 64))
+  }
+
+  test("job and principal ID grammars are frozen") {
+    val uuid = java.util.UUID.fromString("00000000-0000-4000-8000-000000000001")
+    assertEquals(JobId.fromUuid(uuid), "job-00000000-0000-4000-8000-000000000001")
+    assert(JobId.isValid(JobId.fromUuid(uuid)))
+    assert(JobId.isValid("job-a"))
+    assert(JobId.isValid("job-" + "a" * 64))
+    assert(!JobId.isValid("job-" + "a" * 65))
+    assert(!JobId.isValid("job-"))
+    assert(!JobId.isValid("job--a"))
+    assert(!JobId.isValid("job-a b"))
+    assert(!JobId.isValid("qry-a"))
+    assert(!JobId.isValid(null))
+    assert(PrincipalId.isValid("demo-client"))
+    assert(PrincipalId.isValid("0"))
+    assert(PrincipalId.isValid("a" * 64))
+    assert(!PrincipalId.isValid("a" * 65))
+    assert(!PrincipalId.isValid("Demo"))
+    assert(!PrincipalId.isValid("-demo"))
+    assert(!PrincipalId.isValid("demo_client"))
+    assert(!PrincipalId.isValid(""))
+    assert(!PrincipalId.isValid(null))
   }
 }

@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "job-status-v1",
+  "jobId": "job-route-0001",
+  "queryId": "qry-route-1",
+  "state": "FAILED",
+  "stage": "audit",
+  "attempt": 1,
+  "createdAt": "2026-11-05T12:00:00Z",
+  "updatedAt": "2026-11-05T12:00:01.500Z",
+  "startedAt": "2026-11-05T12:00:01.500Z",
+  "finishedAt": "2026-11-05T12:00:01.500Z",
+  "error": {
+    "code": "INVALID_REQUEST",
+    "message": "the workflow rejected the query",
+    "retryable": false
+  },
+  "links": {
+    "job": "/v1/jobs/job-route-0001",
+    "result": "/v1/jobs/job-route-0001/result",
+    "explain": "/v1/explain/qry-route-1"
+  }
+}

@@ -1,7 +1,13 @@
 package scholarchain.core.ids
 
 import scholarchain.core.ids.Hashing.{int, opt, seq, str}
-import scholarchain.core.model.{EvidenceType, GraphEdgeType, MatchEntityKind, SourceType}
+import scholarchain.core.model.{
+  EvidenceType,
+  GraphEdgeType,
+  IdempotentOperation,
+  MatchEntityKind,
+  SourceType
+}
 
 /**
  * Canonical total order on identifiers: lexicographic by Unicode code point (equivalently, by
@@ -651,4 +657,54 @@ object QueryId {
 object ClaimId {
   private val Grammar = """claim-[0-9A-Za-z][0-9A-Za-z-]{0,63}""".r
   def isValid(s: String): Boolean = s != null && Grammar.pattern.matcher(s).matches()
+}
+
+/**
+ * Asynchronous query job IDs: `job-` plus 1 to 64 characters of [0-9A-Za-z-], the first
+ * alphanumeric (for example a UUID). Like QueryId, a job ID is minted once by the runtime and is
+ * not derived from content or wall-clock time.
+ */
+object JobId {
+  val Prefix = "job-"
+  private val Grammar = """job-[0-9A-Za-z][0-9A-Za-z-]{0,63}""".r
+  def isValid(s: String): Boolean = s != null && Grammar.pattern.matcher(s).matches()
+  def fromUuid(uuid: java.util.UUID): String = Prefix + uuid.toString
+}
+
+/**
+ * Authenticated principal IDs: 1 to 64 characters of [a-z0-9-], the first alphanumeric (for example
+ * `demo-client`). A principal ID names a caller and is safe to log; it is never a credential.
+ */
+object PrincipalId {
+  private val Grammar = """[a-z0-9][a-z0-9-]{0,63}""".r
+  def isValid(s: String): Boolean = s != null && Grammar.pattern.matcher(s).matches()
+}
+
+/**
+ * Idempotency record IDs: `idem-<hex64>`, SHA-256 over `["scholarchain:idempotency:v1",
+ * principalId, operation, keyHash]`, where `operation` is the wire string of an
+ * [[scholarchain.core.model.IdempotentOperation]] (for example `POST /v1/query`) and `keyHash` is
+ * the ContentHash (`sha256:<hex64>`) of the client's Idempotency-Key. The raw key is never an input
+ * here and is never stored: two principals using the same key get different records, and the ID
+ * reveals neither the key nor the request.
+ */
+object IdempotencyRecordId {
+  val Prefix = "idem-"
+  val DomainTag = "scholarchain:idempotency:v1"
+
+  def of(
+      principalId: String,
+      operation: IdempotentOperation,
+      keyHash: String
+  ): Either[String, String] =
+    for {
+      _ <- Shapes.require(PrincipalId.isValid(principalId), "malformed principal ID")
+      _ <- Shapes.require(operation != null, "missing operation")
+      _ <- Shapes.require(ContentHash.isValid(keyHash), "malformed key hash")
+    } yield Prefix + Hashing.digest(
+      DomainTag,
+      Vector(str(principalId), str(operation.wire), str(keyHash))
+    )
+
+  def isValid(id: String): Boolean = Shapes.isPrefixedHash(id, Prefix)
 }

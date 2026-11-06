@@ -20,7 +20,7 @@
 //     SCHOLARCHAIN_STORAGE_IT_NEPTUNE_READER. Must equal storage's IntegrationProfile.scala.
 //   - `ragIntegration` (rag/AwsIntegration/test): the seven SCHOLARCHAIN_RAG_IT* names in
 //     ragIntegrationEnv (must equal rag's RagIntegrationProfile.scala), SCHOLARCHAIN_CONFIG_FILE
-//     (configFileEnv; must equal core's ConfigLoader.ConfigFileEnvVar), and the 27 configuration
+//     (configFileEnv; must equal core's ConfigLoader.ConfigFileEnvVar), and the 33 configuration
 //     placeholder names in configPlaceholderEnv (must equal the ${SCHOLARCHAIN_*} placeholders of
 //     core's scholarchain-config-v1.example.yaml). Before forking, ragIntegration also reads the
 //     file named by SCHOLARCHAIN_CONFIG_FILE (placeholder names only, never printing values) and
@@ -128,6 +128,12 @@ lazy val configPlaceholderEnv = Seq(
   "SCHOLARCHAIN_EMBEDDING_MODEL_ID",
   "SCHOLARCHAIN_SYNTHESIS_MODEL_ID",
   "SCHOLARCHAIN_VERIFICATION_MODEL_ID",
+  "SCHOLARCHAIN_SERVICES_GRAPH_RUN_ID",
+  "SCHOLARCHAIN_SERVICES_ER_RUN_ID",
+  "SCHOLARCHAIN_DDB_QUERY_JOB_TABLE",
+  "SCHOLARCHAIN_DDB_IDEMPOTENCY_TABLE",
+  "SCHOLARCHAIN_QUERY_JOB_QUEUE_URL",
+  "SCHOLARCHAIN_QUERY_JOB_DLQ_URL",
   "SCHOLARCHAIN_HADOOP_INPUT_ROOT",
   "SCHOLARCHAIN_HADOOP_OUTPUT_ROOT",
   "SCHOLARCHAIN_DBLP_DTD_DIR"
@@ -296,6 +302,13 @@ lazy val assemblyMergeSettings = Seq(
     }
   }
 )
+
+// Every project's Test class directory (test sources and test resources compile or copy there).
+lazy val testClassDirFilter = ScopeFilter(inAnyProject, inConfigurations(Test))
+
+// (file, resolved module if any) of each classpath entry, for BuildPolicy.checkNoTestArtifacts.
+def classpathEntries(cp: Classpath): Seq[(File, Option[ModuleID])] =
+  cp.map(a => a.data -> a.get(moduleID.key))
 
 // Non-evicted modules of the Provided configuration (what EMR supplies).
 def providedModules(report: UpdateReport): Seq[ModuleReport] =
@@ -517,8 +530,18 @@ lazy val rag = module("rag", "modules/rag")
     })
   )
 
+// services tests reuse rag's and storage's test fixtures (in-memory ports, sample graphs) to drive
+// the real rag workflow end to end. The test->test half of these two edges adds their Test class
+// directories and Test-scope libraries to services/Test only; Compile, Runtime, the assembly, and
+// so the service image are unchanged. BuildPolicy.testFixtureEdges permits exactly these two
+// mappings, and checkBuildPolicy (checkNoTestArtifacts) fails if any test class directory or
+// Test-only library reaches the services Compile, Runtime, or assembly classpath.
 lazy val services = module("services", "modules/services")
-  .dependsOn(core.jvm(Versions.scala), storage, rag)
+  .dependsOn(
+    core.jvm(Versions.scala),
+    storage % "compile->compile;test->test",
+    rag % "compile->compile;test->test"
+  )
   .settings(
     assemblyMergeSettings,
     assembly / assemblyJarName := s"scholarchain-services-${version.value}.jar",
@@ -534,7 +557,15 @@ lazy val services = module("services", "modules/services")
       val runtimeJars = (Runtime / fullClasspath).value.map(
         _.data
       ).filter(_.getName.endsWith(".jar"))
-      val (errors, summary) = BuildPolicy.inspectServicesJar(jar, runtimeJars)
+      // What the assembly packs must carry no test classes or Test-only libraries (test->test).
+      val testClassDirs = (Test / classDirectory).all(testClassDirFilter).value
+      val inputErrors = BuildPolicy.checkNoTestArtifacts(
+        "services/assembly",
+        classpathEntries((assembly / fullClasspath).value),
+        testClassDirs
+      )
+      val (jarErrors, summary) = BuildPolicy.inspectServicesJar(jar, runtimeJars)
+      val errors = inputErrors ++ jarErrors
       if (errors.nonEmpty) {
         errors.foreach(e => log.error(s"verifyServicesJar: $e"))
         throw new MessageOnlyException(
@@ -678,13 +709,35 @@ lazy val scholarchain = (project in file("."))
         "storage/Test" -> modulesOf((storage / Test / managedClasspath).value),
         "rag" -> modulesOf((rag / Runtime / managedClasspath).value),
         "rag/Test" -> modulesOf((rag / Test / managedClasspath).value),
-        "services" -> bundled("services")
+        "services" -> bundled("services"),
+        "services/Test" -> modulesOf((services / Test / managedClasspath).value)
       )
+      // The services test->test edges (BuildPolicy.testFixtureEdges): rag's and storage's Test class
+      // directories must be on services/Test, and no test class directory or Test-only library may
+      // be on the services Compile, Runtime, or assembly classpath (what the image contains).
+      val testClassDirs = (Test / classDirectory).all(testClassDirFilter).value
+      val servicesTestFixtures =
+        BuildPolicy.checkTestFixtureClasspath(
+          "services/Test",
+          (services / Test / fullClasspath).value.map(_.data),
+          Map(
+            "rag" -> (rag / Test / classDirectory).value,
+            "storage" -> (storage / Test / classDirectory).value
+          )
+        ) ++ Seq(
+          "services/Compile" -> (services / Compile / fullClasspath).value,
+          "services/Runtime" -> (services / Runtime / fullClasspath).value,
+          "services/assembly" -> (services / assembly / fullClasspath).value
+        ).flatMap { case (name, cp) =>
+          BuildPolicy.checkNoTestArtifacts(name, classpathEntries(cp), testClassDirs)
+        }
       val sparkPackagesScala = (sparkAnalytics / assemblyPackageScala / assembleArtifact).value
       val scalaVersions = facts.map(f => f._1 -> f._2).toMap
       val errors =
         BuildPolicy.checkProjectsPresent(scalaVersions.keySet) ++
+          BuildPolicy.checkPolicySelfTest() ++
           BuildPolicy.checkGraph(edges) ++
+          servicesTestFixtures ++
           BuildPolicy.checkEdgeScalaVersions(edges, scalaVersions) ++
           BuildPolicy.checkDependencies(facts.map(f => f._1 -> f._3).toMap) ++
           BuildPolicy.checkAwsSdkDeclarations(facts.map(f => f._1 -> f._3).toMap) ++
@@ -719,9 +772,10 @@ lazy val scholarchain = (project in file("."))
         throw new MessageOnlyException(s"checkBuildPolicy: ${errors.size} violation(s)")
       }
       log.info(
-        s"checkBuildPolicy: OK (${facts.size} projects; module graph, Scala versions, scopes, " +
-          "AWS SDK allowlist, bundled classpaths, pins, mirrors, storageIntegration and " +
-          "ragIntegration env)"
+        s"checkBuildPolicy: OK (${facts.size} projects; policy self-test, module graph, " +
+          "services test-fixture edges (no test artifacts on services Compile/Runtime/assembly), " +
+          "Scala versions, scopes, AWS SDK allowlist, bundled classpaths, pins, mirrors, " +
+          "storageIntegration and ragIntegration env)"
       )
     }
   )

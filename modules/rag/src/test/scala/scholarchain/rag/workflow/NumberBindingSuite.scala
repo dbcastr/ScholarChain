@@ -14,7 +14,11 @@ class NumberBindingSuite extends munit.FunSuite {
   import ClaimText.NumberRole
 
   private lazy val pathRun: WorkflowResult = WorkflowHarness.build().workflow
-    .run("qry-bind-path", "What is the shortest path between Bruno Okafor and Esther Nakamura?")
+    .run(
+      "qry-bind-path",
+      "What is the shortest path between Bruno Okafor and Esther Nakamura?",
+      WorkflowHarness.Principal
+    )
     .fold(e => fail(e.toString), identity)
   private lazy val bundle = pathRun.bundle
   private lazy val facts = EvidenceBuilder.facts(bundle)
@@ -168,7 +172,11 @@ class NumberBindingSuite extends munit.FunSuite {
 
   test("N1 input 1, decode-valid form: a rank stated as a count is not VERIFIED") {
     val ranking = WorkflowHarness.build().workflow
-      .run("qry-bind-rank", "Who has the most distinct coauthors between 2015 and 2026?")
+      .run(
+        "qry-bind-rank",
+        "Who has the most distinct coauthors between 2015 and 2026?",
+        WorkflowHarness.Principal
+      )
       .fold(e => fail(e.toString), identity)
     val rf = EvidenceBuilder.facts(ranking.bundle)
     val (ev, m, k) = rf.toVector.collectFirst(Function.unlift { (e: (String, Fact)) =>
@@ -418,7 +426,7 @@ class NumberBindingSuite extends munit.FunSuite {
 
   test("N3: a single surname that is no researcher of the evidence is flagged") {
     val topic = WorkflowHarness.build().workflow
-      .run("qry-bind-topic", "Who works on query optimization?")
+      .run("qry-bind-topic", "Who works on query optimization?", WorkflowHarness.Principal)
       .fold(e => fail(e.toString), identity)
     assert(topic.bundle.resolvedResearcherIds.isEmpty)
     val sem = topic.bundle.semanticContext.head.evidenceId

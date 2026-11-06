@@ -213,6 +213,30 @@ object BuildPolicy {
       .filterNot(projects)
       .map(p => s"expected project '$p' is missing from the build")
 
+  /** Configuration mappings of a plain compile edge, as sbt reports them. */
+  val plainCompileMappings: Set[String] =
+    Set("compile", "compile->compile", "compile->default(compile)")
+
+  /**
+   * The only production edges that may carry more than a plain compile mapping: services tests
+   * reuse rag's and storage's test fixtures. Each such edge must be exactly `compile->compile;
+   * test->test` (testFixtureMapping): the compile half is the approved module edge, the test half
+   * adds the dependency's Test classes and Test-scope libraries to services/Test only. Every other
+   * non-compile edge (another pair, `test->compile`, `compile->test`, a runtime mapping, a test
+   * half alone) is rejected by checkGraph. Exact project ids, not logical modules.
+   */
+  val testFixtureEdges: Set[(String, String)] = Set("services" -> "rag", "services" -> "storage")
+  val testFixtureMapping: Seq[String] = Seq("compile->compile", "test->test")
+
+  private def mappingList(conf: String): Seq[String] =
+    conf.toLowerCase.split(";").map(_.trim).filter(_.nonEmpty).toSeq
+
+  /** True if `conf` is exactly the two testFixtureMapping mappings, in any order, once each. */
+  private def isTestFixtureMapping(conf: String): Boolean = {
+    val ms = mappingList(conf)
+    ms.size == testFixtureMapping.size && ms.toSet == testFixtureMapping.toSet
+  }
+
   /** Checks project edges. `edges` maps project id to (dependency id, configuration mapping). */
   def checkGraph(edges: Map[String, Seq[(String, String)]]): Seq[String] = {
     val errors = Seq.newBuilder[String]
@@ -229,8 +253,12 @@ object BuildPolicy {
           if (!allowed.contains(logical(d)))
             errors +=
               s"illegal module edge $p -> $d (allowed: ${allowed.toSeq.sorted.mkString(", ")})"
-          val c = conf.toLowerCase
-          if (!(c == "compile->compile" || c == "compile" || c == "compile->default(compile)"))
+          val plain = plainCompileMappings.contains(conf.toLowerCase.trim)
+          val fixture = testFixtureEdges.contains(p -> d)
+          if (fixture && !plain && !isTestFixtureMapping(conf))
+            errors +=
+              s"module edge $p -> $d must be a plain compile edge or exactly '${testFixtureMapping.mkString(";")}', found '$conf'"
+          else if (!fixture && !plain)
             errors += s"module edge $p -> $d must be a plain compile edge, found '$conf'"
         }
       } else if (testProjects.contains(p)) {
@@ -256,6 +284,125 @@ object BuildPolicy {
       if (bad.nonEmpty) errors += s"runtime module $r reaches batch module(s) ${bad.mkString(", ")}"
     }
     errors.result()
+  }
+
+  private def samePath(a: File, b: File): Boolean =
+    a.toPath.toAbsolutePath.normalize == b.toPath.toAbsolutePath.normalize
+
+  /**
+   * A Compile, Runtime, or assembly classpath (`entries`: file and resolved module, if any) carries
+   * nothing from test sources: no project's Test class directory (`testClassDirs`; test resources
+   * are copied there too), no other `test-classes` directory, and no test framework or Test-only
+   * library (munit, any other test framework, the SSO credential modules). Guards the services
+   * image against the test->test half of testFixtureEdges.
+   */
+  def checkNoTestArtifacts(
+      name: String,
+      entries: Seq[(File, Option[ModuleID])],
+      testClassDirs: Seq[File]
+  ): Seq[String] =
+    entries.flatMap { case (f, module) =>
+      val dirError =
+        if (testClassDirs.exists(samePath(_, f)) || f.getName == "test-classes")
+          Seq(s"$name contains the test class directory $f; test sources must not reach it")
+        else Nil
+      val moduleError = module.toSeq.flatMap { m =>
+        val testOnly = approvedTestFramework.exists(_.matches(m)) ||
+          otherTestFrameworks.exists(_.matches(m)) || testOnlyLibraries.exists(_.matches(m))
+        if (testOnly)
+          Seq(
+            s"$name contains Test-only library ${m.organization}:${m.name}:${m.revision}; it must stay on Test classpaths"
+          )
+        else Nil
+      }
+      dirError ++ moduleError
+    }
+
+  /**
+   * The test->test edges work: each required dependency's Test class directory (`required`, module
+   * -> directory) is on the given Test classpath. Fails if a fixture edge is dropped or loses its
+   * test half while services tests still rely on it.
+   */
+  def checkTestFixtureClasspath(
+      name: String,
+      classpath: Seq[File],
+      required: Map[String, File]
+  ): Seq[String] =
+    required.toSeq.sortBy(_._1).collect {
+      case (module, dir) if !classpath.exists(samePath(_, dir)) =>
+        s"$name lacks $module's test classes ($dir); the test->test edge is missing"
+    }
+
+  /**
+   * Self-test of the graph and test-artifact rules on synthetic inputs, run by checkBuildPolicy so
+   * that a weakened rule fails `sbt check`. Returns one error per case whose verdict is wrong.
+   */
+  def checkPolicySelfTest(): Seq[String] = {
+    val fixture = testFixtureMapping.mkString(";")
+    val baseEdges: Map[String, Seq[(String, String)]] = Map(
+      "core" -> Nil,
+      "storage" -> Seq("core" -> "compile->compile"),
+      "rag" -> Seq("core" -> "compile->compile", "storage" -> "compile->compile"),
+      "services" -> Seq("core" -> "compile->compile")
+    )
+    def withServices(extra: (String, String)*) =
+      baseEdges.updated("services", baseEdges("services") ++ extra)
+    val graphCases: Seq[(String, Map[String, Seq[(String, String)]], Boolean)] = Seq(
+      ("plain compile edges", withServices("rag" -> "compile", "storage" -> "compile"), true),
+      ("services fixture edges", withServices("rag" -> fixture, "storage" -> fixture), true),
+      (
+        "fixture edges, reversed order",
+        withServices("rag" -> "test->test;compile->compile", "storage" -> "compile"),
+        true
+      ),
+      (
+        "services -> core test->test",
+        baseEdges.updated("services", Seq("core" -> fixture, "rag" -> "compile")),
+        false
+      ),
+      (
+        "rag -> storage test->test",
+        baseEdges.updated(
+          "rag",
+          Seq("core" -> "compile->compile", "storage" -> fixture)
+        ),
+        false
+      ),
+      ("services -> rag test->test only", withServices("rag" -> "test->test"), false),
+      (
+        "services -> rag test->compile",
+        withServices("rag" -> "compile->compile;test->compile"),
+        false
+      ),
+      ("services -> rag compile->test", withServices("rag" -> "compile->test"), false),
+      (
+        "services -> rag extra runtime mapping",
+        withServices("rag" -> s"$fixture;runtime->test"),
+        false
+      ),
+      ("services -> rag duplicated mapping", withServices("rag" -> s"$fixture;test->test"), false)
+    )
+    val graphErrors = graphCases.collect {
+      case (label, edges, accept) if checkGraph(edges).isEmpty != accept =>
+        s"policy self-test: checkGraph ${if (accept) "rejected" else "accepted"} '$label'"
+    }
+    val testDir = new File("/selftest/modules/rag/target/scala-3/test-classes")
+    val mainDir = new File("/selftest/modules/rag/target/scala-3/classes")
+    val munit = ("org.scalameta" % "munit_3" % "1.0.0")
+    val sso = (awsSdkOrg % "sso" % "2.0.0")
+    val s3 = (awsSdkOrg % "s3" % "2.0.0")
+    val artifactCases: Seq[(String, Seq[(File, Option[ModuleID])], Boolean)] = Seq(
+      ("main classes and a library", Seq(mainDir -> None, new File("/s3.jar") -> Some(s3)), true),
+      ("a test class directory", Seq(mainDir -> None, testDir -> None), false),
+      ("munit", Seq(new File("/munit.jar") -> Some(munit)), false),
+      ("the SSO module", Seq(new File("/sso.jar") -> Some(sso)), false)
+    )
+    val artifactErrors = artifactCases.collect {
+      case (label, entries, accept)
+          if checkNoTestArtifacts("selftest", entries, Seq(testDir)).isEmpty != accept =>
+        s"policy self-test: checkNoTestArtifacts ${if (accept) "rejected" else "accepted"} '$label'"
+    }
+    graphErrors ++ artifactErrors
   }
 
   /** Every classpath edge joins two projects with the same Scala version (no 2.13/3 mixing). */

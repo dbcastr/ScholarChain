@@ -9,7 +9,11 @@ class VerifierSuite extends munit.FunSuite {
   import VerificationStatus.*
 
   private lazy val pathRun: WorkflowResult = WorkflowHarness.build().workflow
-    .run("qry-verify-path", "What is the shortest path between Bruno Okafor and Esther Nakamura?")
+    .run(
+      "qry-verify-path",
+      "What is the shortest path between Bruno Okafor and Esther Nakamura?",
+      WorkflowHarness.Principal
+    )
     .fold(e => fail(e.toString), identity)
   private lazy val bundle = pathRun.bundle
   private lazy val facts = EvidenceBuilder.facts(bundle)
@@ -260,7 +264,11 @@ class VerifierSuite extends munit.FunSuite {
 
   test("an ambiguous identity cited as resolved conflicts") {
     val amb =
-      WorkflowHarness.build().workflow.run("qry-verify-amb", "Who are the coauthors of Wei Zhang?")
+      WorkflowHarness.build().workflow.run(
+        "qry-verify-amb",
+        "Who are the coauthors of Wei Zhang?",
+        WorkflowHarness.Principal
+      )
         .fold(e => fail(e.toString), identity).bundle
     val ev = amb.graphEvidence.head.evidenceId
     val v = ClaimVerifier.verify(

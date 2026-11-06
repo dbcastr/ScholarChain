@@ -6,7 +6,9 @@
 # Environment-specific values must be ${SCHOLARCHAIN_...} placeholders; literals are rejected for
 # application.*, storage.*, neptune.endpoint, neptune.readerEndpoint, neptune.bulkLoadRoleArn,
 # s3Vectors.vectorBucket, dynamodb.tables.*, embeddingQueue.queueUrl,
-# embeddingQueue.deadLetterQueueUrl, models.*, and hadoop.inputRoot, hadoop.outputRoot,
+# embeddingQueue.deadLetterQueueUrl, models.*, servicesRuntime.binding.graphRunId,
+# servicesRuntime.binding.erRunId, servicesRuntime.tables.*, servicesRuntime.query.jobQueueUrl,
+# servicesRuntime.query.jobDeadLetterQueueUrl, and hadoop.inputRoot, hadoop.outputRoot,
 # hadoop.dblpDtdDirectory.
 configVersion: "scholarchain-config-v1"
 
@@ -163,6 +165,137 @@ ragRuntime:
   maxOutputTokens: 2048
   maxClaims: 12
   temperature: 0.0
+
+# Runtime contract of the REST microservices (modules/services), read through ServicesConfig.
+# Every key is required and unknown keys are rejected at every level. Exactly six values are
+# placeholders: binding.graphRunId, binding.erRunId, tables.queryJobs, tables.idempotency,
+# query.jobQueueUrl and query.jobDeadLetterQueueUrl; every other value is a literal.
+# In-section rules: query.minTimeoutMs <= query.defaultTimeoutMs <= query.maxTimeoutMs;
+# graph.defaultPageSize <= graph.maxPageSize; 2 * query.timeoutMs < query.maxTimeoutMs;
+# query.jobDeadLetterQueueUrl differs from query.jobQueueUrl; the job visibility timeout rule (see
+# query); tables.queryJobs differs from tables.idempotency; readinessCacheMs >=
+# readinessProbeTimeoutMs in every service; http.maxRequestSeconds * 1000 > query.maxTimeoutMs;
+# http.drainSeconds * 1000 > query.maxTimeoutMs.
+# Cross-section rules: query.defaultTimeoutMs > operations.synchronousDeadlineMs;
+# query.maxTimeoutMs - 2 * query.timeoutMs > operations.synchronousDeadlineMs;
+# graph.maxPageSize <= retrieval.graphLimit; query.jobQueueUrl and query.jobDeadLetterQueueUrl
+# each differ from embeddingQueue.queueUrl and embeddingQueue.deadLetterQueueUrl;
+# query.jobReceiveWaitTimeSeconds * 1000 < storageRuntime.http.socketTimeoutMs and
+# storageRuntime.http.apiCallAttemptTimeoutMs; neither tables entry equals any dynamodb.tables
+# entry.
+servicesRuntime:
+  binding:
+    graphRunId: "${SCHOLARCHAIN_SERVICES_GRAPH_RUN_ID}"
+    erRunId: "${SCHOLARCHAIN_SERVICES_ER_RUN_ID}"
+    metricVersion: "collaboration-metrics-v1"
+  # Service-owned DynamoDB tables; physical names are environment-specific, differ from each other
+  # and from every dynamodb.tables entry.
+  tables:
+    queryJobs: "${SCHOLARCHAIN_DDB_QUERY_JOB_TABLE}"
+    idempotency: "${SCHOLARCHAIN_DDB_IDEMPOTENCY_TABLE}"
+  auth:
+    # The NAME of the variable that carries the API-key digest document; never a key or digest.
+    apiKeysEnvVar: "SCHOLARCHAIN_API_KEYS_DOCUMENT"
+  metricsEnabled: true
+  http:
+    host: "0.0.0.0"
+    maxBodyBytes: 65536
+    # In-flight work gets this long after SIGTERM; must exceed query.maxTimeoutMs and stay within
+    # the ECS task stopTimeout (at most 120 s).
+    drainSeconds: 60
+    maxRequestSeconds: 120
+  query:
+    port: 8081
+    workerThreads: 32
+    queueCapacity: 200
+    dependencyConcurrency: 16
+    dependencyQueue: 64
+    # The query worker reserves timeoutMs twice from a last delivery's maxTimeoutMs (terminal write
+    # and settle); the rest, here 45000 - 2 * 3000 = 39000 ms, must exceed
+    # operations.synchronousDeadlineMs (15000) so a full workflow fits.
+    timeoutMs: 3000
+    breaker:
+      failureThreshold: 5
+      openMs: 30000
+      halfOpenMaxCalls: 2
+    readinessProbeTimeoutMs: 2000
+    # Readiness results are reused this long (1000..60000, >= readinessProbeTimeoutMs), so
+    # unauthenticated /readyz calls cannot drive dependency calls faster than one round per TTL.
+    readinessCacheMs: 5000
+    maxQuestionCodePoints: 2000
+    minTimeoutMs: 16000
+    defaultTimeoutMs: 20000
+    maxTimeoutMs: 45000
+    idempotencyTtlSeconds: 86400
+    jobTtlSeconds: 604800
+    jobQueueUrl: "${SCHOLARCHAIN_QUERY_JOB_QUEUE_URL}"
+    workerConcurrency: 2
+    # Job queue redrive and receive bounds, with the embeddingQueue ranges. The dead-letter queue
+    # differs from the job queue and from both embedding queues. jobVisibilityTimeoutSeconds * 1000
+    # must be > ceil(jobReceiveBatchSize / min(workerConcurrency, jobReceiveBatchSize)) *
+    # maxTimeoutMs; jobReceiveWaitTimeSeconds * 1000 must be < storageRuntime.http.socketTimeoutMs
+    # and storageRuntime.http.apiCallAttemptTimeoutMs. http.maxRequestSeconds * 1000 and
+    # http.drainSeconds * 1000 must be > maxTimeoutMs.
+    jobDeadLetterQueueUrl: "${SCHOLARCHAIN_QUERY_JOB_DLQ_URL}"
+    jobMaxReceiveCount: 3
+    jobVisibilityTimeoutSeconds: 360
+    jobReceiveWaitTimeSeconds: 10
+    jobReceiveBatchSize: 2
+  jobs:
+    port: 8082
+    workerThreads: 16
+    queueCapacity: 100
+    dependencyConcurrency: 8
+    dependencyQueue: 32
+    timeoutMs: 2500
+    breaker:
+      failureThreshold: 5
+      openMs: 30000
+      halfOpenMaxCalls: 2
+    readinessProbeTimeoutMs: 2000
+    readinessCacheMs: 5000
+  evidence:
+    port: 8083
+    workerThreads: 16
+    queueCapacity: 100
+    dependencyConcurrency: 8
+    dependencyQueue: 32
+    timeoutMs: 2500
+    breaker:
+      failureThreshold: 5
+      openMs: 30000
+      halfOpenMaxCalls: 2
+    readinessProbeTimeoutMs: 2000
+    readinessCacheMs: 5000
+    maxContentCodePoints: 4000
+  graph:
+    port: 8084
+    workerThreads: 16
+    queueCapacity: 100
+    dependencyConcurrency: 8
+    dependencyQueue: 32
+    timeoutMs: 4000
+    breaker:
+      failureThreshold: 5
+      openMs: 30000
+      halfOpenMaxCalls: 2
+    readinessProbeTimeoutMs: 2000
+    readinessCacheMs: 5000
+    defaultPageSize: 25
+    maxPageSize: 100
+  explain:
+    port: 8085
+    workerThreads: 16
+    queueCapacity: 100
+    dependencyConcurrency: 8
+    dependencyQueue: 32
+    timeoutMs: 2500
+    breaker:
+      failureThreshold: 5
+      openMs: 30000
+      halfOpenMaxCalls: 2
+    readinessProbeTimeoutMs: 2000
+    readinessCacheMs: 5000
 
 hadoop:
   inputRoot: "${SCHOLARCHAIN_HADOOP_INPUT_ROOT}"

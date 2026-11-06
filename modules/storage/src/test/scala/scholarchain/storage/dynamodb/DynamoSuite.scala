@@ -59,9 +59,15 @@ class DynamoSuite extends munit.FunSuite {
   test("TTL is set only where data is disposable, and audit tables are immutable") {
     assertEquals(
       TableDesigns.all.filter(_.ttlAttribute.isDefined).map(_.table),
-      Vector(LogicalTable.QuerySession)
+      Vector(LogicalTable.QuerySession, LogicalTable.QueryJob, LogicalTable.Idempotency)
     )
-    assert(TableDesigns.QuerySession.ttlJustification.isDefined)
+    TableDesigns.all.filter(_.ttlAttribute.isDefined).foreach(d =>
+      assert(d.ttlJustification.isDefined, d.table.name)
+    )
+    // The disposable service tables are mutable only for their one record kind.
+    assertEquals(TableDesigns.QueryJob.mutableItems, Vector("JOB"))
+    assertEquals(TableDesigns.Idempotency.mutableItems, Vector("IDEMPOTENCY"))
+    assertEquals(LogicalTable.values, LogicalTable.pipelineTables ++ LogicalTable.serviceTables)
     Vector(
       TableDesigns.EvidenceBundle,
       TableDesigns.ArtifactRegistry,
@@ -754,6 +760,9 @@ class DynamoSuite extends munit.FunSuite {
       "EB2" -> "QS1, EB1-EB3",
       "EB3" -> "QS1, EB1-EB3",
       "EB4" -> "QueryAuditRepositorySuite",
+      "EB5" -> "EvidenceLookupSuite",
+      "QJ1" -> "QueryJobLedgerSuite",
+      "ID1" -> "IdempotencyRepositorySuite",
       "AR1" -> "QS1, EB1-EB3",
       "AR2" -> "QS1, EB1-EB3",
       "AR3" -> "QS1, EB1-EB3",

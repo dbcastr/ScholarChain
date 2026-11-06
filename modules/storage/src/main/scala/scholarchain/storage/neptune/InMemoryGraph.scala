@@ -24,11 +24,23 @@ final class InMemoryGraph private (
       .groupBy(_._1)
       .map { case (k, v) => k -> v.map(_._2).sorted(IdOrdering) }
 
+  /** Every relationship incident to a vertex, of any type (for the neighbor templates). */
+  private val incident: Map[String, Vector[String]] =
+    relationships.toVector
+      .flatMap { case (id, (s, e, _, _)) =>
+        if (s == e) Vector(s -> id) else Vector(s -> id, e -> id)
+      }
+      .groupBy(_._1)
+      .map { case (k, v) => k -> v.map(_._2).sorted(IdOrdering) }
+
   private def templateFor(id: String): Option[String] = id match {
     case "researcher-by-id-v1" => Some(CypherTemplates.ResearcherById)
     case "direct-coauthors-v1" => Some(CypherTemplates.DirectCoauthors)
     case "coauthor-edge-by-id-v1" => Some(CypherTemplates.CoauthorEdgeById)
     case "works-by-ids-v1" => Some(CypherTemplates.WorksByIds)
+    case "node-by-id-v1" => Some(CypherTemplates.NodeById)
+    case "neighbors-page-v1" => Some(CypherTemplates.NeighborsPage)
+    case "neighbors-page-window-v1" => Some(CypherTemplates.NeighborsPageInWindow)
     case p if p.startsWith("paths-depth-") =>
       p.stripPrefix("paths-depth-").stripSuffix("-v1").toIntOption.filter(d =>
         d >= 1 && d <= CypherTemplates.PathsByDepth.size
@@ -76,9 +88,66 @@ final class InMemoryGraph private (
                 .sortBy(_("workId").str)(IdOrdering)
                 .take(limit)
             )
+          case "node-by-id-v1" =>
+            val id = p("nodeId").str
+            Right(vertices.get(id).toVector.map { case (label, props) =>
+              ujson.Obj(
+                "id" -> id,
+                "labels" -> ujson.Arr(ujson.Str(label)),
+                "props" -> ujson.Obj.from(props)
+              )
+            }.take(limit))
+          case "neighbors-page-v1" => Right(neighbors(p, windowed = false, limit))
+          case "neighbors-page-window-v1" => Right(neighbors(p, windowed = true, limit))
           case other => paths(p, other.stripPrefix("paths-depth-").stripSuffix("-v1").toInt, limit)
         }
     }
+
+  /**
+   * The neighbor templates with their openCypher semantics: undirected match over the requested
+   * types and policy, the window filter on the windowed type only, the keyset predicate, ordering
+   * by (neighbor ID, edge ID) under IdOrdering, and LIMIT.
+   */
+  private def neighbors(
+      p: collection.Map[String, ujson.Value],
+      windowed: Boolean,
+      limit: Int
+  ): Vector[ujson.Obj] = {
+    val n = p("nodeId").str
+    val types = p("edgeTypes").arr.map(_.str).toSet
+    val afterN = p("afterNeighborId").str
+    val afterE = p("afterEdgeId").str
+    val keyOrder = Ordering.Tuple2(IdOrdering, IdOrdering)
+    incident
+      .getOrElse(n, Vector.empty)
+      .flatMap { eid =>
+        val (s, e, t, props) = relationships(eid)
+        val m = if (s == n) e else s
+        val windowOk = !windowed || t != p("windowedEdgeType").str ||
+          (props.get("windowStartYear").contains(p("windowStartYear")) &&
+            props.get("windowEndYear").contains(p("windowEndYear")))
+        val afterKey =
+          IdOrdering.compare(m, afterN) > 0 || (m == afterN && IdOrdering.compare(eid, afterE) > 0)
+        if (
+          types.contains(t) && props.get("policyVersion").contains(p("policyVersion")) &&
+          windowOk && afterKey
+        ) Some((m, eid, t, props))
+        else None
+      }
+      .sortBy { case (m, eid, _, _) => (m, eid) }(keyOrder)
+      .take(limit)
+      .map { case (m, eid, t, props) =>
+        val (label, nodeProps) = vertices(m)
+        ujson.Obj(
+          "neighborId" -> m,
+          "neighborLabels" -> ujson.Arr(ujson.Str(label)),
+          "edgeId" -> eid,
+          "edgeType" -> t,
+          "edgeProps" -> ujson.Obj.from(props),
+          "neighborProps" -> ujson.Obj.from(nodeProps)
+        )
+      }
+  }
 
   private def matchesWindow(
       props: Map[String, ujson.Value],

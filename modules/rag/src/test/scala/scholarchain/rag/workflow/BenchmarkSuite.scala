@@ -98,7 +98,11 @@ class BenchmarkSuite extends munit.FunSuite {
         numericCited: Boolean
     )
     val rows = questions.map { q =>
-      val r = built.workflow.run(WorkflowHarness.queryId(), q("question").str).fold(
+      val r = built.workflow.run(
+        WorkflowHarness.queryId(),
+        q("question").str,
+        WorkflowHarness.Principal
+      ).fold(
         e => fail(s"${q("id").str}: $e"),
         identity
       )
@@ -602,7 +606,11 @@ class BenchmarkSuite extends munit.FunSuite {
       val runs = questions.map { q =>
         val before = model.corruptedCalls
         val firstClaim = model.corrupted.size
-        val r = built.workflow.run(WorkflowHarness.queryId(), q("question").str)
+        val r = built.workflow.run(
+          WorkflowHarness.queryId(),
+          q("question").str,
+          WorkflowHarness.Principal
+        )
           .fold(e => fail(s"$kind ${q("id").str}: $e"), identity)
         // Defense in depth for the malformed kinds: the claims decode rejected, given to the
         // verifier directly against the same bundle.

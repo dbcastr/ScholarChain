@@ -24,10 +24,11 @@ import scholarchain.storage.common.StorageError
 import scholarchain.storage.dynamodb.AttrValue.S
 
 /**
- * QueryAuditRepository (EvidenceBundle table, EB4): the core validator runs before any write,
- * writes are put-if-absent with content comparison (identical = Unchanged, different = CONFLICT,
- * never overwritten), records never expire, reads are verified, and bundle reads and the byQuery
- * index never see audit items.
+ * QueryAuditRepository (EvidenceBundle table, EB4): `QueryAuditRecord.checkForWrite` runs before
+ * any write (so only principal-bearing query-audit-v2 records are stored), writes are put-if-absent
+ * with content comparison (identical = Unchanged, different = CONFLICT, never overwritten), records
+ * never expire, reads are verified (a stored legacy query-audit-v1 still reads back), and bundle
+ * reads and the byQuery index never see audit items.
  */
 class QueryAuditRepositorySuite extends munit.FunSuite {
   import StorageFixtures.*
@@ -105,9 +106,12 @@ class QueryAuditRepositorySuite extends munit.FunSuite {
     )
   )
 
+  private val principal = "demo-client"
+
   private val record = QueryAuditRecord(
     QueryAuditRecord.SchemaVersion,
     queryId,
+    Some(principal),
     plan.questionHash,
     "planner-v1",
     Vector(QueryOperation.DirectCoauthors),
@@ -121,7 +125,7 @@ class QueryAuditRepositorySuite extends munit.FunSuite {
     GraphRun,
     Policy,
     Vector("synthesis-v1"),
-    Vector("query-plan-v1", "query-audit-v1"),
+    Vector("query-plan-v1", QueryAuditRecord.SchemaVersion),
     Vector("collaboration-workflow-v1"),
     Vector("model-x"),
     Vector(ModelAttempt("model-x", 1, ModelAttemptOutcome.Valid, Some(1200), Some(150), 40L)),
@@ -282,5 +286,96 @@ class QueryAuditRepositorySuite extends munit.FunSuite {
     assertEquals(audits.put(second), Right(WriteOutcome.Created))
     assertEquals(audits.get(queryId), Right(Some(record)))
     assertEquals(audits.get(q2), Right(Some(second)))
+  }
+
+  // ---- principal (query-audit-v2) -------------------------------------------------------------
+
+  test("the submitting principal survives the round trip and is part of the stored payload") {
+    val store = new InMemoryDynamoStore
+    val repo = new QueryAuditRepository(store, retrier())
+    assertEquals(repo.put(record), Right(WriteOutcome.Created))
+    val got = repo.get(queryId).toOption.flatten
+    assertEquals(got.flatMap(_.principalId), Some(principal))
+    assertEquals(got.map(_.schemaVersion), Some(QueryAuditRecord.SchemaVersion))
+    assert(got.exists(QueryAuditRecord.isRecordedFor(_, principal)))
+    assert(!got.exists(QueryAuditRecord.isRecordedFor(_, "other-client")))
+    val item = store.items(LogicalTable.EvidenceBundle).head
+    assertEquals(Item.str(item, "auditSchemaVersion"), Some("query-audit-v2"))
+    assert(Item.str(item, "auditJson").exists(_.contains("\"principalId\":\"demo-client\"")))
+    // The same query recorded for another principal is a different record: CONFLICT, no overwrite.
+    val stolen = record.copy(principalId = Some("other-client"))
+    assert(repo.put(stolen).left.exists(_.isInstanceOf[StorageError.Conflict]), repo.put(stolen))
+    assertEquals(store.writeCount, 1)
+    assertEquals(repo.get(queryId).toOption.flatten.flatMap(_.principalId), Some(principal))
+  }
+
+  test("a query-audit-v2 record without a well-formed principal is refused before any request") {
+    val store = new InMemoryDynamoStore
+    val repo = new QueryAuditRepository(store, retrier())
+    Vector(None, Some(""), Some("Not A Principal")).foreach { p =>
+      val out = repo.put(record.copy(principalId = p))
+      assert(
+        out.left.exists {
+          case StorageError.Invalid(m) => m.contains("principalId=MISSING_PROVENANCE")
+          case _ => false
+        },
+        s"$out for $p"
+      )
+      val checked = repo.putChecked(record.copy(principalId = p), Some(plan), bundle, answer)
+      assert(checked.left.exists(_.isInstanceOf[StorageError.Invalid]), s"$checked for $p")
+    }
+    val nullPrincipal = repo.put(record.copy(principalId = null))
+    assert(nullPrincipal.left.exists(_.isInstanceOf[StorageError.Invalid]), nullPrincipal)
+    assertEquals(store.callCount, 0, "no request is sent for a principal-less record")
+  }
+
+  private val legacyV1 = record.copy(
+    schemaVersion = QueryAuditRecord.LegacySchemaVersionV1,
+    principalId = None,
+    schemaVersions = Vector("query-plan-v1", QueryAuditRecord.LegacySchemaVersionV1)
+  )
+
+  test("a legacy query-audit-v1 record is never written, by put or putChecked") {
+    // The fixture is a valid v1 record: only the write rule refuses it.
+    assertEquals(QueryAuditRecord.validator.validate(legacyV1), Vector.empty)
+    val store = new InMemoryDynamoStore
+    val repo = new QueryAuditRepository(store, retrier())
+    def isUnsupported(out: Either[StorageError, WriteOutcome]) =
+      out.left.exists {
+        case StorageError.Invalid(m) => m.contains("schemaVersion=UNSUPPORTED_SCHEMA_VERSION")
+        case _ => false
+      }
+    assert(isUnsupported(repo.put(legacyV1)), repo.put(legacyV1))
+    assert(isUnsupported(repo.putChecked(legacyV1, Some(plan), bundle, answer)))
+    // A v1 record carrying a principal is refused too (INCONSISTENT and read-only).
+    assert(repo.put(legacyV1.copy(principalId = Some(principal))).isLeft)
+    assertEquals(store.callCount, 0)
+    assertEquals(repo.get(queryId), Right(None))
+  }
+
+  test("a stored legacy query-audit-v1 record still reads back, visible to no principal") {
+    val store = new InMemoryDynamoStore
+    val json = scholarchain.core.json.CoreJson.encode(legacyV1).toOption.get
+    assert(!json.contains("principalId"), json)
+    assert(store.putItem(
+      LogicalTable.EvidenceBundle,
+      Map(
+        "bundleId" -> S("QA#" + queryId),
+        "recordKey" -> S("QUERY_AUDIT"),
+        "auditQueryId" -> S(queryId),
+        "auditBundleId" -> S(legacyV1.evidenceBundleId),
+        "auditSchemaVersion" -> S(QueryAuditRecord.LegacySchemaVersionV1),
+        "auditJson" -> S(json),
+        "contentHash" -> S(ContentHash.ofText(json))
+      ),
+      WriteCondition.NotExists("bundleId")
+    ).isRight)
+    val repo = new QueryAuditRepository(store, retrier())
+    val got = repo.get(queryId)
+    assertEquals(got, Right(Some(legacyV1)))
+    assert(!got.toOption.flatten.exists(QueryAuditRecord.isRecordedFor(_, principal)))
+    // It cannot be replaced by a v2 record either: the stored audit is never overwritten.
+    assert(repo.put(record).left.exists(_.isInstanceOf[StorageError.Conflict]))
+    assertEquals(repo.get(queryId), Right(Some(legacyV1)))
   }
 }

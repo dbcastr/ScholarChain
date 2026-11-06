@@ -399,9 +399,13 @@ object Fixtures {
 
   val OmittedEvidenceId: String = right(EvidenceId.of(EvidenceType.CoauthorEdge, EdgeId, Run))
 
+  /** The principal that submitted the audited queries. */
+  val AuditPrincipal = "demo-client"
+
   val Audit: QueryAuditRecord = QueryAuditRecord(
     schemaVersion = QueryAuditRecord.SchemaVersion,
     queryId = QueryId1,
+    principalId = Some(AuditPrincipal),
     questionHash = Plan.questionHash,
     plannerVersion = "query-planner-v1",
     operations = Plan.operations,
@@ -418,7 +422,7 @@ object Fixtures {
     graphPolicyVersion = "coauthor-graph-v2",
     promptVersions = Answer.provenance.promptVersions,
     schemaVersions =
-      Vector("query-plan-v1", "evidence-bundle-v1", "answer-response-v1", "query-audit-v1"),
+      Vector("query-plan-v1", "evidence-bundle-v1", "answer-response-v1", "query-audit-v2"),
     stageVersions = Vector(
       "query-planner-v1",
       "researcher-resolver-v1",
@@ -481,6 +485,21 @@ object Fixtures {
     issues = Vector.empty,
     recordedAt = "2026-11-03T16:53:07Z"
   )
+
+  /**
+   * The frozen legacy `query-audit-v1` forms of [[Audit]] and [[AbstainedAudit]]
+   * (query-audit-v1.json, query-audit-v1-abstained.json, committed in Phase 9): no principal, and
+   * their own schema version in `schemaVersions`.
+   */
+  private def legacy(a: QueryAuditRecord): QueryAuditRecord = a.copy(
+    schemaVersion = QueryAuditRecord.LegacySchemaVersionV1,
+    principalId = None,
+    schemaVersions = a.schemaVersions.map(v =>
+      if (v == QueryAuditRecord.SchemaVersion) QueryAuditRecord.LegacySchemaVersionV1 else v
+    )
+  )
+  val LegacyAudit: QueryAuditRecord = legacy(Audit)
+  val LegacyAbstainedAudit: QueryAuditRecord = legacy(AbstainedAudit)
 
   // ---- ingestion-stage contracts (promoted from the Phase 04 hadoop drafts) -----------------
 

@@ -78,7 +78,7 @@ object WorkflowClock {
  * Stage durations on the monotonic clock, robust to a clock that does not advance or steps back:
  * each stage takes the non-negative time since the previous mark (the latest reading seen), and
  * durations are floored to whole milliseconds, so the sum of the stage timings never exceeds the
- * total latency (`elapsedMillis`), as `query-audit-v1` requires.
+ * total latency (`elapsedMillis`), as `query-audit-v2` requires.
  */
 final class StageClock(clock: WorkflowClock) {
   private val started: Long = clock.monotonicNanos()
@@ -92,7 +92,7 @@ final class StageClock(clock: WorkflowClock) {
     latest
   }
 
-  /** Ends the current stage. Stage names follow `query-audit-v1` (`[a-z][a-z0-9-]{0,63}`). */
+  /** Ends the current stage. Stage names follow `query-audit-v2` (`[a-z][a-z0-9-]{0,63}`). */
   def mark(stage: String): Unit = {
     val n = read()
     synchronized {
@@ -107,7 +107,7 @@ final class StageClock(clock: WorkflowClock) {
 }
 
 /**
- * Issues recorded by the workflow (`core` StageIssue, `query-audit-v1`): the stage name, a stable
+ * Issues recorded by the workflow (`core` StageIssue, `query-audit-v2`): the stage name, a stable
  * code and a single-line message. Messages often carry store or model error text, so every issue is
  * sanitized when it is made: control characters (including line breaks) become spaces, runs of
  * whitespace collapse, and the message is cut to at most 300 code points (never inside a surrogate

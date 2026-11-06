@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ScholarChain services logging. Owner: service-engineer.
+     The services write one JSON object per log line (HttpPipeline.line); the layout adds nothing,
+     so CloudWatch Logs receives parseable JSON. Request bodies, headers, and credentials are never
+     logged by the services code. -->
+<configuration>
+  <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%msg%n</pattern>
+    </encoder>
+  </appender>
+  <logger name="software.amazon.awssdk" level="WARN"/>
+  <logger name="org.apache.http" level="WARN"/>
+  <root level="INFO">
+    <appender-ref ref="STDOUT"/>
+  </root>
+</configuration>

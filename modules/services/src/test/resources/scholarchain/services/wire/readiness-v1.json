@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "readiness-v1",
+  "service": "query-api",
+  "status": "NOT_READY",
+  "checks": [
+    {
+      "name": "query-audit-store",
+      "status": "UP"
+    },
+    {
+      "name": "graph-store",
+      "status": "DOWN"
+    }
+  ]
+}

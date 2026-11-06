@@ -1,0 +1,157 @@
+{
+  "schemaVersion": "explain-response-v1",
+  "queryId": "qry-fixture-1",
+  "recordedAt": "2026-11-05T10:00:00.123Z",
+  "questionHash": "sha256:1d8b472ad6321c08c45449fa24cefb57974d72d6b1379bd6cc298d4dc5aedc13",
+  "plannerVersion": "query-planner-v1",
+  "plan": {
+    "schemaVersion": "query-plan-v1",
+    "queryId": "qry-fixture-1",
+    "plannerVersion": "query-planner-v1",
+    "questionHash": "sha256:1d8b472ad6321c08c45449fa24cefb57974d72d6b1379bd6cc298d4dc5aedc13",
+    "modelId": null,
+    "promptVersion": null,
+    "operations": [
+      "DIRECT_COAUTHORS"
+    ],
+    "window": {
+      "startYear": 2015,
+      "endYear": 2026
+    },
+    "researcherNames": [
+      "Ada"
+    ],
+    "researcherIds": [],
+    "topics": [],
+    "institutions": [],
+    "venues": [],
+    "rankingMetric": null,
+    "graphLimit": 50,
+    "vectorLimit": 10,
+    "maxPathDepth": 3
+  },
+  "operations": [
+    "DIRECT_COAUTHORS"
+  ],
+  "identityOutcomes": [
+    {
+      "query": "Ada",
+      "status": "RESOLVED",
+      "researcherId": "orcid:0000-0002-1825-0097"
+    }
+  ],
+  "stagesExecuted": [
+    {
+      "stage": "query-planner",
+      "millis": 2
+    },
+    {
+      "stage": "researcher-resolver",
+      "millis": 5
+    },
+    {
+      "stage": "answer-synthesis",
+      "millis": 35
+    },
+    {
+      "stage": "audit",
+      "millis": 4
+    }
+  ],
+  "stageVersions": [
+    "collaboration-workflow-v1",
+    "query-planner-v1",
+    "claim-verification-v1"
+  ],
+  "promptVersions": [
+    "answer-synthesis-v1"
+  ],
+  "schemaVersions": [
+    "query-plan-v1",
+    "evidence-bundle-v1",
+    "answer-response-v1",
+    "query-audit-v2"
+  ],
+  "modelIds": [
+    "fake-synthesis-v1"
+  ],
+  "modelAttempts": [
+    {
+      "modelId": "fake-synthesis-v1",
+      "attempt": 1,
+      "outcome": "VALID",
+      "inputTokens": 900,
+      "outputTokens": 120,
+      "latencyMs": 35
+    }
+  ],
+  "graphRunId": "run-a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "graphPolicyVersion": "coauthor-graph-v1",
+  "metricVersions": [
+    "researcher-metrics-v1"
+  ],
+  "evidence": {
+    "bundleId": "bundle-ec47304bf3b82ba6ce934fefdd6ac1358c3f6d1a7cede4e651b99f9eb178026b",
+    "graphEvidenceIds": [
+      "ev-9a7f06935004b5959265c05cf597b2cc14c74f82171728b3907be8ccb28a959b",
+      "ev-775a8f142a1010e1bf1ddb1eb526a626cb7cba3a43d56e218f38ec46fabaa42e"
+    ],
+    "semanticEvidenceIds": [
+      "ev-3718044208213e4d3995decf7cbb97fa53eb569720e589ca5528f733f05d6d82"
+    ],
+    "omittedEvidenceIds": []
+  },
+  "scoreComponents": [
+    {
+      "evidenceId": "ev-9a7f06935004b5959265c05cf597b2cc14c74f82171728b3907be8ccb28a959b",
+      "evidenceType": "METRIC_RECORD",
+      "section": "graph",
+      "score": 1
+    },
+    {
+      "evidenceId": "ev-775a8f142a1010e1bf1ddb1eb526a626cb7cba3a43d56e218f38ec46fabaa42e",
+      "evidenceType": "COAUTHOR_EDGE",
+      "section": "graph",
+      "score": 0.75
+    },
+    {
+      "evidenceId": "ev-3718044208213e4d3995decf7cbb97fa53eb569720e589ca5528f733f05d6d82",
+      "evidenceType": "RESEARCHER_PROFILE",
+      "section": "semantic",
+      "score": 0.42
+    }
+  ],
+  "counters": {
+    "graphEvidenceItems": 2,
+    "semanticEvidenceItems": 1,
+    "omittedEvidenceItems": 0,
+    "modelAttempts": 1,
+    "inputTokens": 900,
+    "outputTokens": 120,
+    "inputTokenEstimate": 880,
+    "latencyMs": 60,
+    "claims": 2,
+    "issues": 1
+  },
+  "verification": {
+    "abstained": false,
+    "answerHash": "sha256:48c466435ba357ed356810eb864d1c44cca7780d6283c4fdf7c734bd72f4cd16",
+    "claims": [
+      {
+        "claimId": "claim-1",
+        "status": "VERIFIED"
+      },
+      {
+        "claimId": "claim-2",
+        "status": "VERIFIED"
+      }
+    ]
+  },
+  "issues": [
+    {
+      "stage": "semantic-context",
+      "code": "SEMANTIC_PARTIAL",
+      "message": "one index returned no results"
+    }
+  ]
+}

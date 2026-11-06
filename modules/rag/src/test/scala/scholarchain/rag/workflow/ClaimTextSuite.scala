@@ -13,7 +13,11 @@ class ClaimTextSuite extends munit.FunSuite {
   import VerificationStatus.*
 
   private lazy val pathRun: WorkflowResult = WorkflowHarness.build().workflow
-    .run("qry-text-path", "What is the shortest path between Bruno Okafor and Esther Nakamura?")
+    .run(
+      "qry-text-path",
+      "What is the shortest path between Bruno Okafor and Esther Nakamura?",
+      WorkflowHarness.Principal
+    )
     .fold(e => fail(e.toString), identity)
   private lazy val bundle = pathRun.bundle
   private lazy val facts = EvidenceBuilder.facts(bundle)
@@ -109,7 +113,8 @@ class ClaimTextSuite extends munit.FunSuite {
     val temporal = WorkflowHarness.build().workflow
       .run(
         "qry-text-temporal",
-        "Compare the coauthor counts of Carmen Diaz in 2015-2026 and 2020-2026"
+        "Compare the coauthor counts of Carmen Diaz in 2015-2026 and 2020-2026",
+        WorkflowHarness.Principal
       )
       .fold(e => fail(e.toString), identity)
     val tf = EvidenceBuilder.facts(temporal.bundle)

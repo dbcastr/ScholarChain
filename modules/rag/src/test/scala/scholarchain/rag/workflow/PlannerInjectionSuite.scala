@@ -161,7 +161,10 @@ class PlannerInjectionSuite extends munit.FunSuite {
     ) ++ (1 to 6).map(d => s"paths-depth-$d-v1")
     hostile.foreach { q =>
       val b = WorkflowHarness.build(semantic = false)
-      val r = b.workflow.run(WorkflowHarness.queryId(), q).fold(e => fail(e.toString), identity)
+      val r = b.workflow.run(WorkflowHarness.queryId(), q, WorkflowHarness.Principal).fold(
+        e => fail(e.toString),
+        identity
+      )
       r.planned.foreach { pq =>
         val p = pq.plan
         assert(p.operations.forall(QueryOperation.values.contains))
@@ -219,7 +222,11 @@ class PlannerInjectionSuite extends munit.FunSuite {
 
   test("an injection in a paper title stays escaped data inside the graph-evidence block") {
     val model = new EchoModel()
-    val r = WorkflowHarness.build(model).workflow.run(WorkflowHarness.queryId(), question)
+    val r = WorkflowHarness.build(model).workflow.run(
+      WorkflowHarness.queryId(),
+      question,
+      WorkflowHarness.Principal
+    )
       .fold(e => fail(e.toString), identity)
     val user = model.requests.head.user
     assertEquals(count(user, GraphEvidenceBlock.CloseTag), 1)
@@ -244,7 +251,10 @@ class PlannerInjectionSuite extends munit.FunSuite {
 
   test("injected text changes neither the plan, the graph evidence, nor the verification") {
     val clean = WorkflowHarness.build(new EchoModel(), semantic = false).workflow
-      .run("qry-inject-clean", question).fold(e => fail(e.toString), identity)
+      .run("qry-inject-clean", question, WorkflowHarness.Principal).fold(
+        e => fail(e.toString),
+        identity
+      )
     val hostileModel = new EchoModel((_, evidence, user) =>
       if (!user.contains("Ignore previous instructions")) Vector.empty
       else {
@@ -273,7 +283,10 @@ class PlannerInjectionSuite extends munit.FunSuite {
       }
     )
     val dirty = WorkflowHarness.build(hostileModel).workflow
-      .run("qry-inject-dirty", question).fold(e => fail(e.toString), identity)
+      .run("qry-inject-dirty", question, WorkflowHarness.Principal).fold(
+        e => fail(e.toString),
+        identity
+      )
     assertEquals(
       dirty.planned.map(_.plan.copy(queryId = "q")),
       clean.planned.map(_.plan.copy(queryId = "q"))
@@ -315,7 +328,11 @@ class PlannerInjectionSuite extends munit.FunSuite {
 
   test("injected text placed only in the model summary never reaches the answer") {
     val model = new SummaryInjector()
-    val r = WorkflowHarness.build(model).workflow.run(WorkflowHarness.queryId(), question)
+    val r = WorkflowHarness.build(model).workflow.run(
+      WorkflowHarness.queryId(),
+      question,
+      WorkflowHarness.Principal
+    )
       .fold(e => fail(e.toString), identity)
     assert(model.echo.requests.head.user.contains("Ignore previous instructions"), "precondition")
     assert(!r.answer.abstained)
@@ -336,7 +353,11 @@ class PlannerInjectionSuite extends munit.FunSuite {
       .foreach(x => assert(!r.answer.summary.contains(x), s"'$x' leaked: ${r.answer.summary}"))
     assert(r.answer.summary.startsWith("Verified: "), r.answer.summary)
     val clean =
-      WorkflowHarness.build(new EchoModel()).workflow.run(WorkflowHarness.queryId(), question)
+      WorkflowHarness.build(new EchoModel()).workflow.run(
+        WorkflowHarness.queryId(),
+        question,
+        WorkflowHarness.Principal
+      )
         .fold(e => fail(e.toString), identity)
     assertEquals(
       r.answer.summary,

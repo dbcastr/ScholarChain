@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "error-v1",
+  "error": {
+    "code": "UNSUPPORTED_CONSTRAINT",
+    "status": 422,
+    "message": "the query workflow cannot apply these constraints; state them in the question",
+    "retryable": false,
+    "requestId": "req-example-1",
+    "traceId": "1-6727a3c0-0123456789abcdef01234567",
+    "details": [
+      {
+        "field": "constraints.window",
+        "issue": "unsupported"
+      }
+    ]
+  }
+}

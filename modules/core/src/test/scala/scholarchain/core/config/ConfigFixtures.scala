@@ -37,6 +37,14 @@ object ConfigFixtures {
     "SCHOLARCHAIN_VERIFICATION_MODEL_ID" -> "dummy-verification-model",
     "SCHOLARCHAIN_HADOOP_INPUT_ROOT" -> "file:///dummy/input",
     "SCHOLARCHAIN_HADOOP_OUTPUT_ROOT" -> "file:///dummy/output",
-    "SCHOLARCHAIN_DBLP_DTD_DIR" -> "file:///dummy/dtd"
+    "SCHOLARCHAIN_DBLP_DTD_DIR" -> "file:///dummy/dtd",
+    "SCHOLARCHAIN_SERVICES_GRAPH_RUN_ID" -> ("run-" + "a" * 64),
+    "SCHOLARCHAIN_SERVICES_ER_RUN_ID" -> ("run-" + "b" * 64),
+    "SCHOLARCHAIN_QUERY_JOB_QUEUE_URL" ->
+      "https://sqs.test-region-1.amazonaws.com/000000000000/dummy-query-job-queue",
+    "SCHOLARCHAIN_QUERY_JOB_DLQ_URL" ->
+      "https://sqs.test-region-1.amazonaws.com/000000000000/dummy-query-job-dlq",
+    "SCHOLARCHAIN_DDB_QUERY_JOB_TABLE" -> "dummy-query-job",
+    "SCHOLARCHAIN_DDB_IDEMPOTENCY_TABLE" -> "dummy-idempotency"
   )
 }

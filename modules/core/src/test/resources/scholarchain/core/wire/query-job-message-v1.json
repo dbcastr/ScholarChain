@@ -1,0 +1,1 @@
+{"schemaVersion":"query-job-message-v1","jobId":"job-00000000-0000-4000-8000-000000000001","queryId":"qry-example-1","principalId":"demo-client","question":"Who had the most distinct coauthors in distributed systems between 2015 and 2026?","questionHash":"sha256:2181ea0a07abe1823a461f8ce7f1ae84333966d793879c5f15fa08a2d0bf1c8a","enqueuedAt":"2026-11-03T16:53:00.500Z","attempt":1}

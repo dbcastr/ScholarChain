@@ -17,10 +17,11 @@ import scholarchain.core.ids.ContentHash
  *      error; there are no placeholder defaults.
  *   3. Nothing else overrides a value: no system properties, no implicit environment overrides.
  * Environment-specific keys (buckets, endpoints, DynamoDB table names, IAM role ARNs, SQS queue
- * URLs, Region, account ID, environment name, model IDs) must be written as placeholders; a literal
- * value for such a key is rejected by the typed section readers. Conversely, versioned literal-only
- * sections (`ragRuntime`) reject any scalar that contained a placeholder, whole or partial: their
- * values are reviewed in the versioned file, never injected from the environment.
+ * URLs, Region, account ID, environment name, model IDs, and the run IDs the services serve) must
+ * be written as placeholders; a literal value for such a key is rejected by the typed section
+ * readers. Conversely, versioned literal-only sections (`ragRuntime`, and `servicesRuntime` apart
+ * from its six placeholder keys) reject any scalar that contained a placeholder, whole or partial:
+ * their values are reviewed in the versioned file, never injected from the environment.
  */
 object ConfigLoader {
   val ConfigFileEnvVar = "SCHOLARCHAIN_CONFIG_FILE"

@@ -6,13 +6,14 @@ import scholarchain.core.ids.{
   EvidenceBundleId,
   EvidenceId,
   IdText,
+  PrincipalId,
   QueryId,
   ResearcherId,
   RunId,
   VersionLabel
 }
 import scholarchain.core.validation.{Checks, Validator, Violation, ViolationCode}
-import upickle.default.{macroRW, ReadWriter}
+import upickle.default.{macroRW, read, reader, writeJs, ReadWriter, Writer}
 import upickle.implicits.allowUnknownKeys
 
 /** Outcome of resolving one user-supplied name or ID to a canonical researcher. */
@@ -114,13 +115,26 @@ object StageIssue {
 }
 
 /**
- * The audit record of one runtime query (`query-audit-v1`). It is keyed by `queryId` (one record
- * per query, written once); it has no derived ID, and `recordedAt` is data only, never an input to
- * any identifier or hash.
+ * The audit record of one runtime query. It is keyed by `queryId` (one record per query, written
+ * once); it has no derived ID, and `recordedAt` is data only, never an input to any identifier or
+ * hash.
+ *
+ * Schema versions:
+ *   - `query-audit-v2` (written by producers): adds `principalId`, the authenticated principal that
+ *     submitted the query (the core `PrincipalId` grammar `[a-z0-9][a-z0-9-]{0,63}`). The key is
+ *     always written and must hold a well-formed principal: a v2 record without one is rejected
+ *     (MISSING_PROVENANCE), never defaulted. Reads of a query's audit are scoped to this principal
+ *     ([[QueryAuditRecord.isRecordedFor]]).
+ *   - `query-audit-v1` (read only, legacy): has no `principalId` key; it decodes with
+ *     `principalId = None`, a v1 record carrying a principal is invalid, and it is written back
+ *     without the key (byte-identical round trip). A v1 record names no principal, so
+ *     [[QueryAuditRecord.isRecordedFor]] is false for every caller, and
+ *     [[QueryAuditRecord.checkForWrite]] refuses to persist one.
  *
  * Field rules (validator):
- *   - `queryId` QueryId; `questionHash` and `answerHash` ContentHash (`sha256:<hex64>`);
- *     `graphRunId` RunId; `plannerVersion`, `graphPolicyVersion` version labels.
+ *   - `queryId` QueryId; `principalId` as above; `questionHash` and `answerHash` ContentHash
+ *     (`sha256:<hex64>`); `graphRunId` RunId; `plannerVersion`, `graphPolicyVersion` version
+ *     labels.
  *   - `operations` distinct (empty only when no plan was produced, for example a refused question).
  *   - `resolvedResearcherIds` distinct ResearcherIds. `identityOutcomes`: see [[IdentityOutcome]];
  *     every RESOLVED outcome's researcher ID is in `resolvedResearcherIds`.
@@ -150,6 +164,7 @@ object StageIssue {
 final case class QueryAuditRecord(
     schemaVersion: String,
     queryId: String,
+    principalId: Option[String],
     questionHash: String,
     plannerVersion: String,
     operations: Vector[QueryOperation],
@@ -180,9 +195,54 @@ final case class QueryAuditRecord(
 )
 
 object QueryAuditRecord {
-  val SchemaVersion = "query-audit-v1"
-  val SupportedSchemaVersions: Set[String] = Set(SchemaVersion)
-  implicit val rw: ReadWriter[QueryAuditRecord] = macroRW
+  val SchemaVersion = "query-audit-v2"
+
+  /** Legacy read-only version without `principalId`. */
+  val LegacySchemaVersionV1 = "query-audit-v1"
+  val SupportedSchemaVersions: Set[String] = Set(LegacySchemaVersionV1, SchemaVersion)
+
+  /** The JSON key added by `query-audit-v2`. */
+  val PrincipalIdKey = "principalId"
+
+  private val derived: ReadWriter[QueryAuditRecord] = macroRW
+
+  /**
+   * Reads strictly per version: a query-audit-v2 object must contain the `principalId` key (a JSON
+   * null there decodes and is then rejected by the validator), and a query-audit-v1 object must not
+   * (it decodes with `principalId = None`). Writes query-audit-v2 with the derived codec
+   * (`principalId` always written) and query-audit-v1 without the key.
+   */
+  implicit val rw: ReadWriter[QueryAuditRecord] = ReadWriter.join(
+    reader[ujson.Value].map[QueryAuditRecord] { v =>
+      val adjusted = v.objOpt match {
+        case Some(o) =>
+          val has = o.contains(PrincipalIdKey)
+          o.get("schemaVersion") match {
+            case Some(ujson.Str(SchemaVersion)) if !has =>
+              throw new IllegalArgumentException(s"$SchemaVersion requires the $PrincipalIdKey key")
+            case Some(ujson.Str(LegacySchemaVersionV1)) if has =>
+              throw new IllegalArgumentException(
+                s"$LegacySchemaVersionV1 has no $PrincipalIdKey key"
+              )
+            case Some(ujson.Str(LegacySchemaVersionV1)) =>
+              val copy = ujson.Obj.from(o.value)
+              copy(PrincipalIdKey) = ujson.Null
+              copy
+            case _ => v
+          }
+        case None => v
+      }
+      read[QueryAuditRecord](adjusted)(derived)
+    },
+    new Writer[QueryAuditRecord] {
+      override def write0[V](out: upickle.core.Visitor[?, V], r: QueryAuditRecord): V =
+        if (r.schemaVersion == LegacySchemaVersionV1) {
+          val js = writeJs(r)(derived)
+          val _ = js.obj.remove(PrincipalIdKey)
+          js.transform(out)
+        } else derived.write0(out, r)
+    }
+  )
 
   val MaxQueryCodePoints = 200
   val MaxIssueMessageCodePoints = 300
@@ -225,6 +285,20 @@ object QueryAuditRecord {
       Checks.structure(r) { c =>
         c.schema("schemaVersion", r.schemaVersion, SupportedSchemaVersions)
         c.id("queryId", r.queryId, QueryId.isValid, "query")
+        if (r.schemaVersion == LegacySchemaVersionV1)
+          c.check(
+            r.principalId.isEmpty,
+            PrincipalIdKey,
+            ViolationCode.Inconsistent,
+            s"$LegacySchemaVersionV1 has no principalId; write $SchemaVersion"
+          )
+        else
+          c.check(
+            r.principalId.exists(PrincipalId.isValid),
+            PrincipalIdKey,
+            ViolationCode.MissingProvenance,
+            "missing or malformed principal ID: the submitting principal is required"
+          )
         c.check(
           ContentHash.isValid(r.questionHash),
           "questionHash",
@@ -436,6 +510,61 @@ object QueryAuditRecord {
         )
       }
     }
+
+  /**
+   * Whether `r` was recorded for `principalId`: true exactly when `principalId` is a well-formed
+   * PrincipalId and equals the record's `principalId`. A query-audit-v1 record (no principal) is
+   * recorded for nobody. This is the authorization rule for reading a query's audit (explain): a
+   * caller for whom it is false is answered as if no audit existed.
+   */
+  def isRecordedFor(r: QueryAuditRecord, principalId: String): Boolean =
+    r != null && PrincipalId.isValid(principalId) &&
+      Option(r.principalId).flatten.contains(principalId)
+
+  /**
+   * [[isRecordedFor]] as violations, for a producer comparing a stored record with the principal of
+   * its own run (for example a repeated query finding an audit already stored under its query ID).
+   * Empty when the record was recorded for `principalId`; otherwise one violation at `principalId`:
+   * MISSING_PROVENANCE when either side has no well-formed principal, ID_MISMATCH when they differ.
+   */
+  def checkPrincipal(r: QueryAuditRecord, principalId: String): Vector[Violation] = {
+    val c = new Checks
+    val recorded = Option(r).flatMap(x => Option(x.principalId)).flatten
+    recorded.filter(PrincipalId.isValid) match {
+      case Some(p) if PrincipalId.isValid(principalId) =>
+        c.check(
+          p == principalId,
+          PrincipalIdKey,
+          ViolationCode.IdMismatch,
+          "the audit was recorded for another principal"
+        )
+      case _ =>
+        c.fail(
+          PrincipalIdKey,
+          ViolationCode.MissingProvenance,
+          "the audit or the caller has no well-formed principal ID"
+        )
+    }
+    c.result
+  }
+
+  /**
+   * The violations that stop `r` from being persisted: the validator's, plus
+   * UNSUPPORTED_SCHEMA_VERSION at `schemaVersion` for a legacy query-audit-v1 record. Legacy
+   * query-audit-v1 records stay readable but are never written, so every newly stored audit names
+   * its principal.
+   */
+  def checkForWrite(r: QueryAuditRecord): Vector[Violation] = {
+    val vs = validator.validate(r)
+    // Any other unsupported version is already reported by the validator.
+    if (r == null || r.schemaVersion != LegacySchemaVersionV1) vs
+    else
+      vs :+ Violation(
+        "schemaVersion",
+        ViolationCode.UnsupportedSchemaVersion,
+        s"only $SchemaVersion records are written; '${r.schemaVersion}' is read only"
+      )
+  }
 
   /**
    * Cross-record consistency of an audit record with what the workflow persisted for the same

@@ -31,7 +31,7 @@ class CountRankYearSuite extends munit.FunSuite {
     SynthClaim("claim-1", text, ev, as.toVector)
   private def verify(cl: SynthClaim, b: EvidenceBundle) = ClaimVerifier.verify(b, Vector(cl)).head
   private def run(q: String): WorkflowResult =
-    WorkflowHarness.build().workflow.run(WorkflowHarness.queryId(), q)
+    WorkflowHarness.build().workflow.run(WorkflowHarness.queryId(), q, WorkflowHarness.Principal)
       .fold(e => fail(e.toString), identity)
   private def evOf(b: EvidenceBundle)(p: PartialFunction[Fact, Boolean]): String =
     EvidenceBuilder.facts(b).collectFirst {

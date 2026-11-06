@@ -13,7 +13,10 @@ class ModelOutputSuite extends munit.FunSuite {
 
   private val question = "Who has the most distinct coauthors between 2015 and 2026?"
   private def run(b: WorkflowHarness.Built, q: String = question): WorkflowResult =
-    b.workflow.run(WorkflowHarness.queryId(), q).fold(e => fail(e.toString), identity)
+    b.workflow.run(WorkflowHarness.queryId(), q, WorkflowHarness.Principal).fold(
+      e => fail(e.toString),
+      identity
+    )
 
   /** Returns `bad` for the first `n` calls, then the fake synthesis model's output. */
   private final class FlakyModel(n: Int, bad: ModelRequest => Either[ModelFailure, ModelReply])

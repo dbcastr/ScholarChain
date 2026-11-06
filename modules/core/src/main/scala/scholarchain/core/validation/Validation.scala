@@ -35,6 +35,9 @@ object ViolationCode {
   val MisplacedEvidence = "MISPLACED_EVIDENCE"
   val BoundExceeded = "BOUND_EXCEEDED"
 
+  /** A state change that the record's transition rules do not allow (for example a query job). */
+  val InvalidTransition = "INVALID_TRANSITION"
+
   /**
    * A string anywhere in a record (field, option, collection element, map key or value, nested
    * record) contains an unpaired UTF-16 surrogate and so has no UTF-8 encoding.

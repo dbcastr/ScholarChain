@@ -35,7 +35,7 @@ class AttributionSuite extends munit.FunSuite {
     SynthClaim("claim-1", text, ev, as.toVector)
   private def verify(cl: SynthClaim, b: EvidenceBundle) = ClaimVerifier.verify(b, Vector(cl)).head
   private def run(q: String): WorkflowResult =
-    WorkflowHarness.build().workflow.run(WorkflowHarness.queryId(), q)
+    WorkflowHarness.build().workflow.run(WorkflowHarness.queryId(), q, WorkflowHarness.Principal)
       .fold(e => fail(e.toString), identity)
   private def evOf(b: EvidenceBundle)(p: PartialFunction[Fact, Boolean]): String =
     EvidenceBuilder.facts(b).collectFirst {
@@ -192,7 +192,11 @@ class AttributionSuite extends munit.FunSuite {
     )
     val built = WorkflowHarness.build(model)
     val qid = WorkflowHarness.queryId()
-    val r = built.workflow.run(qid, "Who has the most distinct coauthors between 2015 and 2026?")
+    val r = built.workflow.run(
+      qid,
+      "Who has the most distinct coauthors between 2015 and 2026?",
+      WorkflowHarness.Principal
+    )
       .fold(e => fail(e.toString), identity)
     val crash = r.verdicts.filter(_.text.contains("99999999999th"))
     assertEquals(crash.map(_.status), Vector(Unsupported), r.verdicts.map(_.text).toString)
@@ -217,7 +221,11 @@ class AttributionSuite extends munit.FunSuite {
       (_, _) => throw new IllegalStateException("verifier-internal-detail")
     )
     val qid = WorkflowHarness.queryId()
-    val r = wf.run(qid, "Who has the most distinct coauthors between 2015 and 2026?")
+    val r = wf.run(
+      qid,
+      "Who has the most distinct coauthors between 2015 and 2026?",
+      WorkflowHarness.Principal
+    )
       .fold(e => fail(s"the exception escaped as an error: $e"), identity)
     assert(r.answer.abstained, r.answer.toString)
     assertEquals(r.answer.claims, Vector.empty)
@@ -231,7 +239,10 @@ class AttributionSuite extends munit.FunSuite {
     assert(stored.issues.exists(_.code == CollaborationWorkflow.VerificationFailed), stored.issues)
     assert(!stored.issues.exists(_.message.contains("verifier-internal-detail")))
     assert(stored.modelAttempts.nonEmpty)
-    assertEquals(CollaborationWorkflow.servableAnswer(ports, qid).map(_.abstained), Right(true))
+    assertEquals(
+      CollaborationWorkflow.servableAnswer(ports, qid, WorkflowHarness.Principal).map(_.abstained),
+      Right(true)
+    )
   }
 
   // ---- R3: "number one" and "no. 1" are rank 1 ---------------------------------------------------

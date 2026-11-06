@@ -92,6 +92,60 @@ object WriteCondition {
     def names: Map[String, String] = Map("#v" -> attr)
     def values: Map[String, AttrValue] = Map(":expected" -> AttrValue.n(expected))
   }
+
+  /**
+   * Put if no item with this primary key exists, or if the stored item has expired: its numeric TTL
+   * attribute `ttlAttr` (epoch seconds) is at or before `nowEpochSeconds`
+   * (`attribute_not_exists(#pk) OR #ttl <= :now`). DynamoDB deletes expired items lazily, so a
+   * table whose records may be claimed again after expiry must not rely on the item being gone.
+   */
+  final case class NotExistsOrExpired(partitionKey: String, ttlAttr: String, nowEpochSeconds: Long)
+      extends WriteCondition {
+    def expression: String = "attribute_not_exists(#pk) OR #ttl <= :now"
+    def names: Map[String, String] = Map("#pk" -> partitionKey, "#ttl" -> ttlAttr)
+    def values: Map[String, AttrValue] = Map(":now" -> AttrValue.n(nowEpochSeconds))
+  }
+
+  /**
+   * Replace only if every named attribute of the stored item equals the given value (`#a0 = :v0 AND
+   * #a1 = :v1 ...`, in the given order). Used for compare-and-swap on a version plus the content
+   * hash of the record being replaced, or on a state plus a request hash. At least one and at most
+   * [[AttributesEqual.MaxAttributes]] distinct attribute names.
+   */
+  final case class AttributesEqual(expected: Vector[(String, AttrValue)]) extends WriteCondition {
+    def expression: String =
+      expected.indices.map(i => s"#a$i = :v$i").mkString(" AND ")
+    def names: Map[String, String] =
+      expected.zipWithIndex.map { case ((n, _), i) => s"#a$i" -> n }.toMap
+    def values: Map[String, AttrValue] =
+      expected.zipWithIndex.map { case ((_, v), i) => s":v$i" -> v }.toMap
+  }
+
+  object AttributesEqual {
+    val MaxAttributes = 8
+  }
+
+  /**
+   * Compare-and-swap on a record that must also still be live: every named attribute of the stored
+   * item equals the given value AND its numeric TTL attribute `ttlAttr` (epoch seconds) is after
+   * `nowEpochSeconds` (`#a0 = :v0 AND ... AND #ttl > :now`). The exact complement of the expiry
+   * test of [[NotExistsOrExpired]], so a record that a new claim may overwrite can never be
+   * swapped, and a swap can never land on a record that a new claim may overwrite. Same attribute
+   * bounds as [[AttributesEqual]]. An absent item, or one without the TTL attribute, fails.
+   */
+  final case class AttributesEqualAndLive(
+      expected: Vector[(String, AttrValue)],
+      ttlAttr: String,
+      nowEpochSeconds: Long
+  ) extends WriteCondition {
+    def expression
+        : String = (expected.indices.map(i => s"#a$i = :v$i") :+ "#ttl > :now").mkString(" AND ")
+    def names: Map[String, String] =
+      expected.zipWithIndex.map { case ((n, _), i) => s"#a$i" -> n }.toMap + ("#ttl" -> ttlAttr)
+    def values: Map[String, AttrValue] =
+      expected.zipWithIndex.map { case ((_, v), i) => s":v$i" -> v }.toMap +
+        (":now" -> AttrValue.n(nowEpochSeconds))
+  }
 }
 
 /** Key condition of a Query: partition key equality plus an optional sort-key prefix. */

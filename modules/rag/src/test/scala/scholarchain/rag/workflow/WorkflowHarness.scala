@@ -384,4 +384,7 @@ object WorkflowHarness {
 
   private val counter = new java.util.concurrent.atomic.AtomicInteger(0)
   def queryId(): String = s"qry-test-${counter.incrementAndGet()}"
+
+  /** The authenticated principal the tests submit queries as (the core fixture principal). */
+  val Principal = "demo-client"
 }

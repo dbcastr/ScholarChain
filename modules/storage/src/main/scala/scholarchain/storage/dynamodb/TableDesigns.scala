@@ -10,7 +10,14 @@ object LogicalTable {
   case object ArtifactRegistry extends LogicalTable("ArtifactRegistry")
   case object ResearcherMetricCache extends LogicalTable("ResearcherMetricCache")
 
-  val values: Vector[LogicalTable] = Vector(
+  /** Asynchronous query jobs of the REST microservices (`servicesRuntime.tables.queryJobs`). */
+  case object QueryJob extends LogicalTable("QueryJob")
+
+  /** Idempotency-Key records of the REST microservices (`servicesRuntime.tables.idempotency`). */
+  case object Idempotency extends LogicalTable("Idempotency")
+
+  /** The six tables named by `core` `dynamodb.tables`. */
+  val pipelineTables: Vector[LogicalTable] = Vector(
     RunLedger,
     EntityLinkCache,
     QuerySession,
@@ -18,6 +25,11 @@ object LogicalTable {
     ArtifactRegistry,
     ResearcherMetricCache
   )
+
+  /** The two tables named by `core` `servicesRuntime.tables`. */
+  val serviceTables: Vector[LogicalTable] = Vector(QueryJob, Idempotency)
+
+  val values: Vector[LogicalTable] = pipelineTables ++ serviceTables
 }
 
 final case class KeySchema(partitionKey: String, sortKey: Option[String])
@@ -56,13 +68,14 @@ final case class TableDesign(
 }
 
 /**
- * The six table designs. Every key is justified by at least one access pattern, every GSI is used
- * by at least one pattern, and TTL is set only on QuerySession (genuinely disposable runtime
- * state). All key attributes are strings; composite sort keys put the selecting component first (a
- * pattern's `begins_with` prefix is a whole key prefix ending in `#`) and use fixed-width numbers,
- * so a prefix never matches another run, policy or version. Each pattern names the repository
- * method that serves it; DynamoSuite proves each one against data of a second run/policy/query that
- * must not leak into the result.
+ * The eight table designs (six pipeline tables of `dynamodb.tables`, two service tables of
+ * `servicesRuntime.tables`). Every key is justified by at least one access pattern, every GSI is
+ * used by at least one pattern, and TTL is set only on genuinely disposable runtime state
+ * (QuerySession, QueryJob, Idempotency); audit tables never expire. All key attributes are strings;
+ * composite sort keys put the selecting component first (a pattern's `begins_with` prefix is a
+ * whole key prefix ending in `#`) and use fixed-width numbers, so a prefix never matches another
+ * run, policy or version. Each pattern names the repository method that serves it; DynamoSuite
+ * proves each one against data of a second run/policy/query that must not leak into the result.
  */
 object TableDesigns {
   val Pk = "pk"
@@ -194,7 +207,10 @@ object TableDesigns {
   val EvidenceBundle: TableDesign = TableDesign(
     LogicalTable.EvidenceBundle,
     KeySchema("bundleId", Some("recordKey")),
-    Vector(GsiDesign("byQuery", KeySchema("queryId", Some("bundleId")), "KEYS_ONLY")),
+    Vector(
+      GsiDesign("byQuery", KeySchema("queryId", Some("bundleId")), "KEYS_ONLY"),
+      GsiDesign("byEvidence", KeySchema("evidenceId", Some("bundleId")), "KEYS_ONLY")
+    ),
     None,
     None,
     immutable = true,
@@ -223,6 +239,14 @@ object TableDesigns {
         "get the audit record of one query (bundleId=QA#<queryId>, recordKey=QUERY_AUDIT; no " +
           "queryId attribute, so byQuery stays header-only): QueryAuditRepository.get",
         AccessOp.GetItem
+      ),
+      AccessPattern(
+        "EB5",
+        "find the bundles holding one evidence ID (byEvidence: evidenceId, bundleId; sparse, EV# " +
+          "items only, the only items with an evidenceId attribute; KEYS_ONLY, so only bundleId " +
+          "is read), in ascending bundle-ID order, then read the item of the first committed " +
+          "bundle with EB2: evidenceItemById",
+        AccessOp.Query(Some("byEvidence"), usesSortPrefix = false)
       )
     )
   )
@@ -287,13 +311,72 @@ object TableDesigns {
     )
   )
 
+  /**
+   * Asynchronous query jobs (`core` QueryJob, `query-job-v1`): one item per job, `jobId` plus
+   * `recordKey = JOB`, replaced on every state change under compare-and-swap on the stored version
+   * and the content hash of the record being replaced. TTL `expiresAt` (epoch seconds of the job's
+   * `updatedAt` plus `servicesRuntime.query.jobTtlSeconds`).
+   */
+  val QueryJob: TableDesign = TableDesign(
+    LogicalTable.QueryJob,
+    KeySchema("jobId", Some("recordKey")),
+    Vector.empty,
+    Some("expiresAt"),
+    Some(
+      "a job record is runtime status for clients polling GET /v1/jobs; the durable trail of a " +
+        "query is its QueryAuditRecord and evidence bundle (EvidenceBundle, no TTL), so the job " +
+        "record is disposable after the configured retention"
+    ),
+    immutable = false,
+    mutableItems = Vector("JOB"),
+    accessPatterns = Vector(
+      AccessPattern(
+        "QJ1",
+        "get, create (put-if-absent) and version-replace one job (jobId, recordKey=JOB): " +
+          "QueryJobLedgerRepository.get, create, transition",
+        AccessOp.GetItem
+      )
+    )
+  )
+
+  /**
+   * Idempotency-Key records (`core` IdempotencyRecord, `idempotency-record-v1`): one item per
+   * `recordId` (`idem-<hex64>`, a hash of principal, operation and the key's hash; the raw key is
+   * never stored) plus `recordKey = IDEMPOTENCY`. Claimed with put-if-absent-or-expired, completed
+   * with a conditional replace. TTL `expiresAt` (epoch seconds of the record's `expiresAt`).
+   */
+  val Idempotency: TableDesign = TableDesign(
+    LogicalTable.Idempotency,
+    KeySchema("recordId", Some("recordKey")),
+    Vector.empty,
+    Some("expiresAt"),
+    Some(
+      "an idempotency record only deduplicates client retries within the configured window " +
+        "(servicesRuntime.query.idempotencyTtlSeconds); after it the same key may be used again"
+    ),
+    immutable = false,
+    mutableItems = Vector("IDEMPOTENCY"),
+    accessPatterns = Vector(
+      AccessPattern(
+        "ID1",
+        "get, claim (put if absent or expired), takeOver (conditional replace of a live stale " +
+          "claim) and complete (conditional replace) one idempotency record " +
+          "(recordId=idem-<hex64>, recordKey=IDEMPOTENCY): " +
+          "IdempotencyRepository.get, claim, takeOver, complete",
+        AccessOp.GetItem
+      )
+    )
+  )
+
   val all: Vector[TableDesign] = Vector(
     RunLedger,
     EntityLinkCache,
     QuerySession,
     EvidenceBundle,
     ArtifactRegistry,
-    ResearcherMetricCache
+    ResearcherMetricCache,
+    QueryJob,
+    Idempotency
   )
 
   def of(t: LogicalTable): TableDesign = all.find(_.table == t).get

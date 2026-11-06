@@ -34,7 +34,7 @@ class SubjectRuleSuite extends munit.FunSuite {
     SynthClaim("claim-1", text, ev, as.toVector)
   private def verify(cl: SynthClaim, b: EvidenceBundle) = ClaimVerifier.verify(b, Vector(cl)).head
   private def run(q: String): WorkflowResult =
-    WorkflowHarness.build().workflow.run(WorkflowHarness.queryId(), q)
+    WorkflowHarness.build().workflow.run(WorkflowHarness.queryId(), q, WorkflowHarness.Principal)
       .fold(e => fail(e.toString), identity)
   private def evOf(b: EvidenceBundle)(p: PartialFunction[Fact, Boolean]): String =
     EvidenceBuilder.facts(b).collectFirst {
@@ -149,7 +149,8 @@ class SubjectRuleSuite extends munit.FunSuite {
     val built = WorkflowHarness.build(model)
     val r = built.workflow.run(
       WorkflowHarness.queryId(),
-      "Compare the collaboration breadth of Alice Marlowe and Bruno Okafor between 2015 and 2026"
+      "Compare the collaboration breadth of Alice Marlowe and Bruno Okafor between 2015 and 2026",
+      WorkflowHarness.Principal
     ).fold(e => fail(e.toString), identity)
     assert(r.answer.abstained, r.answer.toString)
     assertEquals(r.answer.claims, Vector.empty)
