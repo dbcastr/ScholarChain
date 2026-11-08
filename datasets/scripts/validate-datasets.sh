@@ -5,7 +5,8 @@
 #   1. bash -n on every dataset script and py_compile of the helper library
 #   2. the manifest has every required field for every dataset (validate-manifest)
 #   3. every sample matches its provenance sidecar, parses, has valid identifiers, and passes privacy checks
-#   4. validator self-tests: fixtures that must FAIL are rejected and fixtures that must PASS are accepted
+#   4. validator self-tests: fixtures that must FAIL are rejected and fixtures that must PASS are accepted;
+#      offline fetch-script tests (stub curl and stub aws); byte-cap tests of the transfer helpers against a 127.0.0.1 stub server
 #   5. no default code path of any fetch script performs a full download (static check)
 #   6. no Python bytecode (__pycache__ directories or .pyc/.pyo files) exists under datasets/
 #

@@ -50,6 +50,7 @@ final case class HadoopInputs(
     teams: RDD[PublicationTeam],
     authorships: RDD[AuthorshipRecord],
     pairCandidates: RDD[CoauthorPairCandidate],
+    oversizeTeams: RDD[OversizeTeamRecord],
     venues: RDD[Venue],
     institutions: RDD[Institution],
     topics: RDD[Topic],
@@ -81,6 +82,9 @@ object HadoopExport {
     "publication-teams" -> PublicationTeam.SchemaVersion,
     "authorships" -> AuthorshipRecord.SchemaVersion,
     "coauthor-pair-candidates" -> CoauthorPairCandidate.SchemaVersion,
+    // Works whose pairs Hadoop did not expand (team larger than maxPairExpansionTeamSize). Required:
+    // without it the edge-derived measures of their authors would silently omit those works.
+    "oversize-teams" -> OversizeTeamRecord.SchemaVersion,
     "venues" -> Venue.SchemaVersion,
     "institutions" -> Institution.SchemaVersion,
     "topics" -> Topic.SchemaVersion
@@ -181,6 +185,12 @@ object HadoopExport {
         files("coauthor-pair-candidates"),
         s => CoreJson.decode[CoauthorPairCandidate](s)
       )
+      val oversize = JsonLines.read(
+        spark,
+        "oversize-teams",
+        files("oversize-teams"),
+        s => CoreJson.decode[OversizeTeamRecord](s)
+      )
       val venues =
         JsonLines.read(spark, "venues", files("venues"), s => CoreJson.decode[Venue](s))
       val institutions = JsonLines.read(
@@ -197,6 +207,7 @@ object HadoopExport {
           teams.rejects,
           authorships.rejects,
           pairs.rejects,
+          oversize.rejects,
           venues.rejects,
           institutions.rejects,
           topics.rejects
@@ -212,6 +223,7 @@ object HadoopExport {
         teams.records,
         authorships.records,
         pairs.records,
+        oversize.records,
         venues.records,
         institutions.records,
         topics.records,

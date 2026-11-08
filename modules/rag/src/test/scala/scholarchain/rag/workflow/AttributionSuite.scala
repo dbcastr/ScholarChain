@@ -171,7 +171,7 @@ class AttributionSuite extends munit.FunSuite {
   test("R2: an out-of-range ordinal from the model is verified and audited end to end") {
     val model = new EchoModel((_, evidence, _) =>
       evidence("items").arr.toVector.map(_.obj).find(i =>
-        i("fact")("fact").str == "metric-record-v1" && i("fact")("ranks").arr.nonEmpty
+        i("fact")("fact").str == "metric-record-v2" && i("fact")("ranks").arr.nonEmpty
       ).toVector.map { i =>
         val f = i("fact")
         val rid = f("researcherId").str
@@ -404,7 +404,7 @@ class AttributionSuite extends munit.FunSuite {
     val edge = EvidenceBuilder.facts(pathBundle)(evE).asInstanceOf[EdgeFact]
     val edgeClaim = c(
       s"Alice Marlowe and Bruno Okafor share ${edge.jointPublicationCount} joint publications in 2015-2026.",
-      Vector(evE),
+      Vector(evE, brunoMetric), // the exact count cites its proof (R2-2)
       a(
         "COAUTHOR_EDGE",
         Vector(id("alice"), bruno),

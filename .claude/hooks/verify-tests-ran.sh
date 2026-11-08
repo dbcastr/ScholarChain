@@ -10,6 +10,10 @@
 # modules/, tests/, prompts/, datasets/samples/, datasets/schemas/, datasets/dataset-manifest.*,
 # excluding generated directories.
 #
+#   - Stopping agent is code-reviewer             -> allow with a notice. The reviewer has no write
+#     (agent_type from the hook input)              tools and may not run sbt, so it cannot cause or
+#                                                   repair stale tests (Phase 11 finding F5). Every
+#                                                   other actor, including the orchestrator, is gated.
 #   - No relevant uncommitted changes            -> allow.
 #   - Pass marker newer than every change        -> allow.
 #   - Attempt marker newer than every change     -> allow, with a warning: tests ran after the last
@@ -21,7 +25,15 @@ HOOK_NAME=verify-tests-ran
 # shellcheck source=_lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
 
-cat >/dev/null   # consume hook input; the decision depends only on repository state
+INPUT=$(cat)
+# Only the read-only reviewer is exempt. A missing or unparsable agent_type is treated as the
+# orchestrator, which stays gated (fail closed).
+ACTOR=orchestrator
+if [[ "$(sc_json_parser)" != none ]] && sc_json_valid "$INPUT"; then ACTOR=$(sc_actor "$INPUT"); fi
+if [[ "$ACTOR" == code-reviewer ]]; then
+  echo '{"systemMessage":"verify-tests-ran: code-reviewer is read-only and exempt from the test-marker gate; its report must state TEST RESULTS: not run."}'
+  exit 0
+fi
 
 ROOT=$(sc_root)
 PASS="$ROOT/.claude/.last-test-run"

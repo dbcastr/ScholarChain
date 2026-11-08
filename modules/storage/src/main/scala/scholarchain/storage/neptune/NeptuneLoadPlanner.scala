@@ -9,11 +9,12 @@ import scholarchain.core.model.{
   GraphEdgeType,
   GraphNode,
   GraphNodeType,
-  Provenance
+  Provenance,
+  TimeWindow
 }
 import scholarchain.storage.common.{RejectCode, RejectedRecord}
 import scholarchain.storage.limits.ServiceLimits
-import scholarchain.storage.rows.{RowError, RowSource, SourceRow, SparkExportRows}
+import scholarchain.storage.rows.{RowError, RowSource, SourceRow, SparkExportRows, SupportingWork}
 import scholarchain.storage.s3.S3Location
 
 /**
@@ -41,8 +42,19 @@ object CoauthorSource {
 /**
  * Planner input. `supportingWork` (Spark `supporting-work-ids`) is required: every COAUTHORED_WITH
  * relationship is checked against it (jointPublicationCount equals the number of supporting works,
- * every representative work is one of them), so traceability to work evidence cannot be switched
- * off by the caller. An empty source rejects every COAUTHORED_WITH row as MISSING_EVIDENCE.
+ * every representative work is one of them, the first and last collaboration years are the minimum
+ * and maximum supporting-work years), so traceability to work evidence cannot be switched off by
+ * the caller. An empty source rejects every COAUTHORED_WITH row as MISSING_EVIDENCE.
+ *
+ * A supporting-work row backs an edge only when it names that edge's collaboration: the same
+ * researcher pair, the same window, the same run, and an `edgeId` equal to `CoauthorEdgeId.of` of
+ * the row's pair and window under the edge's graph policy (the row has no policy column, so the
+ * policy is checked through the stable-ID formula). A row that carries the edge's ID but names
+ * another collaboration is CONTRACT_VIOLATION (it contradicts the core ID formula) and never counts
+ * as evidence; the edge is then judged on its consistent rows alone and is MISSING_EVIDENCE when
+ * they do not account for it. Two consistent rows that give one work different years are
+ * CONFLICTING_DUPLICATE and that work does not count either. See
+ * [[NeptuneLoadPlanner.supportingRowMismatch]].
  */
 final case class NeptunePlanInput(
     graphRunId: String,
@@ -60,6 +72,22 @@ final case class CsvFile(path: String, rows: Int, content: String) {
   lazy val bytes: Array[Byte] = content.getBytes(StandardCharsets.UTF_8)
   lazy val contentHash: String = ContentHash.ofBytes(bytes)
 }
+
+/**
+ * The collaboration a COAUTHORED_WITH candidate claims, against which its supporting-work rows are
+ * checked: the window-scoped coauthor edge ID, the canonical researcher pair, the window, the graph
+ * policy, the run of the edge record, and its first and last collaboration years.
+ */
+final case class CoauthorEvidenceScope(
+    coauthorEdgeId: String,
+    researcherA: String,
+    researcherB: String,
+    window: TimeWindow,
+    policyVersion: String,
+    runId: String,
+    firstCollaborationYear: Int,
+    lastCollaborationYear: Int
+)
 
 final case class PlanStats(
     nodesByLabel: Map[String, Int],
@@ -189,13 +217,52 @@ object NeptuneLoadPlanner {
    * IDs are the `sourceEvidence` entries with `WorkId.isValid`; the single remaining entry must be
    * a valid coauthor edge ID equal to the `coauthorEdgeId` property (see [[CoauthorSource]]).
    */
-  def graphEdgeCoauthorEvidence(e: GraphEdge): Either[String, (Vector[String], String)] = {
+  def graphEdgeCoauthorEvidence(e: GraphEdge): Either[String, (Vector[String], String)] =
+    graphEdgeCoauthorScope(e).map { case (works, scope) => (works, scope.coauthorEdgeId) }
+
+  /**
+   * [[graphEdgeCoauthorEvidence]] plus the collaboration the graph edge claims. The
+   * `coauthorEdgeId` property must also equal `CoauthorEdgeId.of(fromId, toId, windowStartYear,
+   * windowEndYear, policyVersion)` of the edge itself (Spark `CoauthorGraph.buildEdge`): a graph
+   * edge that points at another collaboration's evidence list is refused, never loaded on it.
+   */
+  def graphEdgeCoauthorScope(
+      e: GraphEdge
+  ): Either[String, (Vector[String], CoauthorEvidenceScope)] = {
     val (works, others) = e.sourceEvidence.partition(WorkId.isValid)
+    def int(k: String): Either[String, Int] =
+      e.properties.get(k).flatMap(_.toIntOption).toRight(s"property $k is not an integer")
     e.properties.get("coauthorEdgeId") match {
       case None => Left("COAUTHORED_WITH graph edge has no coauthorEdgeId property")
       case Some(cid) if !CoauthorEdgeId.isValid(cid) => Left(s"coauthorEdgeId '$cid' is malformed")
       case Some(_) if works.isEmpty => Left("sourceEvidence names no representative work")
-      case Some(cid) if others == Vector(cid) => Right((works, cid))
+      case Some(cid) if others == Vector(cid) =>
+        for {
+          ws <- int("windowStartYear")
+          we <- int("windowEndYear")
+          first <- int("firstCollaborationYear")
+          last <- int("lastCollaborationYear")
+          own <- CoauthorEdgeId.of(e.fromId, e.toId, ws, we, e.policyVersion)
+          _ <-
+            if (own == cid) Right(())
+            else
+              Left(
+                s"coauthorEdgeId $cid is not the coauthor edge ID $own of this edge's pair, " +
+                  s"window $ws-$we and policy ${e.policyVersion}"
+              )
+        } yield (
+          works,
+          CoauthorEvidenceScope(
+            cid,
+            e.fromId,
+            e.toId,
+            TimeWindow(ws, we),
+            e.policyVersion,
+            e.provenance.runId,
+            first,
+            last
+          )
+        )
       case Some(cid) if others.isEmpty =>
         Left(s"sourceEvidence lacks the window-scoped coauthor edge ID $cid")
       case Some(cid) =>
@@ -206,12 +273,61 @@ object NeptuneLoadPlanner {
     }
   }
 
+  /** The collaboration a coauthor-edges row claims (its own fields; core checked its edge ID). */
+  def coauthorScope(e: CoauthorEdge): CoauthorEvidenceScope =
+    CoauthorEvidenceScope(
+      e.edgeId,
+      e.researcherA,
+      e.researcherB,
+      TimeWindow(e.windowStartYear, e.windowEndYear),
+      e.policyVersion,
+      e.provenance.runId,
+      e.firstCollaborationYear,
+      e.lastCollaborationYear
+    )
+
+  /**
+   * Why supporting-work row `s` cannot be evidence for the edge `scope` (None when it can). The row
+   * must carry the edge's coauthor edge ID, researcher pair, window and run, and its `edgeId` must
+   * be `CoauthorEdgeId.of` its own pair and window under the edge's graph policy. Matching on the
+   * edge ID alone is not enough: a row whose ID and fields disagree belongs to no edge.
+   */
+  def supportingRowMismatch(s: SupportingWork, scope: CoauthorEvidenceScope): Option[String] = {
+    def window(w: TimeWindow) = s"${w.startYear}-${w.endYear}"
+    val samePair = s.researcherA == scope.researcherA && s.researcherB == scope.researcherB
+    val ownId = CoauthorEdgeId.of(
+      s.researcherA,
+      s.researcherB,
+      s.window.startYear,
+      s.window.endYear,
+      scope.policyVersion
+    )
+    val problems = Vector(
+      Option.when(s.edgeId != scope.coauthorEdgeId)(
+        s"edgeId ${s.edgeId} is not the edge's ${scope.coauthorEdgeId}"
+      ),
+      Option.when(!samePair)(
+        s"pair (${s.researcherA}, ${s.researcherB}) is not the edge's pair " +
+          s"(${scope.researcherA}, ${scope.researcherB})"
+      ),
+      Option.when(s.window != scope.window)(
+        s"window ${window(s.window)} is not the edge's window ${window(scope.window)}"
+      ),
+      Option.when(s.runId != scope.runId)(s"run ${s.runId} is not the edge's run ${scope.runId}"),
+      Option.when(ownId != Right(s.edgeId))(
+        "edgeId is not the coauthor edge ID of the row's own pair and window under policy " +
+          scope.policyVersion
+      )
+    ).flatten
+    Option.when(problems.nonEmpty)(problems.mkString("; "))
+  }
+
   private final case class Candidate(
       rel: RelationshipRow,
       dataset: String,
       evidenceWorks: Vector[String],
       jointCount: Option[Long],
-      coauthorId: Option[String],
+      scope: Option[CoauthorEvidenceScope],
       provenance: Provenance
   )
 
@@ -308,9 +424,12 @@ object NeptuneLoadPlanner {
       }
 
       // ---- supporting works (complete evidence lists of coauthor edges) ----
-      val supporting: Map[String, Set[String]] = {
+      // Kept whole per edge ID: each row is checked against the collaboration of the edge that
+      // claims it (pair, window, run, policy) before it counts as evidence.
+      val supporting: Map[String, Vector[(SupportingWork, SourceRow)]] = {
         val src = in.supportingWork
-        val m = scala.collection.mutable.Map.empty[String, Set[String]]
+        val m =
+          scala.collection.mutable.Map.empty[String, Vector[(SupportingWork, SourceRow)]]
         rows(src).foreach {
           case Left(e) => reject(src.dataset, e)
           case Right(row) =>
@@ -318,10 +437,59 @@ object NeptuneLoadPlanner {
               case Left(e) => reject(src.dataset, e)
               case Right(s) =>
                 if (runOk(src.dataset, row, s.edgeId, s.provenance))
-                  m.update(s.edgeId, m.getOrElse(s.edgeId, Set.empty) + s.workId)
+                  m.update(s.edgeId, m.getOrElse(s.edgeId, Vector.empty) :+ (s -> row))
             }
         }
         m.toMap
+      }
+      // A refused supporting row is reported once, even when two candidates name its edge ID.
+      val supportRowsRefused = scala.collection.mutable.Set.empty[String]
+      def refuseSupportRow(s: SupportingWork, row: SourceRow, code: String, detail: String): Unit =
+        if (supportRowsRefused.add(row.location + "\u0000" + row.payloadHash))
+          reject2(
+            in.supportingWork.dataset,
+            s.edgeId,
+            code,
+            detail,
+            Some(s.runId),
+            Some(row.payloadHash)
+          )
+
+      /**
+       * The work -> year evidence of `scope`: only rows consistent with the edge's collaboration,
+       * and only works whose consistent rows agree on one year. Every other row is refused.
+       */
+      def evidenceFor(scope: CoauthorEvidenceScope): Map[String, Int] = {
+        val claimed = supporting.getOrElse(scope.coauthorEdgeId, Vector.empty)
+        val consistent = claimed.filter { case (s, row) =>
+          supportingRowMismatch(s, scope) match {
+            case None => true
+            case Some(why) =>
+              refuseSupportRow(
+                s,
+                row,
+                RejectCode.ContractViolation,
+                s"supporting-work row for ${s.workId} does not belong to edge " +
+                  s"${scope.coauthorEdgeId}: $why"
+              )
+              false
+          }
+        }
+        consistent.groupBy(_._1.workId).flatMap { case (work, rs) =>
+          val years = rs.map(_._1.year).distinct
+          if (years.size == 1) Some(work -> years.head)
+          else {
+            rs.foreach { case (s, row) =>
+              refuseSupportRow(
+                s,
+                row,
+                RejectCode.ConflictingDuplicate,
+                s"supporting-work rows give work $work the years ${years.sorted.mkString(",")}"
+              )
+            }
+            None
+          }
+        }
       }
 
       // ---- relationships ----
@@ -352,7 +520,7 @@ object NeptuneLoadPlanner {
                       Some(row.payloadHash)
                     )
                   case Right(rel) if e.edgeType == GraphEdgeType.CoauthoredWith =>
-                    graphEdgeCoauthorEvidence(e) match {
+                    graphEdgeCoauthorScope(e) match {
                       case Left(m) =>
                         reject2(
                           in.edges.dataset,
@@ -362,14 +530,14 @@ object NeptuneLoadPlanner {
                           Some(e.provenance.runId),
                           Some(row.payloadHash)
                         )
-                      case Right((works, coauthorId)) =>
+                      case Right((works, scope)) =>
                         addRel(
                           Candidate(
                             rel,
                             in.edges.dataset,
                             works,
                             e.properties.get("jointPublicationCount").map(_.toLong),
-                            Some(coauthorId),
+                            Some(scope),
                             e.provenance
                           ),
                           row
@@ -408,7 +576,7 @@ object NeptuneLoadPlanner {
                         in.coauthorEdges.dataset,
                         e.representativeWorkIds,
                         Some(e.jointPublicationCount),
-                        Some(e.edgeId),
+                        Some(coauthorScope(e)),
                         e.provenance
                       ),
                       row
@@ -454,16 +622,31 @@ object NeptuneLoadPlanner {
             )
             val supportProblem: Option[String] =
               for {
-                cid <- first.coauthorId
+                scope <- first.scope
                 problem <- {
-                  val works = supporting.getOrElse(cid, Set.empty)
-                  if (works.isEmpty) Some(s"no supporting-work rows for $cid")
+                  val cid = scope.coauthorEdgeId
+                  val works = evidenceFor(scope)
+                  val years = works.values
+                  if (works.isEmpty)
+                    Some(
+                      s"no supporting-work rows for $cid that name its pair, window " +
+                        s"${scope.window.startYear}-${scope.window.endYear}, run and policy"
+                    )
                   else if (first.jointCount.exists(_ != works.size.toLong))
                     Some(
                       s"jointPublicationCount ${first.jointCount.getOrElse(0L)} != ${works.size} supporting works"
                     )
                   else if (!first.evidenceWorks.forall(works.contains))
                     Some("a representative work is not a supporting work")
+                  else if (
+                    years.min != scope.firstCollaborationYear ||
+                    years.max != scope.lastCollaborationYear
+                  )
+                    Some(
+                      s"collaboration years ${scope.firstCollaborationYear}-" +
+                        s"${scope.lastCollaborationYear} != supporting-work years " +
+                        s"${years.min}-${years.max}"
+                    )
                   else None
                 }
               } yield problem

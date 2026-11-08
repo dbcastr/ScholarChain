@@ -111,14 +111,28 @@ final class GraphAccess(graph: GraphReader, metrics: MetricsReader, cfg: Workflo
   def paths(a: String, z: String, w: TimeWindow, depth: Int) =
     graph.paths(a, z, w, b.graphPolicyVersion, depth, cfg.settings.maxPaths)
 
+  /** `ranks`: (metric, rank, the ranking's `rankingIncompleteValues`). */
   def metricFact(
       s: StoredResearcherMetrics,
-      ranks: Vector[(CollaborationMetric, Int)]
+      ranks: Vector[(CollaborationMetric, Int, Int)]
   ): SourcedFact =
     SourcedFact(
       MetricFact.of(s.metrics, s.communitySize, ranks),
       metricUri(s.metrics),
       s.metrics.provenance
+    )
+
+  /**
+   * The issue that states, as a known gap, that a metric record's coauthor-graph measures are not
+   * exact (`metric-completeness-v1`): which measures, and the left-out works it cites.
+   */
+  def incompleteIssue(stage: String, m: MetricFact): StageIssue =
+    Issues.of(
+      stage,
+      GraphAccess.MeasuresIncomplete,
+      s"${m.researcherId} ${show(m.window)}: " +
+        (if (!m.degreeMeasuresComplete) "degree measures are lower bounds, structural ones"
+         else "structural measures") + s" are not exact; ${GraphAccess.leftOut(m)}"
     )
 
   /** A publication fact for one of the maximum-team works of `researchers`. */
@@ -207,8 +221,38 @@ final class GraphAccess(graph: GraphReader, metrics: MetricsReader, cfg: Workflo
   }
 }
 
+object GraphAccess {
+
+  /** A metric record whose coauthor-graph measures are lower bounds or not exact. */
+  val MeasuresIncomplete = "MEASURES_INCOMPLETE"
+
+  /** A stored ranking that orders lower-bound or inexact values. */
+  val RankingIncomplete = "RANKING_INCOMPLETE"
+
+  /** "No path" or "no coauthors" from a graph that leaves out works of an endpoint. */
+  val SeparationIncomplete = "SEPARATION_INCOMPLETE"
+
+  /**
+   * The omission of a record in the compact form of an issue message (issue messages are bounded to
+   * `Issues.MaxMessageCodePoints`, so the first left-out work comes first and the rest are counted;
+   * the full bounded list is in the metric fact and the claim labels).
+   */
+  def leftOut(m: MetricFact): String =
+    if (m.unexpandedTeamWorkCount <= 0L)
+      "its component holds works over the pair-expansion limit, whose pairs were not expanded"
+    else
+      s"left out: ${m.unexpandedTeamWorkCount} work(s) over " +
+        m.pairExpansionLimit.map(l => s"$l authors").getOrElse("the pair-expansion limit") +
+        m.unexpandedTeamWorkIds.headOption.map(w =>
+          s" ($w" +
+            (if (m.unexpandedTeamWorkCount > 1) s" and ${m.unexpandedTeamWorkCount - 1} more)"
+             else ")")
+        ).getOrElse("")
+}
+
 /**
- * CollaborationMetricsAgent (`collaboration-metrics-v1`): exact Spark-computed values only.
+ * CollaborationMetricsAgent (`collaboration-metrics-v2`): Spark-computed values, each with its
+ * completeness (`metric-completeness-v1`).
  *   - For each resolved researcher and window (the plan window, plus the configured windows of a
  *     TEMPORAL_COMPARISON): the stored metric record (publication count, distinct coauthors, total
  *     occurrences, average and maximum team size, weighted degree, component, community, bridge
@@ -225,10 +269,13 @@ final class GraphAccess(graph: GraphReader, metrics: MetricsReader, cfg: Workflo
  *     `ragRuntime.maxWorksPerEdge` per researcher; IDs left out by these bounds and works missing
  *     from the graph are issues.
  * A missing record (no publications in the window, or a window without stored metrics) is an issue,
- * never a zero.
+ * never a zero. Completeness: every metric fact carries the record's completeness flags and
+ * left-out works, and every rank the ranking's count of inexact values; a resolved researcher's
+ * record with incomplete measures is a MEASURES_INCOMPLETE issue, and a ranking with inexact values
+ * a RANKING_INCOMPLETE issue (known gaps shown with the answer).
  */
 final class CollaborationMetricsAgent(access: GraphAccess, cfg: WorkflowConfig) {
-  val Stage = "collaboration-metrics-v1"
+  val Stage = "collaboration-metrics-v2"
 
   def run(pq: PlannedQuery, resolved: Vector[String]): GraphFindings = {
     val plan = pq.plan
@@ -248,9 +295,9 @@ final class CollaborationMetricsAgent(access: GraphAccess, cfg: WorkflowConfig) 
           (if (ops.contains(QueryOperation.BridgeRanking))
              Vector(CollaborationMetric.DistinctCoauthorCount)
            else Vector.empty)
-    // (researcherId, window) -> ranks held
+    // (researcherId, window) -> ranks held: (metric, rank, value, rankingIncompleteValues)
     val ranks = scala.collection.mutable.LinkedHashMap.empty[(String, TimeWindow), Vector[
-      (CollaborationMetric, Int, Double)
+      (CollaborationMetric, Int, Double, Int)
     ]]
     val rankWindows = if (ops.contains(QueryOperation.TemporalComparison)) windows else Vector(w)
     for {
@@ -267,8 +314,22 @@ final class CollaborationMetricsAgent(access: GraphAccess, cfg: WorkflowConfig) 
       case Right(rs) =>
         rs.foreach { r =>
           val k = (r.researcherId, rw)
-          ranks.update(k, ranks.getOrElse(k, Vector.empty) :+ ((metric, r.rank, r.value)))
+          ranks.update(
+            k,
+            ranks.getOrElse(k, Vector.empty) :+
+              ((metric, r.rank, r.value, r.rankingIncompleteValues))
+          )
         }
+        rs.map(_.rankingIncompleteValues).maxOption.filter(_ > 0).foreach(n =>
+          issues += Issues.of(
+            Stage,
+            GraphAccess.RankingIncomplete,
+            s"the stored ${metric.wire} ranking for window ${access.show(rw)} orders $n value(s) " +
+              "that are lower bounds or not exact (works above the pair-expansion limit are left " +
+              "out of the coauthor graph), so its ranks are the order of the stored values, not " +
+              "exact ranks"
+          )
+        )
     }
     val wanted =
       (ranks.keys.toVector ++ (for { id <- resolved; x <- windows } yield (id, x))).distinct
@@ -285,7 +346,7 @@ final class CollaborationMetricsAgent(access: GraphAccess, cfg: WorkflowConfig) 
           None
         case Right(Some(m)) =>
           val held = ranks.getOrElse((id, x), Vector.empty)
-          val bad = held.filter { case (metric, _, v) =>
+          val bad = held.filter { case (metric, _, v, _) =>
             !MetricKeys.value(m.metrics, metric).exists(mv =>
               math.abs(mv - v) <= 1e-9 * math.max(1.0, math.abs(v))
             )
@@ -298,7 +359,15 @@ final class CollaborationMetricsAgent(access: GraphAccess, cfg: WorkflowConfig) 
               s"stored ranking value differs from the metric record of $id"
             )
             None
-          } else Some(access.metricFact(m, held.map { case (metric, r, _) => (metric, r) }))
+          } else {
+            val sf = access.metricFact(m, held.map { case (metric, r, _, n) => (metric, r, n) })
+            sf.fact match {
+              case mf: MetricFact if mf.incomplete && resolved.contains(id) =>
+                issues += access.incompleteIssue(Stage, mf)
+              case _ => ()
+            }
+            Some(sf)
+          }
       }
     }
     val teamWorks =
@@ -367,7 +436,7 @@ final class CollaborationMetricsAgent(access: GraphAccess, cfg: WorkflowConfig) 
 }
 
 /**
- * PathFinderAgent (`path-finder-v1`): bounded parameterized Neptune templates only.
+ * PathFinderAgent (`path-finder-v2`): bounded parameterized Neptune templates only.
  *   - DIRECT_COAUTHORS: the `direct-coauthors-v1` template per resolved researcher (plan window and
  *     graph policy, LIMIT `plan.graphLimit`), then, for the strongest `maxEdgeEvidenceFetches`
  *     edges, the edge-by-ID and works-by-IDs templates (joint publication count = edge weight,
@@ -376,11 +445,17 @@ final class CollaborationMetricsAgent(access: GraphAccess, cfg: WorkflowConfig) 
  *     most `maxPaths` results, server timeout `neptune.queryTimeoutMs`) between the first two
  *     resolved researchers; only paths of the minimum hop count are kept, and every hop is backed
  *     by its edge fact (weight, works, years, provenance). No path within the depth bound is an
- *     issue, and the endpoints' metric records (components) are added so that "not connected" can
- *     be stated from evidence. A template timeout or expansion budget overrun is an issue.
+ *     issue. The endpoints' metric records (components and completeness) are always added, so that
+ *     "not connected" can be stated from evidence and every path fact carries its endpoints'
+ *     structural completeness ([[PathFact.incompleteEndpoints]], fail closed when a record cannot
+ *     be read). A template timeout or expansion budget overrun is an issue.
+ *   - Completeness: when an endpoint's structural measures are incomplete (or unknown), a "no path"
+ *     or "no coauthor edges" result comes with a SEPARATION_INCOMPLETE issue: works above the
+ *     pair-expansion limit are left out, so the researchers may still be connected or have
+ *     coauthors through them.
  */
 final class PathFinderAgent(access: GraphAccess, cfg: WorkflowConfig) {
-  val Stage = "path-finder-v1"
+  val Stage = "path-finder-v2"
 
   private def names(ids: Vector[String]): Vector[NamedId] =
     ids.distinct.take(cfg.settings.maxEdgeEvidenceFetches + 2).flatMap(id =>
@@ -416,13 +491,22 @@ final class PathFinderAgent(access: GraphAccess, cfg: WorkflowConfig) {
       case Left(e) =>
         GraphFindings(Vector.empty, Vector(access.issue(Stage, e, s"coauthors of $id")))
       case Right(Vector()) =>
+        val own = endpointsMetrics(Vector(id), w)
+        val caveat = own.incomplete.map(m =>
+          Issues.of(
+            Stage,
+            GraphAccess.SeparationIncomplete,
+            "no coauthor edge is not an absence of coauthors: the coauthor graph leaves out " +
+              s"works of this researcher; ${GraphAccess.leftOut(m)}"
+          )
+        )
         GraphFindings(
-          Vector.empty,
-          Vector(Issues.of(
+          own.findings.facts,
+          Issues.of(
             Stage,
             "NO_COAUTHORS",
             s"no coauthor edges for $id in window ${access.show(w)}"
-          ))
+          ) +: (caveat ++ own.findings.issues)
         )
       case Right(hits) =>
         val detailed = hits.take(cfg.settings.maxEdgeEvidenceFetches)
@@ -449,24 +533,36 @@ final class PathFinderAgent(access: GraphAccess, cfg: WorkflowConfig) {
         GraphFindings(details ++ rest, issues.result())
     }
 
-  private def shortest(a: String, z: String, w: TimeWindow, depth: Int): GraphFindings =
+  private def shortest(a: String, z: String, w: TimeWindow, depth: Int): GraphFindings = {
+    val endpoints = endpointsMetrics(Vector(a, z), w)
     access.paths(a, z, w, depth) match {
       case Left(e) =>
-        val endpoints = endpointsMetrics(a, z, w)
         GraphFindings(
-          endpoints.facts,
-          access.issue(Stage, e, s"path search $a -> $z (depth $depth)") +: endpoints.issues
+          endpoints.findings.facts,
+          access.issue(Stage, e, s"path search $a -> $z (depth $depth)") +:
+            endpoints.findings.issues
         )
       case Right(Vector()) =>
-        val endpoints = endpointsMetrics(a, z, w)
+        val caveat =
+          if (endpoints.incompleteIds.isEmpty) Vector.empty
+          else
+            Vector(Issues.of(
+              Stage,
+              GraphAccess.SeparationIncomplete,
+              "no path found does not show that they are unconnected: " +
+                endpoints.incomplete.headOption.map(m =>
+                  "the coauthor graph leaves out works of their component; " +
+                    GraphAccess.leftOut(m)
+                ).getOrElse("an endpoint's metric record could not be read")
+            ))
         GraphFindings(
-          endpoints.facts,
+          endpoints.findings.facts,
           Issues.of(
             Stage,
             "NO_PATH_WITHIN_DEPTH",
             s"no coauthorship path of at most $depth hops between $a and $z in window " +
               access.show(w)
-          ) +: endpoints.issues
+          ) +: (caveat ++ endpoints.findings.issues)
         )
       case Right(found) =>
         val minHops = found.map(_.hops).min
@@ -496,7 +592,9 @@ final class PathFinderAgent(access: GraphAccess, cfg: WorkflowConfig) {
             p.edgeIds,
             p.hops,
             depth,
-            ns.filter(n => p.researcherPath.contains(n.id)).sortBy(_.id)(IdOrdering)
+            ns.filter(n => p.researcherPath.contains(n.id)).sortBy(_.id)(IdOrdering),
+            endpoints.incompleteIds,
+            IdOrdering.canonicalSet(endpoints.incomplete.flatMap(_.unexpandedTeamWorkIds))
           )
           val pf = draft.copy(pathRef =
             PathFact.ref(w, cfg.binding.graphPolicyVersion, p.researcherPath, p.edgeIds)
@@ -513,24 +611,45 @@ final class PathFinderAgent(access: GraphAccess, cfg: WorkflowConfig) {
             "PATH_HOP_UNBACKED",
             "a path whose hop edges could not all be read was dropped"
           )
-        GraphFindings(pathFacts ++ edgeFacts, issues.result())
+        GraphFindings(
+          pathFacts ++ edgeFacts ++ endpoints.findings.facts,
+          issues.result() ++ endpoints.findings.issues
+        )
     }
+  }
 
-  private def endpointsMetrics(a: String, z: String, w: TimeWindow): GraphFindings = {
+  /**
+   * The metric records of `ids` (plan window) and their structural completeness: `incomplete`
+   * records, and `unknown` IDs whose record is absent or unreadable (fail closed).
+   */
+  private final case class Endpoints(
+      findings: GraphFindings,
+      incomplete: Vector[MetricFact],
+      unknown: Vector[String]
+  ) {
+    def incompleteIds: Vector[String] =
+      IdOrdering.canonicalSet(incomplete.map(_.researcherId) ++ unknown)
+  }
+
+  private def endpointsMetrics(ids: Vector[String], w: TimeWindow): Endpoints = {
     val issues = Vector.newBuilder[StageIssue]
-    val facts = Vector(a, z).flatMap { id =>
+    val unknown = Vector.newBuilder[String]
+    val facts = ids.distinct.flatMap { id =>
       access.metricRecord(id, w) match {
         case Right(Some(m)) => Some(access.metricFact(m, Vector.empty))
-        case Right(None) => None
-        case Left(e) => issues += access.issue(Stage, e, s"metrics of $id"); None
+        case Right(None) => unknown += id; None
+        case Left(e) => unknown += id; issues += access.issue(Stage, e, s"metrics of $id"); None
       }
     }
-    GraphFindings(facts, issues.result())
+    val incomplete = facts.map(_.fact).collect {
+      case m: MetricFact if !m.structuralMeasuresComplete => m
+    }
+    Endpoints(GraphFindings(facts, issues.result()), incomplete, unknown.result())
   }
 }
 
 /**
- * CommunityAnalystAgent (`community-analyst-v1`). For COMMUNITY_COMPARISON, COMPONENT_LOOKUP and
+ * CommunityAnalystAgent (`community-analyst-v2`). For COMMUNITY_COMPARISON, COMPONENT_LOOKUP and
  * BRIDGE_RANKING it reports, per researcher (the resolved ones, or the top of the bridge ranking):
  * the community from its metric record, and a community view derived from stored records only: its
  * direct coauthors (direct-coauthors template, plan window) and each examined coauthor's community
@@ -545,6 +664,10 @@ final class PathFinderAgent(access: GraphAccess, cfg: WorkflowConfig) {
  *     counts are verified as partial (COMMUNITY_VIEW_PARTIAL).
  *   - Read errors keep their real issue code (for example CORRUPT for a record of another graph
  *     run); only an absent record is NO_METRIC_RECORD.
+ *   - Completeness: a researcher whose own record has incomplete structural measures (or is
+ *     unknown) gets a view with `structuralMeasuresComplete = false`, which is `partial`: its
+ *     coauthor list and the community labels of its component lack the works above the
+ *     pair-expansion limit (cited by the view's `unexpandedTeamWorkIds`).
  * The community sizes (the researcher's own and each neighbouring community's) come from the stored
  * metric records (`metricsWithCommunitySize`). The metric records keep bridge score (structural
  * brokerage) next to distinct coauthor count and weighted degree (direct degree), so the two are
@@ -554,7 +677,7 @@ final class PathFinderAgent(access: GraphAccess, cfg: WorkflowConfig) {
  * as missing evidence (COMMUNITY_RECORDS_UNAVAILABLE), never filled in.
  */
 final class CommunityAnalystAgent(access: GraphAccess, cfg: WorkflowConfig) {
-  val Stage = "community-analyst-v1"
+  val Stage = "community-analyst-v2"
 
   def run(
       pq: PlannedQuery,
@@ -625,7 +748,8 @@ final class CommunityAnalystAgent(access: GraphAccess, cfg: WorkflowConfig) {
               .map { case (k, v) => CommunityCount(k, v.size, v.flatMap(_._2).headOption) }
               .sortBy(c => (-c.coauthors, c.communityId))(Ordering.Tuple2(Ordering.Int, IdOrdering))
             val truncated = hits.size >= plan.graphLimit || examined.size < hits.size
-            val partial = truncated || unclassified.nonEmpty || mine.isEmpty
+            val structural = own.exists(_.structuralMeasuresComplete)
+            val partial = truncated || unclassified.nonEmpty || mine.isEmpty || !structural
             val view = CommunityViewFact(
               CommunityViewFact.Kind,
               id,
@@ -640,6 +764,8 @@ final class CommunityAnalystAgent(access: GraphAccess, cfg: WorkflowConfig) {
               unclassified.sorted(IdOrdering),
               neighbours,
               truncated,
+              structural,
+              own.toVector.flatMap(_.unexpandedTeamWorkIds),
               partial
             )
             if (partial)
@@ -650,7 +776,10 @@ final class CommunityAnalystAgent(access: GraphAccess, cfg: WorkflowConfig) {
                   s"coauthors read (budget $budget, ${unclassified.size} unclassified" +
                   (if (hits.size >= plan.graphLimit)
                      s", coauthor list limited to ${plan.graphLimit}"
-                   else "") + (if (mine.isEmpty) ", own community unknown" else "") + ")"
+                   else "") + (if (mine.isEmpty) ", own community unknown" else "") +
+                  own.filter(!_.structuralMeasuresComplete)
+                    .map(m => s", ${GraphAccess.leftOut(m)}")
+                    .getOrElse(if (own.isEmpty) ", own metric record unknown" else "") + ")"
               )
             val records = (id +: communities.map(_._1)).flatMap(x =>
               scholarchain.core.ids.MetricRecordId.of(

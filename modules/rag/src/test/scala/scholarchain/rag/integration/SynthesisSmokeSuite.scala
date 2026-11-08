@@ -36,10 +36,11 @@ class SynthesisSmokeSuite extends munit.FunSuite {
       val ev = "ev-" + "a" * 64
       val user =
         "<question>{\"text\":\"How many distinct coauthors does the researcher have?\"}</question>\n" +
-          "<graph_evidence schema=\"graph-evidence-v1\">\n{\"items\":[{\"evidenceId\":\"" + ev +
-          "\",\"evidenceType\":\"METRIC_RECORD\",\"fact\":{\"fact\":\"metric-record-v1\"," +
+          "<graph_evidence schema=\"graph-evidence-v2\">\n{\"items\":[{\"evidenceId\":\"" + ev +
+          "\",\"evidenceType\":\"METRIC_RECORD\",\"fact\":{\"fact\":\"metric-record-v2\"," +
           "\"researcherId\":\"orcid:0000-0002-1825-0097\",\"window\":{\"startYear\":2015," +
-          "\"endYear\":2026},\"distinctCoauthorCount\":3}}]}\n</graph_evidence>"
+          "\"endYear\":2026},\"distinctCoauthorCount\":3,\"degreeMeasuresComplete\":true," +
+          "\"structuralMeasuresComplete\":true}}]}\n</graph_evidence>"
       val request = ModelRequest(
         config.models.synthesisModel,
         Prompts.AnswerSynthesis.id,

@@ -113,12 +113,7 @@ case "$MODE" in
     [[ -n "$EXP" ]] || sc_die "could not determine expected size from HEAD"
     sc_require_full_optin "${EXP} bytes ($(sc_human_bytes "$EXP")) compressed; decompressed size TBD-at-retrieval (the first 1 MiB of this release decompressed to about 9 MiB)" "$CONFIRM" "dblp ${SNAPSHOT} full XML dump"
     DEST="${OUT}/dblp-${SNAPSHOT}.xml.gz"
-    if [[ -f "$DEST" && "$(sc_file_size "$DEST")" == "$EXP" ]]; then
-      sc_log "reuse complete ${DEST}"
-    else
-      curl --fail --silent --show-error --location --continue-at - \
-        --user-agent "${SC_USER_AGENT}" --output "${DEST}" "${BASE}"
-    fi
+    sc_fetch_full "${BASE}" "${DEST}" "${EXP}"
     [[ "$(sc_file_size "$DEST")" == "$EXP" ]] || sc_die "size mismatch for ${DEST}"
     PUB="$(awk '{print $1}' "${OUT}/dblp-${SNAPSHOT}.xml.gz.md5")"
     GOT="$(sc_md5_file "$DEST")"

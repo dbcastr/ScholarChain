@@ -239,6 +239,14 @@ class LoadExportSuite extends munit.FunSuite {
       withChange(m => m("datasets")("graph-nodes")("schemaVersion") = "graph-node-v2"),
       Set(ExportProblem.DatasetSchemaMismatch)
     )
+    // researcher-metrics-v1 (no completeness fields) is retired: a v1 export is refused whole.
+    assertEquals(SparkLoadExport.DatasetSchemas("researcher-metrics"), "researcher-metrics-v2")
+    assertEquals(
+      withChange(m =>
+        m("datasets")("researcher-metrics")("schemaVersion") = "researcher-metrics-v1"
+      ),
+      Set(ExportProblem.DatasetSchemaMismatch)
+    )
   }
 
   test("an ex larger than maxRecords is refused before any part file is read") {

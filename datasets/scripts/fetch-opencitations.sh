@@ -60,9 +60,7 @@ api_get() {
   local url="$1" out="$2"
   if [[ -s "$out" && "${SC_REFRESH:-0}" != "1" ]]; then sc_log "reuse ${out}"; return 0; fi
   sc_log "GET ${url}"
-  curl --fail --silent --show-error --location --max-time "${SC_CURL_TIMEOUT}" \
-    --max-filesize "${SC_MAX_SMALL_BYTES}" --user-agent "${SC_USER_AGENT}" \
-    --output "${out}.part" "${url}" && mv "${out}.part" "${out}"
+  sc_capped_curl "${out}.part" "${SC_MAX_SMALL_BYTES}" "${url}" && mv "${out}.part" "${out}"
 }
 
 case "$MODE" in
@@ -95,9 +93,7 @@ case "$MODE" in
     DEST="$(sc_cache_dir opencitations "index-csv-${CSV_ARTICLE}")"
     grep -v '^#' "${META}/csv-files.tsv" | while IFS=$'\t' read -r name size md5 url; do
       f="${DEST}/${name}"
-      if [[ ! -f "$f" || "$(sc_file_size "$f")" != "$size" ]]; then
-        curl --fail --silent --show-error --location --continue-at - --user-agent "${SC_USER_AGENT}" --output "$f" "$url"
-      fi
+      sc_fetch_full "$url" "$f" "$size"
       [[ "$(sc_file_size "$f")" == "$size" ]] || sc_die "size mismatch for ${name}"
       [[ -z "$md5" || "$(sc_md5_file "$f")" == "$md5" ]] || sc_die "md5 mismatch for ${name}"
       sc_log "verified ${name}"

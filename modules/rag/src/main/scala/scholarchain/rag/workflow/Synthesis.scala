@@ -2,7 +2,7 @@ package scholarchain.rag.workflow
 
 import java.util.regex.Pattern
 
-import scholarchain.core.ids.{ResearcherId, WorkId}
+import scholarchain.core.ids.{IdOrdering, ResearcherId, WorkId}
 import scholarchain.core.model.{
   CollaborationMetric, EvidenceBundle, ModelAttempt, StageIssue, TimeWindow
 }
@@ -94,9 +94,9 @@ object AssertionKinds {
 }
 
 /**
- * AnswerSynthesisAgent (`answer-synthesis-v1`). Builds the prompt from versioned parts only: the
- * system prompt `prompts/answer-synthesis/answer-synthesis-v1.txt`, and a user message of escaped
- * data blocks (question, plan summary, graph-evidence-v1 block, the semantic-context-v1 block with
+ * AnswerSynthesisAgent (`answer-synthesis-v2`). Builds the prompt from versioned parts only: the
+ * system prompt `prompts/answer-synthesis/answer-synthesis-v2.txt`, and a user message of escaped
+ * data blocks (question, plan summary, graph-evidence-v2 block, the semantic-context-v1 block with
  * its preamble, and the known gaps). The prompt must fit `maxInputTokens` (`token-estimate-v1`);
  * otherwise the semantic block is dropped, and if it still does not fit no model is called. The
  * reply must satisfy `answer-synthesis-output-v1` and [[AnswerSynthesisAgent.decode]], within the
@@ -407,10 +407,17 @@ object AnswerSynthesisAgent {
 
 /**
  * The checks of one assertion: SUPPORTED, PARTIAL (the value matches evidence that covers only part
- * of what it counts, for example a partial community view), CONFLICTING or MISSING, with the
- * reason.
+ * of what it counts, for example a partial community view, or a lower-bound or inexact measure),
+ * CONFLICTING or MISSING, with the reason. `incomplete` is true when the outcome is limited by the
+ * completeness of the coauthor-graph measures (`metric-completeness-v1`: works above the
+ * pair-expansion limit are left out), so the reason states the omission and its left-out works.
  */
-final case class AssertionCheck(kind: String, outcome: String, reason: String) {
+final case class AssertionCheck(
+    kind: String,
+    outcome: String,
+    reason: String,
+    incomplete: Boolean = false
+) {
   def backs: Boolean = outcome == AssertionCheck.Supported || outcome == AssertionCheck.Partial
 }
 
@@ -434,7 +441,7 @@ final case class ClaimVerdict(
 )
 
 /**
- * ClaimVerificationAgent (`claim-verification-v1`): a deterministic verifier over the evidence
+ * ClaimVerificationAgent (`claim-verification-v2`): a deterministic verifier over the evidence
  * bundle alone (facts are read back from the bundle's evidence text, [[Facts.parse]], and only when
  * their fact hash matches), so a stored bundle can be re-verified offline. Rules:
  *   1. Cited evidence must exist in the bundle; unknown (fabricated) IDs are removed and reported.
@@ -507,13 +514,70 @@ final case class ClaimVerdict(
  *      partial, the text fails rule 3, or nothing valid is cited; PARTIALLY_SUPPORTED if some
  *      assertions are missing or partial, unknown IDs were removed, or the claim is descriptive;
  *      VERIFIED otherwise.
+ *   5. Completeness (`metric-completeness-v1`, the `core` consumer rule for researcher-metrics-v2).
+ *      The coauthor graph leaves out the coauthor pairs of works above the pair-expansion limit, so
+ *      a measure of an incomplete record is never VERIFIED as an exact value:
+ *      - distinct coauthor count and weighted degree with incomplete degree measures, and component
+ *        size and coreness with incomplete structural measures, are lower bounds: the stored value
+ *        is PARTIAL, labelled as a lower bound with the left-out works; a larger stated value is
+ *        MISSING; a smaller one CONFLICTS; and an isolation value the omission disproves (0
+ *        distinct coauthors, weighted degree 0 or coreness 0 for a researcher who shares a left-out
+ *        work with another resolved researcher, or a component of 1 for one) CONFLICTS;
+ *      - bridge score, community size and SAME_/DIFFERENT_COMMUNITY of a structurally incomplete
+ *        record are PARTIAL (not exact);
+ *      - a RANK_POSITION in a ranking with inexact values (`RankEntry.rankingIncompleteValues`), or
+ *        of an inexact value, is PARTIAL;
+ *      - a PATH whose endpoints are structurally incomplete (or unknown) is PARTIAL: the path
+ *        exists, but its hop count is only an upper bound of the shortest distance;
+ *      - DIFFERENT_COMPONENT with a structurally incomplete researcher is MISSING (the left-out
+ *        works may connect them); SAME_COMPONENT stays exact, because adding the left-out edges can
+ *        merge components but never split them;
+ *      - a COAUTHOR_EDGE joint count is exact only when the claim itself cites evidence that an
+ *        endpoint has complete degree measures (an in-window metric record of an endpoint with
+ *        complete degree measures, or a structurally complete in-window path through the edge,
+ *        whose component then holds no left-out work): a left-out work is missing from a pair's
+ *        count only when both are its members; otherwise it is PARTIAL, labelled as a lower bound,
+ *        even when the bundle holds such evidence that the claim does not cite;
+ *      - whole-bundle completeness knowledge only restricts: it refuses absence wording and
+ *        explains a lower bound, but never makes a check SUPPORTED;
+ *      - a community view of a structurally incomplete researcher is partial (rule 2);
+ *      - text: a claim with a lower-bound or inexact backing check that uses exactness wording
+ *        ("exactly", "a total of", "in total", "at most", ...) states a lower bound as exact and is
+ *        UNSUPPORTED; a claim about a researcher with incomplete measures (any record, path or view
+ *        of the bundle) that states an absence ("isolated", "no coauthors", "not connected", "no
+ *        path", ...) is UNSUPPORTED.
  */
 object ClaimVerifier {
   import AssertionCheck.*
   import AssertionKinds.*
   import scholarchain.core.model.VerificationStatus as VS
 
-  val Version = "claim-verification-v1"
+  val Version = "claim-verification-v2"
+
+  /** Wording that presents a value as exact or complete (rule 5). */
+  private val ExactWording = Pattern.compile(
+    "(?iu)\\b(?:exactly|precisely|a\\s+total\\s+of|in\\s+total|altogether|in\\s+all|" +
+      "(?:the|an)\\s+exact|exact\\s+(?:number|count|value|" +
+      "size|rank)|complete\\s+(?:count|number|list|set)|definitive(?:ly)?|all\\s+of\\s+" +
+      "(?:his|her|their|its)\\s+(?:co-?authors?|collaborators?))\\b"
+  )
+
+  /**
+   * Wording that caps a value (rule 5): it restates a lower bound as exact, but is the honest form
+   * of a path's hop count, which is an upper bound.
+   */
+  private val CapWording = Pattern.compile("(?iu)\\b(?:at\\s+most|no\\s+more\\s+than)\\b")
+
+  /** Wording that states an absence of collaboration or connection (rule 5). */
+  private val AbsenceWording = Pattern.compile(
+    "(?iu)\\b(?:isolated|isolation|unconnected|disconnected|unreachable|" +
+      "no\\s+(?:other\\s+)?(?:co-?authors?|collaborators?|co-?authorships?|collaborations?|" +
+      "connections?|(?:co-?authorship\\s+|collaboration\\s+)?paths?|links?|edges?)|" +
+      "without\\s+(?:any\\s+)?(?:co-?authors?|collaborators?|connections?)|" +
+      "never\\s+(?:co-?authored|collaborated|published\\s+(?:together|with))|" +
+      "not\\s+(?:connected|linked|reachable)|cannot\\s+be\\s+reached|" +
+      "(?:did|does|has|have)\\s+not\\s+(?:co-?authored|collaborated)|solo)\\b"
+  )
 
   private val QuotedTitle = Pattern.compile("[\"“]([^\"”]{8,600})[\"”]")
   private val RelationalTerms = Pattern.compile(
@@ -563,15 +627,17 @@ object ClaimVerifier {
     val fromFacts = facts.toVector.flatMap {
       case m: MetricFact =>
         Vector(m.researcherId, m.metricVersion, m.componentId) ++ m.communityId ++
-          m.maximumTeamWorkIds ++ m.bridgeMetricName
+          m.maximumTeamWorkIds ++ m.unexpandedTeamWorkIds ++ m.bridgeMetricName
       case e: EdgeFact =>
         Vector(e.edgeId, e.researcherA, e.researcherB, e.policyVersion) ++ e.representativeWorkIds
-      case p: PathFact => Vector(p.pathRef, p.policyVersion) ++ p.researcherPath ++ p.edgeIds
+      case p: PathFact =>
+        Vector(p.pathRef, p.policyVersion) ++ p.researcherPath ++ p.edgeIds ++
+          p.unexpandedTeamWorkIds
       case p: PublicationFact => Vector(p.workId) ++ p.edgeIds ++ p.maximumTeamOf
       case c: CommunityViewFact =>
         Vector(c.researcherId) ++ c.communityId ++ c.sameCommunityCoauthorIds ++
           c.crossCommunityCoauthorIds ++ c.unclassifiedCoauthorIds ++
-          c.neighborCommunities.map(_.communityId)
+          c.neighborCommunities.map(_.communityId) ++ c.unexpandedTeamWorkIds
       case i: IdentityFact =>
         Vector(i.researcherId, i.erPolicyVersion, i.erRunId) ++ i.sourceIds ++
           i.affiliations.map(_.institutionId) ++ i.coauthorIds
@@ -584,18 +650,71 @@ object ClaimVerifier {
 
   def verify(bundle: EvidenceBundle, claims: Vector[SynthClaim]): Vector[ClaimVerdict] = {
     val facts = EvidenceBuilder.facts(bundle)
+    val all = facts.values.toVector
     val ctx = Context(
       facts,
       bundle.evidenceIds.toSet,
       bundle.semanticContext.map(e => e.evidenceId -> e).toMap,
-      Facts.names(facts.values.toVector),
+      Facts.names(all),
       facts.values.collect { case i: IdentityFact => i.affiliations.flatMap(_.name) }.flatten
         .toVector.distinct,
       knownIdentifiers(bundle, facts.values),
       bundle.resolvedResearcherIds.toSet,
-      bundle.semanticContext.flatMap(_.text).flatMap(lowerWordsOf).toSet
+      bundle.semanticContext.flatMap(_.text).flatMap(lowerWordsOf).toSet,
+      Completeness(facts.toVector.sortBy(_._1))
     )
     claims.map(c => verifyClaim(c, ctx))
+  }
+
+  /**
+   * The facts that show the joint count of `e` is exact (rule 5): an in-window metric record of an
+   * endpoint with complete degree measures, or a structurally complete in-window path through the
+   * edge (its whole component then holds no left-out work). A left-out work is missing from a
+   * pair's count only when both researchers are its members, so one complete endpoint suffices. The
+   * verifier applies it only to the facts a claim cites (R2-2).
+   */
+  private def edgeCountEvidence(e: EdgeFact, facts: Vector[Fact]): Vector[Fact] =
+    facts.filter {
+      case m: MetricFact =>
+        e.endpoints.contains(m.researcherId) && m.window == e.window && m.degreeMeasuresComplete
+      case p: PathFact =>
+        p.window == e.window && p.edgeIds.contains(e.edgeId) && p.structurallyComplete
+      case _ => false
+    }
+
+  /**
+   * The completeness knowledge of the whole bundle (rule 5). Every rule here only restricts a claim
+   * or explains a restriction: absence wording is refused for a researcher known incomplete, and
+   * the reason of a lower-bound joint count names the incomplete endpoint records and the uncited
+   * evidence that would make it exact. Nothing here makes a check SUPPORTED or a claim VERIFIED:
+   * the upgrade of a joint count to exact reads only the claim's cited facts
+   * ([[edgeCountEvidence]]), so an uncited fact can never make a claim stronger.
+   */
+  private final case class Completeness(keyed: Vector[(String, Fact)]) {
+    private val metrics: Vector[MetricFact] = keyed.collect { case (_, m: MetricFact) => m }
+    private val paths: Vector[PathFact] = keyed.collect { case (_, p: PathFact) => p }
+    private val views: Vector[CommunityViewFact] =
+      keyed.collect { case (_, v: CommunityViewFact) => v }
+
+    /** Researchers with any incomplete measure in the bundle (records, path endpoints, views). */
+    lazy val incompleteResearchers: Set[String] =
+      (metrics.filter(_.incomplete).map(_.researcherId) ++ paths.flatMap(_.incompleteEndpoints) ++
+        views.filter(!_.structuralMeasuresComplete).map(_.researcherId)).toSet
+
+    /**
+     * The evidence IDs of the bundle facts that would show the joint count of `e` is exact if the
+     * claim cited them (used only in the reason of a lower-bound count).
+     */
+    def edgeCountEvidenceIds(e: EdgeFact): Vector[String] = {
+      val shows = edgeCountEvidence(e, keyed.map(_._2)).toSet
+      keyed.collect { case (k, f) if shows.contains(f) => k }.distinct
+    }
+
+    /** The in-window records of the endpoints of `e` that show incomplete degree measures. */
+    def edgeIncompleteEndpoints(e: EdgeFact): Vector[MetricFact] =
+      metrics.filter(m =>
+        e.endpoints.contains(m.researcherId) && m.window == e.window && !m.degreeMeasuresComplete
+      )
   }
 
   private final case class Context(
@@ -606,13 +725,16 @@ object ClaimVerifier {
       affiliationNames: Vector[String],
       knownIds: Set[String],
       resolved: Set[String],
-      lowerWords: Set[String]
+      lowerWords: Set[String],
+      completeness: Completeness
   )
 
   private def citedWorks(cited: Vector[Fact]): Set[String] = cited.flatMap {
     case p: PublicationFact => Vector(p.workId)
     case e: EdgeFact => e.representativeWorkIds
-    case m: MetricFact => m.maximumTeamWorkIds
+    case m: MetricFact => m.maximumTeamWorkIds ++ m.unexpandedTeamWorkIds
+    case p: PathFact => p.unexpandedTeamWorkIds
+    case v: CommunityViewFact => v.unexpandedTeamWorkIds
     case _ => Vector.empty
   }.toSet
 
@@ -621,7 +743,7 @@ object ClaimVerifier {
     val rejected = c.evidenceIds.filterNot(ctx.known.contains)
     val cited: Vector[Fact] = kept.flatMap(ctx.facts.get)
     val citedSemantic = kept.flatMap(ctx.semantic.get)
-    val checked = c.assertions.map(a => check(a, cited, citedSemantic.nonEmpty))
+    val checked = c.assertions.map(a => check(a, cited, citedSemantic.nonEmpty, ctx.completeness))
     val checks = checked.map(_._1)
     // The facts the backing checks actually read (O1). A merely cited fact covers no one; of the
     // used facts, only a community view's cross-community coauthors and a lone PUBLICATION's
@@ -834,11 +956,31 @@ object ClaimVerifier {
         RelationalTerms.matcher(c.text).find()
     if (relationalFromVectors)
       reasons += "the text states a graph relation supported only by vector-similarity context"
+    // Rule 5, text: a lower bound or inexact value is never restated as exact, and an absence of
+    // collaboration or connection is never stated for a researcher with incomplete measures.
+    val plainText = ClaimText.withoutIdentifiers(c.text, ctx.knownIds)
+    val bounded = checks.filter(ch => ch.incomplete && ch.backs)
+    val statesExact = bounded.nonEmpty &&
+      (ExactWording.matcher(plainText).find() ||
+        (bounded.exists(_.kind != Path) && CapWording.matcher(plainText).find()))
+    if (statesExact)
+      reasons += "the text states a lower-bound or inexact value as exact; works above the " +
+        "pair-expansion limit are left out of the coauthor graph"
+    val claimResearchers = covered ++ valueOwners ++ assertionResearchers
+    val absentFor = IdOrdering.canonicalSet(
+      claimResearchers.filter(ctx.completeness.incompleteResearchers.contains).toVector
+    )
+    val statesAbsence = absentFor.nonEmpty && AbsenceWording.matcher(plainText).find()
+    if (statesAbsence)
+      reasons +=
+        "the text states an absence of collaboration or connection for researchers whose " +
+          "coauthor-graph measures leave out works above the pair-expansion limit: " +
+          absentFor.mkString(", ")
     val textFails = unbacked.nonEmpty || badWindows.nonEmpty || uncoveredNames.nonEmpty ||
       unnamedOwners.nonEmpty ||
       uncoveredIds.nonEmpty || outsideNames.nonEmpty || surnames.nonEmpty || badWorks.nonEmpty ||
       badTitles.nonEmpty || unboundMeasures.nonEmpty || countUnbound || countMissing ||
-      badRanks.nonEmpty || relationalFromVectors
+      badRanks.nonEmpty || relationalFromVectors || statesExact || statesAbsence
 
     val status =
       if (shape.nonEmpty) VS.Unsupported
@@ -977,10 +1119,77 @@ object ClaimVerifier {
    * coauthors, and a claim's one backed PUBLICATION its largest-team researchers, to the
    * researchers its text may name (rule 3, researchers).
    */
+  /**
+   * The measures that can only grow when the left-out works are added (rule 5): adding edges never
+   * lowers a distinct coauthor count, a weighted degree, a coreness or a component size, so their
+   * stored value of an incomplete record is a lower bound. Bridge score and community labels move
+   * in either direction: their stored value is only "not exact".
+   */
+  private def lowerBound(m: CollaborationMetric): Boolean = m match {
+    case CollaborationMetric.DistinctCoauthorCount | CollaborationMetric.WeightedDegree |
+        CollaborationMetric.Coreness => true
+    case _ => false
+  }
+
+  /**
+   * The check of a stated value against the stored value of an incomplete measure (rule 5).
+   *   - `disproved`: the omission proves the stored value is below the true value (an isolation
+   *     value of a researcher who shares a left-out work with another resolved researcher), so
+   *     stating it CONFLICTS;
+   *   - the stored value: PARTIAL, labelled as a lower bound (or as not exact) with the omission;
+   *   - a lower bound and a larger stated value: MISSING (the evidence cannot confirm it);
+   *   - anything else CONFLICTS with the record.
+   */
+  private def incompleteValue(
+      kind: String,
+      what: String,
+      stated: Double,
+      stored: Double,
+      matches: (Double, Double) => Boolean,
+      isLowerBound: Boolean,
+      disproved: Boolean,
+      omission: String
+  ): AssertionCheck =
+    if (matches(stated, stored) && disproved)
+      AssertionCheck(
+        kind,
+        Conflicting,
+        s"states $what = ${fmt(stated)}, but $omission, shared with at least one other resolved " +
+          s"researcher, so the true value is above ${fmt(stored)}",
+        incomplete = true
+      )
+    else if (matches(stated, stored))
+      AssertionCheck(
+        kind,
+        Partial,
+        (if (isLowerBound)
+           s"lower bound: the true $what is at least ${fmt(stored)}, not exactly ${fmt(stored)}"
+         else s"not exact: $what = ${fmt(stored)} was computed on a coauthor graph without " +
+           "those works") + s", because $omission",
+        incomplete = true
+      )
+    else if (isLowerBound && stated > stored)
+      AssertionCheck(
+        kind,
+        Missing,
+        s"states $what = ${fmt(stated)}; the record holds only the lower bound ${fmt(stored)}, " +
+          s"because $omission",
+        incomplete = true
+      )
+    else
+      AssertionCheck(
+        kind,
+        Conflicting,
+        s"states $what = ${fmt(stated)}; the record holds ${fmt(stored)}" +
+          (if (isLowerBound) " as a lower bound" else ""),
+        incomplete = true
+      )
+
   private def check(
       a: SynthAssertion,
       cited: Vector[Fact],
-      hasSemantic: Boolean
+      hasSemantic: Boolean,
+      comp: Completeness
   ): (AssertionCheck, Vector[Fact]) = {
     var used: Vector[Fact] = Vector.empty
     def use[F <: Fact](f: F): F = { used = used :+ f; f }
@@ -1006,6 +1215,19 @@ object ClaimVerifier {
                 m.value(metric) match {
                   case None =>
                     AssertionCheck(a.kind, Missing, s"${metric.wire} is undefined in the record")
+                  case Some(v) if !m.valueComplete(metric) =>
+                    incompleteValue(
+                      a.kind,
+                      metric.wire,
+                      a.value.get,
+                      v,
+                      same(metric, _, _),
+                      lowerBound(metric),
+                      // Isolation values the omission disproves: a researcher who shares a
+                      // left-out work with another resolved researcher has a coauthor there.
+                      v == 0.0 && m.unexpandedCoauthorOccurrences > 0 && lowerBound(metric),
+                      m.omission
+                    )
                   case Some(v) if same(metric, a.value.get, v) =>
                     AssertionCheck(a.kind, Supported, "")
                   case Some(v) =>
@@ -1016,15 +1238,29 @@ object ClaimVerifier {
                     )
                 }
               else
-                m.rankOf(metric) match {
+                m.ranks.find(_.metric == metric.wire) match {
                   case None =>
                     AssertionCheck(a.kind, Missing, s"no stored ${metric.wire} rank is cited")
-                  case Some(k) if a.rank.contains(k) => AssertionCheck(a.kind, Supported, "")
-                  case Some(k) =>
+                  case Some(e)
+                      if a.rank.contains(e.rank) &&
+                        (!e.rankingComplete || !m.valueComplete(metric)) =>
+                    AssertionCheck(
+                      a.kind,
+                      Partial,
+                      s"not an exact rank: the stored ${metric.wire} ranking orders " +
+                        s"${math.max(e.rankingIncompleteValues, 1)} value(s) that are lower " +
+                        "bounds or not exact (works above the pair-expansion limit are left " +
+                        s"out of the coauthor graph), so rank ${e.rank} is the order of the " +
+                        "stored values" +
+                        (if (!m.valueComplete(metric)) s"; ${m.omission}" else ""),
+                      incomplete = true
+                    )
+                  case Some(e) if a.rank.contains(e.rank) => AssertionCheck(a.kind, Supported, "")
+                  case Some(e) =>
                     AssertionCheck(
                       a.kind,
                       Conflicting,
-                      s"states rank ${a.rank.get}; the ranking holds $k"
+                      s"states rank ${a.rank.get}; the ranking holds ${e.rank}"
                     )
                 }
           }
@@ -1041,6 +1277,34 @@ object ClaimVerifier {
                 Conflicting,
                 s"states ${fmt(a.value.get)} joint publications; the edge holds ${e.jointPublicationCount}"
               )
+            // The count is exact only through completeness evidence the claim itself cites (R2-2).
+            case Some(e) if a.value.isDefined =>
+              edgeCountEvidence(e, cited).headOption match {
+                case Some(shows) =>
+                  use(shows)
+                  AssertionCheck(a.kind, Supported, "")
+                case None =>
+                  val uncited = comp.edgeCountEvidenceIds(e)
+                  val known = comp.edgeIncompleteEndpoints(e)
+                  AssertionCheck(
+                    a.kind,
+                    Partial,
+                    s"lower bound: ${e.jointPublicationCount} joint publications is a lower " +
+                      "bound, not an exact count, because " +
+                      (if (uncited.nonEmpty)
+                         "the claim cites no metric record or structurally complete path that " +
+                           "shows complete coauthor counts for either researcher, so works above " +
+                           "the pair-expansion limit may be left out of the count (cite " +
+                           s"${uncited.mkString(", ")} with the edge to state it as exact)"
+                       else if (known.nonEmpty) known.map(_.omission).mkString("; ") +
+                         " (a left-out work both researchers are members of is not counted)"
+                       else
+                         "no metric record or structurally complete path of the evidence shows " +
+                           "complete coauthor counts for either researcher, so works above the " +
+                           "pair-expansion limit may be left out of the count"),
+                    incomplete = true
+                  )
+              }
             case Some(_) => AssertionCheck(a.kind, Supported, "")
           }
       case Path =>
@@ -1062,6 +1326,23 @@ object ClaimVerifier {
                 Conflicting,
                 s"states ${fmt(a.value.get)} hops; the path has ${x.hops}"
               )
+            case Some(x) if !x.structurallyComplete =>
+              AssertionCheck(
+                a.kind,
+                Partial,
+                s"upper bound: the path exists, but ${x.hops} hops is only an upper bound of the " +
+                  "shortest distance, because the structural measures of " +
+                  s"${x.incompleteEndpoints.mkString(", ")} leave out works above the " +
+                  "pair-expansion limit, through which a shorter path may run" +
+                  (if (x.unexpandedTeamWorkIds.isEmpty) ""
+                   else
+                     s" (left-out works: ${x.unexpandedTeamWorkIds.take(MetricFact.MaxNamedWorks)
+                         .mkString(", ")}" +
+                       (if (x.unexpandedTeamWorkIds.size > MetricFact.MaxNamedWorks)
+                          s" and ${x.unexpandedTeamWorkIds.size - MetricFact.MaxNamedWorks} more"
+                        else "") + ")"),
+                incomplete = true
+              )
             case Some(_) => AssertionCheck(a.kind, Supported, "")
           }
       case SameComponent | DifferentComponent | SameCommunity | DifferentCommunity =>
@@ -1076,13 +1357,35 @@ object ClaimVerifier {
           else {
             val vs =
               inWindow.flatten.map(m => if (component) Some(m.componentId) else m.communityId)
+            val incomplete = inWindow.flatten.filter(!_.structuralMeasuresComplete)
+            val omission = incomplete.map(_.omission).mkString("; ")
             if (vs.exists(_.isEmpty)) AssertionCheck(a.kind, Missing, "a community is undefined")
-            else if ((vs(0) == vs(1)) == wantSame) AssertionCheck(a.kind, Supported, "")
-            else AssertionCheck(
-              a.kind,
-              Conflicting,
-              s"the records hold ${vs.flatten.mkString(" and ")}"
-            )
+            else if ((vs(0) == vs(1)) != wantSame)
+              AssertionCheck(
+                a.kind,
+                Conflicting,
+                s"the records hold ${vs.flatten.mkString(" and ")}"
+              )
+            // SAME_COMPONENT stays exact: adding the left-out edges merges components, never
+            // splits them.
+            else if (incomplete.isEmpty || a.kind == SameComponent)
+              AssertionCheck(a.kind, Supported, "")
+            else if (a.kind == DifferentComponent)
+              AssertionCheck(
+                a.kind,
+                Missing,
+                "different components cannot be verified: the left-out works may connect them, " +
+                  s"because $omission",
+                incomplete = true
+              )
+            else
+              AssertionCheck(
+                a.kind,
+                Partial,
+                s"not exact: the community labels were computed on a coauthor graph without the " +
+                  s"left-out works, because $omission",
+                incomplete = true
+              )
           }
         }
       case ComponentSize =>
@@ -1091,6 +1394,19 @@ object ClaimVerifier {
         else
           mine.find(m => a.window.contains(m.window)).map(use) match {
             case None => wrongWindow(mine.head.window)
+            case Some(m) if !m.structuralMeasuresComplete =>
+              incompleteValue(
+                a.kind,
+                "component size",
+                a.value.get,
+                m.componentSize.toDouble,
+                _ == _,
+                isLowerBound = true,
+                // A researcher who shares a left-out work with another resolved researcher is in
+                // a component of at least 2.
+                disproved = m.componentSize == 1L && m.unexpandedCoauthorOccurrences > 0,
+                m.omission
+              )
             case Some(m) if a.value.contains(m.componentSize.toDouble) =>
               AssertionCheck(a.kind, Supported, "")
             case Some(m) =>
@@ -1108,6 +1424,17 @@ object ClaimVerifier {
             case None => wrongWindow(mine.head.window)
             case Some(m) if m.communitySize.isEmpty =>
               AssertionCheck(a.kind, Missing, "the record has no community size")
+            case Some(m) if !m.structuralMeasuresComplete =>
+              incompleteValue(
+                a.kind,
+                "community size",
+                a.value.get,
+                m.communitySize.get.toDouble,
+                (x, y) => x == y && x == math.rint(x),
+                isLowerBound = false,
+                disproved = false,
+                m.omission
+              )
             case Some(m)
                 if a.value.exists(v => m.communitySize.contains(v.toLong) && v == math.rint(v)) =>
               AssertionCheck(a.kind, Supported, "")
@@ -1132,6 +1459,7 @@ object ClaimVerifier {
                 if (a.kind == CrossCommunityCoauthors) v.crossCommunityCoauthorIds.size
                 else v.neighborCommunities.size
               val stated = a.value.get
+              val incomplete = !v.structuralMeasuresComplete
               if (stated == actual.toDouble && !v.partial) AssertionCheck(a.kind, Supported, "")
               else if (stated == actual.toDouble)
                 AssertionCheck(
@@ -1142,7 +1470,16 @@ object ClaimVerifier {
                     s"${v.unclassifiedCoauthorIds.size} without a known community" +
                     (if (v.truncated) ", coauthor list truncated" else "") +
                     (if (v.communityId.isEmpty) ", own community unknown" else "") +
-                    s"); $actual $what is a count over the examined coauthors only"
+                    (if (incomplete)
+                       ", " + MetricFact.omission(
+                         v.researcherId,
+                         v.unexpandedTeamWorkIds.size.toLong,
+                         v.unexpandedTeamWorkIds,
+                         None
+                       )
+                     else "") +
+                    s"); $actual $what is a count over the examined coauthors only",
+                  incomplete = incomplete
                 )
               else if (v.partial && stated > actual.toDouble)
                 AssertionCheck(
@@ -1190,16 +1527,37 @@ object ClaimVerifier {
   }
 }
 
-/** Versioned runtime prompts and schemas of the workflow (runtime copies of `prompts/` files). */
+/**
+ * Versioned runtime prompts and schemas of the workflow (runtime copies of `prompts/` files). The
+ * current versions are used; superseded versions (`...V1`) are kept, registered and checked against
+ * their files, but never sent or shown.
+ *   - answer-synthesis-v2 (was v1): tells the model which measures are lower bounds or inexact
+ *     (`metric-completeness-v1`) and how to state them;
+ *   - metric-glossary-v2 (was v1): says that coauthor-graph measures leave out works above the
+ *     pair-expansion limit;
+ *   - graph-evidence-v2 (was v1): metric-record-v2, graph-path-v2 and community-view-v2 facts.
+ * The output format (answer-synthesis-output-v1) is unchanged: completeness is decided by the
+ * verifier from the evidence, never by the model.
+ */
 object Prompts {
   import scholarchain.rag.context.PromptFragment
 
   val AnswerSynthesis: PromptFragment = PromptFragment(
+    "answer-synthesis-v2",
+    "prompts/answer-synthesis/answer-synthesis-v2.txt",
+    PromptTexts.AnswerSynthesisV2
+  )
+  val MetricGlossary: PromptFragment = PromptFragment(
+    "metric-glossary-v2",
+    "prompts/answer-synthesis/metric-glossary-v2.txt",
+    PromptTexts.MetricGlossaryV2
+  )
+  val AnswerSynthesisV1: PromptFragment = PromptFragment(
     "answer-synthesis-v1",
     "prompts/answer-synthesis/answer-synthesis-v1.txt",
     PromptTexts.AnswerSynthesisV1
   )
-  val MetricGlossary: PromptFragment = PromptFragment(
+  val MetricGlossaryV1: PromptFragment = PromptFragment(
     "metric-glossary-v1",
     "prompts/answer-synthesis/metric-glossary-v1.txt",
     PromptTexts.MetricGlossaryV1
@@ -1212,19 +1570,22 @@ object Prompts {
 
   val AnswerSynthesisOutputSchemaPath =
     "prompts/answer-synthesis/answer-synthesis-output-v1.schema.json"
-  val GraphEvidenceSchemaPath = "prompts/answer-synthesis/graph-evidence-v1.schema.json"
+  val GraphEvidenceSchemaPath = "prompts/answer-synthesis/graph-evidence-v2.schema.json"
+  val GraphEvidenceSchemaV1Path = "prompts/answer-synthesis/graph-evidence-v1.schema.json"
   val AnswerSynthesisOutputSchemaVersion = "answer-synthesis-output-v1"
 
   lazy val AnswerSynthesisOutputSchema: ujson.Value =
     ujson.read(PromptTexts.AnswerSynthesisOutputSchemaV1)
-  lazy val GraphEvidenceSchema: ujson.Value = ujson.read(PromptTexts.GraphEvidenceSchemaV1)
+  lazy val GraphEvidenceSchema: ujson.Value = ujson.read(PromptTexts.GraphEvidenceSchemaV2)
 
   /** Text artifacts (each byte-identical to its file without the final newline). */
-  val Texts: Vector[PromptFragment] = Vector(AnswerSynthesis, MetricGlossary, Abstention)
+  val Texts: Vector[PromptFragment] =
+    Vector(AnswerSynthesis, MetricGlossary, Abstention, AnswerSynthesisV1, MetricGlossaryV1)
 
   /** Schema artifacts: (path, runtime text). */
   val Schemas: Vector[(String, String)] = Vector(
     AnswerSynthesisOutputSchemaPath -> PromptTexts.AnswerSynthesisOutputSchemaV1,
-    GraphEvidenceSchemaPath -> PromptTexts.GraphEvidenceSchemaV1
+    GraphEvidenceSchemaPath -> PromptTexts.GraphEvidenceSchemaV2,
+    GraphEvidenceSchemaV1Path -> PromptTexts.GraphEvidenceSchemaV1
   )
 }

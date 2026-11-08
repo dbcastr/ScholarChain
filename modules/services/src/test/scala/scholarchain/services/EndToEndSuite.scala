@@ -9,7 +9,8 @@ import scholarchain.core.config.ServicesConfig
 import scholarchain.core.model.{AnswerResponse, VerificationStatus}
 import scholarchain.rag.RagFixtures
 import scholarchain.rag.workflow.{
-  AuditPorts, EchoModel, NotServable, StageListener, WorkflowError, WorkflowHarness, WorkflowWorld
+  AuditPorts, EchoModel, NotServable, Prompts, StageListener, WorkflowError, WorkflowHarness,
+  WorkflowWorld
 }
 import scholarchain.services.ServiceFixtures.{AllKey, CapturingLog}
 import scholarchain.services.app.AnswerEngine
@@ -30,7 +31,13 @@ import scholarchain.storage.queue.{InMemoryMessageQueue, QueryJobQueue, QueryJob
  * It reaches an evidence-backed answer through POST /v1/query, follows every cited evidence ID
  * through GET /v1/evidence/{id} with no query parameter, and checks GET /v1/explain/{queryId}; a
  * repeated request with the same Idempotency-Key replays it without running the workflow again.
- * Then the same through the ASYNC path, with the query worker driven in-process.
+ * Then the same through the ASYNC path, with the query worker driven in-process. Finally, over
+ * rag's incomplete world (a work above the pair-expansion limit), a lower-bound claim reaches the
+ * client as PARTIALLY_SUPPORTED with rag's `uncertainty` label byte for byte, through the query
+ * response, its idempotent replay, and the job result; explain carries the same status.
+ *
+ * Prompt and stage versions are compared with rag's own constants (`Prompts.AnswerSynthesis.id`,
+ * the workflow's `stageVersions`), never with literals, so this suite follows rag's versioning.
  */
 class EndToEndSuite extends munit.FunSuite {
   override val munitTimeout: scala.concurrent.duration.Duration =
@@ -39,8 +46,7 @@ class EndToEndSuite extends munit.FunSuite {
   private val question = "What is the shortest path between Bruno Okafor and Esther Nakamura?"
   private val OtherKey = "sc-e2e-key-other-principal-0123456789ab"
 
-  private final class World {
-    val loaded = new WorkflowWorld.Loaded
+  private final class World(val loaded: WorkflowWorld.Loaded = new WorkflowWorld.Loaded) {
     val model = new EchoModel()
     val built = WorkflowHarness.build(model = model, loaded = loaded)
     val storage = loaded.env.storage
@@ -159,7 +165,8 @@ class EndToEndSuite extends munit.FunSuite {
       answer: ujson.Value,
       queryId: String,
       evidenceUrl: String,
-      explainUrl: String
+      explainUrl: String,
+      stageVersions: Vector[String]
   ): Unit = {
     val a = upickle.default.read[AnswerResponse](answer)
     assertEquals(a.queryId, queryId)
@@ -191,7 +198,11 @@ class EndToEndSuite extends munit.FunSuite {
       a.claims.map(_.claimId)
     )
     assertEquals(e("verification")("answerHash").str, a.provenance.answerHash)
-    assert(e("promptVersions").arr.map(_.str).contains("answer-synthesis-v1"))
+    assert(
+      e("promptVersions").arr.map(_.str).contains(Prompts.AnswerSynthesis.id),
+      e("promptVersions").toString
+    )
+    assertEquals(e("stageVersions").arr.map(_.str).toVector, stageVersions)
     assertEquals(e("modelIds").arr.map(_.str).toVector, a.provenance.modelIds)
     assert(e("stagesExecuted").arr.map(_("stage").str).contains("claim-verification"))
   }
@@ -207,7 +218,7 @@ class EndToEndSuite extends munit.FunSuite {
       assertEquals(posted.statusCode(), 200, posted.body())
       val body = ujson.read(posted.body())
       val queryId = body("queryId").str
-      followEvidence(body("answer"), queryId, evidence, explain)
+      followEvidence(body("answer"), queryId, evidence, explain, w.built.workflow.stageVersions)
       assertEquals(w.runs.get(), 1)
       assertEquals(w.model.requests.size, 1, "one synthesis call")
 
@@ -262,8 +273,146 @@ class EndToEndSuite extends munit.FunSuite {
       assertEquals(result.statusCode(), 200, result.body())
       val r = ujson.read(result.body())
       assertEquals(r("state").str, "SUCCEEDED")
-      followEvidence(r("answer"), queryId, evidence, explain)
+      followEvidence(r("answer"), queryId, evidence, explain, w.built.workflow.stageVersions)
       assertEquals(w.mq.contents(ServicesStorageFixtures.JobQueueUrl), Vector.empty)
+    }
+  }
+
+  // ---- incomplete metrics: a lower bound reaches the client with its label --------------------
+
+  /**
+   * rag's incomplete world (CompletenessSuite's worldC): Carmen Diaz and Esther Nakamura share
+   * `WorkflowWorld.UnexpandedWork`, a work above `WorkflowWorld.PairExpansionLimit` (Spark scope
+   * MEMBER), and every other researcher of their component is COMPONENT-scoped.
+   */
+  private def incompleteWorld(): WorkflowWorld.Loaded = {
+    import WorkflowWorld.*
+    val comps = components(Main)
+    val label = comps(id("esther"))._1
+    val component = people.filter(p => comps.get(p.id).exists(_._1 == label)).map(_.key).toSet
+    val members = Set("carmen", "esther")
+    new Loaded(withUnexpandedTeam(members, component -- members))
+  }
+
+  private val lowerBoundQuestion = "How many distinct coauthors does Carmen Diaz have?"
+
+  /**
+   * The claims of a wire answer: claim ID, the raw status string, and the raw uncertainty value.
+   */
+  private def wireClaims(answer: ujson.Value): Vector[(String, String, ujson.Value)] =
+    answer("claims").arr.toVector.map(c =>
+      (c("claimId").str, c("verificationStatus").str, c("uncertainty"))
+    )
+
+  /**
+   * Reads the answer rag recorded for `queryId`, requires its lower-bound claims (Carmen's distinct
+   * coauthor count: PARTIALLY_SUPPORTED, labelled "lower bound" with the left-out work), and checks
+   * that the wire answer carries every claim's status and label exactly as recorded. Returns the
+   * lower-bound claim IDs.
+   */
+  private def assertLabelsIntact(w: World, queryId: String, wire: ujson.Value): Vector[String] = {
+    val recorded = w.storage.querySessions.getAnswer(queryId).toOption.flatten
+      .getOrElse(fail(s"rag recorded no answer for $queryId"))
+    val carmen = WorkflowWorld.id("carmen")
+    val lowerBound = recorded.claims.filter(c =>
+      c.verificationStatus == VerificationStatus.PartiallySupported &&
+        c.text.contains(carmen) && c.text.contains("DISTINCT_COAUTHOR_COUNT")
+    )
+    assert(
+      lowerBound.nonEmpty,
+      s"precondition: rag labels Carmen's count a lower bound: ${recorded.claims}"
+    )
+    lowerBound.foreach { c =>
+      val label = c.uncertainty.getOrElse(fail(s"${c.claimId} has no uncertainty label"))
+      assert(label.contains("lower bound"), label)
+      assert(label.contains(WorkflowWorld.UnexpandedWork), label)
+    }
+    // Byte for byte: the raw wire status and label of every claim equal the recorded ones.
+    assertEquals(
+      wireClaims(wire),
+      recorded.claims.map(c =>
+        (
+          c.claimId,
+          c.verificationStatus.wire,
+          c.uncertainty.map(u => ujson.Str(u): ujson.Value).getOrElse(ujson.Null)
+        )
+      )
+    )
+    val byId = wireClaims(wire).map(t => t._1 -> t).toMap
+    lowerBound.foreach { c =>
+      assertEquals(byId(c.claimId)._2, "PARTIALLY_SUPPORTED")
+      assertEquals(byId(c.claimId)._3.str, c.uncertainty.get)
+    }
+    // And the whole wire answer decodes to exactly the recorded one.
+    assertEquals(upickle.default.read[AnswerResponse](wire), recorded)
+    lowerBound.map(_.claimId)
+  }
+
+  /** Explain carries each claim's recorded status, PARTIALLY_SUPPORTED included. */
+  private def assertExplainStatuses(
+      explainUrl: String,
+      queryId: String,
+      wire: ujson.Value,
+      lowerBound: Vector[String]
+  ): Unit = {
+    val ex = send("GET", s"$explainUrl/v1/explain/$queryId")
+    assertEquals(ex.statusCode(), 200, ex.body())
+    val statuses = ujson.read(ex.body())("verification")("claims").arr.toVector.map(c =>
+      c("claimId").str -> c("status").str
+    )
+    assertEquals(statuses, wireClaims(wire).map(t => t._1 -> t._2))
+    lowerBound.foreach(id => assert(statuses.contains(id -> "PARTIALLY_SUPPORTED"), id))
+  }
+
+  test(
+    "synchronous: a lower-bound claim reaches the client PARTIALLY_SUPPORTED with its label intact"
+  ) {
+    val w = new World(incompleteWorld())
+    withServers(w) { (query, evidence, explain, _) =>
+      val key = Map("Idempotency-Key" -> "e2e-lower-bound-0001")
+      val req = Some(ujson.write(ujson.Obj("question" -> lowerBoundQuestion)))
+      val posted = send("POST", s"$query/v1/query", req, key)
+      assertEquals(posted.statusCode(), 200, posted.body())
+      val body = ujson.read(posted.body())
+      val queryId = body("queryId").str
+      val answer = body("answer")
+      val lowerBound = assertLabelsIntact(w, queryId, answer)
+      assertExplainStatuses(explain, queryId, answer, lowerBound)
+      // The evidence cited by each lower-bound claim resolves.
+      upickle.default.read[AnswerResponse](answer).claims
+        .filter(c => lowerBound.contains(c.claimId)).flatMap(_.evidenceIds).distinct
+        .foreach(id =>
+          assertEquals(send("GET", s"$evidence/v1/evidence/$id").statusCode(), 200, id)
+        )
+
+      // The idempotent replay is served from the audited store with the same statuses and labels.
+      val replay = send("POST", s"$query/v1/query", req, key)
+      assertEquals(replay.statusCode(), 200, replay.body())
+      assertEquals(replay.headers().firstValue("idempotent-replayed").orElse(""), "true")
+      assertEquals(ujson.read(replay.body())("answer"), answer)
+      assertEquals(w.runs.get(), 1)
+    }
+  }
+
+  test("asynchronous: GET /v1/jobs/{id}/result carries the lower-bound claim and its label") {
+    val w = new World(incompleteWorld())
+    withServers(w) { (query, _, explain, jobs) =>
+      val posted = send(
+        "POST",
+        s"$query/v1/query",
+        Some(ujson.write(ujson.Obj("question" -> lowerBoundQuestion, "mode" -> "ASYNC")))
+      )
+      assertEquals(posted.statusCode(), 202, posted.body())
+      val ref = ujson.read(posted.body())
+      val jobId = ref("jobId").str
+      val queryId = ref("queryId").str
+      assertEquals(w.worker.pollOnce(), Right(Vector(JobOutcome.Succeeded(jobId))))
+      val result = send("GET", s"$jobs/v1/jobs/$jobId/result")
+      assertEquals(result.statusCode(), 200, result.body())
+      val r = ujson.read(result.body())
+      assertEquals(r("state").str, "SUCCEEDED")
+      val lowerBound = assertLabelsIntact(w, queryId, r("answer"))
+      assertExplainStatuses(explain, queryId, r("answer"), lowerBound)
     }
   }
 }

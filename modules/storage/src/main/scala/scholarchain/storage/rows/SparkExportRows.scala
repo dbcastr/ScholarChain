@@ -60,8 +60,14 @@ final case class SupportingWork(
 
 /**
  * Decoders for the Spark export row schemas (modules/spark `exports/Rows.scala`, schema versions
- * graph-node-v1, graph-edge-v1, coauthor-edge-v1, researcher-metrics-v1, semantic-summary-v1,
+ * graph-node-v1, graph-edge-v1, coauthor-edge-v1, researcher-metrics-v2, semantic-summary-v1,
  * supporting-work-v1). This is a data contract mirrored here, not a compile-time dependency.
+ *
+ * `researcher-metrics-v2` carries the six completeness fields of `core` ResearcherMetrics
+ * (`unexpandedTeamWorkCount`, `unexpandedTeamWorkIds`, `unexpandedCoauthorOccurrences`,
+ * `pairExpansionLimit`, `degreeMeasuresComplete`, `structuralMeasuresComplete`). They are required
+ * like every other field: a row without them, with a JSON null flag or count, or with schema
+ * `researcher-metrics-v1` is rejected, never read as complete.
  *
  * Every decoder is strict: unknown fields, missing fields, wrong JSON types, and partition columns
  * missing from the record are MALFORMED_ROW; a missing or null provenance is MISSING_PROVENANCE; a
@@ -336,7 +342,13 @@ object SparkExportRows {
       "communityId",
       "bridgeMetricName",
       "bridgeScore",
-      "coreness"
+      "coreness",
+      "unexpandedTeamWorkCount",
+      "unexpandedTeamWorkIds",
+      "unexpandedCoauthorOccurrences",
+      "pairExpansionLimit",
+      "degreeMeasuresComplete",
+      "structuralMeasuresComplete"
     )
     guard(row, key) {
       for {
@@ -345,6 +357,7 @@ object SparkExportRows {
           key,
           fields.toSet ++ Set("communitySize", "graphPolicyVersion", "runId", "provenance")
         )
+        _ <- completenessTypes(row, key, o)
         prov <- provenanceJson(row, key, o.value("provenance"))
         m <- decodeCore[ResearcherMetrics](row, key, build(o, fields, prov))
         _ <- sameRun(row, key, o, m.provenance.runId)
@@ -371,6 +384,50 @@ object SparkExportRows {
           ))
       } yield MetricsRow(m, size, gpv)
     }
+  }
+
+  /**
+   * JSON types of the `researcher-metrics-v2` completeness fields, checked before the `core` read:
+   * uPickle reads a string `"true"` as a boolean and a string `"1"` as a number, so without this a
+   * mistyped flag or count could pass. Counts are integral JSON numbers, the work IDs a list of
+   * strings, `pairExpansionLimit` an integral number or null, and the flags JSON booleans. A null
+   * anywhere but `pairExpansionLimit` is refused here too.
+   */
+  private def completenessTypes(
+      row: SourceRow,
+      key: String,
+      o: ujson.Obj
+  ): Either[RowError, Unit] = {
+    def integral(v: ujson.Value): Boolean = v match {
+      case ujson.Num(n) => n == math.rint(n) && !n.isInfinite
+      case _ => false
+    }
+    def describe(v: ujson.Value): String = v match {
+      case ujson.Null => "null"
+      case ujson.Str(_) => "string"
+      case ujson.Num(_) => "number"
+      case ujson.Bool(_) => "boolean"
+      case ujson.Arr(_) => "array"
+      case _ => "object"
+    }
+    val checks: Vector[(String, ujson.Value => Boolean)] = Vector(
+      "unexpandedTeamWorkCount" -> integral,
+      "unexpandedTeamWorkIds" -> (v => v.arrOpt.exists(_.forall(_.strOpt.isDefined))),
+      "unexpandedCoauthorOccurrences" -> integral,
+      "pairExpansionLimit" -> (v => v.isNull || integral(v)),
+      "degreeMeasuresComplete" -> (v => v.boolOpt.isDefined),
+      "structuralMeasuresComplete" -> (v => v.boolOpt.isDefined)
+    )
+    val bad = checks.collect {
+      case (k, ok) if !ok(o.value(k)) => s"$k=${describe(o.value(k))}"
+    }
+    if (bad.isEmpty) Right(())
+    else Left(err(
+      row,
+      key,
+      RejectCode.MalformedRow,
+      s"completeness fields of the wrong JSON type: [${bad.mkString(",")}]"
+    ))
   }
 
   private def provenanceValidator: Validator[Provenance] =

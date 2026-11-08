@@ -86,7 +86,7 @@ embeddingWorker:
   concurrency: 13
 
 entityResolution:
-  policyVersion: "er-v1"
+  policyVersion: "er-policy-v2"
   acceptThreshold: 0.93
   rejectThreshold: 0.35
   llmBandMin: 0.65

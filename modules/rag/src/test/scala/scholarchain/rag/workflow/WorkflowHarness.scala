@@ -24,8 +24,9 @@ final class ManualWorkflowClock(
 
 /**
  * The deterministic fake synthesis model (`fake-synthesis-v1`): it reads only the data blocks of
- * the user message (the plan summary and the graph-evidence-v1 block) and writes one claim per
- * relevant fact, with typed assertions and the fact's evidence ID, exactly as the prompt asks.
+ * the user message (the plan summary and the graph-evidence-v2 block) and writes one claim per
+ * relevant fact, with typed assertions and the fact's evidence ID (a joint count also cites the
+ * evidence that shows it exact, see [[EchoModel.edgeCompleteness]]), exactly as the prompt asks.
  * Because it is deterministic, the benchmark's claim support rate measures the verifier and the
  * evidence, not model variance. `extraClaims` lets tests add hostile or wrong claims.
  */
@@ -107,6 +108,32 @@ object EchoModel {
     )
 
   private def w(v: ujson.Value): String = s"${v("startYear").num.toInt}-${v("endYear").num.toInt}"
+
+  /**
+   * The evidence IDs an exact joint count of the edge fact `edge` must also cite, as
+   * answer-synthesis-v2 asks: the same-window metric records of its researchers with
+   * degreeMeasuresComplete true, and the same-window paths through the edge with no
+   * incompleteEndpoints.
+   */
+  def edgeCompleteness(
+      items: Vector[upickle.core.LinkedHashMap[String, ujson.Value]],
+      edge: upickle.core.LinkedHashMap[String, ujson.Value]
+  ): Vector[String] = {
+    val ends = Set(edge("researcherA").str, edge("researcherB").str)
+    val win = w(edge("window"))
+    items.filter { it =>
+      val f = it("fact").obj
+      f("fact").str match {
+        case "metric-record-v2" =>
+          ends.contains(f("researcherId").str) && w(f("window")) == win &&
+          f("degreeMeasuresComplete").bool
+        case "graph-path-v2" =>
+          w(f("window")) == win && f("incompleteEndpoints").arr.isEmpty &&
+          f("edgeIds").arr.exists(_.str == edge("edgeId").str)
+        case _ => false
+      }
+    }.map(_("evidenceId").str)
+  }
   private def num(d: Double): String = if (d == math.rint(d)) d.toLong.toString else f"$d%.2f"
 
   def claims(plan: ujson.Obj, evidence: ujson.Obj): Vector[ujson.Obj] = {
@@ -125,7 +152,7 @@ object EchoModel {
             Vector(ev),
             Vector(assertion("IDENTITY", Vector(f("researcherId").str)))
           )
-        case "metric-record-v1" =>
+        case "metric-record-v2" =>
           val rid = f("researcherId").str
           val win = f("window")
           val ranks = f("ranks").arr.toVector.map(r => r("metric").str -> r("rank").num.toInt)
@@ -178,7 +205,7 @@ object EchoModel {
           val b = f("researcherB").str
           out += claim(
             s"$a and $b share ${f("jointPublicationCount").num.toLong} joint publications in ${w(f("window"))}.",
-            Vector(ev),
+            ev +: EchoModel.edgeCompleteness(items, f),
             Vector(assertion(
               "COAUTHOR_EDGE",
               Vector(a, b),
@@ -187,7 +214,7 @@ object EchoModel {
               Some(f("jointPublicationCount").num)
             ))
           )
-        case "graph-path-v1" =>
+        case "graph-path-v2" =>
           val p = f("researcherPath").arr.toVector.map(_.str)
           out += claim(
             s"The shortest path has ${f("hops").num.toInt} hops in ${w(f("window"))}.",
@@ -214,7 +241,7 @@ object EchoModel {
               value = year.map(_.toDouble)
             ))
           )
-        case "community-view-v1" =>
+        case "community-view-v2" =>
           val rid = f("researcherId").str
           val n = f("crossCommunityCoauthorIds").arr.size
           out += claim(
@@ -232,7 +259,7 @@ object EchoModel {
       }
     }
     // Pairwise component and community claims for two resolved researchers.
-    val metricItems = items.filter(_("fact")("fact").str == "metric-record-v1")
+    val metricItems = items.filter(_("fact")("fact").str == "metric-record-v2")
     if (resolved.size >= 2) {
       val win = plan("window")
       val two = resolved.take(2).flatMap(r =>

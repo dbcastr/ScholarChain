@@ -78,15 +78,19 @@ final case class RunSummary(
  *  Hadoop run (graph-export-manifest-v1)        entity-resolution run (run-manifest, assignments,
  *    works, author-mentions, authorships,         researchers, decisions/accepted)
  *    publication-teams, coauthor-pair-            |
- *    candidates, venues, institutions, topics     |
+ *    candidates, oversize-teams, venues,          |
+ *    institutions, topics                         |
  *            \                                   /
  *             v                                 v
  *      [1 canonical graph] --resolution--> [2 temporal coauthor graph]
  *             |                                   |
- *             | works, work years, authorships     | window edges
+ *             | works, work years, authorships,    | window edges
+ *             | oversize-team works (pairs not     |
+ *             | expanded above the Hadoop limit)   |
  *             v                                   v
  *      [3..8 per window: team statistics, components, communities, k-core,
- *            bridges, bounded paths, distance estimate]
+ *            bridges, bounded paths, distance estimate, unexpanded teams
+ *            -> edge-measure-exclusions and the metric completeness fields]
  *             |                      \
  *             | metrics per window     \
  *             v                          v
@@ -243,6 +247,40 @@ object GraphAnalyticsPipeline {
       er.policyVersion
     )
 
+    // Works whose coauthor pairs the Hadoop stage did not expand (team above its pair-expansion
+    // limit), as (work ID, limit). Each window marks the measures they leave incomplete.
+    val unexpandedWorks: RDD[(String, Int)] = hadoop.oversizeTeams
+      .map(t => (t.workId, t.limit))
+      .reduceByKey(part, (a, b) => math.min(a, b))
+      .persist(StorageLevel.MEMORY_AND_DISK)
+    val unexpandedOutsideWindows: RDD[IntegrityViolation] = unexpandedWorks
+      .leftOuterJoin(tables.workYears, part)
+      .flatMap { case (workId, (limit, year)) =>
+        val reason = year match {
+          case None =>
+            Some("no publication year in any work or authorship record of this run")
+          case Some(y) if !cfg.windows.exists(_.contains(y)) =>
+            Some(s"year $y lies outside every configured window")
+          case Some(_) => None
+        }
+        reason.map(r =>
+          IntegrityViolation(
+            PipelineStage,
+            IntegrityCode.UnexpandedTeamOutsideWindows,
+            "work",
+            workId,
+            s"oversize team (pairs not expanded above limit $limit) enters no window: $r",
+            None,
+            None
+          )
+        )
+      }
+    val (oversizeTeamRecords, potentialPairsNotExpanded) = Bounded.foldScalar(
+      hadoop.oversizeTeams.map(t => (1L, t.potentialPairs)),
+      (0L, 0L)
+    )((a, b) => (a._1 + b._1, a._2 + b._2))
+    val unexpandedWorkCount = unexpandedWorks.count()
+
     // ---- jobs 3 to 8, per window -------------------------------------------------------------
     val perWindow: Vector[(TimeWindow, WindowAnalytics.Outputs)] = cfg.windows.map { window =>
       window -> WindowAnalytics.run(
@@ -251,6 +289,7 @@ object GraphAnalyticsPipeline {
         tables.workResearchers,
         tables.workYears,
         coauthorEdges,
+        unexpandedWorks,
         cfg,
         community,
         bridge,
@@ -269,6 +308,7 @@ object GraphAnalyticsPipeline {
         metricsByWindow,
         perWindow.map { case (w, o) => (w, o.communities) },
         perWindow.map { case (w, o) => (w, o.paths) },
+        perWindow.map { case (w, o) => (w, o.exclusions) },
         coauthorEdges,
         tables.researchers.map(r => (r.researcherId, r.displayName)),
         tables.works,
@@ -338,7 +378,8 @@ object GraphAnalyticsPipeline {
         summaries.violations,
         temporal.violations,
         supportingAttempts.flatMap(_.left.toOption),
-        closureViolations
+        closureViolations,
+        unexpandedOutsideWindows
       ) ++
         perWindow.map { case (_, o) => o.violations }
     )
@@ -510,6 +551,16 @@ object GraphAnalyticsPipeline {
       ),
       Exporter.write(
         spark,
+        sc.union(perWindow.map { case (_, o) => o.exclusions }),
+        "edge-measure-exclusions",
+        "edge-measure-exclusions",
+        RowSchemas.EdgeMeasureExclusion,
+        Seq("windowStartYear", "windowEndYear"),
+        runDirectory,
+        outParts
+      ),
+      Exporter.write(
+        spark,
         temporal.rows,
         "temporal-changes",
         "temporal-changes",
@@ -599,7 +650,10 @@ object GraphAnalyticsPipeline {
         "resolvedMentionToResearcherLinks" -> resolutionCount,
         "canonicalResearchers" -> canonicalResearcherCount,
         "researchersWithMetricsInAnyWindow" -> researchersWithMetricsCount,
-        "researchersWithoutMetricsInAnyWindow" -> researchersWithoutMetricsCount
+        "researchersWithoutMetricsInAnyWindow" -> researchersWithoutMetricsCount,
+        "oversizeTeamRecords" -> oversizeTeamRecords,
+        "oversizeTeamWorks" -> unexpandedWorkCount,
+        "oversizeTeamPotentialPairsNotExpanded" -> potentialPairsNotExpanded
       )
     )
     io.writeText(

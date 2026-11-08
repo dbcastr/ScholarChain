@@ -468,7 +468,8 @@ class SubjectRuleSuite extends munit.FunSuite {
     val edge = EvidenceBuilder.facts(b)(evE).asInstanceOf[EdgeFact]
     val edgeCount = c(
       s"Alice Marlowe and Bruno Okafor share ${edge.jointPublicationCount} joint publications in 2015-2026.",
-      Vector(evE),
+      // The exact count cites the endpoint record that shows it exact (R2-2).
+      Vector(evE, evOf(b) { case m: MetricFact => m.researcherId == bruno && m.window == W }),
       a("COAUTHOR_EDGE", Vector(alice, bruno), value = Some(edge.jointPublicationCount.toDouble))
     )
     assert(decode(edgeCount).isRight)

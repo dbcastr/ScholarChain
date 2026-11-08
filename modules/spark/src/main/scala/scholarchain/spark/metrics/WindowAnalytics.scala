@@ -31,6 +31,7 @@ import scholarchain.spark.exports.{
   CommunityRow,
   ComponentRow,
   DistanceEstimateRow,
+  EdgeMeasureExclusionRow,
   PathEvidenceRow,
   ProvRow,
   ResearcherMetricsRow,
@@ -38,10 +39,18 @@ import scholarchain.spark.exports.{
   RowSchemas
 }
 import scholarchain.spark.graph.{IntegrityCode, IntegrityViolation, Producer, ProvenanceContext}
-import scholarchain.spark.report.{DistributionSummary, WindowReport}
+import scholarchain.spark.report.{DistributionSummary, UnexpandedTeamReport, WindowReport}
 import scholarchain.spark.runtime.Bounded
 
-/** The per-researcher measures before they are assembled into one `ResearcherMetrics` record. */
+/**
+ * The per-researcher measures before they are assembled into one `ResearcherMetrics` record.
+ *
+ * `unexpanded` is the researcher's in-window works above the pair-expansion limit (if any), and
+ * `inIncompleteComponent` says whether the researcher's component holds a researcher with
+ * incomplete degree measures. They are the same facts the `edge-measure-exclusions` row of the
+ * researcher is built from, so the completeness fields of the metric row and that row cannot
+ * disagree.
+ */
 final case class MetricParts(
     team: TeamStats,
     distinctCoauthorCount: Long,
@@ -49,7 +58,9 @@ final case class MetricParts(
     component: Option[(String, Long)],
     community: Option[(String, Long)],
     coreness: Option[Int],
-    bridgeScore: Option[Double]
+    bridgeScore: Option[Double],
+    unexpanded: Option[UnexpandedTeams],
+    inIncompleteComponent: Boolean
 )
 
 /**
@@ -66,7 +77,11 @@ final case class MetricParts(
  *      co-partitioned adjacency list;
  *   4. bounded BFS: 1 shuffle per hop, from a bounded set of sources;
  *   5. metric assembly: 1 shuffle per joined measure (degree, component, community, coreness,
- *      bridge), all on the same partitioner, so the joins after the first are co-partitioned.
+ *      bridge, unexpanded teams, incomplete-component membership), all on the same partitioner, so
+ *      the joins after the first are co-partitioned;
+ *   6. unexpanded teams (works above the Hadoop pair-expansion limit): 6 shuffles linear in the
+ *      members of those works (see [[UnexpandedTeams.compute]]) and 4 linear in the researchers of
+ *      the components they touch; never one per pair, so no team is expanded here either.
  */
 object WindowAnalytics {
   val Stage = "window-analytics"
@@ -86,6 +101,7 @@ object WindowAnalytics {
       bridges: RDD[BridgeRow],
       paths: RDD[PathEvidenceRow],
       distances: RDD[DistanceEstimateRow],
+      exclusions: RDD[EdgeMeasureExclusionRow],
       violations: RDD[IntegrityViolation],
       report: WindowReport
   )
@@ -99,6 +115,7 @@ object WindowAnalytics {
       spark.sparkContext.emptyRDD[BridgeRow],
       spark.sparkContext.emptyRDD[PathEvidenceRow],
       spark.sparkContext.emptyRDD[DistanceEstimateRow],
+      spark.sparkContext.emptyRDD[EdgeMeasureExclusionRow],
       spark.sparkContext.emptyRDD[IntegrityViolation],
       report
     )
@@ -135,7 +152,8 @@ object WindowAnalytics {
       metricsRows = 0L,
       violations = 0L,
       distributions = Vector.empty,
-      partitionCounts = Map.empty
+      partitionCounts = Map.empty,
+      unexpandedTeams = UnexpandedTeamReport.empty
     )
 
   def run(
@@ -144,6 +162,7 @@ object WindowAnalytics {
       workResearchers: RDD[(String, String)],
       workYears: RDD[(String, Int)],
       allEdges: RDD[CoauthorEdge],
+      unexpandedWorks: RDD[(String, Int)],
       cfg: GraphAnalyticsConfig,
       community: CommunitySettings,
       bridge: BridgeSettings,
@@ -167,11 +186,27 @@ object WindowAnalytics {
         partitions
       )
       .persist(StorageLevel.MEMORY_AND_DISK)
+    // Works whose pairs the Hadoop stage did not expand (team above its pair-expansion limit):
+    // counted by the team statistics above, absent from every coauthor edge below.
+    val unexpanded = UnexpandedTeams.compute(
+      unexpandedWorks,
+      workResearchers,
+      workYears,
+      window,
+      cfg.graph.maxRepresentativeWorkIds,
+      partitions
+    )
     val publications = workYears.filter { case (_, y) => window.contains(y) }.count()
     val researcherCount = teamStats.count()
     val candidateEdgeCount = edges.count()
     if (researcherCount == 0L && candidateEdgeCount == 0L) {
-      empty(spark, window, emptyReport(window, bridge.name))
+      empty(
+        spark,
+        window,
+        emptyReport(window, bridge.name).copy(unexpandedTeams =
+          UnexpandedTeamReport.empty.copy(works = unexpanded.inWindowWorks.count())
+        )
+      )
     } else {
       // ---- the window's researcher universe, and the closure of this job over it -------------
       // Every measure below is defined for a researcher with a resolved publication in the
@@ -278,6 +313,72 @@ object WindowAnalytics {
       }
       violations += componentAttempts.flatMap(_.left.toOption)
       val componentRows = componentAttempts.flatMap(_.toOption)
+
+      // ---- edge-derived measures this graph cannot complete ---------------------------------
+      // A researcher who shares an unexpanded work with another resolved researcher (MEMBER) has
+      // incomplete degree measures; every researcher of a component holding a MEMBER (COMPONENT)
+      // has incomplete structural measures, because the omitted cliques could merge components,
+      // move community labels, raise coreness and shorten paths. Both are written per researcher
+      // to edge-measure-exclusions, so the omission is evidence, not a silent gap. Cost: linear in
+      // the members of the unexpanded works and in the researchers of the affected components.
+      val unexpandedByResearcher: RDD[(String, UnexpandedTeams)] =
+        unexpanded.perResearcher.persist(StorageLevel.MEMORY_AND_DISK)
+      val componentMembership: RDD[(String, (String, Long))] =
+        componentGroups.membership.persist(StorageLevel.MEMORY_AND_DISK)
+      val incompleteComponents: RDD[(String, Long)] = unexpandedByResearcher
+        .filter { case (_, teams) => teams.degreeIncomplete }
+        .join(componentMembership, part)
+        .map { case (_, (_, (componentId, _))) => (componentId, 1L) }
+        .reduceByKey(part, _ + _)
+        .persist(StorageLevel.MEMORY_AND_DISK)
+      // (researcher, (component, MEMBER researchers in it)) for every researcher of an
+      // incomplete component: the researchers whose structural measures are incomplete. Both the
+      // exclusion rows and the metric rows' completeness flags are derived from this one RDD.
+      val incompleteMembers: RDD[(String, (String, Long))] = componentMembership
+        .map { case (researcherId, (componentId, _)) => (componentId, researcherId) }
+        .join(incompleteComponents, part)
+        .map { case (componentId, (researcherId, members)) =>
+          (researcherId, (componentId, members))
+        }
+        .persist(StorageLevel.MEMORY_AND_DISK)
+      val exclusionAttempts = incompleteMembers
+        .leftOuterJoin(unexpandedByResearcher, part)
+        .map { case (researcherId, ((componentId, members), teams)) =>
+          exclusionRow(researcherId, componentId, members, teams, window, cfg, prov)
+        }
+        .persist(StorageLevel.MEMORY_AND_DISK)
+      violations += exclusionAttempts.flatMap(_.left.toOption)
+      val exclusionRows: RDD[EdgeMeasureExclusionRow] =
+        exclusionAttempts.flatMap(_.toOption).persist(StorageLevel.MEMORY_AND_DISK)
+      val (unexpandedWorkCount, worksWithCoauthors, resolvedPairsNotInGraph) = Bounded.foldScalar(
+        unexpanded.works.map(w =>
+          (1L, if (w.resolvedTeamSize >= 2L) 1L else 0L, w.resolvedPairs)
+        ),
+        (0L, 0L, 0L)
+      )((a, b) => (a._1 + b._1, a._2 + b._2, a._3 + b._3))
+      val occurrencesNotInGraph =
+        Bounded.foldScalar(unexpandedByResearcher.map(_._2.coauthorOccurrences), 0L)(_ + _)
+      val (exclusionRowCount, memberRowCount) = Bounded.foldScalar(
+        exclusionRows.map(r => (1L, if (r.scope == EdgeMeasureExclusionRow.Member) 1L else 0L)),
+        (0L, 0L)
+      )((a, b) => (a._1 + b._1, a._2 + b._2))
+      val unexpandedReport = UnexpandedTeamReport(
+        unexpandedWorkCount,
+        worksWithCoauthors,
+        resolvedPairsNotInGraph,
+        occurrencesNotInGraph,
+        memberRowCount,
+        exclusionRowCount,
+        incompleteComponents.count(),
+        Bounded
+          .topK(
+            unexpanded.inWindowWorks.map(_._2).distinct(),
+            math.min(16, cap),
+            cap,
+            s"pair-expansion limits of ${label(window)}"
+          )
+          .sorted
+      )
 
       // ---- communities ----------------------------------------------------------------------
       val lpa = LabelPropagation.compute(
@@ -463,7 +564,9 @@ object WindowAnalytics {
             None,
             None,
             None,
-            None
+            None,
+            None,
+            inIncompleteComponent = false
           )
         }
         .leftOuterJoin(componentGroups.membership, part)
@@ -476,6 +579,10 @@ object WindowAnalytics {
         .mapValues { case (p, coreness) => p.copy(coreness = coreness) }
         .leftOuterJoin(selectedBridgeScore, part)
         .mapValues { case (p, score) => p.copy(bridgeScore = score) }
+        .leftOuterJoin(unexpandedByResearcher, part)
+        .mapValues { case (p, teams) => p.copy(unexpanded = teams) }
+        .leftOuterJoin(incompleteMembers, part)
+        .mapValues { case (p, incomplete) => p.copy(inIncompleteComponent = incomplete.isDefined) }
         .persist(StorageLevel.MEMORY_AND_DISK)
 
       val assembled = parts
@@ -578,8 +685,10 @@ object WindowAnalytics {
           "adjacency" -> graph.adjacency.getNumPartitions,
           "researcherMetrics" -> metricRows.getNumPartitions,
           "components" -> componentRows.getNumPartitions,
-          "communities" -> communityRows.getNumPartitions
-        )
+          "communities" -> communityRows.getNumPartitions,
+          "edgeMeasureExclusions" -> exclusionRows.getNumPartitions
+        ),
+        unexpandedReport
       )
       Outputs(
         metricRows,
@@ -589,6 +698,7 @@ object WindowAnalytics {
         bridgeRows,
         pathResult.rows,
         distanceResult.rows,
+        exclusionRows,
         windowViolations,
         report
       )
@@ -706,6 +816,86 @@ object WindowAnalytics {
       "chains; unweighted hop distances; comparable only across runs with the same sample size, " +
       "seed, depth bound and window"
 
+  /**
+   * Builds and checks the exclusion row of one researcher of an incomplete component.
+   *
+   * @param componentMembers
+   *   the number of MEMBER researchers in the component (at least one, or there is no row)
+   * @param teams
+   *   the researcher's unexpanded works in the window, if any
+   */
+  def exclusionRow(
+      researcherId: String,
+      componentId: String,
+      componentMembers: Long,
+      teams: Option[UnexpandedTeams],
+      window: TimeWindow,
+      cfg: GraphAnalyticsConfig,
+      prov: ProvenanceContext
+  ): Either[IntegrityViolation, EdgeMeasureExclusionRow] = {
+    val scope =
+      if (teams.exists(_.degreeIncomplete)) EdgeMeasureExclusionRow.Member
+      else EdgeMeasureExclusionRow.Component
+    val workIds = teams.map(_.workIds).getOrElse(Vector.empty)
+    val row = EdgeMeasureExclusionRow(
+      RowSchemas.EdgeMeasureExclusion,
+      researcherId,
+      scope,
+      EdgeMeasureExclusionRow.incompleteMeasuresOf(scope),
+      teams.map(_.workCount).getOrElse(0L),
+      workIds,
+      teams.map(_.coauthorOccurrences).getOrElse(0L),
+      teams.map(_.limit),
+      componentId,
+      componentMembers,
+      cfg.spark.metricVersion,
+      cfg.graph.policyVersion,
+      EdgeMeasureExclusionRow.Limitations,
+      prov.runId,
+      ProvRow.of(prov.metric(Producer.Metrics, Vector(researcherId) ++ workIds)),
+      window.startYear,
+      window.endYear
+    )
+    RowContracts.edgeMeasureExclusion(Stage, row)
+  }
+
+  /** The six `researcher-metrics-v2` completeness fields of one researcher and window. */
+  final case class Completeness(
+      workCount: Long,
+      workIds: Vector[String],
+      coauthorOccurrences: Long,
+      limit: Option[Int],
+      degreeComplete: Boolean,
+      structuralComplete: Boolean
+  )
+
+  /**
+   * The completeness fields, from the same facts as the researcher's `edge-measure-exclusions` row:
+   *   - an exclusion row of scope MEMBER (omitted coauthor occurrences > 0): degree and structural
+   *     measures incomplete;
+   *   - scope COMPONENT (no omitted occurrence, but the component holds a MEMBER): degree complete,
+   *     structural incomplete;
+   *   - no exclusion row: both complete. The researcher may still be the only resolved author of an
+   *     unexpanded work; the count, IDs and limit then say so while both flags stay true, because
+   *     no pair of resolved researchers is missing from the graph.
+   * The work count, IDs and limit are the researcher's in-window unexpanded works, counted with the
+   * same (work, researcher) pairs and work years as `publicationCount`, so the count never exceeds
+   * it. The limit is set exactly when the count is above 0.
+   */
+  def completeness(p: MetricParts): Completeness = {
+    val teams = p.unexpanded.filter(_.workCount > 0L)
+    val occurrences = teams.map(_.coauthorOccurrences).getOrElse(0L)
+    val degreeComplete = occurrences == 0L
+    Completeness(
+      teams.map(_.workCount).getOrElse(0L),
+      teams.map(_.workIds).getOrElse(Vector.empty),
+      occurrences,
+      teams.map(_.limit),
+      degreeComplete,
+      degreeComplete && !p.inIncompleteComponent
+    )
+  }
+
   /** Builds and validates one `ResearcherMetrics` record and its export row. */
   def assemble(
       researcherId: String,
@@ -731,6 +921,7 @@ object WindowAnalytics {
         val average =
           if (p.team.publicationCount == 0L) 0.0
           else p.team.totalCoauthorOccurrences.toDouble / p.team.publicationCount.toDouble
+        val c = completeness(p)
         val metrics = ResearcherMetrics(
           ResearcherMetrics.SchemaVersion,
           researcherId,
@@ -750,7 +941,13 @@ object WindowAnalytics {
           p.bridgeScore.map(_ => bridge.name),
           p.bridgeScore,
           p.coreness,
-          prov.metric(Producer.Metrics, Vector(researcherId))
+          c.workCount,
+          c.workIds,
+          c.coauthorOccurrences,
+          c.limit,
+          c.degreeComplete,
+          c.structuralComplete,
+          prov.metric(Producer.Metrics, Vector(researcherId) ++ c.workIds)
         )
         val issues = Validator.validate(metrics)
         if (issues.nonEmpty)

@@ -186,7 +186,7 @@ object SparkLoadExport {
     "graph-edges" -> "graph-edge-v1",
     "coauthor-edges" -> "coauthor-edge-v1",
     "supporting-work-ids" -> "supporting-work-v1",
-    "researcher-metrics" -> "researcher-metrics-v1",
+    "researcher-metrics" -> "researcher-metrics-v2",
     "semantic-summaries" -> "semantic-summary-v1"
   )
 

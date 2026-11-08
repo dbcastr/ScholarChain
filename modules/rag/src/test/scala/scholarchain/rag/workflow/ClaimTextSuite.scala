@@ -150,7 +150,7 @@ class ClaimTextSuite extends munit.FunSuite {
     assertEquals(
       verify(c(
         "Alice Marlowe and Bruno Okafor share 1 joint publication.",
-        Vector(edgeAB),
+        Vector(edgeAB, brunoMetric), // the exact count cites its proof (R2-2)
         a("COAUTHOR_EDGE", Vector(id("alice"), bruno), value = Some(1))
       )).status,
       Verified

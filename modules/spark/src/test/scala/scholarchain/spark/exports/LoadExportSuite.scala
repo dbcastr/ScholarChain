@@ -85,7 +85,7 @@ class LoadExportSuite extends munit.FunSuite {
     2026
   )
   private val metrics = ResearcherMetricsRow(
-    "researcher-metrics-v1",
+    "researcher-metrics-v2",
     "orcid:0000-0000-0000-001X",
     "collaboration-metrics-v1",
     3L,
@@ -102,6 +102,12 @@ class LoadExportSuite extends munit.FunSuite {
     None,
     None,
     None,
+    0L,
+    Seq.empty,
+    0L,
+    None,
+    true,
+    true,
     "coauthor-graph-v2",
     runId,
     prov,
@@ -207,6 +213,45 @@ class LoadExportSuite extends munit.FunSuite {
     assertEquals(m("componentSize").num.toLong, LoadJson.MaxExactInteger)
     val (supportLine, _) = json(supporting)
     assert(supportLine.contains("\"year\":2016,"), supportLine)
+  }
+
+  test(
+    "researcher-metrics-v2 completeness: counts and limit as JSON integers, flags as booleans"
+  ) {
+    // The JSON types storage's strict decoder (completenessTypes) requires: integral numbers for
+    // the counts, a whole number or null for the limit, an array of strings, JSON booleans.
+    val (completeLine, c) = json(metrics)
+    Vector(
+      "\"unexpandedTeamWorkCount\":0,",
+      "\"unexpandedTeamWorkIds\":[],",
+      "\"unexpandedCoauthorOccurrences\":0,",
+      "\"pairExpansionLimit\":null,",
+      "\"degreeMeasuresComplete\":true,",
+      "\"structuralMeasuresComplete\":true,"
+    ).foreach(f => assert(completeLine.contains(f), s"missing $f in $completeLine"))
+    assertEquals(c("degreeMeasuresComplete"), ujson.Bool(true))
+    val member = metricsWithCommunity.copy(
+      unexpandedTeamWorkCount = 2L,
+      unexpandedTeamWorkIds = Seq("dblp:conf/x/1", "dblp:conf/x/2"),
+      unexpandedCoauthorOccurrences = 3L,
+      pairExpansionLimit = Some(100),
+      degreeMeasuresComplete = false,
+      structuralMeasuresComplete = false
+    )
+    val (memberLine, m) = json(member)
+    Vector(
+      "\"coreness\":2,\"unexpandedTeamWorkCount\":2,",
+      "\"unexpandedTeamWorkIds\":[\"dblp:conf/x/1\",\"dblp:conf/x/2\"],",
+      "\"unexpandedCoauthorOccurrences\":3,",
+      "\"pairExpansionLimit\":100,",
+      "\"degreeMeasuresComplete\":false,",
+      "\"structuralMeasuresComplete\":false,\"graphPolicyVersion\""
+    ).foreach(f => assert(memberLine.contains(f), s"missing $f in $memberLine"))
+    assert(!memberLine.contains("100.0") && !memberLine.contains("\"false\""), memberLine)
+    assertEquals(m("degreeMeasuresComplete"), ujson.Bool(false))
+    assertEquals(m("structuralMeasuresComplete"), ujson.Bool(false))
+    assertEquals(m("pairExpansionLimit"), ujson.Num(100))
+    assertEquals(m("unexpandedTeamWorkIds").arr.map(_.str).toVector.size, 2)
   }
 
   test("map keys are written in sorted order whatever the map's iteration order") {
@@ -371,7 +416,7 @@ class LoadExportSuite extends munit.FunSuite {
         spark,
         spark.sparkContext.parallelize(rows, 2),
         "researcher-metrics",
-        "researcher-metrics-v1",
+        "researcher-metrics-v2",
         "researcher-metrics",
         "researcherId",
         _.researcherId,
@@ -414,7 +459,7 @@ class LoadExportSuite extends munit.FunSuite {
       spark.sparkContext.parallelize(rows, 2),
       "researcher-metrics",
       "researcher-metrics",
-      "researcher-metrics-v1",
+      "researcher-metrics-v2",
       Seq("windowStartYear", "windowEndYear"),
       run.toString,
       2,
@@ -445,7 +490,7 @@ class LoadExportSuite extends munit.FunSuite {
         ),
         "researcher-metrics",
         "researcher-metrics",
-        "researcher-metrics-v1",
+        "researcher-metrics-v2",
         Seq("windowStartYear", "windowEndYear"),
         SparkFixture.tempDirectory("load-export-both-nan").toString,
         2,

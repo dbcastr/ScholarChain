@@ -510,10 +510,14 @@ final class CollaborationWorkflow private[workflow] (
           else Vector(
             s"${built.omittedGraphEvidenceIds.size} graph evidence items were left out by the evidence budget"
           )
-        // Gap notes that must never be cut by the note bound come first.
+        // Gap notes that must never be cut by the note bound come first (including the
+        // completeness gaps: measures and rankings that are lower bounds or not exact).
         val (gaps, other) = issueText.filter(t => importantIssue(t)).partition(t =>
           t.startsWith(CommunityAnalystAgent.RecordsUnavailable + ":") ||
-            t.startsWith("COMMUNITY_VIEW_PARTIAL:")
+            t.startsWith("COMMUNITY_VIEW_PARTIAL:") ||
+            t.startsWith(GraphAccess.MeasuresIncomplete + ":") ||
+            t.startsWith(GraphAccess.RankingIncomplete + ":") ||
+            t.startsWith(GraphAccess.SeparationIncomplete + ":")
         )
         // The verifier stage fails closed: an unexpected exception in claim verification or the
         // answer policy never escapes `run`; it becomes an audited abstention (VERIFICATION_FAILED)
@@ -589,7 +593,16 @@ final class CollaborationWorkflow private[workflow] (
   private def importantIssue(t: String): Boolean = {
     val code = t.takeWhile(_ != ':')
     code.startsWith("NO_") ||
-    Vector("DEADLINE", "TIMEOUT", "UNAVAILABLE", "LIMIT", "MISSING", "PARTIAL", "CORRUPT")
+    Vector(
+      "DEADLINE",
+      "TIMEOUT",
+      "UNAVAILABLE",
+      "LIMIT",
+      "MISSING",
+      "PARTIAL",
+      "CORRUPT",
+      "INCOMPLETE"
+    )
       .exists(code.contains)
   }
 

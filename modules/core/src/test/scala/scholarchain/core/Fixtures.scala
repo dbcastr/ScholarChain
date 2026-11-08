@@ -190,8 +190,39 @@ object Fixtures {
     bridgeMetricName = Some("approxBetweenness"),
     bridgeScore = Some(0.25),
     coreness = Some(2),
+    unexpandedTeamWorkCount = 0,
+    unexpandedTeamWorkIds = Vector.empty,
+    unexpandedCoauthorOccurrences = 0,
+    pairExpansionLimit = None,
+    degreeMeasuresComplete = true,
+    structuralMeasuresComplete = true,
     provenance = GraphProvenance
   )
+
+  /**
+   * A MEMBER researcher: one of the four works has 101 resolved authors, above the pair-expansion
+   * limit 100, so its 100 coauthor occurrences are in the team measures but not in the graph.
+   * weightedDegree 6 + 100 omitted == totalCoauthorOccurrences 106 (holds here, not required).
+   */
+  val IncompleteMetrics: ResearcherMetrics = Metrics.copy(
+    totalCoauthorOccurrences = 106,
+    averageCoauthorsPerPaper = 26.5,
+    maximumCoauthorsOnOnePaper = 100,
+    maximumTeamWorkIds = Vector(WorkId2),
+    unexpandedTeamWorkCount = 1,
+    unexpandedTeamWorkIds = Vector(WorkId2),
+    unexpandedCoauthorOccurrences = 100,
+    pairExpansionLimit = Some(100),
+    degreeMeasuresComplete = false,
+    structuralMeasuresComplete = false
+  )
+
+  /**
+   * A COMPONENT researcher: no unexpanded work of its own, but its component holds a MEMBER, so
+   * only the structural measures are incomplete.
+   */
+  val ComponentIncompleteMetrics: ResearcherMetrics =
+    Metrics.copy(structuralMeasuresComplete = false)
 
   val VenueRecord: Venue = Venue(
     schemaVersion = Venue.SchemaVersion,

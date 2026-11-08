@@ -168,7 +168,7 @@ class CommunityViewSuite extends munit.FunSuite {
   test("metric read errors keep their code: CORRUPT is never reported as NO_METRIC_RECORD") {
     val corrupt = Left(StorageError.Corrupt("metric record from another graph run"))
     val r = run(build(rules = Map(id("alice") -> corrupt)), carmenQ)
-    val stage = "community-analyst-v1"
+    val stage = "community-analyst-v2"
     assert(
       r.audit.issues.exists(i => i.stage == stage && i.code == "CORRUPT"),
       r.audit.issues.toString
@@ -180,7 +180,7 @@ class CommunityViewSuite extends munit.FunSuite {
     assert(own.audit.issues.filter(_.stage == stage).exists(_.code == "CORRUPT"))
     assert(!own.audit.issues.exists(i => i.stage == stage && i.code == "NO_METRIC_RECORD"))
     assert(own.audit.issues.exists(i =>
-      i.stage == "collaboration-metrics-v1" && i.code == "CORRUPT"
+      i.stage == "collaboration-metrics-v2" && i.code == "CORRUPT"
     ))
   }
 

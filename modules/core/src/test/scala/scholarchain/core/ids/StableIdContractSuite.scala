@@ -367,6 +367,9 @@ class StableIdContractSuite extends munit.FunSuite {
     assertNotEquals(right(MetricRecordId.of(Fixtures.ResearcherB, 2015, 2026, v1)), MetricKnown)
     assertEquals(right(MetricRecordId.of(r, 2020, 2020, v1)).length, "metric-".length + 64)
     assertEquals(right(Fixtures.Metrics.metricRecordId), MetricKnown)
+    // researcher-metrics-v2 completeness fields never enter the metric record ID.
+    assertEquals(right(Fixtures.IncompleteMetrics.metricRecordId), MetricKnown)
+    assertEquals(right(Fixtures.ComponentIncompleteMetrics.metricRecordId), MetricKnown)
     assertEquals(Fixtures.MetricEvidence.referenceId, MetricKnown)
     assert(MetricRecordId.of(r, 2026, 2015, v1).isLeft, "start year > end year")
     assert(MetricRecordId.of("researcher-1", 2015, 2026, v1).isLeft, "malformed researcher")

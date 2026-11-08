@@ -42,7 +42,7 @@ class NameIndexDirectorySuite extends munit.FunSuite {
     2,
     Some(scholarchain.rag.RagFixtures.GraphRunId),
     0.97,
-    "er-v1",
+    scholarchain.rag.RagFixtures.ErPolicy,
     ErRunId,
     ErUri,
     Provenance.canonical(
@@ -50,13 +50,13 @@ class NameIndexDirectorySuite extends munit.FunSuite {
       Vector(OrcidResearcher),
       ErRunId,
       "entity-resolution.resolve",
-      "er-v1",
+      scholarchain.rag.RagFixtures.ErPolicy,
       Some(ContentHash.ofText("canonical-researcher:ana"))
     )
   )
 
   private lazy val index: InMemoryResearcherNameIndex =
-    InMemoryResearcherNameIndex(candidates :+ ana, "er-v1", ErRunId)
+    InMemoryResearcherNameIndex(candidates :+ ana, scholarchain.rag.RagFixtures.ErPolicy, ErRunId)
       .fold(e => fail(e.toString), identity)
 
   private def planOf(q: String) =
@@ -87,7 +87,7 @@ class NameIndexDirectorySuite extends munit.FunSuite {
     assertEquals(c.affiliations.map(_.label), Vector("Quantum Systems Institute", "openalex:I299"))
     assertEquals(
       (c.confidence, c.erPolicyVersion, c.erRunId, c.sourceUri),
-      (0.97, "er-v1", ErRunId, ErUri)
+      (0.97, scholarchain.rag.RagFixtures.ErPolicy, ErRunId, ErUri)
     )
     assertEquals(c.provenance, ana.provenance)
 
@@ -157,7 +157,7 @@ class NameIndexDirectorySuite extends munit.FunSuite {
       .fold(e => fail(e.toString), identity)
     assert(NameIndexDirectory.of(otherPolicy, cfg).left.exists(_.contains("er-v2")))
     val failing = new ResearcherNameIndex {
-      def erPolicyVersion = "er-v1"
+      def erPolicyVersion = scholarchain.rag.RagFixtures.ErPolicy
       def erRunId = ErRunId
       def candidatesByName(k: String, l: Int) = Left(StorageError.Throttled("slow\ndown"))
       def candidateById(i: String) = Left(StorageError.AccessDenied("no GetItem"))

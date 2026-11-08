@@ -108,5 +108,39 @@ final case class WindowReport(
     metricsRows: Long,
     violations: Long,
     distributions: Vector[DistributionSummary],
-    partitionCounts: Map[String, Int]
+    partitionCounts: Map[String, Int],
+    unexpandedTeams: UnexpandedTeamReport
 )
+
+/**
+ * What one window's coauthor graph leaves out because the Hadoop stage did not expand the pairs of
+ * teams larger than `hadoop.teams.maxPairExpansionTeamSize` (the `oversize-teams` dataset), and
+ * which researchers' measures are therefore incomplete (the `edge-measure-exclusions` dataset).
+ *
+ *   - `works`: oversize-team works whose year lies in the window;
+ *   - `worksWithResolvedCoauthors`: those with at least two distinct resolved researchers, i.e. the
+ *     works that actually remove an edge contribution from the graph;
+ *   - `resolvedPairsNotInGraph`: the sum of n * (n - 1) / 2 over resolved team sizes n, the (pair,
+ *     work) rows the graph would otherwise hold (an upper bound on the missing edges, because some
+ *     of those pairs may also be edges through another work);
+ *   - `coauthorOccurrencesNotInGraph`: the sum over researchers of their omitted occurrences (twice
+ *     `resolvedPairsNotInGraph`), the total weighted degree the graph does not hold;
+ *   - `researchersWithIncompleteDegreeMeasures`: MEMBER rows;
+ *   - `researchersWithIncompleteStructuralMeasures`: every row (MEMBER and COMPONENT);
+ *   - `componentsWithIncompleteMeasures`: components holding at least one MEMBER;
+ *   - `pairExpansionLimits`: the distinct limits recorded on the window's oversize-team records.
+ */
+final case class UnexpandedTeamReport(
+    works: Long,
+    worksWithResolvedCoauthors: Long,
+    resolvedPairsNotInGraph: Long,
+    coauthorOccurrencesNotInGraph: Long,
+    researchersWithIncompleteDegreeMeasures: Long,
+    researchersWithIncompleteStructuralMeasures: Long,
+    componentsWithIncompleteMeasures: Long,
+    pairExpansionLimits: Vector[Int]
+)
+
+object UnexpandedTeamReport {
+  val empty: UnexpandedTeamReport = UnexpandedTeamReport(0L, 0L, 0L, 0L, 0L, 0L, 0L, Vector.empty)
+}

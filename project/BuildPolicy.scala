@@ -32,7 +32,7 @@ object BuildPolicy {
   def logical(p: String): String = variants.getOrElse(p, p)
 
   /** Projects compiled with Versions.scala213. Every other project uses Versions.scala. */
-  val scala213Projects: Set[String] = Set("sparkAnalytics", "core2_13")
+  val scala213Projects: Set[String] = Set("sparkAnalytics", "core2_13", "sparkAdversarialTests")
 
   /** Runtime modules: must never reach hadoop or sparkAnalytics, directly or transitively. */
   val runtimeModules: Set[String] = Set("storage", "rag", "services")
@@ -41,9 +41,27 @@ object BuildPolicy {
   /** Modules packaged as EMR job jars. */
   val jobModules: Set[String] = Set("hadoop", "entityResolution", "sparkAnalytics")
 
-  /** Cross-module test projects under tests/: may depend on modules, Test scope only. */
+  /**
+   * Cross-module test projects under tests/: may depend on modules, Test scope only, and no project
+   * may depend on them. All are Scala 3 except sparkAdversarialTests (Scala 2.13).
+   */
   val testProjects: Set[String] =
-    Set("contractTests", "integrationTests", "adversarialTests", "endToEndTests")
+    Set(
+      "contractTests",
+      "integrationTests",
+      "adversarialTests",
+      "endToEndTests",
+      "sparkAdversarialTests"
+    )
+
+  /**
+   * Test projects restricted to an exact set of dependencies. A test project not listed here may
+   * depend on any production project of its own Scala version (checkEdgeScalaVersions).
+   * sparkAdversarialTests exists only to test the Scala 2.13 Spark job across modules, so it may
+   * see exactly sparkAnalytics and the 2.13 core it is built on.
+   */
+  val testProjectAllowedDeps: Map[String, Set[String]] =
+    Map("sparkAdversarialTests" -> Set("sparkAnalytics", "core2_13"))
 
   /** The aggregating root; it has no classpath dependencies. */
   val rootProject = "scholarchain"
@@ -262,9 +280,13 @@ object BuildPolicy {
             errors += s"module edge $p -> $d must be a plain compile edge, found '$conf'"
         }
       } else if (testProjects.contains(p)) {
+        val allowedDeps = testProjectAllowedDeps.getOrElse(p, production)
         deps.foreach { case (d, conf) =>
           if (!production.contains(d))
             errors += s"test project $p may depend only on production modules, found $d"
+          else if (!allowedDeps.contains(d))
+            errors +=
+              s"test project $p may depend only on ${allowedDeps.toSeq.sorted.mkString(", ")}, found $d"
           val mappings = conf.toLowerCase.split(";").map(_.trim).filter(_.nonEmpty)
           if (mappings.isEmpty || !mappings.forall(_.startsWith("test->")))
             errors += s"test project $p -> $d must be Test scope only (test->...), found '$conf'"
@@ -272,6 +294,13 @@ object BuildPolicy {
       } else if (p == rootProject && deps.nonEmpty) {
         errors +=
           s"root project must only aggregate, found classpath edges ${deps.map(_._1).mkString(", ")}"
+      }
+    }
+    // Nothing depends on a test project: its classes and Test-scope libraries (Hadoop, Spark,
+    // munit) must never reach a module, an EMR job jar, or the service image.
+    edges.toSeq.sortBy(_._1).foreach { case (p, deps) =>
+      deps.collect { case (d, _) if testProjects.contains(d) => d }.foreach { d =>
+        errors += s"project $p depends on test project $d; no project may depend on a test project"
       }
     }
     // Transitive check: runtime modules never reach batch modules.
@@ -382,7 +411,56 @@ object BuildPolicy {
       ),
       ("services -> rag duplicated mapping", withServices("rag" -> s"$fixture;test->test"), false)
     )
-    val graphErrors = graphCases.collect {
+    // Cross-module test projects: the Scala 2.13 Spark test project and its exact edges.
+    val sparkEdges = baseEdges ++ Map(
+      "core2_13" -> Nil,
+      "sparkAnalytics" -> Seq("core2_13" -> "compile->compile"),
+      "hadoop" -> Seq("core" -> "compile->compile")
+    )
+    def withSparkTests(deps: (String, String)*) =
+      sparkEdges.updated("sparkAdversarialTests", deps)
+    val sparkTestDeps = Seq("sparkAnalytics" -> "test->compile", "core2_13" -> "test->compile")
+    val testProjectCases: Seq[(String, Map[String, Seq[(String, String)]], Boolean)] = Seq(
+      ("sparkAdversarialTests exact edges", withSparkTests(sparkTestDeps: _*), true),
+      (
+        "sparkAdversarialTests -> sparkAnalytics compile",
+        withSparkTests("sparkAnalytics" -> "compile->compile", "core2_13" -> "test->compile"),
+        false
+      ),
+      (
+        "sparkAdversarialTests -> hadoop",
+        withSparkTests(sparkTestDeps :+ ("hadoop" -> "test->compile"): _*),
+        false
+      ),
+      (
+        "sparkAdversarialTests -> storage",
+        withSparkTests(sparkTestDeps :+ ("storage" -> "test->compile"): _*),
+        false
+      ),
+      (
+        "sparkAnalytics -> sparkAdversarialTests",
+        withSparkTests(sparkTestDeps: _*).updated(
+          "sparkAnalytics",
+          Seq("core2_13" -> "compile->compile", "sparkAdversarialTests" -> "compile->compile")
+        ),
+        false
+      ),
+      (
+        "adversarialTests -> sparkAdversarialTests",
+        withSparkTests(sparkTestDeps: _*)
+          .updated("adversarialTests", Seq("sparkAdversarialTests" -> "test->compile")),
+        false
+      ),
+      (
+        "services -> sparkAdversarialTests test->test",
+        withSparkTests(sparkTestDeps: _*).updated(
+          "services",
+          Seq("core" -> "compile->compile", "sparkAdversarialTests" -> "test->test")
+        ),
+        false
+      )
+    )
+    val graphErrors = (graphCases ++ testProjectCases).collect {
       case (label, edges, accept) if checkGraph(edges).isEmpty != accept =>
         s"policy self-test: checkGraph ${if (accept) "rejected" else "accepted"} '$label'"
     }
@@ -402,7 +480,39 @@ object BuildPolicy {
           if checkNoTestArtifacts("selftest", entries, Seq(testDir)).isEmpty != accept =>
         s"policy self-test: checkNoTestArtifacts ${if (accept) "rejected" else "accepted"} '$label'"
     }
-    graphErrors ++ artifactErrors
+    val sparkSql = ("org.apache.spark" % "spark-sql_2.13" % Versions.spark)
+    val dependencyCases: Seq[(String, String, Seq[ModuleID], Boolean)] = Seq(
+      (
+        "2.13 test project: auto scala-library, Test-scope spark-sql",
+        "sparkAdversarialTests",
+        Seq("org.scala-lang" % "scala-library" % Versions.scala213, sparkSql % Test),
+        true
+      ),
+      (
+        "2.13 test project: Provided spark-sql",
+        "sparkAdversarialTests",
+        Seq(sparkSql % Provided),
+        false
+      ),
+      (
+        "2.13 test project: spark-sql off the ledger version",
+        "sparkAdversarialTests",
+        Seq(("org.apache.spark" % "spark-sql_2.13" % "0.0.1") % Test),
+        false
+      ),
+      (
+        "Scala 3 test project: compile-scope scala-library 2.13",
+        "adversarialTests",
+        Seq("org.scala-lang" % "scala-library" % Versions.scala213),
+        false
+      )
+    )
+    val dependencyErrors = dependencyCases.collect {
+      case (label, p, mods, accept)
+          if checkTestProjectDependencies(Map(p -> mods)).isEmpty != accept =>
+        s"policy self-test: checkTestProjectDependencies ${if (accept) "rejected" else "accepted"} '$label'"
+    }
+    graphErrors ++ artifactErrors ++ dependencyErrors
   }
 
   /** Every classpath edge joins two projects with the same Scala version (no 2.13/3 mixing). */
@@ -499,18 +609,25 @@ object BuildPolicy {
         }
       }
 
-  /** The Scala library that sbt declares for a Scala 3 project (scala3-library, Versions.scala). */
-  private def isAutoScalaLibrary(m: ModuleID): Boolean =
-    m.organization == "org.scala-lang" && baseName(m.name) == "scala3-library" &&
-      m.revision == Versions.scala
+  /**
+   * The Scala library that sbt declares for project `p` (autoScalaLibrary): scala-library at
+   * Versions.scala213 for a Scala 2.13 project, scala3-library at Versions.scala otherwise.
+   */
+  private def isAutoScalaLibrary(p: String, m: ModuleID): Boolean =
+    m.organization == "org.scala-lang" && {
+      if (scala213Projects.contains(p))
+        m.name == "scala-library" && m.revision == Versions.scala213
+      else baseName(m.name) == "scala3-library" && m.revision == Versions.scala
+    }
 
   /**
    * Cross-module test projects (tests/) declare Test-scope dependencies only, so nothing they add
    * can reach a compile or runtime classpath (and no project depends on them; see checkGraph). A
-   * test project that runs Hadoop jobs (adversarialTests) declares Hadoop itself, because the
-   * hadoop module's Provided jars do not propagate; those declarations must use the ledger versions
-   * that the module compiles against and EMR runs (Versions.hadoop, Versions.spark), and an SLF4J
-   * binding must be Versions.slf4jHadoop, the line of the slf4j-api that Hadoop resolves.
+   * test project that runs Hadoop jobs (adversarialTests) or Spark jobs (sparkAdversarialTests)
+   * declares Hadoop or Spark itself, because the batch modules' Provided jars do not propagate;
+   * those declarations must use the ledger versions that the module compiles against and EMR runs
+   * (Versions.hadoop, Versions.spark), and an SLF4J binding must be Versions.slf4jHadoop, the line
+   * of the slf4j-api that Hadoop resolves.
    */
   def checkTestProjectDependencies(byProject: Map[String, Seq[ModuleID]]): Seq[String] =
     byProject.toSeq.filter { case (p, _) => testProjects.contains(p) }.flatMap { case (p, mods) =>
@@ -519,7 +636,7 @@ object BuildPolicy {
         val scope = scopeOf(m)
         val scopeError =
           // The Scala library that sbt adds to every project (autoScalaLibrary) is exempt.
-          if (scope != "test" && !isAutoScalaLibrary(m))
+          if (scope != "test" && !isAutoScalaLibrary(p, m))
             Seq(s"$p: test project dependency $id must be Test scope, found '$scope'")
           else Nil
         val expected =

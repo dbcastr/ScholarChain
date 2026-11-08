@@ -91,8 +91,11 @@ embeddingWorker:
   maxDurationMs: 600000
   concurrency: 4
 
+# policyVersion names the match policy entity resolution implements (er-policy-v2, as in the core
+# example configuration). The rag resolver refuses name-index candidates of any other policy; the
+# name-index fixtures read this value (RagFixtures.ErPolicy) instead of repeating it.
 entityResolution:
-  policyVersion: "er-v1"
+  policyVersion: "er-policy-v2"
   acceptThreshold: 0.93
   rejectThreshold: 0.35
   llmBandMin: 0.65

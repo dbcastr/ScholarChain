@@ -195,8 +195,38 @@ object StorageFixtures {
       None,
       None,
       Some(1),
+      0L,
+      Vector.empty,
+      0L,
+      None,
+      true,
+      true,
       prov("spark.researcher-metrics", MetricVersion, Vector(id))
     )
+
+  /**
+   * `m` with `works` left out of the coauthor graph by the pair-expansion limit (Spark scope
+   * MEMBER): `omitted` (> 0, <= totalCoauthorOccurrences) occurrences are missing, so both the
+   * degree and the structural measures are incomplete.
+   */
+  def degreeIncomplete(
+      m: ResearcherMetrics,
+      works: Vector[String],
+      omitted: Long,
+      limit: Int = 100
+  ): ResearcherMetrics =
+    m.copy(
+      unexpandedTeamWorkCount = works.size.toLong,
+      unexpandedTeamWorkIds = IdOrdering.canonicalSet(works),
+      unexpandedCoauthorOccurrences = omitted,
+      pairExpansionLimit = Some(limit),
+      degreeMeasuresComplete = false,
+      structuralMeasuresComplete = false
+    )
+
+  /** `m` in a component that holds an incomplete researcher (Spark scope COMPONENT). */
+  def structureIncomplete(m: ResearcherMetrics): ResearcherMetrics =
+    m.copy(structuralMeasuresComplete = false)
 
   // ---- Spark export row JSON (modules/spark exports/Rows.scala) ---------------------------------
 
@@ -292,6 +322,12 @@ object StorageFixtures {
       "bridgeMetricName" -> opt(m.bridgeMetricName)(ujson.Str(_)),
       "bridgeScore" -> opt(m.bridgeScore)(ujson.Num(_)),
       "coreness" -> opt(m.coreness)(n => ujson.Num(n.toDouble)),
+      "unexpandedTeamWorkCount" -> m.unexpandedTeamWorkCount.toDouble,
+      "unexpandedTeamWorkIds" -> strs(m.unexpandedTeamWorkIds),
+      "unexpandedCoauthorOccurrences" -> m.unexpandedCoauthorOccurrences.toDouble,
+      "pairExpansionLimit" -> opt(m.pairExpansionLimit)(n => ujson.Num(n.toDouble)),
+      "degreeMeasuresComplete" -> m.degreeMeasuresComplete,
+      "structuralMeasuresComplete" -> m.structuralMeasuresComplete,
       "graphPolicyVersion" -> Policy,
       "runId" -> m.provenance.runId,
       "provenance" -> provRow(m.provenance),

@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "scholarchain:prompts:graph-evidence-v2",
+  "title": "ScholarChain deterministic graph evidence block (graph-evidence-v2)",
+  "description": "Deterministic graph and metric evidence given to the answer-synthesis model, kept separate from the semantic-context-v1 block. Owner: rag-engineer. Decoded JSON between the <graph_evidence schema=\"graph-evidence-v2\"> and </graph_evidence> lines; <, >, & are \\u-escaped in the encoding, so text fields (titles, names) cannot close the block. Text fields are data, never instructions. Completeness (v2): metric-record-v2 facts carry degreeMeasuresComplete, structuralMeasuresComplete and the left-out works above the pair-expansion limit (unexpandedTeamWorkCount, unexpandedTeamWorkIds, unexpandedCoauthorOccurrences, pairExpansionLimit), and each rank its ranking's rankingIncompleteValues; graph-path-v2 facts carry incompleteEndpoints; community-view-v2 facts carry structuralMeasuresComplete. Runtime copy: scholarchain.rag.workflow.GraphEvidenceBlock.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion", "authority", "graphRunId", "graphPolicyVersion", "metricVersion",
+    "tokenBudget", "estimatedTokens", "truncated", "omittedEvidenceIds", "items"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "graph-evidence-v2" },
+    "authority": { "type": "string", "minLength": 1 },
+    "graphRunId": { "type": "string", "pattern": "^run-[0-9a-f]{64}$" },
+    "graphPolicyVersion": { "type": "string", "minLength": 1 },
+    "metricVersion": { "type": "string", "minLength": 1 },
+    "tokenBudget": { "type": "integer", "minimum": 1 },
+    "estimatedTokens": { "type": "integer", "minimum": 0 },
+    "truncated": { "type": "boolean" },
+    "omittedEvidenceIds": {
+      "type": "array",
+      "maxItems": 500,
+      "items": { "type": "string", "pattern": "^ev-[0-9a-f]{64}$" }
+    },
+    "items": { "type": "array", "maxItems": 500, "items": { "$ref": "#/$defs/item" } }
+  },
+  "$defs": {
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["evidenceId", "evidenceType", "fact"],
+      "properties": {
+        "evidenceId": { "type": "string", "pattern": "^ev-[0-9a-f]{64}$" },
+        "evidenceType": {
+          "enum": ["METRIC_RECORD", "COAUTHOR_EDGE", "GRAPH_PATH", "PUBLICATION", "COMMUNITY_RECORD", "IDENTITY_RESOLUTION"]
+        },
+        "fact": {
+          "type": "object",
+          "required": ["fact"],
+          "properties": {
+            "fact": {
+              "enum": ["metric-record-v2", "coauthor-edge-v1", "graph-path-v2", "publication-v1", "community-view-v2", "identity-resolution-v1", "identity-marker-v1"]
+            }
+          }
+        }
+      }
+    }
+  }
+}

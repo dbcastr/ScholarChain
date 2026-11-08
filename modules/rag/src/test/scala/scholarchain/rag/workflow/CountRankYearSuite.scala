@@ -102,9 +102,17 @@ class CountRankYearSuite extends munit.FunSuite {
   test("F1: the reviewer's input, coauthored only once with a null edge value") {
     val coauthors = run("Who are the coauthors of Carmen Diaz?")
     val b = coauthors.bundle
-    val (ev, e) = EvidenceBuilder.facts(b).collectFirst {
-      case (k, e: EdgeFact) if e.jointPublicationCount != 1 && e.window == W => (k, e)
-    }.getOrElse(fail("precondition: an edge with a joint count other than 1"))
+    val facts = EvidenceBuilder.facts(b)
+    // The degree-complete in-window endpoint record an exact joint count cites (R2-2).
+    def proofOf(e: EdgeFact): Vector[String] = facts.toVector.collect {
+      case (k, m: MetricFact)
+          if e.endpoints.contains(m.researcherId) && m.window == W && m.degreeMeasuresComplete =>
+        k
+    }.sorted.take(1)
+    val (ev, e) = facts.toVector.sortBy(_._1).collectFirst {
+      case (k, e: EdgeFact)
+          if e.jointPublicationCount != 1 && e.window == W && proofOf(e).nonEmpty => (k, e)
+    }.getOrElse(fail("precondition: an edge with a joint count other than 1 and its proof"))
     val names = Facts.names(EvidenceBuilder.facts(b).values.toVector)
     val (na, nb) =
       (names.getOrElse(e.researcherA, e.researcherA), names.getOrElse(e.researcherB, e.researcherB))
@@ -126,7 +134,9 @@ class CountRankYearSuite extends munit.FunSuite {
       Vector(ev),
       edgeNull.copy(value = Some(k.toDouble))
     )
-    assertEquals(verify(honest, b).status, Verified, verify(honest, b).reasons.toString)
+    assertEquals(verify(honest, b).status, PartiallySupported, verify(honest, b).reasons.toString)
+    val proven = honest.copy(evidenceIds = ev +: proofOf(e))
+    assertEquals(verify(proven, b).status, Verified, verify(proven, b).reasons.toString)
   }
 
   test("F1 backstop: naming the count measure requires the verified value as a count") {

@@ -687,8 +687,11 @@ class StorageComponentsSuite extends munit.FunSuite {
 
   test("name index: the configured entityResolution.policyVersion binds reads and loads") {
     val env = new Env
-    assertEquals(cfg.entityResolution.policyVersion, "er-v1")
-    val (rs, ds) = erRows("er-v1", 2)
+    // The storage test configuration names the implemented ER policy (entity-resolution's
+    // MatchPolicy label), and the load is bound to that label, not to a constant here.
+    val erPolicy = cfg.entityResolution.policyVersion
+    assertEquals(erPolicy, "er-policy-v2")
+    val (rs, ds) = erRows(erPolicy, 2)
     val rep = env.c
       .loadResearcherNameIndex(
         erRun,
@@ -701,13 +704,13 @@ class StorageComponentsSuite extends munit.FunSuite {
       .fold(e => fail(e.toString), identity)
     assertEquals((rep.candidatesCreated, rep.rejects), (2, Vector.empty))
     val idx = env.c.researcherNameIndex(erRun).fold(e => fail(e.toString), identity)
-    assertEquals((idx.erPolicyVersion, idx.erRunId), ("er-v1", erRun))
+    assertEquals((idx.erPolicyVersion, idx.erRunId), (erPolicy, erRun))
     assertEquals(
       idx.candidatesByName("wei zhang", 5).map(l => (l.candidates.size, l.markers.size)),
       Right((2, 0))
     )
     // Rows of another policy are refused by a load bound to the configured one.
-    val (otherRs, otherDs) = erRows("er-v2", 1)
+    val (otherRs, otherDs) = erRows("er-policy-v1", 1)
     val other = env.c
       .loadResearcherNameIndex(
         erRun,
@@ -723,7 +726,8 @@ class StorageComponentsSuite extends munit.FunSuite {
       other.rejects.nonEmpty && other.rejects.forall(_.codes == Vector("POLICY_MISMATCH")),
       other.rejects
     )
-    // A configuration with another policy binds the reader to that policy: nothing of er-v1 shows.
+    // A configuration with another policy binds the reader to that policy: nothing of the
+    // configured policy shows.
     val v9 = cfg.copy(entityResolution = cfg.entityResolution.copy(policyVersion = "er-v9"))
     val env9 = new Env(v9)
     assertEquals(env9.c.researcherNameIndex(erRun).map(_.erPolicyVersion), Right("er-v9"))
@@ -733,7 +737,7 @@ class StorageComponentsSuite extends munit.FunSuite {
   test("name index loads are bounded by storageRuntime.load.maxRecords and maxIdsPerList") {
     val env = new Env
     assertEquals(cfg.storageRuntime.loadMaxRecords, 40)
-    val (rs, ds) = erRows("er-v1", 41)
+    val (rs, ds) = erRows(cfg.entityResolution.policyVersion, 41)
     assert(env.c
       .loadResearcherNameIndex(
         erRun,
@@ -744,7 +748,7 @@ class StorageComponentsSuite extends munit.FunSuite {
         10
       )
       .left.exists(_.isInstanceOf[StorageError.LimitExceeded]))
-    val (rs40, ds40) = erRows("er-v1", 40)
+    val (rs40, ds40) = erRows(cfg.entityResolution.policyVersion, 40)
     assert(env.c
       .loadResearcherNameIndex(
         erRun,

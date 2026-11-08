@@ -31,7 +31,7 @@ class ServicesRuntimeConfigSuite extends munit.FunSuite {
     ServiceInstanceConfig(port, threads, queue, conc, depQ, timeout, Breaker, 2000, 5000)
 
   private val Expected = ServicesRuntimeConfig(
-    binding = ServicesBindingConfig(GraphRun, ErRun, "collaboration-metrics-v1"),
+    binding = ServicesBindingConfig(GraphRun, ErRun, "graph-metrics-v1"),
     tables = ServicesTablesConfig("dummy-query-job", "dummy-idempotency"),
     auth = ServicesAuthConfig("SCHOLARCHAIN_API_KEYS_DOCUMENT"),
     metricsEnabled = true,

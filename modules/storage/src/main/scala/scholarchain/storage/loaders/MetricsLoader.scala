@@ -9,8 +9,9 @@ import scholarchain.core.ids.{
   RunId,
   VersionLabel
 }
-import scholarchain.core.json.CoreJson
+import scholarchain.core.json.{CodecError, CoreJson}
 import scholarchain.core.model.{CollaborationMetric, ResearcherMetrics, TimeWindow}
+import scholarchain.core.validation.ViolationCode
 import scholarchain.storage.common.{RejectCode, RejectedRecord, Retrier, StorageError}
 import scholarchain.storage.dynamodb.AttrValue.S
 import scholarchain.storage.dynamodb.{
@@ -68,7 +69,11 @@ object MetricKeys {
 
   def rankSk(rank: Int): String = f"$rank%06d"
 
-  /** The metric value used for ranking; None when the metric is not defined for the row. */
+  /**
+   * The metric value used for ranking; None when the metric is not defined for the row. Whether the
+   * value is exact is [[valueComplete]]: a value of an incomplete measure is a lower bound or a
+   * value on the graph without the unexpanded team works, never an exact one.
+   */
   def value(m: ResearcherMetrics, metric: CollaborationMetric): Option[Double] = metric match {
     case CollaborationMetric.PublicationCount => Some(m.publicationCount.toDouble)
     case CollaborationMetric.DistinctCoauthorCount => Some(m.distinctCoauthorCount.toDouble)
@@ -79,6 +84,22 @@ object MetricKeys {
     case CollaborationMetric.WeightedDegree => Some(m.weightedDegree)
     case CollaborationMetric.BridgeScore => m.bridgeScore
     case CollaborationMetric.Coreness => m.coreness.map(_.toDouble)
+  }
+
+  /**
+   * The `core` consumer rule of `researcher-metrics-v2` for one metric of one record: the team
+   * measures (publication count, total coauthor occurrences, average and maximum coauthors) are
+   * always exact; `distinctCoauthorCount` and `weightedDegree` are exact only when
+   * `degreeMeasuresComplete`; `bridgeScore` and `coreness` only when `structuralMeasuresComplete`.
+   */
+  def valueComplete(m: ResearcherMetrics, metric: CollaborationMetric): Boolean = metric match {
+    case CollaborationMetric.PublicationCount | CollaborationMetric.TotalCoauthorOccurrences |
+        CollaborationMetric.AverageCoauthorsPerPaper |
+        CollaborationMetric.MaximumCoauthorsOnOnePaper => true
+    case CollaborationMetric.DistinctCoauthorCount | CollaborationMetric.WeightedDegree =>
+      m.degreeMeasuresComplete
+    case CollaborationMetric.BridgeScore | CollaborationMetric.Coreness =>
+      m.structuralMeasuresComplete
   }
 }
 
@@ -92,15 +113,31 @@ final case class MetricsLoadReport(
 )
 
 /**
- * One rank of an exact top-k ranking. `metricRecordId` is the `core` MetricRecordId of the cited
- * metric record (`ResearcherMetrics.metricRecordId`), the `referenceId` of METRIC_RECORD evidence.
+ * One rank of a top-k ranking. `metricRecordId` is the `core` MetricRecordId of the cited metric
+ * record (`ResearcherMetrics.metricRecordId`), the `referenceId` of METRIC_RECORD evidence.
+ *
+ * Completeness (`researcher-metrics-v2`, see [[MetricKeys.valueComplete]]):
+ *   - `valueComplete`: this researcher's value is exact. When false it is the value on the graph
+ *     without the unexpanded team works (a lower bound for the degree measures), and the metric
+ *     record lists the left-out works.
+ *   - `rankingIncompleteValues`: how many ranked records of the whole (graph run, window, metric
+ *     version) had an incomplete value of this metric when the ranking was built, not only the ones
+ *     in the top k. When it is above 0 the order itself is not exact: a researcher with an
+ *     incomplete value may belong higher, including one outside the top k. Rows are kept and
+ *     marked, never dropped.
  */
 final case class RankedResearcher(
     rank: Int,
     researcherId: String,
     value: Double,
-    metricRecordId: String
-)
+    metricRecordId: String,
+    valueComplete: Boolean,
+    rankingIncompleteValues: Int
+) {
+
+  /** Every ranked value of the ranking was exact, so ranks and order are exact. */
+  def rankingComplete: Boolean = rankingIncompleteValues == 0
+}
 
 /**
  * Loads Spark `researcher-metrics` rows into ResearcherMetricCache:
@@ -111,6 +148,12 @@ final case class RankedResearcher(
  *     positions 1..N, and ties remain visible through equal values.
  * Only researchers with a metric row are written: a coauthor-edge endpoint without an in-window
  * publication gets no synthesized item (Spark's window-graph exclusion rule).
+ *
+ * Completeness: the metric item keeps the whole `researcher-metrics-v2` record (with the six
+ * completeness fields) in `metricsJson`, and also the two flags as the attributes
+ * `degreeMeasuresComplete` and `structuralMeasuresComplete`, which the reader checks against the
+ * record. Rank items carry `valueComplete` and `rankingIncompleteValues` (see
+ * [[RankedResearcher]]); incomplete rows are ranked by their stored value and marked.
  */
 final class MetricsLoader(store: DynamoStore, retrier: Retrier) {
   val Target = "dynamodb-researcher-metrics"
@@ -230,31 +273,42 @@ final class MetricsLoader(store: DynamoStore, retrier: Retrier) {
         "graphRunId" -> S(graphRunId),
         "graphPolicyVersion" -> S(mr.graphPolicyVersion),
         "metricsJson" -> S(json),
+        MetricsLoader.DegreeCompleteAttr -> AttrValue.Bool(m.degreeMeasuresComplete),
+        MetricsLoader.StructuralCompleteAttr -> AttrValue.Bool(m.structuralMeasuresComplete),
         ImmutableWrites.ContentHashAttr -> S(ContentHash.ofText(json))
       ) ++ mr.communitySize.map(s => "communitySize" -> AttrValue.n(s))
     }
   }
 
-  /** Exact ranking of one metric over the accepted rows of one window and metric version. */
+  /**
+   * Ranking of one metric over the accepted rows of one window and metric version, by stored value.
+   * Each rank says whether its value is exact, and every rank carries the number of ranked rows (of
+   * all rows, not only the top `depth`) whose value is incomplete.
+   */
   def rank(
       rows: Vector[ResearcherMetrics],
       metric: CollaborationMetric,
       depth: Int
-  ): Vector[RankedResearcher] =
-    rows
+  ): Vector[RankedResearcher] = {
+    val ranked = rows
       .flatMap(m =>
         for {
           v <- MetricKeys.value(m, metric)
           recordId <- m.metricRecordId.toOption
-        } yield (m.researcherId, v, recordId)
+        } yield (m.researcherId, v, recordId, MetricKeys.valueComplete(m, metric))
       )
-      .sortBy { case (id, v, _) => (-v, id) }(Ordering.Tuple2(
+    val incomplete = ranked.count(!_._4)
+    ranked
+      .sortBy { case (id, v, _, _) => (-v, id) }(Ordering.Tuple2(
         Ordering.Double.TotalOrdering,
         IdOrdering
       ))
       .take(depth)
       .zipWithIndex
-      .map { case ((id, v, recordId), i) => RankedResearcher(i + 1, id, v, recordId) }
+      .map { case ((id, v, recordId, complete), i) =>
+        RankedResearcher(i + 1, id, v, recordId, complete, incomplete)
+      }
+  }
 
   private def writeAll(
       graphRunId: String,
@@ -307,7 +361,8 @@ final class MetricsLoader(store: DynamoStore, retrier: Retrier) {
       } yield {
         val skOfMetric = MetricKeys.metricSk(w, mv, graphRunId)
         val payload =
-          s"${metric.wire}|${r.rank}|${r.researcherId}|${r.value}|$skOfMetric|${r.metricRecordId}"
+          s"${metric.wire}|${r.rank}|${r.researcherId}|${r.value}|$skOfMetric|${r.metricRecordId}" +
+            s"|${r.valueComplete}|${r.rankingIncompleteValues}"
         AttrValue.num(r.value).left.map(StorageError.Invalid(_)).map { num =>
           Map(
             "pk" -> S(MetricKeys.rankingPk(graphRunId, w, mv, metric)),
@@ -316,6 +371,8 @@ final class MetricsLoader(store: DynamoStore, retrier: Retrier) {
             "value" -> num,
             "metricItemSk" -> S(skOfMetric),
             "metricRecordId" -> S(r.metricRecordId),
+            MetricsLoader.ValueCompleteAttr -> AttrValue.Bool(r.valueComplete),
+            MetricsLoader.RankingIncompleteAttr -> AttrValue.n(r.rankingIncompleteValues),
             ImmutableWrites.ContentHashAttr -> S(ContentHash.ofText(payload))
           )
         }
@@ -332,24 +389,55 @@ final class MetricsLoader(store: DynamoStore, retrier: Retrier) {
   }
 }
 
+object MetricsLoader {
+
+  /** Metric item attributes: the record's completeness flags (checked against `metricsJson`). */
+  val DegreeCompleteAttr = "degreeMeasuresComplete"
+  val StructuralCompleteAttr = "structuralMeasuresComplete"
+
+  /** Rank item attributes (see [[RankedResearcher]]). */
+  val ValueCompleteAttr = "valueComplete"
+  val RankingIncompleteAttr = "rankingIncompleteValues"
+}
+
 /**
  * One page of a researcher's metric windows (RM2). `next` is the opaque continuation: pass it back
- * as `after` to read the following page; None when the run has no more windows.
+ * as `after` to read the following page; None when the run has no more windows. Every record keeps
+ * its completeness fields (`degreeMeasuresComplete`, `structuralMeasuresComplete`, the unexpanded
+ * team works); apply [[MetricKeys.valueComplete]] before presenting a value as exact.
  */
-final case class MetricWindowPage(metrics: Vector[ResearcherMetrics], next: Option[String])
+final case class MetricWindowPage(metrics: Vector[ResearcherMetrics], next: Option[String]) {
+
+  /** The windows whose degree or structural measures are incomplete, in page order. */
+  def incompleteWindows: Vector[TimeWindow] =
+    metrics.filter(m => !m.degreeMeasuresComplete || !m.structuralMeasuresComplete).map(m =>
+      TimeWindow(m.windowStartYear, m.windowEndYear)
+    )
+}
 
 /**
  * One stored metric item with its export-only columns: the `core` record, the size of its community
  * (Spark's `communitySize`; set exactly when `metrics.communityId` is), the graph policy version of
  * the graph run, and the item's `metricRecordId` (the `referenceId` of METRIC_RECORD evidence). The
  * graph run is `metrics.provenance.runId`.
+ *
+ * The completeness fields travel inside `metrics` (`researcher-metrics-v2`); the accessors below
+ * restate the `core` consumer rule. `communitySize` is a structural measure: exact only when
+ * `structuralMeasuresComplete`.
  */
 final case class StoredResearcherMetrics(
     metrics: ResearcherMetrics,
     communitySize: Option[Long],
     graphPolicyVersion: String,
     metricRecordId: String
-)
+) {
+  def degreeMeasuresComplete: Boolean = metrics.degreeMeasuresComplete
+  def structuralMeasuresComplete: Boolean = metrics.structuralMeasuresComplete
+
+  /** Whether `metric` of this record is exact ([[MetricKeys.valueComplete]]). */
+  def valueComplete(metric: CollaborationMetric): Boolean =
+    MetricKeys.valueComplete(metrics, metric)
+}
 
 /** Runtime reads of ResearcherMetricCache (point lookup, windows of one run, top-k ranking). */
 final class MetricsReader(store: DynamoStore, retrier: Retrier, maxK: Int) {
@@ -357,8 +445,11 @@ final class MetricsReader(store: DynamoStore, retrier: Retrier, maxK: Int) {
   val MaxWindowPage = 100
 
   /**
-   * Verifies one metric item: payload hash, core decoding, the stored metricRecordId, and that the
-   * record is the one its key names (researcher, window, metric version; the run is the key's).
+   * Verifies one metric item: payload hash, core decoding, the stored metricRecordId, the stored
+   * completeness flags, and that the record is the one its key names (researcher, window, metric
+   * version; the run is the key's). A record of a retired schema (for example
+   * `researcher-metrics-v1`, which has no completeness fields) is CORRUPT with
+   * UNSUPPORTED_SCHEMA_VERSION; it is never returned as a complete metric.
    */
   private def decodeMetricItem(
       it: Item.Item,
@@ -371,13 +462,23 @@ final class MetricsReader(store: DynamoStore, retrier: Retrier, maxK: Int) {
         if (Item.str(it, ImmutableWrites.ContentHashAttr).contains(ContentHash.ofText(json)))
           Right(())
         else Left(StorageError.Corrupt("metric item hash mismatch"))
-      m <- CoreJson.decode[ResearcherMetrics](json).left.map(e =>
-        StorageError.Corrupt(e.violations.map(_.code).mkString(","))
-      )
+      m <- CoreJson.decode[ResearcherMetrics](json).left.map(decodeError)
       expected <- m.metricRecordId.left.map(StorageError.Corrupt(_))
       _ <-
         if (Item.str(it, "metricRecordId").contains(expected)) Right(())
         else Left(StorageError.Corrupt("metric item metricRecordId differs from its record"))
+      _ <-
+        if (
+          it.get(MetricsLoader.DegreeCompleteAttr).contains(
+            AttrValue.Bool(m.degreeMeasuresComplete)
+          ) &&
+          it.get(MetricsLoader.StructuralCompleteAttr).contains(
+            AttrValue.Bool(m.structuralMeasuresComplete)
+          )
+        ) Right(())
+        else Left(StorageError.Corrupt(
+          "metric item completeness attributes missing or different from its record"
+        ))
       _ <- {
         val sk = MetricKeys.metricSk(
           TimeWindow(m.windowStartYear, m.windowEndYear),
@@ -392,6 +493,17 @@ final class MetricsReader(store: DynamoStore, retrier: Retrier, maxK: Int) {
           s"does not hold the record its key names"))
       }
     } yield m
+
+  private def decodeError(e: CodecError): StorageError = {
+    val codes = e.violations.map(_.code).distinct
+    if (codes.contains(ViolationCode.UnsupportedSchemaVersion))
+      StorageError.Corrupt(
+        s"${ViolationCode.UnsupportedSchemaVersion}: metric item holds a record of an unsupported " +
+          s"schema (supported: ${ResearcherMetrics.SupportedSchemaVersions.toVector.sorted
+              .mkString(",")}); reload it from a ${ResearcherMetrics.SchemaVersion} graph run"
+      )
+    else StorageError.Corrupt(codes.mkString(","))
+  }
 
   private def metricItem(
       researcherId: String,
@@ -521,6 +633,11 @@ final class MetricsReader(store: DynamoStore, retrier: Retrier, maxK: Int) {
         }
   }
 
+  /**
+   * RM3: the top `k` ranks of one metric. Each rank carries `valueComplete` and
+   * `rankingIncompleteValues` ([[RankedResearcher]]); a rank item without them, or with
+   * `valueComplete = false` and a count of 0, is CORRUPT.
+   */
   def topK(
       graphRunId: String,
       w: TimeWindow,
@@ -553,8 +670,16 @@ final class MetricsReader(store: DynamoStore, retrier: Retrier, maxK: Int) {
               id <- Item.str(it, "researcherId")
               v <- it.get("value").collect { case AttrValue.N(x) => x.toDouble }
               recordId <- Item.str(it, "metricRecordId").filter(MetricRecordId.isValid)
-            } yield RankedResearcher(r, id, v, recordId)).toRight(
-              StorageError.Corrupt("ranking item lacks rank, researcher, value or metricRecordId")
+              complete <- it.get(MetricsLoader.ValueCompleteAttr).collect {
+                case AttrValue.Bool(b) => b
+              }
+              incomplete <- Item.long(it, MetricsLoader.RankingIncompleteAttr)
+                .filter(n => n >= 0 && n <= Int.MaxValue && (complete || n >= 1))
+            } yield RankedResearcher(r, id, v, recordId, complete, incomplete.toInt)).toRight(
+              StorageError.Corrupt(
+                "ranking item lacks rank, researcher, value, metricRecordId or a consistent " +
+                  "valueComplete and rankingIncompleteValues"
+              )
             )
           }
           ranks.collectFirst { case Left(e) => e }.toLeft(ranks.collect { case Right(r) => r })

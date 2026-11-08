@@ -400,7 +400,13 @@ class NumberBindingSuite extends munit.FunSuite {
     Vector("one", "a single").foreach { w =>
       val t = s"Alice Marlowe and Bruno Okafor share $w joint publication in 2015-2026."
       assertEquals(verify(c(t, Vector(edgeAB), edgeNull)).status, Unsupported, s"$w, null value")
-      assertEquals(verify(c(t, Vector(edgeAB), edgeOne)).status, Verified, s"$w, value 1")
+      // An exact joint count cites the endpoint record that shows it exact (R2-2).
+      assertEquals(verify(c(t, Vector(edgeAB), edgeOne)).status, PartiallySupported, s"$w, 1")
+      assertEquals(
+        verify(c(t, Vector(edgeAB, brunoMetric), edgeOne)).status,
+        Verified,
+        s"$w, value 1"
+      )
     }
     assertEquals(
       verify(c(

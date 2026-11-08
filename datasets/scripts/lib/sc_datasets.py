@@ -19,6 +19,8 @@ Commands (see `--help` of each):
   json-clean            normalize API JSON into JSON Lines (drops copyright-sensitive abstracts)
   openalex-summary      print per-entity record counts and byte sizes from an OpenAlex manifest
   openalex-smallest     list the smallest complete part files of an entity from a manifest
+  openalex-full-plan    list exactly the manifest objects (key, size) that --full may transfer
+  aws-object-meta       read an `aws s3api head-object|get-object` JSON response from stdin
   figshare-files        print name/size/md5/url for every file of a figshare article JSON
   sidecar               write the provenance sidecar for a sample file
   check-id              validate one identifier against datasets/schemas/identifiers.yaml
@@ -649,6 +651,104 @@ def cmd_openalex_smallest(a) -> int:
     return 0
 
 
+OPENALEX_S3_PREFIX = "s3://openalex/"
+# A relative object path below data/jsonl/<entity>/: '/'-separated segments that each start with an
+# alphanumeric (so no empty, '.' or '..' segment and no leading '/'), using only [A-Za-z0-9._=-].
+_OA_REL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._=-]*(/[A-Za-z0-9][A-Za-z0-9._=-]*)*$")
+
+
+def _int_field(v) -> int | None:
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else None
+
+
+def openalex_full_plan(manifest: dict, entities: list[str]) -> list[tuple[str, str, str, int]]:
+    """Return (entity, s3 key, relative path, content_length) for every manifest-listed part file of
+    the selected entities. Raises ValueError (fail closed) on an unknown entity, a URL outside
+    s3://openalex/data/jsonl/<entity>/, an unsafe relative path, a duplicate key, a missing or
+    non-integer size, or per-file sizes that do not sum to the entity's content_length."""
+    by_name = {}
+    for e in manifest.get("entities") or []:
+        if isinstance(e, dict) and isinstance(e.get("entity"), str):
+            by_name[e["entity"]] = e
+    want: list[str] = []
+    for name in entities:
+        name = name.strip()
+        if not name:
+            raise ValueError("empty entity name in --entities")
+        if name not in want:
+            want.append(name)
+    if not want:
+        raise ValueError("no entities selected")
+    plan: list[tuple[str, str, str, int]] = []
+    seen: set[str] = set()
+    for name in want:
+        ent = by_name.get(name)
+        if ent is None:
+            raise ValueError(f"entity {name!r} is not in the snapshot manifest")
+        declared = _int_field(ent.get("content_length"))
+        if declared is None:
+            raise ValueError(f"entity {name}: content_length missing or not a non-negative integer")
+        files = ent.get("files")
+        if not isinstance(files, list) or not files:
+            raise ValueError(f"entity {name}: no files listed")
+        prefix = f"{OPENALEX_S3_PREFIX}data/jsonl/{name}/"
+        total = 0
+        for f in files:
+            url = f.get("url") if isinstance(f, dict) else None
+            meta = f.get("meta") if isinstance(f, dict) else None
+            size = _int_field(meta.get("content_length")) if isinstance(meta, dict) else None
+            if not isinstance(url, str) or not url.startswith(prefix):
+                raise ValueError(f"entity {name}: file URL {url!r} is outside {prefix}")
+            rel = url[len(prefix):]
+            if not _OA_REL_RE.match(rel):
+                raise ValueError(f"entity {name}: unsafe object path {rel!r}")
+            if size is None:
+                raise ValueError(f"entity {name}: {url} has no non-negative integer meta.content_length")
+            key = url[len(OPENALEX_S3_PREFIX):]
+            if key in seen:
+                raise ValueError(f"duplicate object in manifest: {url}")
+            seen.add(key)
+            plan.append((name, key, rel, size))
+            total += size
+        if total != declared:
+            raise ValueError(f"entity {name}: listed file sizes sum to {total}, entity content_length is {declared}")
+    return plan
+
+
+def cmd_openalex_full_plan(a) -> int:
+    m = json.loads(Path(a.manifest).read_text(encoding="utf-8"))
+    try:
+        plan = openalex_full_plan(m, a.entities.split(","))
+    except ValueError as exc:
+        print(f"openalex-full-plan: refused: {exc}", file=sys.stderr)
+        return 1
+    with open(a.out, "w", encoding="utf-8") as fh:
+        for row in plan:
+            fh.write("\t".join(str(x) for x in row) + "\n")
+    print(sum(r[3] for r in plan))
+    return 0
+
+
+def cmd_aws_object_meta(a) -> int:
+    """Print ContentLength<TAB>ETag<TAB>ContentRange ('-' when absent) from an s3api JSON response."""
+    try:
+        d = json.load(sys.stdin)
+    except ValueError as exc:
+        print(f"aws-object-meta: unparsable response: {exc}", file=sys.stderr)
+        return 1
+    n = _int_field(d.get("ContentLength")) if isinstance(d, dict) else None
+    etag = d.get("ETag") if isinstance(d, dict) else None
+    rng = d.get("ContentRange", "-") if isinstance(d, dict) else "-"
+    if n is None or not isinstance(etag, str) or not re.fullmatch(r'"?[A-Za-z0-9-]+"?', etag):
+        print("aws-object-meta: response lacks an integer ContentLength or a plain ETag", file=sys.stderr)
+        return 1
+    if not isinstance(rng, str) or not (rng == "-" or re.fullmatch(r"bytes \d+-\d+/\d+", rng)):
+        print("aws-object-meta: malformed ContentRange", file=sys.stderr)
+        return 1
+    print(f"{n}\t{etag}\t{rng}")
+    return 0
+
+
 def cmd_figshare_files(a) -> int:
     d = json.loads(Path(a.json).read_text(encoding="utf-8"))
     print(f"# {d.get('title')} | published {d.get('published_date')} | license {d.get('license', {}).get('name')} | doi {d.get('doi')}")
@@ -1166,6 +1266,15 @@ def main(argv=None) -> int:
     p.add_argument("--n", type=int, default=2)
     p.add_argument("--max-bytes", type=int, default=262144)
     p.set_defaults(fn=cmd_openalex_smallest)
+
+    p = sp.add_parser("openalex-full-plan")
+    p.add_argument("--manifest", required=True)
+    p.add_argument("--entities", required=True)
+    p.add_argument("--out", required=True)
+    p.set_defaults(fn=cmd_openalex_full_plan)
+
+    p = sp.add_parser("aws-object-meta")
+    p.set_defaults(fn=cmd_aws_object_meta)
 
     p = sp.add_parser("figshare-files")
     p.add_argument("--json", required=True)

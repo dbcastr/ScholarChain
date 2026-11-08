@@ -36,6 +36,19 @@ object ServiceFixtures {
   val RunId: String = "run-" + "a1" * 32
   val GraphPolicy = "coauthor-graph-v1"
   val MetricVersion = "researcher-metrics-v1"
+
+  /**
+   * Version labels of the records the fake engine ([[FakeEngine]], [[Stores.persist]]) writes. They
+   * name the fake, never one of rag's identifiers: services passes recorded labels through verbatim
+   * and asserts nothing about their values, so the frozen wire examples stay byte-stable when rag
+   * moves a prompt or stage version. rag's live versions are asserted only where rag's real
+   * workflow runs (EndToEndSuite), against rag's own constants.
+   */
+  val PlannerVersion = "fake-planner-v1"
+  val BuilderVersion = "fake-evidence-builder-v1"
+  val PromptVersions: Vector[String] = Vector("fake-synthesis-prompt-v1")
+  val StageVersions: Vector[String] =
+    Vector("fake-workflow-v1", PlannerVersion, "fake-claim-verifier-v1")
   val Window: TimeWindow = TimeWindow(2015, 2026)
   val Ada: String = ResearcherId.fromOrcid("0000-0002-1825-0097").get
   val Bo: String = ResearcherId.fromOrcid("0000-0002-1694-233X").get
@@ -73,7 +86,7 @@ object ServiceFixtures {
     Some(Window),
     Some(1.0),
     None,
-    prov("spark.metrics", "researcher-metrics-v1", MetricRef)
+    prov("spark.metrics", MetricVersion, MetricRef)
   )
 
   val EdgeItem: EvidenceItem = EvidenceItem(
@@ -115,7 +128,7 @@ object ServiceFixtures {
       EvidenceBundleId.of(queryId, ids).toOption.get,
       queryId,
       RunId,
-      "evidence-builder-v1",
+      BuilderVersion,
       Vector(Ada),
       Vector(MetricItem, EdgeItem),
       Vector(ProfileItem)
@@ -125,7 +138,7 @@ object ServiceFixtures {
   def planFor(queryId: String, question: String): QueryPlan = QueryPlan(
     QueryPlan.SchemaVersion,
     queryId,
-    "query-planner-v1",
+    PlannerVersion,
     ContentHash.ofText(question),
     None,
     None,
@@ -142,7 +155,6 @@ object ServiceFixtures {
     3
   )
 
-  val PromptVersions: Vector[String] = Vector("answer-synthesis-v1")
   val ModelId = "fake-synthesis-v1"
 
   def answerFor(queryId: String): AnswerResponse = {
@@ -174,7 +186,7 @@ object ServiceFixtures {
       b.evidenceIds,
       AnswerProvenance(
         RunId,
-        "query-planner-v1",
+        PlannerVersion,
         PromptVersions,
         Vector(ModelId),
         AnswerPolicy.answerHash(queryId, false, summary, claims, b.bundleId, b.evidenceIds)
@@ -196,7 +208,7 @@ object ServiceFixtures {
       queryId,
       Some(principal),
       ContentHash.ofText(question),
-      "query-planner-v1",
+      PlannerVersion,
       Vector(QueryOperation.DirectCoauthors),
       Vector(Ada),
       Vector(IdentityOutcome("Ada", IdentityOutcomeStatus.Resolved, Some(Ada))),
@@ -214,7 +226,7 @@ object ServiceFixtures {
         "answer-response-v1",
         QueryAuditRecord.SchemaVersion
       ),
-      Vector("collaboration-workflow-v1", "query-planner-v1", "claim-verification-v1"),
+      StageVersions,
       Vector(ModelId),
       attempts,
       Some(900L),

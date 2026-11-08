@@ -8,25 +8,28 @@ import scholarchain.core.model.{
 import upickle.default.writeJs
 
 /**
- * The answer policy (`answer-policy-v1`): how verified claims become the final answer.
+ * The answer policy (`answer-policy-v2`): how verified claims become the final answer.
  *   - VERIFIED claims are kept as written, without a label.
- *   - PARTIALLY_SUPPORTED claims are kept and labelled with what is missing.
+ *   - PARTIALLY_SUPPORTED claims are kept and labelled with what is missing; a lower-bound or
+ *     inexact measure (the verifier's `metric-completeness-v1` rule) is labelled with the omission
+ *     and its left-out works, so it is never shown as an exact value.
  *   - CONFLICTING and UNSUPPORTED claims are kept only as explicitly labelled statements (with only
  *     their valid evidence IDs) and are never used in the summary.
  *   - The summary is always built deterministically: the texts of the VERIFIED claims, then, marked
  *     as partially supported, the texts of the PARTIALLY_SUPPORTED claims (each passed every text
  *     check of the verifier). The model's own `summary` and `missingEvidence` texts are never
  *     shown: they are unverified model output, so text injected there cannot reach the answer.
- *   - Planner notes, the metric glossary (`metric-glossary-v1`, when the plan ranks or compares
- *     measures) and the deterministic missing-evidence notes of the workflow (stage issues) are
- *     appended.
+ *   - The deterministic missing-evidence notes of the workflow (stage issues, completeness gaps
+ *     first), planner notes and the metric glossary (`metric-glossary-v2`, when the plan ranks or
+ *     compares measures, or when a claim states a lower-bound or inexact measure) are appended in
+ *     that order, so the summary bound cuts the glossary before any gap.
  *   - An answer with no VERIFIED or PARTIALLY_SUPPORTED claim, or where the model abstained,
  *     abstains.
  * The answer hash (`answer-hash-v1`) is the SHA-256 of the compact JSON of `[queryId, abstained,
  * summary, claims, evidenceBundleId, evidenceIds]`.
  */
 object AnswerPolicy {
-  val Version = "answer-policy-v1"
+  val Version = "answer-policy-v2"
   val MaxSummaryChars = 4000
 
   def answerHash(
@@ -108,9 +111,14 @@ object AnswerPolicy {
     if (labelled > 0)
       notes +=
         s"$labelled statement(s) could not be verified against the evidence and are labelled."
-    notes ++= pq.notes.map(n => s"Note: $n.")
-    if (glossaryRelevant(pq.plan.operations.toSet)) notes += Prompts.MetricGlossary.text
+    // The deterministic gap notes come before the planner notes and the glossary, so the summary
+    // bound never cuts a gap (an omission or a lower bound) in favour of the glossary.
     extraNotes.distinct.take(8).foreach(m => notes += s"Missing evidence: $m")
+    notes ++= pq.notes.map(n => s"Note: $n.")
+    if (
+      glossaryRelevant(pq.plan.operations.toSet) ||
+      verdicts.exists(v => v.checks.exists(_.incomplete))
+    ) notes += Prompts.MetricGlossary.text
     val summary = (head +: notes.result()).mkString(" ").take(MaxSummaryChars)
     finish(
       queryId,

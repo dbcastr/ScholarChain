@@ -453,6 +453,161 @@ class ValidationSuite extends munit.FunSuite {
     assertEquals(codes(isolated), Vector.empty)
   }
 
+  private def metricViolations(m: ResearcherMetrics): Vector[(String, String)] =
+    Validator.validate(m).map(v => v.path -> v.code)
+
+  test("researcher-metrics-v2: complete, MEMBER and COMPONENT examples are valid") {
+    assertEquals(ResearcherMetrics.SchemaVersion, "researcher-metrics-v2")
+    assertEquals(codes(Metrics), Vector.empty)
+    assertEquals(codes(IncompleteMetrics), Vector.empty)
+    assertEquals(codes(ComponentIncompleteMetrics), Vector.empty)
+    // An unexpanded work whose other members are unresolved omits no coauthor: degree complete.
+    val soloOnOversize = Metrics.copy(
+      unexpandedTeamWorkCount = 1,
+      unexpandedTeamWorkIds = Vector(WorkId2),
+      pairExpansionLimit = Some(100)
+    )
+    assertEquals(codes(soloOnOversize), Vector.empty)
+    assertEquals(codes(soloOnOversize.copy(structuralMeasuresComplete = false)), Vector.empty)
+    // The work-ID list may be a bounded sample smaller than the count.
+    assertEquals(codes(IncompleteMetrics.copy(unexpandedTeamWorkCount = 3)), Vector.empty)
+    // Not a rule: weightedDegree + omitted occurrences may differ from totalCoauthorOccurrences.
+    assertEquals(codes(IncompleteMetrics.copy(unexpandedCoauthorOccurrences = 50)), Vector.empty)
+  }
+
+  test("researcher-metrics-v2: counts are non-negative and bounded") {
+    assertEquals(
+      metricViolations(Metrics.copy(unexpandedTeamWorkCount = -1)),
+      Vector("unexpandedTeamWorkCount" -> InvalidValue)
+    )
+    assertEquals(
+      metricViolations(
+        IncompleteMetrics.copy(unexpandedCoauthorOccurrences = -1, degreeMeasuresComplete = true)
+      ),
+      Vector(
+        "unexpandedCoauthorOccurrences" -> InvalidValue,
+        "degreeMeasuresComplete" -> Inconsistent
+      )
+    )
+    assertEquals(
+      metricViolations(IncompleteMetrics.copy(unexpandedTeamWorkCount = 5)),
+      Vector("unexpandedTeamWorkCount" -> Inconsistent)
+    )
+    assertEquals(
+      metricViolations(IncompleteMetrics.copy(unexpandedCoauthorOccurrences = 107)),
+      Vector("unexpandedCoauthorOccurrences" -> Inconsistent)
+    )
+  }
+
+  test("researcher-metrics-v2: unexpanded work IDs are valid, canonical, bounded and required") {
+    val two = IncompleteMetrics.copy(
+      unexpandedTeamWorkCount = 2,
+      unexpandedTeamWorkIds = Vector(WorkId1, WorkId2)
+    )
+    assertEquals(codes(two), Vector.empty)
+    assertEquals(
+      metricViolations(two.copy(unexpandedTeamWorkIds = Vector(WorkId2, WorkId1))),
+      Vector("unexpandedTeamWorkIds" -> NonCanonicalOrder)
+    )
+    assertEquals(
+      metricViolations(two.copy(unexpandedTeamWorkIds = Vector(WorkId1, WorkId1))),
+      Vector("unexpandedTeamWorkIds" -> DuplicateValue)
+    )
+    assertEquals(
+      metricViolations(IncompleteMetrics.copy(unexpandedTeamWorkIds = Vector("W2"))),
+      Vector("unexpandedTeamWorkIds[0]" -> MalformedId)
+    )
+    assertEquals(
+      metricViolations(IncompleteMetrics.copy(unexpandedTeamWorkIds = Vector(WorkId1, WorkId2))),
+      Vector("unexpandedTeamWorkIds" -> Inconsistent)
+    )
+    assertEquals(
+      metricViolations(IncompleteMetrics.copy(unexpandedTeamWorkIds = Vector.empty)),
+      Vector("unexpandedTeamWorkIds" -> MissingEvidence)
+    )
+    assertEquals(
+      metricViolations(Metrics.copy(unexpandedTeamWorkIds = Vector(WorkId1))),
+      Vector("unexpandedTeamWorkIds" -> Inconsistent)
+    )
+  }
+
+  test("researcher-metrics-v2: no omitted occurrences without an unexpanded work") {
+    assertEquals(
+      metricViolations(
+        IncompleteMetrics.copy(
+          unexpandedTeamWorkCount = 0,
+          unexpandedTeamWorkIds = Vector.empty,
+          pairExpansionLimit = None
+        )
+      ),
+      Vector("unexpandedCoauthorOccurrences" -> Inconsistent)
+    )
+  }
+
+  test("researcher-metrics-v2: pairExpansionLimit is set exactly when there are unexpanded works") {
+    assertEquals(
+      metricViolations(IncompleteMetrics.copy(pairExpansionLimit = None)),
+      Vector("pairExpansionLimit" -> Inconsistent)
+    )
+    assertEquals(
+      metricViolations(Metrics.copy(pairExpansionLimit = Some(100))),
+      Vector("pairExpansionLimit" -> Inconsistent)
+    )
+    assertEquals(
+      metricViolations(IncompleteMetrics.copy(pairExpansionLimit = Some(0))),
+      Vector("pairExpansionLimit" -> InvalidValue)
+    )
+    assertEquals(codes(IncompleteMetrics.copy(pairExpansionLimit = Some(1))), Vector.empty)
+  }
+
+  test("researcher-metrics-v2: degreeMeasuresComplete equals (omitted occurrences == 0)") {
+    assertEquals(
+      metricViolations(IncompleteMetrics.copy(degreeMeasuresComplete = true)),
+      Vector("degreeMeasuresComplete" -> Inconsistent)
+    )
+    // A complete row may not under-report itself as incomplete either: the flag is exact.
+    assertEquals(
+      metricViolations(Metrics.copy(
+        degreeMeasuresComplete = false,
+        structuralMeasuresComplete = false
+      )),
+      Vector("degreeMeasuresComplete" -> Inconsistent)
+    )
+  }
+
+  test("researcher-metrics-v2: incomplete degree measures imply incomplete structural measures") {
+    assertEquals(
+      metricViolations(IncompleteMetrics.copy(structuralMeasuresComplete = true)),
+      Vector("structuralMeasuresComplete" -> Inconsistent)
+    )
+  }
+
+  test("researcher-metrics-v2: no publications means nothing unexpanded and both flags true") {
+    val isolated = Metrics.copy(
+      publicationCount = 0,
+      distinctCoauthorCount = 0,
+      totalCoauthorOccurrences = 0,
+      averageCoauthorsPerPaper = 0.0,
+      maximumCoauthorsOnOnePaper = 0,
+      maximumTeamWorkIds = Vector.empty,
+      weightedDegree = 0.0
+    )
+    assertEquals(codes(isolated), Vector.empty)
+    assertEquals(
+      metricViolations(isolated.copy(structuralMeasuresComplete = false)),
+      Vector("publicationCount" -> Inconsistent)
+    )
+    assert(
+      metricViolations(
+        isolated.copy(
+          unexpandedTeamWorkCount = 1,
+          unexpandedTeamWorkIds = Vector(WorkId1),
+          pairExpansionLimit = Some(100)
+        )
+      ).contains("publicationCount" -> Inconsistent)
+    )
+  }
+
   test("publication team: size and position order") {
     assertRejects(Team.copy(teamSize = 4), Inconsistent)
     assertRejects(Team.copy(mentionIds = Team.mentionIds.reverse), Inconsistent)

@@ -258,7 +258,7 @@ datasets:
       full_command: "datasets/scripts/fetch-openalex.sh --full --confirm-full-download --entities works,authors,institutions,sources,topics"
       api_key_required: false
       api_key_env_var: "SCHOLARCHAIN_OPENALEX_API_KEY (optional)"
-      access: "Snapshot via aws s3 sync --no-sign-request (no AWS account needed per the download tutorial). API usable without a key; a free key raises the daily budget 10x and is required for cursor paging past the first page."
+      access: "Snapshot via the aws CLI with --no-sign-request (no AWS account needed per the download tutorial; bucket arn:aws:s3:::openalex in us-east-1 per https://registry.opendata.aws/openalex/). fetch-openalex.sh --full does not sync the prefix: it transfers only the part files listed in data/jsonl/manifest.json, each by head-object plus one ranged get-object for at most the missing bytes of its manifest content_length. That bound relies on S3 honouring the Range (the aws CLI has no client-side byte cap); Content-Range and byte count are checked after receipt, and a mismatch deletes that object's partial data and stops the run (objects already downloaded are kept). API usable without a key; a free key raises the daily budget 10x and is required for cursor paging past the first page."
     format:
       record_format: "JSON Lines, one entity per line; partitions entity/updated_date=YYYY-MM-DD/part_NNNN.gz with per-entity manifest.json (url, content_length, record_count). A Parquet copy also exists under data/parquet/."
       compression: "gzip per part file"

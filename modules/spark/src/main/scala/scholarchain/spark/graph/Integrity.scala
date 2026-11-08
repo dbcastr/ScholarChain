@@ -74,6 +74,14 @@ object IntegrityCode {
    */
   val ResearcherWithoutWindowMetrics = "RESEARCHER_WITHOUT_WINDOW_METRICS"
 
+  /**
+   * A work of the Hadoop `oversize-teams` dataset (pairs not expanded) that enters no configured
+   * window: it has no publication year, or its year lies outside every window, or no work or
+   * authorship record of this run carries it. It therefore makes no measure incomplete; the row
+   * keeps it from disappearing silently.
+   */
+  val UnexpandedTeamOutsideWindows = "UNEXPANDED_TEAM_OUTSIDE_WINDOWS"
+
   /** A benchmark pair with no path within the configured depth bound. */
   val PathBeyondDepthBound = "PATH_BEYOND_DEPTH_BOUND"
 

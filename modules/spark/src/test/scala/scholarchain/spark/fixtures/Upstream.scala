@@ -24,6 +24,7 @@ import scholarchain.core.model.{
   WorkRecord
 }
 import scholarchain.core.validation.Validator
+import scholarchain.spark.input.OversizeTeamRecord
 import upickle.default.Writer
 
 /** One synthetic dblp work: its key, year, and the author names in position order. */
@@ -51,6 +52,9 @@ object Upstream {
   val TopicId = "openalex:T10001"
   val InstitutionId = "ror:01abc2345"
   val Snapshots: Vector[SourceSnapshot] = Vector(SourceSnapshot(SourceType.Dblp, DblpSnapshot))
+
+  /** `hadoop.teams.maxPairExpansionTeamSize` of modules/hadoop/config/hadoop-local-bounded.yaml. */
+  val DefaultPairExpansionLimit = 100
 
   def workId(key: String): String = s"dblp:$key"
 
@@ -82,6 +86,7 @@ object Upstream {
       teams: Vector[PublicationTeam],
       authorships: Vector[AuthorshipRecord],
       pairs: Vector[CoauthorPairCandidate],
+      oversizeTeams: Vector[OversizeTeamRecord],
       venues: Vector[Venue],
       institutions: Vector[Institution],
       topics: Vector[Topic],
@@ -110,6 +115,11 @@ object Upstream {
    *   their pair candidates still exist, so a researcher whose every mention sits on such a work is
    *   canonical and resolved yet has no resolved publication in any window: exactly the case that
    *   must be reported instead of silently disappearing from `researcher-metrics`.
+   * @param pairExpansionLimit
+   *   the Hadoop `hadoop.teams.maxPairExpansionTeamSize` (100 in
+   *   `modules/hadoop/config/hadoop-local-bounded.yaml`): exactly as `TeamJob` does, a work with
+   *   more authors gets its team and authorships but no pair candidates, and one `oversize-teams`
+   *   record instead
    */
   def build(
       specs: Vector[WorkSpec],
@@ -118,7 +128,8 @@ object Upstream {
       knownTopicIds: Vector[String] = Vector(TopicId),
       fixture: String = "collaboration-v1",
       acceptedWorkLinks: Vector[(String, String)] = Vector.empty,
-      worksWithoutAuthorships: Set[String] = Set.empty
+      worksWithoutAuthorships: Set[String] = Set.empty,
+      pairExpansionLimit: Int = DefaultPairExpansionLimit
   ): Built = {
     val hadoopManifest = RunManifest
       .create(
@@ -232,9 +243,25 @@ object Upstream {
         }
     }
 
+    val oversizeTeams = specs.filter(_.authors.size > pairExpansionLimit).map { spec =>
+      val n = spec.authors.size
+      OversizeTeamRecord(
+        OversizeTeamRecord.SchemaVersion,
+        workId(spec.key),
+        SourceType.Dblp,
+        spec.key,
+        spec.year,
+        n,
+        pairExpansionLimit,
+        n.toLong * (n.toLong - 1L) / 2L,
+        OversizeTeamRecord.PairsNotExpanded,
+        provenance(spec.key, hadoopRunId, "hadoop.teams", "teams-v1")
+      )
+    }
+
     val pairs = specs.flatMap { spec =>
       val ids = spec.authors.indices.toVector.map(i => (mentionId(spec.key, i + 1), i + 1))
-      if (ids.size < 2) Vector.empty
+      if (ids.size < 2 || ids.size > pairExpansionLimit) Vector.empty
       else
         ids
           .combinations(2)
@@ -336,6 +363,7 @@ object Upstream {
       teams,
       authorships,
       pairs,
+      oversizeTeams,
       venues,
       institutions,
       topics,
@@ -448,10 +476,20 @@ object Upstream {
         "teams/pairs",
         CoauthorPairCandidate.SchemaVersion,
         b.pairs.map(encode(_))
+      ),
+      (
+        "oversize-teams",
+        "teams/oversize-teams",
+        OversizeTeamRecord.SchemaVersion,
+        b.oversizeTeams.map(encode(_))
       )
     )
-    datasets.foreach { case (_, path, _, lines) =>
-      writeLines(runDir.resolve(path).resolve("part-r-00000"), lines)
+    // Hadoop lists the part files it finds, and a named output with no record writes no file: the
+    // normal case for oversize-teams.
+    def filesOf(name: String, lines: Vector[String]): Vector[String] =
+      if (name == "oversize-teams" && lines.isEmpty) Vector.empty else Vector("part-r-00000")
+    datasets.foreach { case (name, path, _, lines) =>
+      filesOf(name, lines).foreach(f => writeLines(runDir.resolve(path).resolve(f), lines))
     }
     val manifest = ujson.Obj(
       "schemaVersion" -> "graph-export-manifest-v1",
@@ -459,14 +497,14 @@ object Upstream {
       "partitionPolicy" -> "partition-sha256-v1",
       "partitionKeySyntax" -> "partition-key-template-v1",
       "format" -> "JSON Lines (UTF-8), one record per line, files part-r-NNNNN",
-      "datasets" -> ujson.Arr.from(datasets.map { case (name, path, schema, _) =>
+      "datasets" -> ujson.Arr.from(datasets.map { case (name, path, schema, lines) =>
         ujson.Obj(
           "name" -> name,
           "path" -> path,
           "schemaVersion" -> schema,
           "partitionKey" -> "{workId}",
           "reducers" -> 1,
-          "files" -> ujson.Arr(ujson.Str("part-r-00000"))
+          "files" -> ujson.Arr.from(filesOf(name, lines).map(ujson.Str(_)))
         )
       })
     )

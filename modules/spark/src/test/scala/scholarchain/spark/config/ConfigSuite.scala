@@ -27,7 +27,7 @@ class ConfigSuite extends munit.FunSuite {
     assert(cfg.configHash.startsWith("sha256:"))
     assertEquals(cfg.graph.policyVersion, "coauthor-graph-v2")
     assertEquals(cfg.spark.metricVersion, "graph-metrics-v1")
-    assertEquals(cfg.spark.summaryVersion, "graph-summary-v1")
+    assertEquals(cfg.spark.summaryVersion, "graph-summary-v2")
     assertEquals(
       cfg.windows.map(w => s"${w.startYear}-${w.endYear}"),
       Vector("1936-2026", "2003-2014", "2015-2026"),

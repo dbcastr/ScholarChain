@@ -4,7 +4,7 @@ import scholarchain.spark.analytics.PathEvidence
 import scholarchain.spark.graph.WorkIdentityRow
 
 /**
- * Contracts of the nine exported datasets that have no `core` record.
+ * Contracts of the ten exported datasets that have no `core` record.
  *
  * Each test states a row that must be refused and names the invariant it breaks, so the checks are
  * relational rather than null checks: a sample larger than the component it was drawn from, a
@@ -418,6 +418,97 @@ class RowContractSuite extends munit.FunSuite {
     assert(
       problems(RowContracts.workIdentity(stage, "work-identity-v2", workLink))
         .contains("is not 'work-identity-v2'")
+    )
+  }
+
+  private val member = EdgeMeasureExclusionRow(
+    RowSchemas.EdgeMeasureExclusion,
+    "researcher:r1",
+    EdgeMeasureExclusionRow.Member,
+    EdgeMeasureExclusionRow.incompleteMeasuresOf(EdgeMeasureExclusionRow.Member),
+    2L,
+    Seq("dblp:conf/big/W1", "dblp:conf/big/W2"),
+    200L,
+    Some(100),
+    "component:researcher:r1",
+    1L,
+    "graph-metrics-v1",
+    "coauthor-graph-v2",
+    EdgeMeasureExclusionRow.Limitations,
+    runId,
+    prov,
+    2015,
+    2026
+  )
+  private val componentOnly = member.copy(
+    researcherId = "researcher:r2",
+    scope = EdgeMeasureExclusionRow.Component,
+    incompleteMeasures =
+      EdgeMeasureExclusionRow.incompleteMeasuresOf(EdgeMeasureExclusionRow.Component),
+    unexpandedWorkCount = 0L,
+    unexpandedWorkIds = Seq.empty,
+    unexpandedCoauthorOccurrences = 0L,
+    pairExpansionLimit = None
+  )
+
+  test("an edge-measure exclusion row's scope agrees with what the researcher lost") {
+    assert(RowContracts.edgeMeasureExclusion(stage, member).isRight)
+    assert(RowContracts.edgeMeasureExclusion(stage, componentOnly).isRight)
+    assertEquals(
+      componentOnly.incompleteMeasures,
+      Seq("componentId", "componentSize", "communityId", "coreness", "bridgeScore"),
+      "a COMPONENT row never marks the degree measures"
+    )
+    assert(
+      problems(RowContracts.edgeMeasureExclusion(
+        stage,
+        member.copy(unexpandedCoauthorOccurrences = 0L)
+      ))
+        .contains("scope MEMBER must hold exactly when")
+    )
+    assert(
+      problems(RowContracts.edgeMeasureExclusion(
+        stage,
+        componentOnly.copy(unexpandedCoauthorOccurrences = 5L)
+      )).contains("scope MEMBER must hold exactly when")
+    )
+    assert(
+      problems(RowContracts.edgeMeasureExclusion(
+        stage,
+        member.copy(incompleteMeasures = componentOnly.incompleteMeasures)
+      )).contains("do not match scope")
+    )
+    assert(
+      problems(RowContracts.edgeMeasureExclusion(stage, member.copy(unexpandedWorkIds = Seq.empty)))
+        .contains("none is listed as evidence")
+    )
+    assert(
+      problems(RowContracts.edgeMeasureExclusion(
+        stage,
+        member.copy(unexpandedWorkIds = member.unexpandedWorkIds.reverse)
+      )).contains("not a canonical set")
+    )
+    assert(
+      problems(RowContracts.edgeMeasureExclusion(stage, member.copy(unexpandedWorkCount = 1L)))
+        .contains("2 unexpanded work IDs listed for 1 works")
+    )
+    assert(
+      problems(RowContracts.edgeMeasureExclusion(stage, member.copy(pairExpansionLimit = None)))
+        .contains("pairExpansionLimit is set exactly when")
+    )
+    assert(
+      problems(RowContracts.edgeMeasureExclusion(
+        stage,
+        member.copy(componentMembersOnUnexpandedWorks = 0L)
+      )).contains("at least one MEMBER")
+    )
+    assert(
+      problems(RowContracts.edgeMeasureExclusion(stage, member.copy(scope = "PARTIAL")))
+        .contains("neither MEMBER nor COMPONENT")
+    )
+    assert(
+      problems(RowContracts.edgeMeasureExclusion(stage, member.copy(runId = "run-" + "b" * 64)))
+        .contains("provenance.runId differs")
     )
   }
 }

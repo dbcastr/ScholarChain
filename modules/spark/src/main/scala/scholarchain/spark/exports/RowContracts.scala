@@ -7,7 +7,7 @@ import scholarchain.spark.graph.{IntegrityCode, IntegrityViolation, WorkIdentity
  * Contracts of the export rows this stage defines itself.
  *
  * The rows built from a `core` record (nodes, edges, coauthor edges, researcher metrics) are
- * validated by that record's own `core` validator before the row is built. The nine datasets below
+ * validated by that record's own `core` validator before the row is built. The ten datasets below
  * have no `core` record, so without these checks they would be the only tables in the run that
  * nothing verifies: a `PathEvidenceRow` with `status = FOUND`, `hopCount = 4` and an empty
  * researcher path, or a `DistanceEstimateRow` claiming eight sampled roots in a component of five,
@@ -393,6 +393,65 @@ object RowContracts {
         ) ++
         provenance(r.runId, r.provenance)
     )
+
+  def edgeMeasureExclusion(
+      stage: String,
+      r: EdgeMeasureExclusionRow
+  ): Either[IntegrityViolation, EdgeMeasureExclusionRow] = {
+    val member = r.scope == EdgeMeasureExclusionRow.Member
+    val ids = r.unexpandedWorkIds.toVector
+    result(
+      stage,
+      "edge-measure-exclusion",
+      r.researcherId,
+      Some((r.windowStartYear, r.windowEndYear)),
+      r,
+      schema(RowSchemas.EdgeMeasureExclusion, r.schemaVersion) ++
+        nonBlank("researcherId", r.researcherId) ++
+        require(
+          member || r.scope == EdgeMeasureExclusionRow.Component,
+          s"scope '${r.scope}' is neither MEMBER nor COMPONENT"
+        ) ++
+        require(
+          r.incompleteMeasures.toVector == EdgeMeasureExclusionRow.incompleteMeasuresOf(r.scope),
+          s"incompleteMeasures ${r.incompleteMeasures.mkString(",")} do not match scope ${r.scope}"
+        ) ++
+        require(r.unexpandedWorkCount >= 0L, "unexpandedWorkCount is negative") ++
+        require(
+          r.unexpandedCoauthorOccurrences >= 0L,
+          "unexpandedCoauthorOccurrences is negative"
+        ) ++
+        // MEMBER exactly when the researcher shares an unexpanded work with another researcher.
+        require(
+          member == (r.unexpandedCoauthorOccurrences > 0L),
+          "scope MEMBER must hold exactly when unexpandedCoauthorOccurrences > 0"
+        ) ++
+        require(
+          r.unexpandedWorkCount == 0L || ids.nonEmpty,
+          "unexpanded works are counted but none is listed as evidence"
+        ) ++
+        require(
+          ids.size.toLong <= r.unexpandedWorkCount,
+          s"${ids.size} unexpanded work IDs listed for ${r.unexpandedWorkCount} works"
+        ) ++
+        require(ids == IdOrdering.canonicalSet(ids), "unexpandedWorkIds is not a canonical set") ++
+        require(
+          r.pairExpansionLimit.isDefined == (r.unexpandedWorkCount > 0L),
+          "pairExpansionLimit is set exactly when the researcher is on an unexpanded work"
+        ) ++
+        require(r.pairExpansionLimit.forall(_ >= 1), "pairExpansionLimit must be >= 1") ++
+        nonBlank("componentId", r.componentId) ++
+        require(
+          r.componentMembersOnUnexpandedWorks >= 1L,
+          "an incomplete component holds at least one MEMBER researcher"
+        ) ++
+        nonBlank("metricVersion", r.metricVersion) ++
+        nonBlank("graphPolicyVersion", r.graphPolicyVersion) ++
+        nonBlank("limitations", r.limitations) ++
+        window(r.windowStartYear, r.windowEndYear) ++
+        provenance(r.runId, r.provenance)
+    )
+  }
 
   def workIdentity(
       stage: String,

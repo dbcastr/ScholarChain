@@ -31,6 +31,8 @@ datasets/scripts/make-samples.sh --only er-gold  # opt-in: the 46-work entity-re
 datasets/scripts/fetch-dblp.sh --metadata        # every fetch script defaults to --metadata
 ```
 
+Every sample, metadata, and API transfer is byte-capped whatever the server does (a 200 that ignores Range, a chunked body without Content-Length, a 206 longer than its Content-Range): `curl --max-filesize` plus a `head -c` cutoff that works with any curl version. Range requests must return HTTP 206 with exactly the requested bytes. Opt-in full downloads over HTTP (dblp, ORCID, OpenCitations) are capped at the published size. OpenAlex `--full` requests only the objects listed in the snapshot manifest, each by a ranged anonymous `get-object` for at most its missing bytes; extra objects under the bucket prefix are never requested. That bound is not a client-side cap: the AWS CLI has nothing like `curl --max-filesize`, so it relies on S3 honouring the requested Range, and the received Content-Range and byte count are checked after receipt (on a mismatch, that object's partial data is deleted and the run stops). A `head-object` size mismatch stops the run before that object's transfer; objects already downloaded are kept. Crossref `--full` uses aria2c, where the torrent metadata fixes the size. `scripts/common.sh` documents the slack. `scripts/tests/test-bounded-transfers.sh` tests the HTTP caps offline against a loopback stub server, and `scripts/tests/test-fetch-scripts.sh` tests the OpenAlex transfer list with a stub `aws`.
+
 Full retrieval is never the default. It requires `--full --confirm-full-download`, prints the expected size first, and exits with status 3 without the confirmation flag. No script uploads to S3. Raw-zone uploads belong to the approved pipeline scripts under `scripts/` (infra-engineer).
 
 Environment variables (names only; nothing is stored in the repository):
@@ -40,4 +42,4 @@ Environment variables (names only; nothing is stored in the repository):
 - `SCHOLARCHAIN_OPENALEX_API_KEY`: optional; sent as a bearer header and never logged.
 - `SCHOLARCHAIN_RAW_BUCKET`: the raw-zone bucket that the S3 prefixes in the manifest refer to. Configuration supplies it.
 
-Requirements: bash, curl, python3 with PyYAML, gzip, md5sum, and sha256sum. Full OpenAlex retrieval also needs the aws CLI, and full Crossref retrieval needs aria2c.
+Requirements: bash, curl, head, python3 with PyYAML, gzip, md5sum, and sha256sum. Full OpenAlex retrieval also needs the aws CLI, and full Crossref retrieval needs aria2c.

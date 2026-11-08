@@ -3,11 +3,11 @@
   "queryId": "qry-fixture-1",
   "recordedAt": "2026-11-05T10:00:00.123Z",
   "questionHash": "sha256:1d8b472ad6321c08c45449fa24cefb57974d72d6b1379bd6cc298d4dc5aedc13",
-  "plannerVersion": "query-planner-v1",
+  "plannerVersion": "fake-planner-v1",
   "plan": {
     "schemaVersion": "query-plan-v1",
     "queryId": "qry-fixture-1",
-    "plannerVersion": "query-planner-v1",
+    "plannerVersion": "fake-planner-v1",
     "questionHash": "sha256:1d8b472ad6321c08c45449fa24cefb57974d72d6b1379bd6cc298d4dc5aedc13",
     "modelId": null,
     "promptVersion": null,
@@ -59,12 +59,12 @@
     }
   ],
   "stageVersions": [
-    "collaboration-workflow-v1",
-    "query-planner-v1",
-    "claim-verification-v1"
+    "fake-workflow-v1",
+    "fake-planner-v1",
+    "fake-claim-verifier-v1"
   ],
   "promptVersions": [
-    "answer-synthesis-v1"
+    "fake-synthesis-prompt-v1"
   ],
   "schemaVersions": [
     "query-plan-v1",

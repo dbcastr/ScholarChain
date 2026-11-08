@@ -36,9 +36,9 @@
     ],
     "provenance": {
       "graphRunId": "run-a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-      "plannerVersion": "query-planner-v1",
+      "plannerVersion": "fake-planner-v1",
       "promptVersions": [
-        "answer-synthesis-v1"
+        "fake-synthesis-prompt-v1"
       ],
       "modelIds": [
         "fake-synthesis-v1"

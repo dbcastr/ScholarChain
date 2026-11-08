@@ -6,7 +6,7 @@ import java.nio.file.Files
 import scholarchain.core.json.CoreJson
 import scholarchain.core.model.WorkRecord
 import scholarchain.spark.SparkFixture
-import scholarchain.spark.fixtures.{CollaborationFixture, Upstream}
+import scholarchain.spark.fixtures.{CollaborationFixture, Upstream, WorkSpec}
 import scholarchain.spark.io.PathIo
 
 /**
@@ -143,5 +143,113 @@ class InputContractSuite extends munit.FunSuite {
       rejects.flatMap(_.codes).mkString(",")
     )
     assert(rejects.exists(_.codes.contains("MALFORMED_JSON")), rejects.map(_.codes).mkString(";"))
+  }
+
+  // ---- oversize-teams (oversize-team-v1): works whose pairs Hadoop did not expand ----------------
+
+  /** A 4-author work above a pair-expansion limit of 3, next to the hand-checked fixture. */
+  private val oversizeSpec = WorkSpec("conf/big/W4", Some(2020), Vector("Ada", "Zed", "Yan", "Xia"))
+  private val withOversize =
+    Upstream.build(
+      CollaborationFixture.Specs :+ oversizeSpec,
+      fixture = "oversize-v1",
+      pairExpansionLimit = 3
+    )
+
+  test("oversize-teams is a consumed dataset, read through its data contract") {
+    assert(HadoopExport.Consumed.contains("oversize-teams" -> "oversize-team-v1"))
+    val root = SparkFixture.tempDirectory("oversize")
+    val runDir = Upstream.writeHadoopRun(root, withOversize)
+    val inputs = HadoopExport
+      .read(spark, io, runDir.toString)
+      .fold(e => fail(s"manifest read failed: $e"), identity)
+    val records = inputs.oversizeTeams.collect().toVector
+    assertEquals(
+      records.map(r => (r.workId, r.teamSize, r.limit, r.potentialPairs, r.disposition)),
+      Vector((Upstream.workId(oversizeSpec.key), 4, 3, 6L, "PAIRS_NOT_EXPANDED"))
+    )
+    assertEquals(records.head.year, Some(2020))
+    assertEquals(records.head.provenance.runId, withOversize.hadoopRunId)
+    assertEquals(inputs.rejects.count(), 0L)
+    // A local value, so that the Spark closures below do not capture the suite.
+    val work = Upstream.workId(oversizeSpec.key)
+    assertEquals(
+      inputs.pairCandidates.filter(_.workId == work).count(),
+      0L,
+      "Hadoop writes no pair candidate for an oversize team"
+    )
+    assertEquals(
+      inputs.authorships.filter(_.workId == work).count(),
+      4L,
+      "but it writes every authorship"
+    )
+  }
+
+  test("an empty oversize-teams dataset (no part file) reads as no unexpanded work") {
+    val root = SparkFixture.tempDirectory("oversize-empty")
+    val runDir = Upstream.writeHadoopRun(root, built)
+    val inputs = HadoopExport
+      .read(spark, io, runDir.toString)
+      .fold(e => fail(s"manifest read failed: $e"), identity)
+    assertEquals(inputs.manifest.get("oversize-teams").map(_.files), Some(Vector.empty[String]))
+    assertEquals(inputs.oversizeTeams.count(), 0L)
+  }
+
+  test("a Hadoop export without oversize-teams is refused by name, never read as 'none'") {
+    val root = SparkFixture.tempDirectory("oversize-missing")
+    val runDir = Upstream.writeHadoopRun(root, withOversize)
+    val manifestFile = runDir.resolve(HadoopExport.ManifestFile)
+    val manifest = ujson.read(new String(Files.readAllBytes(manifestFile), StandardCharsets.UTF_8))
+    manifest("datasets") = ujson.Arr.from(
+      manifest("datasets").arr.filterNot(_("name").str == "oversize-teams")
+    )
+    val _ = Files.write(manifestFile, ujson.write(manifest).getBytes(StandardCharsets.UTF_8))
+    val error = HadoopExport.read(spark, io, runDir.toString).swap.getOrElse("")
+    assert(error.contains("no dataset 'oversize-teams'"), error)
+  }
+
+  test("an oversize-team record that breaks its contract is an input reject, not a default") {
+    val valid = CoreJson
+      .encode(withOversize.oversizeTeams.head)
+      .fold(e => fail(e.toString), identity)
+    def variant(f: ujson.Value => Unit): String = {
+      val js = ujson.read(valid)
+      f(js)
+      ujson.write(js)
+    }
+    // A 3-author team at a limit of 3 (pairs consistent) is not oversize: teamSize must exceed it.
+    val notOversize = variant { js =>
+      js("teamSize") = ujson.Num(3)
+      js("potentialPairs") = ujson.Num(3)
+    }
+    val wrongPairs = variant(js => js("potentialPairs") = ujson.Num(5))
+    val unknownDisposition = variant(js => js("disposition") = ujson.Str("TRUNCATED"))
+    val unknownKey = variant(js => js("extra") = ujson.Str("x"))
+    val futureVersion = variant(js => js("schemaVersion") = ujson.Str("oversize-team-v2"))
+    val dir = SparkFixture.tempDirectory("oversize-jsonl")
+    val file = dir.resolve("part-r-00000")
+    val _ = Files.write(
+      file,
+      Vector(valid, notOversize, wrongPairs, unknownDisposition, unknownKey, futureVersion)
+        .map(_ + "\n")
+        .mkString
+        .getBytes(StandardCharsets.UTF_8)
+    )
+    val decoded = JsonLines.read(
+      spark,
+      "oversize-teams",
+      Vector(file.toString),
+      s => CoreJson.decode[OversizeTeamRecord](s)
+    )
+    assertEquals(decoded.records.count(), 1L)
+    val rejects = decoded.rejects.collect().toVector
+    assertEquals(rejects.size, 5)
+    assert(rejects.forall(_.dataset == "oversize-teams"))
+    val byField = rejects.map(r => (r.fields.mkString(","), r.codes.mkString(","))).toSet
+    assert(byField.contains(("teamSize", "INCONSISTENT")), byField)
+    assert(byField.contains(("potentialPairs", "INCONSISTENT")), byField)
+    assert(byField.contains(("disposition", "INVALID_VALUE")), byField)
+    assert(byField.contains(("schemaVersion", "UNSUPPORTED_SCHEMA_VERSION")), byField)
+    assert(rejects.exists(_.codes.contains("MALFORMED_JSON")), byField)
   }
 }

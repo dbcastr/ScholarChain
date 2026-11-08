@@ -39,6 +39,8 @@ class WireContractSuite extends munit.FunSuite {
   frozen(CoauthorPairCandidate.SchemaVersion, PairCandidate)
   frozen(CoauthorEdge.SchemaVersion, Edge)
   frozen(ResearcherMetrics.SchemaVersion, Metrics)
+  frozenAs("researcher-metrics-v2-member", IncompleteMetrics)
+  frozenAs("researcher-metrics-v2-component", ComponentIncompleteMetrics)
   frozen(Venue.SchemaVersion, VenueRecord)
   frozen(Institution.SchemaVersion, InstitutionRecord)
   frozen(Topic.SchemaVersion, TopicRecord)
@@ -81,9 +83,130 @@ class WireContractSuite extends munit.FunSuite {
 
   test("whole-number doubles are written without a fraction and read back equal") {
     assert(workJson.nonEmpty)
-    val json = TestResources.text("/scholarchain/core/wire/researcher-metrics-v1.json")
+    val json = TestResources.text("/scholarchain/core/wire/researcher-metrics-v2.json")
     assert(json.contains("\"weightedDegree\":6,"), json)
     assertEquals(CoreJson.decode[ResearcherMetrics](json).map(_.weightedDegree), Right(6.0))
+  }
+
+  // researcher-metrics-v2: completeness fields. Cut-over, not a legacy read path.
+  private val metricsV2Json =
+    TestResources.text("/scholarchain/core/wire/researcher-metrics-v2.json")
+  private val metricsMemberJson =
+    TestResources.text("/scholarchain/core/wire/researcher-metrics-v2-member.json")
+  private val metricsV1Json =
+    TestResources.text("/scholarchain/core/wire/researcher-metrics-v1.json")
+
+  private val completenessKeys = Vector(
+    "unexpandedTeamWorkCount",
+    "unexpandedTeamWorkIds",
+    "unexpandedCoauthorOccurrences",
+    "pairExpansionLimit",
+    "degreeMeasuresComplete",
+    "structuralMeasuresComplete"
+  )
+
+  test("researcher-metrics-v2 writes the completeness fields between coreness and provenance") {
+    assert(
+      metricsV2Json.contains(
+        "\"coreness\":2,\"unexpandedTeamWorkCount\":0,\"unexpandedTeamWorkIds\":[]," +
+          "\"unexpandedCoauthorOccurrences\":0,\"pairExpansionLimit\":null," +
+          "\"degreeMeasuresComplete\":true,\"structuralMeasuresComplete\":true,\"provenance\":"
+      ),
+      metricsV2Json
+    )
+    assert(
+      metricsMemberJson.contains(
+        "\"unexpandedTeamWorkCount\":1," +
+          "\"unexpandedTeamWorkIds\":[\"doi:10.5555/scholarchain-synthetic.0002\"]," +
+          "\"unexpandedCoauthorOccurrences\":100,\"pairExpansionLimit\":100," +
+          "\"degreeMeasuresComplete\":false,\"structuralMeasuresComplete\":false,"
+      ),
+      metricsMemberJson
+    )
+  }
+
+  test("the committed researcher-metrics-v1 example is refused, never read as complete") {
+    assertEquals(ResearcherMetrics.RetiredSchemaVersionV1, "researcher-metrics-v1")
+    val r = CoreJson.decode[ResearcherMetrics](metricsV1Json)
+    assertEquals(
+      r.swap.map(_.violations.map(v => v.path -> v.code)),
+      Right(Vector("schemaVersion" -> ViolationCode.UnsupportedSchemaVersion))
+    )
+    // A v1 label on a body that carries every v2 field is refused too: the label decides.
+    val relabelled = ujson.read(metricsV2Json).obj
+    relabelled("schemaVersion") = ujson.Str("researcher-metrics-v1")
+    assertEquals(
+      codes(CoreJson.decode[ResearcherMetrics](ujson.write(relabelled))),
+      Vector(ViolationCode.UnsupportedSchemaVersion)
+    )
+    // A v1 body relabelled v2 lacks the completeness keys and is malformed, not defaulted.
+    val upgraded = ujson.read(metricsV1Json).obj
+    upgraded("schemaVersion") = ujson.Str("researcher-metrics-v2")
+    assertEquals(
+      codes(CoreJson.decode[ResearcherMetrics](ujson.write(upgraded))),
+      Vector("MALFORMED_JSON")
+    )
+  }
+
+  test("a researcher-metrics-v2 object missing any completeness key is rejected") {
+    completenessKeys.foreach { k =>
+      val o = ujson.read(metricsV2Json).obj
+      o.remove(k)
+      val r = CoreJson.decode[ResearcherMetrics](ujson.write(o))
+      assertEquals(codes(r), Vector("MALFORMED_JSON"), k)
+      assert(r.swap.exists(_.violations.head.message.contains(k)), s"$k: $r")
+    }
+  }
+
+  test("JSON null in a required completeness field is rejected, never read as 0 or complete") {
+    completenessKeys.filterNot(_ == "pairExpansionLimit").foreach { k =>
+      val o = ujson.read(metricsV2Json).obj
+      o(k) = ujson.Null
+      val r = CoreJson.decode[ResearcherMetrics](ujson.write(o))
+      assert(r.isLeft, s"$k = null decoded as $r")
+    }
+    // Same on the incomplete example: a null flag or count must not turn it into a complete row.
+    Vector("unexpandedCoauthorOccurrences", "degreeMeasuresComplete").foreach { k =>
+      val o = ujson.read(metricsMemberJson).obj
+      o(k) = ujson.Null
+      assert(CoreJson.decode[ResearcherMetrics](ujson.write(o)).isLeft, k)
+    }
+  }
+
+  test("JSON null at any numeric or boolean researcher-metrics key is MALFORMED_JSON naming it") {
+    assert(ResearcherMetrics.NonNullablePrimitiveKeys.contains("distinctCoauthorCount"))
+    ResearcherMetrics.NonNullablePrimitiveKeys.foreach { k =>
+      val o = ujson.read(metricsV2Json).obj
+      assert(o.contains(k), k)
+      o(k) = ujson.Null
+      val r = CoreJson.decode[ResearcherMetrics](ujson.write(o))
+      assertEquals(codes(r), Vector("MALFORMED_JSON"), k)
+      assert(r.swap.exists(_.violations.head.message.contains(s"$k must not be null")), s"$k: $r")
+    }
+    // The work-ID list is a reference type: null is caught by the null scan.
+    val o = ujson.read(metricsV2Json).obj
+    o("unexpandedTeamWorkIds") = ujson.Null
+    assertEquals(
+      codes(CoreJson.decode[ResearcherMetrics](ujson.write(o))),
+      Vector(ViolationCode.NullField)
+    )
+    // pairExpansionLimit is optional: null is its None, valid when nothing is unexpanded.
+    assertEquals(
+      CoreJson.decode[ResearcherMetrics](metricsV2Json).map(_.pairExpansionLimit),
+      Right(None)
+    )
+  }
+
+  test("a researcher-metrics-v2 completeness flag that contradicts the counts is rejected") {
+    val o = ujson.read(metricsMemberJson).obj
+    o("degreeMeasuresComplete") = ujson.True
+    o("structuralMeasuresComplete") = ujson.True
+    val vs =
+      CoreJson.decode[ResearcherMetrics](ujson.write(o)).fold(_.violations, _ => Vector.empty)
+    assertEquals(
+      vs.map(v => v.path -> v.code),
+      Vector("degreeMeasuresComplete" -> ViolationCode.Inconsistent)
+    )
   }
 
   test("None is written as an explicit null") {
@@ -399,7 +522,7 @@ class WireContractSuite extends munit.FunSuite {
       PublicationTeam.SupportedSchemaVersions -> "publication-team-v1",
       CoauthorPairCandidate.SupportedSchemaVersions -> "coauthor-pair-candidate-v1",
       CoauthorEdge.SupportedSchemaVersions -> "coauthor-edge-v1",
-      ResearcherMetrics.SupportedSchemaVersions -> "researcher-metrics-v1",
+      ResearcherMetrics.SupportedSchemaVersions -> "researcher-metrics-v2",
       Venue.SupportedSchemaVersions -> "venue-v1",
       Institution.SupportedSchemaVersions -> "institution-v1",
       Topic.SupportedSchemaVersions -> "topic-v1",

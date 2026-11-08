@@ -56,21 +56,61 @@ class ConfigSuite extends munit.FunSuite {
     assertEquals(c.storageRuntime.retry.maxAttempts, 5)
     assertEquals(c.s3Vectors.indexes("researchers"), "researcher-profile-v1")
     assertEquals(c.s3Vectors.indexes.size, 5)
-    assertEquals(c.entityResolution, EntityResolutionConfig("er-v1", 0.93, 0.35, 0.65, 0.93))
+    assertEquals(
+      c.entityResolution,
+      EntityResolutionConfig("er-policy-v2", 0.93, 0.35, 0.65, 0.93)
+    )
     assertEquals(c.graph.windows, Vector(TimeWindow(2015, 2026), TimeWindow(2020, 2026)))
     assertEquals(
       c.graph.bridge,
       AlgorithmConfig(
         "approxBetweenness",
         "approx-betweenness-v1",
-        Map("sampleSize" -> "256", "seed" -> "17")
+        Map("sampledSources" -> "256", "maxDepth" -> "6", "seed" -> "17")
       )
     )
-    assertEquals(c.graph.community.parameters, Map("maxIterations" -> "10"))
+    assertEquals(
+      c.graph.community,
+      AlgorithmConfig(
+        "labelPropagation",
+        "label-propagation-v1",
+        Map("maxIterations" -> "10", "weighted" -> "true", "tieBreak" -> "smallest-label")
+      )
+    )
     assertEquals(c.retrieval.bounds.maxPathDepth, 6)
     assertEquals(c.models.synthesisModel, "dummy-synthesis-model")
     assertEquals(c.operations, OperationsConfig(15000, 2, 8))
     assert(c.configHash.startsWith("sha256:"))
+  }
+
+  /*
+   * Cross-module alignment of the contract example, pinned on the core side. core cannot depend on
+   * its consumers, so the values are frozen here and the composition itself is checked from
+   * tests/contracts (ExampleConfigContractSuite):
+   *   - entityResolution.policyVersion = the only implemented ER policy (MatchPolicy.Known in
+   *     modules/entity-resolution); rag refuses name-index candidates of any other policy;
+   *   - graph.bridge / graph.community parameters carry every key the Spark job requires, because
+   *     it has no default for any of them (BridgeSettings, CommunitySettings in modules/spark);
+   *   - servicesRuntime.binding.metricVersion = the metric version the committed Spark
+   *     configuration stamps on metric rows (sparkAnalytics.metricVersion), the label rag reads.
+   */
+  test("the example names the implemented ER policy, Spark's required parameters and metrics") {
+    val d = doc(exampleText)
+    val c = ScholarChainConfig.from(d).fold(es => fail(es.toString), identity)
+    assertEquals(c.entityResolution.policyVersion, "er-policy-v2")
+    assertEquals(c.graph.bridge.parameters.keySet, Set("sampledSources", "maxDepth", "seed"))
+    assertEquals(
+      c.graph.community.parameters.keySet,
+      Set("maxIterations", "weighted", "tieBreak")
+    )
+    assert(
+      Set("smallest-label", "current-then-smallest-label")
+        .contains(c.graph.community.parameters("tieBreak"))
+    )
+    assertEquals(d.string("servicesRuntime.binding.metricVersion"), Right("graph-metrics-v1"))
+    // The retired labels never come back silently.
+    assert(!exampleText.contains("\"er-v1\""), "the unimplemented ER policy label er-v1")
+    assert(!exampleText.contains("sampleSize:"), "the bridge parameter Spark does not read")
   }
 
   test("precedence: an explicit path wins over SCHOLARCHAIN_CONFIG_FILE") {

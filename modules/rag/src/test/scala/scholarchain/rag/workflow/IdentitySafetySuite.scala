@@ -37,7 +37,7 @@ class IdentitySafetySuite extends munit.FunSuite {
       markerId,
       None,
       RejectCode.MalformedRow,
-      "er-v1",
+      scholarchain.rag.RagFixtures.ErPolicy,
       ErRunId,
       ErUri,
       Provenance.canonical(
@@ -57,7 +57,7 @@ class IdentitySafetySuite extends munit.FunSuite {
   ): InMemoryResearcherNameIndex =
     InMemoryResearcherNameIndex(
       candidates.filterNot(c => drop.contains(c.researcherId)),
-      "er-v1",
+      scholarchain.rag.RagFixtures.ErPolicy,
       ErRunId,
       markers
     ).fold(e => fail(e.toString), identity)
@@ -164,7 +164,7 @@ class IdentitySafetySuite extends munit.FunSuite {
     assert(d.candidatesByName(WeiKey, 2).toOption.get.possiblyMore)
     // An index answering for another key or limit is refused, never used.
     val wrong = new ResearcherNameIndex {
-      def erPolicyVersion = "er-v1"
+      def erPolicyVersion = scholarchain.rag.RagFixtures.ErPolicy
       def erRunId = ErRunId
       def candidatesByName(k: String, limit: Int) =
         Right(ResearcherNameLookup("carmen diaz", limit, Vector.empty, Vector.empty))

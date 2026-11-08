@@ -7,9 +7,41 @@
 #   * Downloads land in a cache OUTSIDE the repository by default
 #     (SCHOLARCHAIN_DATASET_CACHE, else $XDG_CACHE_HOME/scholarchain/datasets,
 #     else $HOME/.cache/scholarchain/datasets), so raw data is never committed.
-#   * Every non-range transfer has a hard byte cap (--max-filesize) and a timeout.
-#   * Range (head) transfers fetch an exact, small byte window.
+#   * Every sample, metadata, and API transfer (sc_curl, sc_fetch_small, sc_fetch_range, and the
+#     api_get helpers built on sc_capped_curl) has a timeout and a hard byte cap that holds whatever
+#     the server does: a 200 that ignores Range, a missing or false Content-Length, a chunked or
+#     close-delimited body, or a 206 that sends more than its Content-Range. Two layers enforce it:
+#       1. curl --max-filesize <cap>: refuses a declared Content-Length above the cap before the body
+#          starts, and on curl >= 8.4.0 also aborts a body of unknown length once it passes the cap.
+#       2. The body is written through `head -c <cap+1>`, which works with every curl version. If it
+#          fills, head exits, curl's next write fails, the connection closes, and the helper deletes
+#          the partial file and fails with "exceeded the <cap>-byte cap".
+#     Slack: at most cap+1 body bytes ever reach disk. Bytes already in OS buffers when the transfer
+#     stops (the 64 KiB pipe, one curl receive buffer, the TCP receive window: at most a few MiB) are
+#     read off the socket and discarded. tests/test-bounded-transfers.sh measures this against a
+#     loopback stub that streams 256 MiB.
+#   * Range (head) transfers fetch an exact, small byte window: the response must be HTTP 206 and
+#     exactly <bytes> long, or the helper fails.
+#   * Full retrievals (opt-in only) target a published size, but not all through these helpers, and
+#     not all with a client-side byte cap:
+#       - sc_fetch_full (fetch-dblp.sh, fetch-orcid.sh, fetch-opencitations.sh) resumes with Range
+#         and is capped at the published size minus the bytes already on disk, through the same two
+#         layers. No --max-time (multi-GB files); the byte cap is what bounds it. Bytes beyond the
+#         cap are never kept.
+#       - fetch-openalex.sh --full uses the aws CLI, anonymously, on exactly the objects listed in the
+#         snapshot manifest. Per object, head-object must report the manifest size, else the run
+#         stops before THAT object's transfer (objects already downloaded are kept). Then one ranged
+#         get-object (--if-match the ETag) requests only the missing bytes. The aws CLI has no
+#         client-side byte cap like curl --max-filesize, so this bound relies on S3 honouring the
+#         requested Range: the received Content-Range and byte count are checked only after receipt,
+#         and on a mismatch that object's partial data is deleted and the run stops. Objects under
+#         the prefix that the manifest does not list are never requested. The printed size (sum of
+#         the listed sizes) bounds what is requested; it is not a client-enforced limit on bytes
+#         received.
+#       - fetch-crossref.sh --full uses aria2c on a magnet link. Its size is fixed by the torrent's
+#         info dictionary, which the info-hash pins; these helpers do not cap it.
 #   * Idempotency: an output that already exists with the expected size is reused.
+#     (fetch-crossref.sh --full delegates resume and reuse to aria2c --continue=true.)
 #   * Full-corpus retrieval needs BOTH --full and --confirm-full-download, and the
 #     expected size is printed before anything is transferred.
 #   * No credentials are read, printed, or stored. Optional contact e-mail for
@@ -64,13 +96,49 @@ sc_mailto_query() {
   fi
 }
 
-sc_curl() {
-  # Bounded GET. Usage: sc_curl <url> <outfile> [max-bytes]
-  local url="$1" out="$2" max="${3:-$SC_MAX_SMALL_BYTES}"
+sc_last_http_status() {
+  # Final HTTP status code in a curl --dump-header file (the last response after redirects).
+  [[ -f "$1" ]] || return 0
+  tr -d '\r' < "$1" | awk '/^HTTP\//{s=$2} END{print s}'
+}
+
+sc_capped_curl() {
+  # Byte-capped GET primitive used by every sample, metadata, and API transfer.
+  # Usage: sc_capped_curl <part-file> <max-bytes> <curl-args... including the URL>
+  # Writes the body to <part-file> through `head -c max+1` (see the header for the two layers).
+  # Returns 0 when curl succeeded and the body is <= max bytes. Otherwise deletes <part-file>, logs
+  # the reason, and returns 2 if the body exceeded the cap or 1 for any other failure. stdin is
+  # passed to curl (fetch-openalex.sh feeds a --config on it).
+  local part="$1" max="$2"; shift 2
+  if [[ ! "$max" =~ ^[0-9]+$ ]] || (( max <= 0 )); then
+    sc_log "invalid byte cap: ${max}"
+    return 1
+  fi
+  local -a st=(0 0)
   curl --fail --silent --show-error --location \
     --max-time "${SC_CURL_TIMEOUT}" --max-filesize "${max}" \
-    --user-agent "${SC_USER_AGENT}" \
-    --output "${out}.part" "${url}"
+    --user-agent "${SC_USER_AGENT}" "$@" --output - |
+    head -c "$((max + 1))" > "${part}" || st=("${PIPESTATUS[@]}")
+  local got
+  got="$(sc_file_size "${part}" 2>/dev/null || echo 0)"
+  if (( got > max )) || [[ "${st[0]}" == "63" ]]; then
+    rm -f "${part}"
+    sc_log "ABORTED: response body exceeded the ${max}-byte cap; transfer stopped and partial file deleted (curl exit ${st[0]})"
+    return 2
+  fi
+  if [[ "${st[0]}" != "0" || "${st[1]:-0}" != "0" ]]; then
+    rm -f "${part}"
+    sc_log "transfer failed (curl exit ${st[0]}, head exit ${st[1]:-0})"
+    return 1
+  fi
+  return 0
+}
+
+sc_curl() {
+  # Bounded GET. Usage: sc_curl <url> <outfile> [max-bytes]. Returns non-zero (does not exit) on
+  # failure so callers can skip a missing record; under set -e an unchecked failure still stops.
+  local url="$1" out="$2" max="${3:-$SC_MAX_SMALL_BYTES}"
+  sc_capped_curl "${out}.part" "${max}" "${url}" || return $?
   mv "${out}.part" "${out}"
 }
 
@@ -100,7 +168,9 @@ sc_fetch_small() {
 
 sc_fetch_range() {
   # Idempotent byte-range GET of the first <bytes> bytes. Usage: sc_fetch_range <url> <out> <bytes>
+  # Never keeps or writes more than <bytes>+1 body bytes, whatever the server sends (see header).
   local url="$1" out="$2" bytes="$3"
+  [[ "$bytes" =~ ^[0-9]+$ ]] || sc_die "range size must be a positive integer, got ${bytes}"
   if (( bytes <= 0 || bytes > SC_MAX_SMALL_BYTES )); then
     sc_die "range ${bytes} outside (0, ${SC_MAX_SMALL_BYTES}]; raise SCHOLARCHAIN_MAX_SMALL_BYTES deliberately if needed"
   fi
@@ -108,17 +178,61 @@ sc_fetch_range() {
     sc_log "reuse ${out} (${bytes} bytes)"
     return 0
   fi
-  sc_log "GET first ${bytes} bytes of ${url}"
-  curl --fail --silent --show-error --location \
-    --max-time "${SC_CURL_TIMEOUT}" --user-agent "${SC_USER_AGENT}" \
-    --range "0-$((bytes - 1))" --output "${out}.part" "${url}"
+  sc_log "GET first ${bytes} bytes of ${url} (cap ${bytes} bytes)"
+  local rc=0 status
+  rm -f "${out}.hdr"
+  sc_capped_curl "${out}.part" "${bytes}" --range "0-$((bytes - 1))" --dump-header "${out}.hdr" "${url}" || rc=$?
+  status="$(sc_last_http_status "${out}.hdr")"
+  rm -f "${out}.hdr"
+  case "$rc" in
+    0) ;;
+    2) sc_die "range request for the first ${bytes} bytes of ${url} got more than ${bytes} bytes (HTTP ${status:-none}): the server or a proxy ignored Range; transfer aborted at the cap" ;;
+    *) sc_die "range request failed for ${url} (HTTP ${status:-none})" ;;
+  esac
+  if [[ "$status" != "206" ]]; then
+    rm -f "${out}.part"
+    sc_die "range request for ${url} returned HTTP ${status:-none}, not 206 Partial Content (server may ignore Range; refusing to continue)"
+  fi
   local got
   got="$(sc_file_size "${out}.part")"
   if [[ "$got" != "$bytes" ]]; then
     rm -f "${out}.part"
-    sc_die "expected ${bytes} bytes from range request, got ${got} (server may ignore Range; refusing to continue)"
+    sc_die "expected ${bytes} bytes from range request, got ${got} (refusing to continue)"
   fi
   mv "${out}.part" "${out}"
+}
+
+sc_fetch_full() {
+  # Resumable full-file GET for opt-in --full modes, capped at the published size.
+  # Usage: sc_fetch_full <url> <dest> <expected-bytes>
+  # Resumes from the bytes already in <dest> (curl --continue-at, which refuses a 200 answer to a
+  # resume with exit 33). Requests at most expected-have bytes; anything beyond that cap is cut by
+  # --max-filesize and `head -c`, the bytes appended by this call are truncated away, and the
+  # helper fails. No --max-time: these are multi-GB files, and the byte cap is what bounds them.
+  local url="$1" dest="$2" size="$3"
+  [[ "$size" =~ ^[0-9]+$ ]] && (( size > 0 )) || sc_die "expected size must be a positive integer, got ${size} for ${url}"
+  local have=0
+  [[ -f "$dest" ]] && have="$(sc_file_size "$dest")"
+  if (( have == size )); then
+    sc_log "reuse complete ${dest}"
+    return 0
+  fi
+  (( have < size )) || sc_die "${dest} holds ${have} bytes, more than the published ${size}; move it aside and re-run"
+  local remaining=$((size - have))
+  sc_log "GET ${url} from byte ${have} (cap ${remaining} bytes; total ${size})"
+  local -a st=(0 0)
+  curl --fail --silent --show-error --location --continue-at "${have}" \
+    --max-filesize "${remaining}" --user-agent "${SC_USER_AGENT}" --output - "${url}" |
+    head -c "$((remaining + 1))" >> "${dest}" || st=("${PIPESTATUS[@]}")
+  local now
+  now="$(sc_file_size "$dest")"
+  if (( now > size )) || [[ "${st[0]}" == "63" ]]; then
+    python3 -I -B -c 'import os,sys; os.truncate(sys.argv[1], int(sys.argv[2]))' "$dest" "$have"
+    sc_die "ABORTED: ${url} sent more than the published ${size} bytes; transfer stopped at the cap and ${dest} restored to its previous ${have} bytes (curl exit ${st[0]})"
+  fi
+  if [[ "${st[0]}" != "0" || "${st[1]:-0}" != "0" ]]; then
+    sc_die "transfer of ${url} failed (curl exit ${st[0]}, head exit ${st[1]:-0}); ${now} of ${size} bytes on disk, re-run to resume"
+  fi
 }
 
 sc_head_headers() {

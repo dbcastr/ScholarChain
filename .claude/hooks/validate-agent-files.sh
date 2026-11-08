@@ -278,6 +278,20 @@ gprobe allow guard-dangerous.sh "${B}\"rm -rf modules/core/target\"}}" || gp=1
 gprobe allow guard-dangerous.sh "${B}\"bash -n scripts/deploy.sh\"}${SA}\"infra-engineer\"}" || gp=1
 gprobe allow guard-dangerous.sh "${B}\"./scripts/deploy.sh dev\"}${SA}\"deploy-engineer\"}" || gp=1
 gprobe allow guard-dangerous.sh "${B}\"git diff HEAD~1 -- modules | head -n 50\"}${SA}\"code-reviewer\"}" || gp=1
+# Reviewer write/exec fences (Phase 11 F3/F6); the full set is in test-hooks.sh.
+gprobe block guard-dangerous.sh "${B}\"sort -o out.txt in.txt\"}${SA}\"code-reviewer\"}" || gp=1
+gprobe block guard-dangerous.sh "${B}\"uniq in.txt out.txt\"}${SA}\"code-reviewer\"}" || gp=1
+gprobe block guard-dangerous.sh "${B}\"git diff --output=out.txt\"}${SA}\"code-reviewer\"}" || gp=1
+gprobe block guard-dangerous.sh "${B}\"rg --pre ./x.sh pat .\"}${SA}\"code-reviewer\"}" || gp=1
+gprobe block guard-dangerous.sh "${B}\"sed -n 1w\\\\ out.txt file\"}${SA}\"code-reviewer\"}" || gp=1
+gprobe allow guard-dangerous.sh "${B}\"sed -n 1,20p file\"}${SA}\"code-reviewer\"}" || gp=1
+gprobe allow guard-dangerous.sh "${B}\"grep -e \\\"a\\\\\\\\|b\\\" file\"}${SA}\"code-reviewer\"}" || gp=1
+gprobe allow guard-dangerous.sh "${B}\"rg 'x)\$' .\"}${SA}\"code-reviewer\"}" || gp=1
+# Quoted-newline segment split (Phase 11 R2-1); the full set is in test-hooks.sh.
+gprobe block guard-dangerous.sh "${B}\"sed -n 'p\\nwc' FILE\"}${SA}\"code-reviewer\"}" || gp=1
+gprobe block guard-dangerous.sh "${B}\"git log '--format=x\\necho' --output=out.txt\"}${SA}\"code-reviewer\"}" || gp=1
+gprobe block guard-dangerous.sh "${B}\"terraform -chdir='infra\\n' apply -auto-approve\"}${SA}\"spark-engineer\"}" || gp=1
+gprobe allow guard-dangerous.sh "${B}\"ls\\ngit status\"}${SA}\"code-reviewer\"}" || gp=1
 gprobe allow guard-dangerous.sh '{"tool_name":"Read","tool_input":{"file_path":"/repo/config/local.env.example"}}' || gp=1
 W='{"tool_name":"Write","tool_input":{"file_path":"'
 gprobe block guard-ownership.sh "${W}${ROOT}/build.sbt\"}${SA}\"domain-engineer\"}" || gp=1

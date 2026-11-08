@@ -430,7 +430,7 @@ class BenchmarkSuite extends munit.FunSuite {
             val owner = owners.head
             facts.toVector.sortBy(_._1).collectFirst {
               case (ev, f)
-                  if f("fact").str == "metric-record-v1" && f("researcherId").str != owner &&
+                  if f("fact").str == "metric-record-v2" && f("researcherId").str != owner &&
                     !text.contains(f("researcherId").str) => (ev, f("researcherId").str)
             }.map { case (ev, other) =>
               val y = withText(text.replace(owner, other))
@@ -467,14 +467,14 @@ class BenchmarkSuite extends munit.FunSuite {
             val win = single.head("window")
             def recordOf(rid: String) = facts.toVector.sortBy(_._1).collectFirst {
               case (ev, f)
-                  if f("fact").str == "metric-record-v1" && f("researcherId").str == rid &&
+                  if f("fact").str == "metric-record-v2" && f("researcherId").str == rid &&
                     w(f("window")) == w(win) => (ev, f)
             }
             for {
               (oev, of) <- recordOf(owner)
               (xev, other, xf) <- facts.toVector.sortBy(_._1).collectFirst {
                 case (ev, f)
-                    if f("fact").str == "metric-record-v1" && f("researcherId").str != owner &&
+                    if f("fact").str == "metric-record-v2" && f("researcherId").str != owner &&
                       !text.contains(f("researcherId").str) && w(f("window")) == w(win) =>
                   (ev, f("researcherId").str, f)
               }

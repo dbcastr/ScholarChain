@@ -266,6 +266,12 @@ object RagFixtures {
 
   lazy val config: ScholarChainConfig = configWith(env)
 
+  /**
+   * The ER policy the fixture configuration names (`entityResolution.policyVersion`); name-index
+   * fixtures are bound to it, as the resolver requires.
+   */
+  lazy val ErPolicy: String = config.entityResolution.policyVersion
+
   lazy val modelVersion: EmbeddingModelVersion =
     EmbeddingModelVersion.fromConfig(config.models, config.s3Vectors)
       .fold(e => throw new IllegalStateException(e), identity)
@@ -591,6 +597,13 @@ object RagFixtures {
       Some("approxBetweenness"),
       Some(0.25),
       Some(1),
+      // researcher-metrics-v2 completeness: every work of this world is fully expanded.
+      0L,
+      Vector.empty,
+      0L,
+      None,
+      true,
+      true,
       Provenance.canonical(
         Sources,
         Vector(MetricRecordId.of(

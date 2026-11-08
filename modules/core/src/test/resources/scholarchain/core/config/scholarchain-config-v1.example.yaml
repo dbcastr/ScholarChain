@@ -105,13 +105,22 @@ embeddingWorker:
   maxDurationMs: 3600000
   concurrency: 4
 
+# policyVersion must name a match policy that entity resolution implements
+# (scholarchain.er.policy.MatchPolicy.Known; today only er-policy-v2). Entity resolution stamps it on
+# every decision and researcher, and the rag resolver refuses every name-index candidate whose policy
+# differs, so a label that no policy implements fails the ER job and every researcher lookup.
+# Thresholds are placeholders here; the ER stage's tuned values live in its own configuration.
 entityResolution:
-  policyVersion: "er-v1"
+  policyVersion: "er-policy-v2"
   acceptThreshold: 0.93
   rejectThreshold: 0.35
   llmBandMin: 0.65
   llmBandMax: 0.93
 
+# Algorithm parameter maps are free-form in core, but the Spark job requires exactly these keys and
+# has no default for any of them (scholarchain.spark.config.BridgeSettings and CommunitySettings):
+# bridge: sampledSources, maxDepth, seed; community: maxIterations, weighted, tieBreak
+# (smallest-label or current-then-smallest-label).
 graph:
   policyVersion: "coauthor-graph-v2"
   windows: ["2015-2026", "2020-2026"]
@@ -120,13 +129,16 @@ graph:
     name: "approxBetweenness"
     version: "approx-betweenness-v1"
     parameters:
-      sampleSize: 256
+      sampledSources: 256
+      maxDepth: 6
       seed: 17
   community:
     name: "labelPropagation"
     version: "label-propagation-v1"
     parameters:
       maxIterations: 10
+      weighted: true
+      tieBreak: "smallest-label"
 
 retrieval:
   graphLimit: 100
@@ -187,7 +199,9 @@ servicesRuntime:
   binding:
     graphRunId: "${SCHOLARCHAIN_SERVICES_GRAPH_RUN_ID}"
     erRunId: "${SCHOLARCHAIN_SERVICES_ER_RUN_ID}"
-    metricVersion: "collaboration-metrics-v1"
+    # The metric version the bound graph run stamps on its metric rows (sparkAnalytics.metricVersion
+    # of that run); rag reads metrics only under this label.
+    metricVersion: "graph-metrics-v1"
   # Service-owned DynamoDB tables; physical names are environment-specific, differ from each other
   # and from every dynamodb.tables entry.
   tables:

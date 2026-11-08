@@ -128,6 +128,38 @@ object CoauthorEdge {
  * totalCoauthorOccurrences / publicationCount` (0 when there are no publications),
  * `totalCoauthorOccurrences >= distinctCoauthorCount`, and `bridgeMetricName` is set exactly when
  * `bridgeScore` is.
+ *
+ * Completeness (`researcher-metrics-v2`). The coauthor graph leaves out the pairs of works whose
+ * team exceeds the Hadoop pair-expansion limit (Hadoop `oversize-teams`). The team measures
+ * (`publicationCount`, `totalCoauthorOccurrences`, `averageCoauthorsPerPaper`,
+ * `maximumCoauthorsOnOnePaper`, `maximumTeamWorkIds`) come from authorships and are always
+ * complete. The edge-derived measures may not be:
+ *   - `unexpandedTeamWorkCount`: in-window works on which this researcher is a resolved author and
+ *     whose pairs were not expanded (`<= publicationCount`).
+ *   - `unexpandedTeamWorkIds`: a canonical (IdOrdering-sorted, distinct), possibly bounded sample
+ *     of those works; the evidence. Non-empty exactly when the count is above 0, and never larger
+ *     than the count.
+ *   - `unexpandedCoauthorOccurrences`: the coauthor occurrences on those works that the graph does
+ *     not contain (`<= totalCoauthorOccurrences`, 0 when the count is 0).
+ *   - `pairExpansionLimit`: the limit those works exceeded; defined exactly when the count is above
+ *     0, and at least 1.
+ *   - `degreeMeasuresComplete`: equals `unexpandedCoauthorOccurrences == 0`.
+ *   - `structuralMeasuresComplete`: false whenever the degree measures are incomplete; it can also
+ *     be false for a researcher whose component holds an incomplete researcher.
+ *
+ * Consumer rule (binding on every reader, including storage, RAG and services):
+ *   - `distinctCoauthorCount` and `weightedDegree` are exact only when `degreeMeasuresComplete`;
+ *     otherwise they are lower bounds for the graph that includes the left-out works.
+ *   - `componentId`, `componentSize`, `communityId`, `coreness` and `bridgeScore` (and path,
+ *     isolation or "different component" statements involving this researcher) are exact only when
+ *     `structuralMeasuresComplete`.
+ *   - An incomplete value is never presented as a verified exact value.
+ *
+ * `weightedDegree + unexpandedCoauthorOccurrences == totalCoauthorOccurrences` is deliberately not
+ * a validation rule: work-year disagreements and edges excluded for other reasons can break it
+ * legitimately. A record with no publications in the window has no unexpanded works and both flags
+ * true. Schema `researcher-metrics-v1` (no completeness fields) is retired and no longer decodes,
+ * so an old row is never read as complete.
  */
 @allowUnknownKeys(false)
 final case class ResearcherMetrics(
@@ -149,6 +181,12 @@ final case class ResearcherMetrics(
     bridgeMetricName: Option[String],
     bridgeScore: Option[Double],
     coreness: Option[Int],
+    unexpandedTeamWorkCount: Long,
+    unexpandedTeamWorkIds: Vector[String],
+    unexpandedCoauthorOccurrences: Long,
+    pairExpansionLimit: Option[Int],
+    degreeMeasuresComplete: Boolean,
+    structuralMeasuresComplete: Boolean,
     provenance: Provenance
 ) {
 
@@ -162,9 +200,54 @@ final case class ResearcherMetrics(
 }
 
 object ResearcherMetrics {
-  val SchemaVersion = "researcher-metrics-v1"
+  val SchemaVersion = "researcher-metrics-v2"
+
+  /**
+   * Retired: v1 rows carry no completeness fields, so reading one would mean guessing them. They
+   * are refused (UNSUPPORTED_SCHEMA_VERSION) rather than read as complete.
+   */
+  val RetiredSchemaVersionV1 = "researcher-metrics-v1"
   val SupportedSchemaVersions: Set[String] = Set(SchemaVersion)
-  implicit val rw: ReadWriter[ResearcherMetrics] = macroRW
+
+  /**
+   * The non-optional numeric and boolean keys. uPickle reads a JSON null there as 0 or false, which
+   * the null scan cannot see, so a null count or flag could read as "nothing omitted, complete".
+   * The reader refuses JSON null at these keys instead.
+   */
+  val NonNullablePrimitiveKeys: Vector[String] = Vector(
+    "windowStartYear",
+    "windowEndYear",
+    "publicationCount",
+    "distinctCoauthorCount",
+    "totalCoauthorOccurrences",
+    "averageCoauthorsPerPaper",
+    "maximumCoauthorsOnOnePaper",
+    "weightedDegree",
+    "componentSize",
+    "unexpandedTeamWorkCount",
+    "unexpandedCoauthorOccurrences",
+    "degreeMeasuresComplete",
+    "structuralMeasuresComplete"
+  )
+
+  private val derived: ReadWriter[ResearcherMetrics] = macroRW
+
+  /**
+   * Writes with the derived codec. Reads strictly: every key is required (no case-class defaults),
+   * unknown keys are rejected, and JSON null at a [[NonNullablePrimitiveKeys]] key is refused.
+   */
+  implicit val rw: ReadWriter[ResearcherMetrics] = ReadWriter.join(
+    upickle.default.reader[ujson.Value].map[ResearcherMetrics] { v =>
+      v.objOpt.foreach { o =>
+        NonNullablePrimitiveKeys.foreach { k =>
+          if (o.get(k).contains(ujson.Null))
+            throw new IllegalArgumentException(s"$k must not be null")
+        }
+      }
+      upickle.default.read[ResearcherMetrics](v)(derived)
+    },
+    derived
+  )
 
   /** Relative tolerance for the A_r = T_r / P_r invariant. */
   val AverageTolerance = 1e-9
@@ -240,9 +323,80 @@ object ResearcherMetrics {
         m.coreness.foreach(k =>
           c.check(k >= 0, "coreness", ViolationCode.InvalidValue, "coreness is negative")
         )
+        checkCompleteness(c, m)
         Provenance.check(c, "provenance", m.provenance)
       }
     }
+
+  private def checkCompleteness(c: Checks, m: ResearcherMetrics): Unit = {
+    val n = m.unexpandedTeamWorkCount
+    val omitted = m.unexpandedCoauthorOccurrences
+    c.nonNegative("unexpandedTeamWorkCount", n)
+    c.nonNegative("unexpandedCoauthorOccurrences", omitted)
+    c.check(
+      n <= m.publicationCount,
+      "unexpandedTeamWorkCount",
+      ViolationCode.Inconsistent,
+      s"$n unexpanded team works exceed the ${m.publicationCount} publications in the window"
+    )
+    c.ids("unexpandedTeamWorkIds", m.unexpandedTeamWorkIds, WorkId.isValid, "work")
+    c.canonicalSet("unexpandedTeamWorkIds", m.unexpandedTeamWorkIds)
+    c.check(
+      m.unexpandedTeamWorkIds.size.toLong <= math.max(n, 0L),
+      "unexpandedTeamWorkIds",
+      ViolationCode.Inconsistent,
+      s"more unexpanded team work IDs than unexpandedTeamWorkCount $n"
+    )
+    c.check(
+      n <= 0L || m.unexpandedTeamWorkIds.nonEmpty,
+      "unexpandedTeamWorkIds",
+      ViolationCode.MissingEvidence,
+      "unexpanded team works need at least one work ID as evidence"
+    )
+    c.check(
+      omitted <= m.totalCoauthorOccurrences,
+      "unexpandedCoauthorOccurrences",
+      ViolationCode.Inconsistent,
+      s"$omitted omitted occurrences exceed totalCoauthorOccurrences ${m.totalCoauthorOccurrences}"
+    )
+    c.check(
+      n != 0L || omitted == 0L,
+      "unexpandedCoauthorOccurrences",
+      ViolationCode.Inconsistent,
+      "omitted coauthor occurrences without any unexpanded team work"
+    )
+    c.check(
+      m.pairExpansionLimit.isDefined == (n > 0L),
+      "pairExpansionLimit",
+      ViolationCode.Inconsistent,
+      "pairExpansionLimit is set exactly when unexpandedTeamWorkCount is above 0"
+    )
+    m.pairExpansionLimit.foreach(l =>
+      c.check(l >= 1, "pairExpansionLimit", ViolationCode.InvalidValue, s"limit $l is below 1")
+    )
+    c.check(
+      m.degreeMeasuresComplete == (omitted == 0L),
+      "degreeMeasuresComplete",
+      ViolationCode.Inconsistent,
+      s"degreeMeasuresComplete must equal (unexpandedCoauthorOccurrences == 0), which is ${omitted ==
+          0L}"
+    )
+    c.check(
+      m.degreeMeasuresComplete || !m.structuralMeasuresComplete,
+      "structuralMeasuresComplete",
+      ViolationCode.Inconsistent,
+      "structural measures cannot be complete while the degree measures are incomplete"
+    )
+    if (m.publicationCount == 0L)
+      c.check(
+        n == 0L && omitted == 0L && m.unexpandedTeamWorkIds.isEmpty &&
+          m.pairExpansionLimit.isEmpty && m.degreeMeasuresComplete &&
+          m.structuralMeasuresComplete,
+        "publicationCount",
+        ViolationCode.Inconsistent,
+        "a researcher with no publications in the window has no unexpanded works and complete measures"
+      )
+  }
 }
 
 /**

@@ -52,6 +52,7 @@ Rules:
 | `sbt packageJobs` | Build Hadoop and Spark job artifacts. |
 | `sbt dockerLocal` | Build local service images. |
 | `.claude/hooks/validate-agent-files.sh` | Validate the agent constitution (frontmatter, tool fences, ownership, hooks, JSON). |
+| `.claude/hooks/test-hooks.sh` | Hook regression cases (guard allow/block, formatter safety, test gate); synthetic inputs only. |
 | `scripts/check.sh` | Full non-cloud validation (owned by infra-engineer; exists from Phase 13). |
 | `scripts/plan.sh` | Terraform plan only; never applies. |
 

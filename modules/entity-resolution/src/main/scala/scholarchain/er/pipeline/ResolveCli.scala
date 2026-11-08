@@ -128,7 +128,12 @@ object RunReport {
         "clustersWithInternalConflict" -> r.clustersWithInternalConflict,
         "assignmentsByOutcome" -> ujson.Obj.from(MatchOutcome.values.map(o =>
           o.wire -> ujson.Num(r.assignments.count(_.decision == o).toDouble)
-        ))
+        )),
+        "assignmentsCappedByUnresolvedLink" ->
+          r.assignments.count(_.rulesFired.contains(Resolver.UnresolvedLinkCapRule)),
+        "acceptedAssignmentsBelowAcceptThreshold" -> r.assignments.count(d =>
+          d.decision == MatchOutcome.Accepted && d.confidence < cfg.acceptThreshold
+        )
       ),
       "inputs" -> ujson.Obj(
         "recordCounts" -> ujson.Obj.from(inputs.recordCounts.toVector.sortBy(_._1).map {
@@ -140,6 +145,10 @@ object RunReport {
             case (k, v) => k -> ujson.Num(v.size.toDouble)
           }),
         "candidatesNotEvaluated" -> r.candidateRejects.size,
+        "candidatesNotEvaluatedByReason" ->
+          ujson.Obj.from(r.candidateRejects.groupBy(_.reason).toVector.sortBy(_._1).map {
+            case (k, v) => k -> ujson.Num(v.size.toDouble)
+          }),
         "mentionsWithoutWork" -> r.orphanMentions.size
       )
     )

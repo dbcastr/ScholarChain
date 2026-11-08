@@ -89,7 +89,8 @@ class VerifierSuite extends munit.FunSuite {
       ),
       c(
         "They share 1 joint publication.",
-        Vector(edgeAB),
+        // An exact joint count cites the endpoint record that shows it exact (R2-2).
+        Vector(edgeAB, brunoMetric),
         a("COAUTHOR_EDGE", Vector(id("alice"), bruno), value = Some(1))
       ),
       c(

@@ -10,27 +10,50 @@ import upickle.default.{macroRW, read, write, ReadWriter}
 import upickle.implicits.allowUnknownKeys
 
 /**
- * Typed deterministic facts (`fact-text-v1`). The `text` of every deterministic EvidenceItem the
- * workflow builds is the compact JSON of exactly one fact, so a persisted evidence bundle can be
- * re-verified without any store: [[Facts.parse]] reads the fact back and the claim verifier checks
- * claims against it. Facts are produced only from graph and metric store records, never from model
- * output or vector retrieval. Text fields inside facts (titles, names) are source data.
+ * Typed deterministic facts (`fact-text-v2`: metric, path and community-view facts carry the
+ * completeness of the coauthor-graph measures, see [[MetricFact]]). The `text` of every
+ * deterministic EvidenceItem the workflow builds is the compact JSON of exactly one fact, so a
+ * persisted evidence bundle can be re-verified without any store: [[Facts.parse]] reads the fact
+ * back and the claim verifier checks claims against it. Facts are produced only from graph and
+ * metric store records, never from model output or vector retrieval. Text fields inside facts
+ * (titles, names) are source data.
  */
 sealed trait Fact extends Product with Serializable {
   def fact: String
 }
 
+/**
+ * One stored rank of a metric record. `rankingIncompleteValues` is storage's count of ranked
+ * records of the whole ranking (graph run, window, metric version) whose value is not exact
+ * (`RankedResearcher.rankingIncompleteValues`): when it is above 0 the stored order is the order of
+ * lower-bound or inexact values, so the rank is not an exact rank.
+ */
 @allowUnknownKeys(false)
-final case class RankEntry(metric: String, rank: Int)
+final case class RankEntry(metric: String, rank: Int, rankingIncompleteValues: Int) {
+  def rankingComplete: Boolean = rankingIncompleteValues == 0
+}
 object RankEntry { implicit val rw: ReadWriter[RankEntry] = macroRW }
 
 /**
- * One stored researcher-metrics record (all measures) and the exact ranks it holds, plus the size
- * of its community (Spark's `communitySize`, read with the record by
+ * One stored researcher-metrics record (`researcher-metrics-v2`, all measures) and the ranks it
+ * holds, plus the size of its community (Spark's `communitySize`, read with the record by
  * `MetricsReader.metricsWithCommunitySize`; set exactly when `communityId` is). `sourceContentHash`
  * is the content hash the stored record's own provenance carries (None when the producer recorded
  * none). The evidence item of a metric fact, like every derived fact, carries the hash of the fact
  * text in its provenance (see [[EvidenceBuilder.item]]).
+ *
+ * Completeness (`metric-completeness-v1`, the `core` consumer rule): the coauthor graph leaves out
+ * the coauthor pairs of works with more than `pairExpansionLimit` authors. Of this researcher's
+ * works, `unexpandedTeamWorkCount` were left out (`unexpandedTeamWorkIds`, a bounded canonical
+ * sample, cited as the evidence of the omission), holding `unexpandedCoauthorOccurrences`
+ * (researcher, resolved team mate) occurrences.
+ *   - `degreeMeasuresComplete`: distinctCoauthorCount and weightedDegree are exact; otherwise they
+ *     are lower bounds.
+ *   - `structuralMeasuresComplete`: componentId, componentSize, communityId, communitySize,
+ *     coreness and bridgeScore (and path, isolation and component-separation statements about the
+ *     researcher) are exact; otherwise they were computed on a graph that lacks the left-out works.
+ *   - The team measures (publicationCount, totalCoauthorOccurrences, averageCoauthorsPerPaper,
+ *     maximumCoauthorsOnOnePaper) come from authorships and are always exact.
  */
 @allowUnknownKeys(false)
 final case class MetricFact(
@@ -52,9 +75,44 @@ final case class MetricFact(
     bridgeMetricName: Option[String],
     bridgeScore: Option[Double],
     coreness: Option[Int],
+    unexpandedTeamWorkCount: Long,
+    unexpandedTeamWorkIds: Vector[String],
+    unexpandedCoauthorOccurrences: Long,
+    pairExpansionLimit: Option[Int],
+    degreeMeasuresComplete: Boolean,
+    structuralMeasuresComplete: Boolean,
     ranks: Vector[RankEntry],
     sourceContentHash: Option[String]
 ) extends Fact {
+
+  /**
+   * Whether the stored value of `m` is exact (the `core` consumer rule, as storage's
+   * `MetricKeys.valueComplete`): the team measures always; distinct coauthors and weighted degree
+   * only with complete degree measures; bridge score and coreness only with complete structural
+   * measures.
+   */
+  def valueComplete(m: CollaborationMetric): Boolean = m match {
+    case CollaborationMetric.DistinctCoauthorCount | CollaborationMetric.WeightedDegree =>
+      degreeMeasuresComplete
+    case CollaborationMetric.BridgeScore | CollaborationMetric.Coreness =>
+      structuralMeasuresComplete
+    case _ => true
+  }
+
+  /** True when any measure of the record is not exact. */
+  def incomplete: Boolean = !degreeMeasuresComplete || !structuralMeasuresComplete
+
+  /**
+   * The omission, in words, for labels and issues: how many works were left out, above which limit,
+   * and (bounded) which. Empty-safe: a structurally incomplete record with no left-out work of its
+   * own names the reason (a left-out work elsewhere in its component).
+   */
+  def omission: String = MetricFact.omission(
+    researcherId,
+    unexpandedTeamWorkCount,
+    unexpandedTeamWorkIds,
+    pairExpansionLimit
+  )
 
   /** The exact stored value of a measure; None when the measure is undefined for the record. */
   def value(m: CollaborationMetric): Option[Double] = m match {
@@ -73,13 +131,35 @@ final case class MetricFact(
 }
 
 object MetricFact {
-  val Kind = "metric-record-v1"
+  val Kind = "metric-record-v2"
   implicit val rw: ReadWriter[MetricFact] = macroRW
+
+  /** How many left-out work IDs a label or issue names (the rest are counted). */
+  val MaxNamedWorks = 5
+
+  def omission(
+      researcherId: String,
+      count: Long,
+      workIds: Vector[String],
+      limit: Option[Int]
+  ): String =
+    if (count <= 0L)
+      s"the coauthor-graph component of $researcherId contains works with more authors than " +
+        "the pair-expansion limit, whose coauthor pairs were not expanded"
+    else {
+      val shown = workIds.take(MaxNamedWorks)
+      val rest = count - shown.size
+      s"the record of $researcherId leaves out $count work(s) with " +
+        limit.map(l => s"more than $l authors (the pair-expansion limit)")
+          .getOrElse("more authors than the pair-expansion limit") +
+        s", whose coauthor pairs were not expanded: ${shown.mkString(", ")}" +
+        (if (rest > 0) s" and $rest more" else "")
+    }
 
   def of(
       m: ResearcherMetrics,
       communitySize: Option[Long],
-      ranks: Vector[(CollaborationMetric, Int)]
+      ranks: Vector[(CollaborationMetric, Int, Int)]
   ): MetricFact =
     MetricFact(
       Kind,
@@ -100,7 +180,13 @@ object MetricFact {
       m.bridgeMetricName,
       m.bridgeScore,
       m.coreness,
-      ranks.sortBy(_._1.wire).map { case (k, r) => RankEntry(k.wire, r) },
+      m.unexpandedTeamWorkCount,
+      m.unexpandedTeamWorkIds,
+      m.unexpandedCoauthorOccurrences,
+      m.pairExpansionLimit,
+      m.degreeMeasuresComplete,
+      m.structuralMeasuresComplete,
+      ranks.sortBy(_._1.wire).map { case (k, r, n) => RankEntry(k.wire, r, n) },
       Option(m.provenance).flatMap(_.contentHash)
     )
 }
@@ -132,7 +218,17 @@ object EdgeFact {
   implicit val rw: ReadWriter[EdgeFact] = macroRW
 }
 
-/** One bounded shortest coauthorship path found by a path template, with its hop edges. */
+/**
+ * One bounded shortest coauthorship path found by a path template, with its hop edges.
+ *
+ * Completeness: `incompleteEndpoints` are the endpoints whose metric record (plan window) has
+ * incomplete structural measures, or could not be read (fail closed). All researchers of a path
+ * share one component, so when it is empty the path's whole component holds no left-out work and
+ * the path is a shortest path of the full coauthor graph. Otherwise the path exists (its hops are
+ * stored edges) but a shorter one may run through works above the pair-expansion limit: `hops` is
+ * then only an upper bound of the shortest distance. `unexpandedTeamWorkIds` are the endpoints'
+ * left-out works (canonical, bounded), cited as the evidence of the omission.
+ */
 @allowUnknownKeys(false)
 final case class PathFact(
     fact: String,
@@ -143,11 +239,15 @@ final case class PathFact(
     edgeIds: Vector[String],
     hops: Int,
     maxDepth: Int,
-    researcherNames: Vector[NamedId]
-) extends Fact
+    researcherNames: Vector[NamedId],
+    incompleteEndpoints: Vector[String],
+    unexpandedTeamWorkIds: Vector[String]
+) extends Fact {
+  def structurallyComplete: Boolean = incompleteEndpoints.isEmpty
+}
 
 object PathFact {
-  val Kind = "graph-path-v1"
+  val Kind = "graph-path-v2"
   val RefPrefix = "graph-path:"
   val DomainTag = "scholarchain:runtime-graph-path:v1"
   implicit val rw: ReadWriter[PathFact] = macroRW
@@ -208,9 +308,14 @@ object CommunityCount { implicit val rw: ReadWriter[CommunityCount] = macroRW }
  *   - `unclassifiedCoauthorIds`: examined coauthors whose community is unknown (no metric record,
  *     no community in it, or a failed read); they are in neither list;
  *   - `truncated`: the coauthor list hit its limit, or the budget left coauthors unexamined;
+ *   - `structuralMeasuresComplete`: the researcher's own metric record has complete structural
+ *     measures (false when the record is unknown). When false, its coauthor list and the community
+ *     labels of it and its coauthors (who share its component) were computed without the works
+ *     above the pair-expansion limit (`unexpandedTeamWorkIds`, the researcher's own left-out
+ *     works);
  *   - `partial`: the counts describe only part of the coauthors: `truncated`, any unclassified
- *     coauthor, or the researcher's own community unknown. Counts of a partial view are lower
- *     bounds of the examined subset, never exact totals.
+ *     coauthor, the researcher's own community unknown, or incomplete structural measures. Counts
+ *     of a partial view are lower bounds of the examined subset, never exact totals.
  */
 @allowUnknownKeys(false)
 final case class CommunityViewFact(
@@ -227,11 +332,13 @@ final case class CommunityViewFact(
     unclassifiedCoauthorIds: Vector[String],
     neighborCommunities: Vector[CommunityCount],
     truncated: Boolean,
+    structuralMeasuresComplete: Boolean,
+    unexpandedTeamWorkIds: Vector[String],
     partial: Boolean
 ) extends Fact
 
 object CommunityViewFact {
-  val Kind = "community-view-v1"
+  val Kind = "community-view-v2"
   val RefPrefix = "community-view-"
   implicit val rw: ReadWriter[CommunityViewFact] = macroRW
 }
@@ -321,7 +428,7 @@ object TitleKey {
 }
 
 object Facts {
-  val Version = "fact-text-v1"
+  val Version = "fact-text-v2"
 
   def render(f: Fact): String = f match {
     case x: MetricFact => write(x)

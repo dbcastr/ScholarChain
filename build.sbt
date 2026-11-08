@@ -8,7 +8,8 @@
 // which compiles with Versions.scala213 to match Spark on EMR (the application-specific release
 // emr-spark-8.1.0 ships Scala 2.13.17 with Spark 4.1.1-amzn-0). `core` is cross-built with
 // sbt-projectmatrix into two projects over the same sources: `core` (Scala 3, used by every
-// other module) and `core2_13` (Scala 2.13, used only by sparkAnalytics).
+// other module) and `core2_13` (Scala 2.13, used only by sparkAnalytics and by the 2.13
+// cross-module test project `sparkAdversarialTests`, which tests sparkAnalytics from tests/).
 //
 // Environment input surface: the build reads environment variables, by name, only inside the two
 // opt-in AWS integration tasks, which `sbt check` never runs; each forwards the listed names that
@@ -38,6 +39,15 @@ ThisBuild / scalafmtOnCompile := false
 // projectFacts and the job-jar flags are read through ScopeFilters or other projects in
 // checkBuildPolicy, which lintUnused cannot see.
 Global / excludeLintKeys ++= Set(projectFacts, jobJarShadesScala)
+
+// Memory budget: at most one forked test JVM at a time across the whole build. hadoop,
+// sparkAnalytics, adversarialTests and sparkAdversarialTests each fork a test JVM with -Xmx2g
+// (forkedJvmTests); with this limit `sbt test` and `sbt check` peak at the sbt JVM plus one such
+// fork, whatever the number of forking projects, which fits the ~11 GB development machine. This is
+// sbt's default rule (Tags.limit(Tags.ForkedTestGroup, 1)); it is stated here because the decision
+// to run sparkAdversarialTests inside `sbt check` relies on it. Unforked test projects keep running
+// in parallel inside the sbt JVM.
+Global / concurrentRestrictions += Tags.limit(Tags.ForkedTestGroup, 1)
 
 // ---------------------------------------------------------------------------------------------
 // Keys
@@ -388,9 +398,9 @@ def testProject(id: String, dir: String): Project =
     Compile / unmanagedResourceDirectories := Nil
   )
 
-// Cross-module test projects are Scala 3, so they see the Scala 3 modules. sparkAnalytics and
-// core2_13 are Scala 2.13 and cannot share a classpath with Scala 3 code; Spark outputs are tested
-// across modules through their versioned data contracts instead.
+// The Scala 3 cross-module test projects see the Scala 3 modules. sparkAnalytics and core2_13 are
+// Scala 2.13 and cannot share a classpath with Scala 3 code: they are tested across modules by the
+// Scala 2.13 project sparkAdversarialTests (below), and through their versioned data contracts.
 lazy val allModules: Seq[ClasspathDep[ProjectReference]] =
   Seq[ProjectReference](core.jvm(Versions.scala), hadoop, entityResolution, storage, rag, services)
     .map(p => p % "test->compile")
@@ -609,7 +619,8 @@ lazy val services = module("services", "modules/services")
 
 // ---------------------------------------------------------------------------------------------
 // Cross-module tests (owner: test-engineer). Dependencies are Test scope only.
-// contractTests and adversarialTests are AWS-free and run in `sbt check`.
+// contractTests, adversarialTests (Scala 3) and sparkAdversarialTests (Scala 2.13) are AWS-free
+// and run in `sbt check`.
 // integrationTests and endToEndTests are format-checked and compiled by `sbt check`, but their
 // tests run only when invoked explicitly (they may need emulators or a deployed environment).
 // ---------------------------------------------------------------------------------------------
@@ -630,6 +641,27 @@ lazy val adversarialTests =
       libraryDependencies ++= hadoopTestDependencies,
       Test / unmanagedSourceDirectories += (Test / sourceDirectory).value / "scala-hadoop"
     )
+// sparkAdversarialTests: Scala 2.13 known-graph and adversarial tests of the Spark job (bridges,
+// k-core, degree, components, paths) that only sparkAnalytics can compute. Edges: exactly
+// sparkAnalytics and core2_13, both test->compile (BuildPolicy.testProjectAllowedDeps). Spark is
+// Provided in sparkAnalytics and Provided does not pass through dependsOn, so spark-sql is declared
+// here at Test scope, at the ledger version (BuildPolicy.checkTestProjectDependencies). Same forked
+// test runtime as sparkAnalytics (Java 17 opens, -Xmx2g); the build-wide one-fork-at-a-time limit
+// above keeps it from running next to another forked test JVM. Its tests run in `sbt check`
+// (aggregated by the root): they are AWS-free, local Spark only. No project depends on it
+// (checkGraph), so its classes and Test-scope Spark never reach a job jar or the service image.
+// The forked JVM's working directory is tests/spark-adversarial.
+lazy val sparkAdversarialTests =
+  testProject("sparkAdversarialTests", "tests/spark-adversarial")
+    .dependsOn(
+      sparkAnalytics % "test->compile",
+      core.jvm(Versions.scala213) % "test->compile"
+    )
+    .settings(
+      scalaVersion := Versions.scala213,
+      forkedJvmTests,
+      libraryDependencies += "org.apache.spark" %% "spark-sql" % Versions.spark % Test
+    )
 lazy val integrationTests =
   testProject("integrationTests", "tests/integration").dependsOn(allModules: _*)
 lazy val endToEndTests = testProject("endToEndTests", "tests/end-to-end").dependsOn(allModules: _*)
@@ -647,7 +679,8 @@ lazy val scholarchain = (project in file("."))
       storage,
       rag,
       services,
-      adversarialTests
+      adversarialTests,
+      sparkAdversarialTests
     ): _*
   )
   .settings(
@@ -731,6 +764,15 @@ lazy val scholarchain = (project in file("."))
         ).flatMap { case (name, cp) =>
           BuildPolicy.checkNoTestArtifacts(name, classpathEntries(cp), testClassDirs)
         }
+      // EMR job jars: what each assembly packs carries no test class directory (of any project,
+      // the cross-module test projects included) and no Test-only library.
+      val jobTestArtifacts = Seq(
+        "hadoop/assembly" -> (hadoop / assembly / fullClasspath).value,
+        "entityResolution/assembly" -> (entityResolution / assembly / fullClasspath).value,
+        "sparkAnalytics/assembly" -> (sparkAnalytics / assembly / fullClasspath).value
+      ).flatMap { case (name, cp) =>
+        BuildPolicy.checkNoTestArtifacts(name, classpathEntries(cp), testClassDirs)
+      }
       val sparkPackagesScala = (sparkAnalytics / assemblyPackageScala / assembleArtifact).value
       val scalaVersions = facts.map(f => f._1 -> f._2).toMap
       val errors =
@@ -738,6 +780,7 @@ lazy val scholarchain = (project in file("."))
           BuildPolicy.checkPolicySelfTest() ++
           BuildPolicy.checkGraph(edges) ++
           servicesTestFixtures ++
+          jobTestArtifacts ++
           BuildPolicy.checkEdgeScalaVersions(edges, scalaVersions) ++
           BuildPolicy.checkDependencies(facts.map(f => f._1 -> f._3).toMap) ++
           BuildPolicy.checkAwsSdkDeclarations(facts.map(f => f._1 -> f._3).toMap) ++
@@ -774,6 +817,7 @@ lazy val scholarchain = (project in file("."))
       log.info(
         s"checkBuildPolicy: OK (${facts.size} projects; policy self-test, module graph, " +
           "services test-fixture edges (no test artifacts on services Compile/Runtime/assembly), " +
+          "no test artifacts in job jar inputs, " +
           "Scala versions, scopes, AWS SDK allowlist, bundled classpaths, pins, mirrors, " +
           "storageIntegration and ragIntegration env)"
       )
@@ -783,7 +827,8 @@ lazy val scholarchain = (project in file("."))
 // ---------------------------------------------------------------------------------------------
 // Aliases. A failing step aborts the alias, so markTestRun runs only when all earlier steps pass.
 // The root aggregate covers core (Scala 3), core2_13, sparkAnalytics (Scala 2.13), the other
-// modules, and adversarialTests.
+// modules, adversarialTests, and sparkAdversarialTests (Scala 2.13), so `fmt`, `check`'s format
+// checks, `Test/compile` and `test` include them.
 // ---------------------------------------------------------------------------------------------
 
 lazy val explicitTestProjects = Seq("contractTests", "integrationTests", "endToEndTests")

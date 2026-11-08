@@ -249,6 +249,14 @@ object WorkflowWorld {
         Some("approxBetweenness"),
         Some(betweenness(w).getOrElse(x.id, 0.0)),
         Some(coreness(w).getOrElse(x.id, 0)),
+        // researcher-metrics-v2 completeness: no work of this world exceeds the pair-expansion
+        // limit (see [[withUnexpandedTeam]] for worlds that do).
+        0L,
+        Vector.empty,
+        0L,
+        None,
+        true,
+        true,
         Provenance.canonical(
           Sources,
           Vector(recordId),
@@ -263,6 +271,54 @@ object WorkflowWorld {
 
   lazy val allMetrics: Vector[ResearcherMetrics] =
     for { w <- Windows; x <- people; m <- metrics(x, w) } yield m
+
+  /** A left-out work of the incomplete worlds: more authors than the pair-expansion limit. */
+  val UnexpandedWork: String = "doi:10.5555/scholarchain-synthetic.oversize-0001"
+  val PairExpansionLimit: Int = 100
+
+  /**
+   * The metric records of a world in which the researchers `members` (keys) also share
+   * [[UnexpandedWork]], a work with more authors than [[PairExpansionLimit]] whose coauthor pairs
+   * were not expanded (Spark scope MEMBER: degree and structural measures incomplete), and the
+   * researchers `component` (keys) share a component with such a member (scope COMPONENT:
+   * structural measures incomplete). Like Spark, the stored values stay those of the expanded
+   * graph; the left-out work counts as a publication (team measures are exact), adds
+   * `PairExpansionLimit` coauthor occurrences, and becomes the largest team. `zeroDegree` (keys)
+   * get the expanded-graph values of a researcher whose only coauthors are on the left-out work: 0
+   * distinct coauthors, weighted degree 0, a component of 1, coreness 0.
+   */
+  def withUnexpandedTeam(
+      members: Set[String],
+      component: Set[String],
+      zeroDegree: Set[String] = Set.empty
+  ): Vector[ResearcherMetrics] =
+    allMetrics.map { m =>
+      val key = keyOf(m.researcherId)
+      if (members.contains(key)) {
+        val pubs = m.publicationCount + 1
+        val total = m.totalCoauthorOccurrences + PairExpansionLimit
+        val zero = zeroDegree.contains(key)
+        m.copy(
+          publicationCount = pubs,
+          totalCoauthorOccurrences = total,
+          averageCoauthorsPerPaper = total.toDouble / pubs.toDouble,
+          maximumCoauthorsOnOnePaper = PairExpansionLimit.toLong,
+          maximumTeamWorkIds = Vector(UnexpandedWork),
+          distinctCoauthorCount = if (zero) 0L else m.distinctCoauthorCount,
+          weightedDegree = if (zero) 0.0 else m.weightedDegree,
+          componentId = if (zero) s"component-solo-$key" else m.componentId,
+          componentSize = if (zero) 1L else m.componentSize,
+          coreness = if (zero) Some(0) else m.coreness,
+          unexpandedTeamWorkCount = 1L,
+          unexpandedTeamWorkIds = Vector(UnexpandedWork),
+          unexpandedCoauthorOccurrences = PairExpansionLimit.toLong,
+          pairExpansionLimit = Some(PairExpansionLimit),
+          degreeMeasuresComplete = false,
+          structuralMeasuresComplete = false
+        )
+      } else if (component.contains(key)) m.copy(structuralMeasuresComplete = false)
+      else m
+    }
 
   /** The exact size of a community: the researchers whose metric record names it. */
   def communitySize(communityId: String): Long =
@@ -436,6 +492,12 @@ object WorkflowWorld {
     "bridgeMetricName" -> opt(m.bridgeMetricName)(ujson.Str(_)),
     "bridgeScore" -> opt(m.bridgeScore)(ujson.Num(_)),
     "coreness" -> opt(m.coreness)(n => ujson.Num(n.toDouble)),
+    "unexpandedTeamWorkCount" -> m.unexpandedTeamWorkCount.toDouble,
+    "unexpandedTeamWorkIds" -> strs(m.unexpandedTeamWorkIds),
+    "unexpandedCoauthorOccurrences" -> m.unexpandedCoauthorOccurrences.toDouble,
+    "pairExpansionLimit" -> opt(m.pairExpansionLimit)(n => ujson.Num(n.toDouble)),
+    "degreeMeasuresComplete" -> m.degreeMeasuresComplete,
+    "structuralMeasuresComplete" -> m.structuralMeasuresComplete,
     "graphPolicyVersion" -> GraphPolicy,
     "runId" -> m.provenance.runId,
     "provenance" -> provRow(m.provenance),
@@ -504,7 +566,7 @@ object WorkflowWorld {
       1,
       if (named) Some(GraphRunId) else None,
       confidence,
-      "er-v1",
+      RagFixtures.ErPolicy,
       ErRunId,
       ErUri,
       Provenance.canonical(
@@ -512,7 +574,7 @@ object WorkflowWorld {
         Vector(x.id),
         ErRunId,
         "entity-resolution.resolve",
-        "er-v1",
+        RagFixtures.ErPolicy,
         Some(ContentHash.ofText(s"canonical-researcher:${x.id}"))
       )
     )
@@ -524,7 +586,7 @@ object WorkflowWorld {
 
   /** storage's in-memory name index over the fixture candidates (validated on construction). */
   lazy val nameIndex: InMemoryResearcherNameIndex =
-    InMemoryResearcherNameIndex(candidates, "er-v1", ErRunId)
+    InMemoryResearcherNameIndex(candidates, RagFixtures.ErPolicy, ErRunId)
       .fold(e => throw new IllegalStateException(e.toString), identity)
 
   /** Records every name lookup it forwards. */
@@ -546,13 +608,16 @@ object WorkflowWorld {
 
   // ---- storage environment ---------------------------------------------------------------------
 
-  /** Storage fakes with metrics loaded and every semantic unit of the world embedded. */
-  final class Loaded {
+  /**
+   * Storage fakes with `metrics` loaded (the world's exact records unless a test loads another
+   * world's, for example [[withUnexpandedTeam]]) and every semantic unit of the world embedded.
+   */
+  final class Loaded(metrics: Vector[ResearcherMetrics] = allMetrics) {
     val env = new RagFixtures.Env()
     val loadReport = env.storage.metricsLoader
       .load(
         GraphRunId,
-        RowSource.fromValues("researcher-metrics", allMetrics.map(metricsRow)),
+        RowSource.fromValues("researcher-metrics", metrics.map(metricsRow)),
         10,
         5000
       )

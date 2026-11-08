@@ -85,10 +85,7 @@ case "$MODE" in
       name="$(file_field "_${p}.tar.gz" 1)"; sz="$(file_field "_${p}.tar.gz" 2)"
       md5="$(file_field "_${p}.tar.gz" 3)"; url="$(file_field "_${p}.tar.gz" 4)"
       dest="${OUT}/${name}"
-      if [[ ! -f "$dest" || "$(sc_file_size "$dest")" != "$sz" ]]; then
-        curl --fail --silent --show-error --location --continue-at - \
-          --user-agent "${SC_USER_AGENT}" --output "$dest" "$url"
-      fi
+      sc_fetch_full "$url" "$dest" "$sz"
       [[ "$(sc_file_size "$dest")" == "$sz" ]] || sc_die "size mismatch for ${name}"
       got="$(sc_md5_file "$dest")"
       [[ -z "$md5" || "$md5" == "$got" ]] || sc_die "md5 mismatch for ${name}: published ${md5}, computed ${got}"

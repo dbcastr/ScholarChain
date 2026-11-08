@@ -101,6 +101,12 @@ object LoadExportFiles {
       "bridgeMetricName",
       "bridgeScore",
       "coreness",
+      "unexpandedTeamWorkCount",
+      "unexpandedTeamWorkIds",
+      "unexpandedCoauthorOccurrences",
+      "pairExpansionLimit",
+      "degreeMeasuresComplete",
+      "structuralMeasuresComplete",
       "communitySize",
       "graphPolicyVersion",
       "runId",
@@ -144,6 +150,30 @@ object LoadExportFiles {
     "semantic-summaries" -> Set("documentType"),
     "supporting-work-ids" -> Set("windowStartYear", "windowEndYear")
   )
+
+  /**
+   * The JSON-type rule storage's decoder applies to the six `researcher-metrics-v2` completeness
+   * fields before the `core` read (modules/storage `SparkExportRows.completenessTypes`, mirrored):
+   * integral numbers for the counts, an array of strings for the work IDs, an integral number or
+   * null for the limit, JSON booleans for the flags. Returns the offending `key=type` entries.
+   */
+  def completenessTypeErrors(record: ujson.Value): Vector[String] = {
+    def integral(v: ujson.Value): Boolean = v match {
+      case ujson.Num(n) => n == math.rint(n) && !n.isInfinite
+      case _ => false
+    }
+    val checks: Vector[(String, ujson.Value => Boolean)] = Vector(
+      "unexpandedTeamWorkCount" -> integral,
+      "unexpandedTeamWorkIds" -> (v => v.arrOpt.exists(_.forall(_.strOpt.isDefined))),
+      "unexpandedCoauthorOccurrences" -> integral,
+      "pairExpansionLimit" -> (v => v.isNull || integral(v)),
+      "degreeMeasuresComplete" -> (v => v.boolOpt.isDefined),
+      "structuralMeasuresComplete" -> (v => v.boolOpt.isDefined)
+    )
+    checks.collect {
+      case (k, ok) if !record.obj.get(k).exists(ok) => s"$k=${record.obj.get(k)}"
+    }
+  }
 
   /**
    * A load-export record rebuilt into the `core` JSON shape the way storage's decoder does it: the

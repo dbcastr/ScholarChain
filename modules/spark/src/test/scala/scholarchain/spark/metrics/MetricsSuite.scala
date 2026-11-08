@@ -43,6 +43,9 @@ class MetricsSuite extends munit.FunSuite {
       2
     )
 
+  /** The collaboration fixture has no team above the Hadoop pair-expansion limit. */
+  private def noUnexpandedWorks: RDD[(String, Int)] = spark.sparkContext.emptyRDD[(String, Int)]
+
   private lazy val coauthor: CoauthorGraph.Result =
     CoauthorGraph.build(
       spark,
@@ -117,6 +120,7 @@ class MetricsSuite extends munit.FunSuite {
         workResearchers,
         workYears,
         edges,
+        noUnexpandedWorks,
         cfg,
         TestConfig.community,
         TestConfig.bridge,
@@ -310,6 +314,7 @@ class MetricsSuite extends munit.FunSuite {
       workResearchers,
       workYears,
       withGhost,
+      noUnexpandedWorks,
       cfg,
       TestConfig.community,
       TestConfig.bridge,

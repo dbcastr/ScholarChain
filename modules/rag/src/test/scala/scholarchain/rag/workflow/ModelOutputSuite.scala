@@ -396,7 +396,7 @@ class ModelOutputSuite extends munit.FunSuite {
     )
   }
 
-  test("graph evidence blocks of real runs validate against graph-evidence-v1") {
+  test("graph evidence blocks of real runs validate against graph-evidence-v2") {
     val r = run(
       WorkflowHarness.build(),
       "What is the shortest path between Bruno Okafor and Esther Nakamura?"

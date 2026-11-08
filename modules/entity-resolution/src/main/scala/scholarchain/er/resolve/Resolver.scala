@@ -18,8 +18,24 @@ import scholarchain.er.input.{ExportInputs, MatchContext, MentionView, WorkView}
 import scholarchain.er.model.{AdjudicationTrace, MatchPath, PairDecision}
 import scholarchain.er.policy.{MatchPolicy, Verdict}
 
-/** A candidate the resolver could not evaluate (missing joined records); it is not decided. */
+/**
+ * A candidate the resolver does not decide, with a stable reason code:
+ *   - `MISSING_MENTION_CONTEXT` / `MISSING_WORK_CONTEXT`: a side's record is not in the run;
+ *   - `MENTION_WORK_MISMATCH` / `WORK_ID_MISMATCH`: a side's record belongs to another work than
+ *     the candidate says, so features over it would describe a different pair;
+ *   - `SAME_WORK_ID`: a WORK candidate whose two source records already carry one work ID (for
+ *     example two dblp records with one DOI). Identity is settled by the exact identifier and a
+ *     work-to-work decision would be a self-pair, so there is nothing to decide.
+ * One such candidate never aborts the run.
+ */
 final case class CandidateReject(candidateId: String, reason: String)
+object CandidateReject {
+  val MissingMentionContext = "MISSING_MENTION_CONTEXT"
+  val MentionWorkMismatch = "MENTION_WORK_MISMATCH"
+  val MissingWorkContext = "MISSING_WORK_CONTEXT"
+  val WorkIdMismatch = "WORK_ID_MISMATCH"
+  val SameWorkId = "SAME_WORK_ID"
+}
 
 /** Run-level settings. `decidedAt` is recorded data only; it never enters an ID or a decision. */
 final case class ResolverSettings(
@@ -213,20 +229,26 @@ object Resolver {
                 requests
               ))
             case (Some(_), Some(_)) =>
-              rejects += CandidateReject(c.candidateId, "MENTION_WORK_MISMATCH"); None
+              rejects += CandidateReject(c.candidateId, CandidateReject.MentionWorkMismatch); None
             case _ =>
-              rejects += CandidateReject(c.candidateId, "MISSING_MENTION_CONTEXT"); None
+              rejects += CandidateReject(c.candidateId, CandidateReject.MissingMentionContext); None
           }
+        case MatchEntityKind.Work if c.a.id == c.b.id =>
+          // Two source records of one work ID: a WORK decision would be a self-pair (core
+          // SELF_PAIR), and the shared exact identifier already settles the identity.
+          rejects += CandidateReject(c.candidateId, CandidateReject.SameWorkId); None
         case MatchEntityKind.Work =>
           (
             ctx.worksByRecord.get((c.a.source, c.a.sourceRecordId)),
             ctx.worksByRecord.get((c.b.source, c.b.sourceRecordId))
           ) match {
-            case (Some(x), Some(y)) =>
+            case (Some(x), Some(y)) if x.record.workId == c.a.id && y.record.workId == c.b.id =>
               val f = Features.work(x, y, ctx)
               Some(evaluate(c, f, workFields(x, "a") ++ workFields(y, "b"), settings, requests))
+            case (Some(_), Some(_)) =>
+              rejects += CandidateReject(c.candidateId, CandidateReject.WorkIdMismatch); None
             case _ =>
-              rejects += CandidateReject(c.candidateId, "MISSING_WORK_CONTEXT"); None
+              rejects += CandidateReject(c.candidateId, CandidateReject.MissingWorkContext); None
           }
       }
     }
@@ -323,6 +345,7 @@ object Resolver {
           ridOf(m),
           members.size,
           linksByMention.getOrElse(m, Vector.empty),
+          clustering.sameCluster,
           guard,
           settings
         )
@@ -435,33 +458,63 @@ object Resolver {
     )
   }
 
+  /** Rule recorded on an assignment whose confidence an open (UNRESOLVED) candidate link capped. */
+  val UnresolvedLinkCapRule = "UNRESOLVED_LINK_CONFIDENCE_CAP"
+  val UnresolvedLinkCapReason = "CONFIDENCE_CAPPED_BY_UNRESOLVED_LINK"
+
+  /**
+   * One mention's cluster assignment.
+   *
+   * Confidence (er-policy-v2 assignment rule):
+   *   - contested ORCID: the strongest finding that contested the group (outcome CONFLICT);
+   *   - otherwise the minimum confidence of the mention's accepted links (1.0 without any), and,
+   *     when the mention has UNRESOLVED candidate links, never more than the agreement of the
+   *     clustering with each of them nor than the largest value strictly below the configured
+   *     accept threshold. The agreement with an open link of match score p is p when its two
+   *     mentions ended in one cluster and 1 - p when they did not. The outcome stays ACCEPTED (the
+   *     mention is still assigned to its best cluster, so the graph keeps it), but an open identity
+   *     question can never be served at or above `entityResolution.acceptThreshold`, which is the
+   *     same configuration value the runtime's identity check compares with
+   *     (`UNRESOLVED_LINK_CONFIDENCE_CAP`, `CONFIDENCE_CAPPED_BY_UNRESOLVED_LINK`).
+   */
   private def assignment(
       v: MentionView,
       rid: String,
       clusterSize: Int,
       links: Vector[Scored],
+      sameCluster: (String, String) => Boolean,
       guard: OrcidGroupGuard.Result,
       settings: ResolverSettings
   ): MatchDecision = {
     val m = v.mention
     val accepted = links.filter(_.outcome == MatchOutcome.Accepted)
-    val unresolved = links.count(_.outcome == MatchOutcome.Unresolved)
+    val open = links.filter(_.outcome == MatchOutcome.Unresolved)
+    val unresolved = open.size
     val conflicts = links.count(_.outcome == MatchOutcome.Conflict)
     val contested = m.orcid.exists(guard.contested.contains)
     // The group pairs that made this mention's ORCID contested and involve this mention.
     val findings = if (!contested) Vector.empty else guard.findingsOf(m.mentionId)
+    val agreements = open.map { s =>
+      val p = clamp(s.score.getOrElse(s.confidence))
+      if (sameCluster(s.candidate.a.id, s.candidate.b.id)) p else 1.0 - p
+    }
+    val base =
+      if (contested) findings.map(_.confidence).maxOption.getOrElse(1.0)
+      else if (accepted.isEmpty) 1.0
+      else accepted.map(_.confidence).min
+    val capped = !contested && open.nonEmpty
+    val confidence =
+      if (!capped) base
+      else (base +: agreements :+ Math.nextDown(settings.policy.thresholds.accept)).min
     val reasons = Vector(
       if (clusterSize == 1) Some("SINGLETON_CLUSTER") else Some("LINKED_CLUSTER"),
       if (m.orcid.isDefined && !contested) Some("ORCID_SEED") else None,
       if (contested) Some(OrcidGroupGuard.Reason) else None,
       if (contested) Some("ORCID_NOT_SEEDED") else None,
       if (unresolved > 0) Some("HAS_UNRESOLVED_CANDIDATE") else None,
+      if (capped) Some(UnresolvedLinkCapReason) else None,
       if (conflicts > 0) Some("HAS_CONFLICT_CANDIDATE") else None
     ).flatten ++ findings.flatMap(_.rules).distinct.map("ORCID_GROUP_PAIR:" + _)
-    val confidence =
-      if (contested) findings.map(_.confidence).maxOption.getOrElse(1.0)
-      else if (accepted.isEmpty) 1.0
-      else accepted.map(_.confidence).min
     encodeChecked(
       MatchDecision(
         MatchDecision.SchemaVersion,
@@ -475,9 +528,11 @@ object Resolver {
           "cluster.conflictLinks" -> conflicts.toDouble
         ) ++ m.orcid.flatMap(guard.groups.get).map(g => "orcid.groupSize" -> g.size.toDouble) ++
           (if (contested) Map("orcid.groupNonAcceptedPairs" -> findings.size.toDouble)
-           else Map.empty),
+           else Map.empty) ++
+          agreements.minOption.map(a => "cluster.unresolvedLinkAgreementMin" -> a),
         Vector("CLUSTER_ASSIGNMENT") ++
-          (if (contested) Vector(OrcidGroupGuard.Rule) else Vector.empty),
+          (if (contested) Vector(OrcidGroupGuard.Rule) else Vector.empty) ++
+          (if (capped) Vector(UnresolvedLinkCapRule) else Vector.empty),
         if (contested) MatchOutcome.Conflict else MatchOutcome.Accepted,
         clamp(confidence),
         reasons,
@@ -489,6 +544,7 @@ object Resolver {
         provenance(
           m.provenance.sources,
           Vector(m.mentionId, m.sourceRecordId) ++ accepted.map(_.candidate.candidateId) ++
+            open.map(_.candidate.candidateId) ++
             findings.map(f => if (f.a == m.mentionId) f.b else f.a),
           settings
         )

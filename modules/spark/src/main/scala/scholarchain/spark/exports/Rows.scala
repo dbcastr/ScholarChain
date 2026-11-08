@@ -23,11 +23,11 @@ import scholarchain.spark.input.InputReject
  *   - the rows flattened from a `core` record (`GraphNodeRow`, `GraphEdgeRow`, `CoauthorEdgeRow`,
  *     `ResearcherMetricsRow`) are built only from a record that has already passed that record's
  *     `core` validator, so those tables cannot contain a record that violates its contract;
- *   - the nine datasets this stage defines itself (`ComponentRow`, `CommunityRow`,
+ *   - the ten datasets this stage defines itself (`ComponentRow`, `CommunityRow`,
  *     `CommunityEdgeRow`, `BridgeRow`, `PathEvidenceRow`, `DistanceEstimateRow`,
- *     `TemporalChangeRow`, `SupportingWorkRow` and `WorkIdentityRow`) have no `core` record, so
- *     each one is checked against [[RowContracts]] before export and a row that fails is written to
- *     `integrity-violations` instead of to its table;
+ *     `TemporalChangeRow`, `SupportingWorkRow`, `WorkIdentityRow` and `EdgeMeasureExclusionRow`)
+ *     have no `core` record, so each one is checked against [[RowContracts]] before export and a
+ *     row that fails is written to `integrity-violations` instead of to its table;
  *   - `SemanticSummaryRow` is admitted only with a chunk ID minted by the `core` `ChunkId` formula
  *     over its content hash, and a text unit whose ID cannot be minted is written to
  *     `integrity-violations` by `Summaries`.
@@ -150,6 +150,17 @@ object CoauthorEdgeRow {
     )
 }
 
+/**
+ * One `core` `ResearcherMetrics` record (`researcher-metrics-v2`) flattened for export, plus the
+ * two export-only columns `communitySize` and `graphPolicyVersion`.
+ *
+ * The six completeness fields follow `coreness` in the `core` order. In the JSON Lines load export
+ * the two counts and `pairExpansionLimit` are JSON integers (the limit `null` when no work is left
+ * out), `unexpandedTeamWorkIds` is a JSON array of strings and the two flags are JSON booleans,
+ * which is what storage's strict decoder requires. Consumer rule (from `core`):
+ * `distinctCoauthorCount` and `weightedDegree` are exact only when `degreeMeasuresComplete`; the
+ * component, community, coreness and bridge values only when `structuralMeasuresComplete`.
+ */
 final case class ResearcherMetricsRow(
     schemaVersion: String,
     researcherId: String,
@@ -168,6 +179,12 @@ final case class ResearcherMetricsRow(
     bridgeMetricName: Option[String],
     bridgeScore: Option[Double],
     coreness: Option[Int],
+    unexpandedTeamWorkCount: Long,
+    unexpandedTeamWorkIds: Seq[String],
+    unexpandedCoauthorOccurrences: Long,
+    pairExpansionLimit: Option[Int],
+    degreeMeasuresComplete: Boolean,
+    structuralMeasuresComplete: Boolean,
     graphPolicyVersion: String,
     runId: String,
     provenance: ProvRow,
@@ -199,6 +216,12 @@ object ResearcherMetricsRow {
       m.bridgeMetricName,
       m.bridgeScore,
       m.coreness,
+      m.unexpandedTeamWorkCount,
+      m.unexpandedTeamWorkIds,
+      m.unexpandedCoauthorOccurrences,
+      m.pairExpansionLimit,
+      m.degreeMeasuresComplete,
+      m.structuralMeasuresComplete,
       graphPolicyVersion,
       m.provenance.runId,
       ProvRow.of(m.provenance),
@@ -219,6 +242,70 @@ final case class SupportingWorkRow(
     windowStartYear: Int,
     windowEndYear: Int
 )
+
+/**
+ * One researcher of one window whose edge-derived measures are incomplete because the coauthor
+ * graph leaves out works whose pairs the Hadoop stage did not expand (team larger than
+ * `hadoop.teams.maxPairExpansionTeamSize`; the Hadoop `oversize-teams` dataset). A researcher of
+ * the window without a row here has complete edge-derived measures.
+ *
+ *   - `scope` `MEMBER`: the researcher is a resolved author of at least one such work together with
+ *     at least one other resolved researcher. Both the degree measures (`distinctCoauthorCount`,
+ *     `weightedDegree`) and the structural measures are incomplete.
+ *   - `scope` `COMPONENT`: the researcher is on no such work (or alone on it), but their component
+ *     contains a `MEMBER`; only the structural measures (`componentId`, `componentSize`,
+ *     `communityId`, `coreness`, `bridgeScore`, and the path, bridge, community and distance rows
+ *     of that component) are incomplete, because the omitted cliques could join components, change
+ *     labels, raise coreness and shorten paths.
+ *
+ * `incompleteMeasures` names the `ResearcherMetrics` fields concerned, so a consumer never has to
+ * re-derive the rule. `unexpandedCoauthorOccurrences` is exact: weightedDegree plus this number is
+ * the weighted degree with those works included. The team measures (`publicationCount`,
+ * `totalCoauthorOccurrences`, `averageCoauthorsPerPaper`, `maximumCoauthorsOnOnePaper`) are
+ * computed from authorships and are complete for every researcher.
+ */
+final case class EdgeMeasureExclusionRow(
+    schemaVersion: String,
+    researcherId: String,
+    scope: String,
+    incompleteMeasures: Seq[String],
+    unexpandedWorkCount: Long,
+    unexpandedWorkIds: Seq[String],
+    unexpandedCoauthorOccurrences: Long,
+    pairExpansionLimit: Option[Int],
+    componentId: String,
+    componentMembersOnUnexpandedWorks: Long,
+    metricVersion: String,
+    graphPolicyVersion: String,
+    limitations: String,
+    runId: String,
+    provenance: ProvRow,
+    windowStartYear: Int,
+    windowEndYear: Int
+)
+
+object EdgeMeasureExclusionRow {
+  val Member = "MEMBER"
+  val Component = "COMPONENT"
+
+  /** The degree measures a MEMBER row marks incomplete (ResearcherMetrics field names). */
+  val DegreeMeasures: Vector[String] = Vector("distinctCoauthorCount", "weightedDegree")
+
+  /** The structural measures every row marks incomplete (ResearcherMetrics field names). */
+  val StructuralMeasures: Vector[String] =
+    Vector("componentId", "componentSize", "communityId", "coreness", "bridgeScore")
+
+  def incompleteMeasuresOf(scope: String): Vector[String] =
+    if (scope == Member) DegreeMeasures ++ StructuralMeasures else StructuralMeasures
+
+  val Limitations: String =
+    "the coauthor graph omits the pairs of works whose author team exceeds the Hadoop " +
+      "pair-expansion limit (hadoop.teams.maxPairExpansionTeamSize), because expanding them is " +
+      "quadratic in the team size; the listed measures are computed without those collaborations " +
+      "and may understate them (distinct coauthors and weighted degree for MEMBER rows; component, " +
+      "community, coreness, bridge and path results for every row); the team measures " +
+      "(publications, coauthor occurrences, average and maximum team size) include those works"
+}
 
 final case class ComponentRow(
     schemaVersion: String,
@@ -461,4 +548,5 @@ object RowSchemas {
   val DistanceEstimate = "graph-distance-estimate-v1"
   val TemporalChange = "graph-temporal-change-v1"
   val SemanticSummary = "semantic-summary-v1"
+  val EdgeMeasureExclusion = "edge-measure-exclusion-v1"
 }

@@ -8,6 +8,7 @@ import scholarchain.core.model.{CoauthorEdge, TimeWindow}
 import scholarchain.spark.config.GraphAnalyticsConfig
 import scholarchain.spark.exports.{
   CommunityRow,
+  EdgeMeasureExclusionRow,
   PathEvidenceRow,
   ProvRow,
   ResearcherMetricsRow,
@@ -23,6 +24,7 @@ final case class SummaryInputs(
     metricsByWindow: Vector[(TimeWindow, RDD[ResearcherMetricsRow])],
     communitiesByWindow: Vector[(TimeWindow, RDD[CommunityRow])],
     pathsByWindow: Vector[(TimeWindow, RDD[PathEvidenceRow])],
+    exclusionsByWindow: Vector[(TimeWindow, RDD[EdgeMeasureExclusionRow])],
     coauthorEdges: RDD[CoauthorEdge],
     researcherNames: RDD[(String, String)],
     works: RDD[WorkFacts],
@@ -73,7 +75,12 @@ object Summaries {
     val attempts = Vector.newBuilder[RDD[Either[IntegrityViolation, SemanticSummaryRow]]]
 
     // ---- researcher profiles ---------------------------------------------------------------
+    val exclusionsOf: Map[(Int, Int), RDD[EdgeMeasureExclusionRow]] =
+      inputs.exclusionsByWindow.map { case (w, rows) => ((w.startYear, w.endYear), rows) }.toMap
     inputs.metricsByWindow.foreach { case (window, metrics) =>
+      val exclusions: RDD[(String, EdgeMeasureExclusionRow)] = exclusionsOf
+        .getOrElse((window.startYear, window.endYear), spark.sparkContext.emptyRDD)
+        .map(r => (r.researcherId, r))
       val windowEdges = inputs.coauthorEdges.filter(e =>
         e.windowStartYear == window.startYear && e.windowEndYear == window.endYear
       )
@@ -100,12 +107,14 @@ object Summaries {
           .map(m => (m.researcherId, m))
           .leftOuterJoin(names, part)
           .leftOuterJoin(namedCoauthors, part)
-          .map { case (researcherId, ((metric, name), coauthors)) =>
+          .leftOuterJoin(exclusions, part)
+          .map { case (researcherId, (((metric, name), coauthors), exclusion)) =>
             researcherProfile(
               researcherId,
               name,
               metric,
               coauthors.getOrElse(Vector.empty),
+              exclusion,
               window,
               cfg,
               prov
@@ -215,11 +224,14 @@ object Summaries {
       name: Option[String],
       m: ResearcherMetricsRow,
       coauthors: Vector[(String, Long)],
+      exclusion: Option[EdgeMeasureExclusionRow],
       window: TimeWindow,
       cfg: GraphAnalyticsConfig,
       prov: ProvenanceContext
   ): Either[IntegrityViolation, SemanticSummaryRow] = {
     val who = name.map(n => s"$n ($researcherId)").getOrElse(researcherId)
+    val unexpandedWorkIds =
+      exclusion.map(_.unexpandedWorkIds.toVector).getOrElse(Vector.empty)
     val sentences = Vector(
       s"Researcher $who, collaboration window ${window.startYear}-${window.endYear}.",
       s"Publications in window: ${m.publicationCount}.",
@@ -245,17 +257,37 @@ object Summaries {
       else
         "Most frequent coauthors: " +
           coauthors.map { case (n, c) => s"$n ($c joint works)" }.mkString(", ") + "."
-    )
+    ) ++ exclusion.map(e => incompleteMeasuresSentence(e, cfg)).toVector
     row(
       ResearcherProfile,
       researcherId,
       sentences.mkString(" "),
-      Vector(researcherId) ++ m.maximumTeamWorkIds,
+      Vector(researcherId) ++ m.maximumTeamWorkIds ++ unexpandedWorkIds,
       Some(window),
       cfg,
       prov
     )
   }
+
+  /**
+   * The statement a profile carries when the researcher has an `edge-measure-exclusions` row: which
+   * measures above are incomplete and why, rendered from that row only.
+   */
+  def incompleteMeasuresSentence(e: EdgeMeasureExclusionRow, cfg: GraphAnalyticsConfig): String =
+    if (e.scope == EdgeMeasureExclusionRow.Member) {
+      val limit = e.pairExpansionLimit.map(l => s" of $l authors").getOrElse("")
+      val works = e.unexpandedWorkIds.take(cfg.spark.maxListedItems).mkString(", ")
+      s"Incomplete measures: ${e.unexpandedWorkCount} work(s) in this window (works $works) " +
+        s"exceed the pair-expansion limit$limit, so their " +
+        s"${e.unexpandedCoauthorOccurrences} coauthor occurrences are not coauthor edges; " +
+        s"${e.incompleteMeasures.mkString(", ")} are computed without them and may understate " +
+        "this researcher's collaborations, while the publication and team-size figures include " +
+        "them."
+    } else
+      s"Incomplete measures: the connected component ${e.componentId} contains " +
+        s"${e.componentMembersOnUnexpandedWorks} researcher(s) on works that exceed the " +
+        "pair-expansion limit, whose coauthor pairs are not edges; " +
+        s"${e.incompleteMeasures.mkString(", ")} and the component's paths may be incomplete."
 
   private def communitySummary(
       communityId: String,

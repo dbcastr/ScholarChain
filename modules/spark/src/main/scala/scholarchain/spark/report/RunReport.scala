@@ -71,6 +71,11 @@ object RunReport {
         "metricVersion" -> cfg.spark.metricVersion,
         "summaryVersion" -> cfg.spark.summaryVersion,
         "maxRepresentativeWorkIds" -> cfg.graph.maxRepresentativeWorkIds,
+        "unexpandedTeams" -> ujson.Obj(
+          "input" -> "the Hadoop oversize-teams dataset (oversize-team-v1)",
+          "rule" -> UnexpandedTeamsRule,
+          "limitations" -> scholarchain.spark.exports.EdgeMeasureExclusionRow.Limitations
+        ),
         "windows" -> ujson.Arr.from(
           cfg.windows.map(w => ujson.Str(s"${w.startYear}-${w.endYear}"))
         ),
@@ -217,6 +222,10 @@ object RunReport {
         ujson.Str("no stage collects the full graph on the driver; every driver result is a " +
           "scalar aggregate or bounded by sparkAnalytics.maxDriverRows"),
         ujson.Str("all-pairs shortest paths are never computed"),
+        ujson.Str("works whose pairs the Hadoop stage did not expand (oversize-teams) count in " +
+          "the team measures and in no coauthor edge; every researcher whose edge-derived " +
+          "measures they leave incomplete has an edge-measure-exclusions row naming the measures, " +
+          "and each window reports the omitted works, pairs and occurrences"),
         ujson.Str("every output record carries metric or policy version, run ID, window where " +
           "applicable, and provenance; records that fail their contract are counted and written " +
           "to integrity-violations"),
@@ -224,6 +233,18 @@ object RunReport {
           "address and has no wall-clock input")
       )
     )
+
+  /** How works with unexpanded pairs enter, and do not enter, the measures of a window. */
+  val UnexpandedTeamsRule: String =
+    "a work listed in the Hadoop oversize-teams dataset contributes its authorships to the team " +
+      "measures (publications, coauthor occurrences, average and maximum team size) but no " +
+      "coauthor edge; its pairs are never materialized here either, because that is the quadratic " +
+      "expansion the Hadoop limit prevents. A researcher sharing such a work with another resolved " +
+      "researcher has incomplete degree measures (scope MEMBER), and every researcher of a " +
+      "component that holds a MEMBER has incomplete structural measures (scope COMPONENT); both " +
+      "are listed per researcher and window in edge-measure-exclusions, with the exact omitted " +
+      "coauthor occurrences (weightedDegree plus that number is the weighted degree including " +
+      "those works)"
 
   private def windowJson(w: WindowReport): ujson.Value =
     ujson.Obj(
@@ -280,6 +301,24 @@ object RunReport {
         "betweennessSources" -> w.betweennessSources
       ),
       "distanceEstimatedComponents" -> ujson.Num(w.distanceEstimatedComponents.toDouble),
+      "unexpandedTeams" -> ujson.Obj(
+        "works" -> ujson.Num(w.unexpandedTeams.works.toDouble),
+        "worksWithResolvedCoauthors" ->
+          ujson.Num(w.unexpandedTeams.worksWithResolvedCoauthors.toDouble),
+        "resolvedPairsNotInGraph" -> ujson.Num(w.unexpandedTeams.resolvedPairsNotInGraph.toDouble),
+        "coauthorOccurrencesNotInGraph" ->
+          ujson.Num(w.unexpandedTeams.coauthorOccurrencesNotInGraph.toDouble),
+        "researchersWithIncompleteDegreeMeasures" ->
+          ujson.Num(w.unexpandedTeams.researchersWithIncompleteDegreeMeasures.toDouble),
+        "researchersWithIncompleteStructuralMeasures" ->
+          ujson.Num(w.unexpandedTeams.researchersWithIncompleteStructuralMeasures.toDouble),
+        "componentsWithIncompleteMeasures" ->
+          ujson.Num(w.unexpandedTeams.componentsWithIncompleteMeasures.toDouble),
+        "pairExpansionLimits" ->
+          ujson.Arr.from(w.unexpandedTeams.pairExpansionLimits.map(l => ujson.Num(l.toDouble))),
+        "dataset" -> "edge-measure-exclusions",
+        "rule" -> UnexpandedTeamsRule
+      ),
       "violations" -> ujson.Num(w.violations.toDouble),
       "partitionCounts" -> ujson.Obj.from(
         w.partitionCounts.toVector.sortBy(_._1).map { case (k, v) =>

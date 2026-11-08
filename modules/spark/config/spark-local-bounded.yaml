@@ -71,10 +71,20 @@ graph:
 
 sparkAnalytics:
   # Version of the computed measures. Stamped on every metric, community, bridge, path and summary
-  # row; a change in how a measure is computed requires a new label.
+  # row; a change in how a measure is computed requires a new label. This is the label the runtime
+  # binds to (core servicesRuntime.binding.metricVersion must equal it). Label history:
+  #   graph-metrics-v1  the Phase 6 measures. Still current: the edge-measure-exclusions dataset
+  #                     (works above the Hadoop pair-expansion limit) marks incomplete values and
+  #                     changes no measure value.
   metricVersion: "graph-metrics-v1"
-  # Version of the semantic text units (hashed into every chunk ID).
-  summaryVersion: "graph-summary-v1"
+  # Version of the semantic text units (hashed into every chunk ID). A change to any text rule
+  # needs a new label. Label history:
+  #   graph-summary-v1  the Phase 6 researcher, community, path, work and topic summaries.
+  #   graph-summary-v2  a researcher profile with an edge-measure-exclusions row (a work above the
+  #                     Hadoop pair-expansion limit, or such a researcher in its component) ends
+  #                     with an "Incomplete measures:" sentence naming the incomplete measures;
+  #                     every other text rule is unchanged from v1.
+  summaryVersion: "graph-summary-v2"
   # spark.sql.shuffle.partitions for the SQL side of the job (the Parquet export).
   shufflePartitions: 8
   # Partition count of every RDD shuffle: the ETL joins and the iterative graph algorithms.
