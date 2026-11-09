@@ -84,7 +84,7 @@ A change is done only when all of the following hold:
 - **Secrets only through AWS Secrets Manager** (runtime) **or approved local placeholders.** Placeholder files must not start with `.env` (use names like `local.env.example`) and contain only variable names and dummy values. Never print, log, commit, or pass secret values in commands or prompts.
 - Reads of `.env*`, `.envrc`, secret directories, private keys, credential files, cloud credential stores, and Terraform state are denied by permission rules and hooks. Do not name source packages or directories `secret/` or `secrets/`.
 - **All AWS infrastructure is created and changed through Terraform** under `infra/terraform/`, reviewed as a plan, and applied only through the human-approved deployment path.
-- **Direct cloud-console mutation is forbidden as an implementation path.** The console and AWS CLI are for read-only inspection. A resource that exists only because someone clicked it is a defect.
+- **Direct cloud-console mutation is forbidden as an implementation path.** The console, the AWS CLI, and the `aws-mcp` MCP server (literal read-only `call_boto3` operations only; never `aws___get_presigned_url`) are for read-only inspection. A resource that exists only because someone clicked it is a defect.
 - Agents never run `terraform apply`/`destroy`, destructive AWS operations, force pushes, or unreviewed scale changes. The PreToolUse guard blocks them deterministically.
 - Least-privilege IAM; separate deployment and runtime roles; encryption in transit and at rest; conditional DynamoDB writes for audit records; human approval for destructive and high-cost actions.
 

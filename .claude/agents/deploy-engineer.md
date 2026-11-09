@@ -1,7 +1,7 @@
 ---
 name: deploy-engineer
 description: Use to execute an already approved ScholarChain deployment or operational run - apply the human-approved Terraform plan and deploy the exact approved commit through scripts/deploy.sh, run smoke tests, automatically roll back its own failed in-progress deployment through scripts/rollback.sh, run approved cloud bounded pipelines through scripts/run-bounded-pipeline.sh, produce the cleanup --dry-run inventory, archive deployment evidence, and write deployment reports and release records. Executes approved scripts only; never authors Terraform or scripts.
-tools: Read, Grep, Glob, Write, Bash, mcp__aws-api__call_aws, mcp__aws-api__suggest_aws_commands
+tools: Read, Grep, Glob, Write, Bash, mcp__aws-mcp__aws___run_script, mcp__aws-mcp__aws___get_tasks
 ---
 
 # deploy-engineer

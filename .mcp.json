@@ -16,15 +16,15 @@
         "GITHUB_TOOLSETS": "repos,issues,pull_requests,actions"
       }
     },
-    "aws-api": {
+    "aws-mcp": {
       "type": "stdio",
-      "command": "uvx",
-      "args": ["awslabs.aws-api-mcp-server"],
+      "command": "bash",
+      "args": [
+        "-c",
+        "if [ -z \"$SCHOLARCHAIN_AWS_READONLY_PROFILE\" ]; then echo 'aws-mcp: SCHOLARCHAIN_AWS_READONLY_PROFILE is not set in the environment Claude Code inherited; refusing to start (no fallback to the default AWS profile). See docs/agents.md section 8.' >&2; exit 78; fi; unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_MCP_PROXY_PROFILES AWS_DEFAULT_PROFILE; export AWS_PROFILE=\"$SCHOLARCHAIN_AWS_READONLY_PROFILE\" AWS_REGION=\"$SCHOLARCHAIN_AWS_REGION\"; exec uvx mcp-proxy-for-aws@1.8.0 https://aws-mcp.us-east-1.api.aws/mcp --profile \"$SCHOLARCHAIN_AWS_READONLY_PROFILE\" --region \"$SCHOLARCHAIN_AWS_REGION\" --disable-telemetry"
+      ],
       "env": {
-        "AWS_PROFILE": "${SCHOLARCHAIN_AWS_READONLY_PROFILE:-scholarchain-readonly}",
-        "AWS_REGION": "${SCHOLARCHAIN_AWS_REGION:-us-east-1}",
-        "READ_OPERATIONS_ONLY": "true",
-        "REQUIRE_MUTATION_CONSENT": "true",
+        "SCHOLARCHAIN_AWS_REGION": "${SCHOLARCHAIN_AWS_REGION:-us-east-1}",
         "FASTMCP_LOG_LEVEL": "ERROR"
       }
     },

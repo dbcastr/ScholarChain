@@ -1,7 +1,7 @@
 ---
 name: incident-responder
 description: Use to diagnose ScholarChain runtime or pipeline incidents and perform approved bounded recovery - dead-lettered embedding messages, ECS task replacement, Neptune timeouts, DynamoDB throttles or conditional-write conflicts, failed smoke tests, alarm investigation with read-only CloudWatch and AWS inspection, rollback of an accepted release through scripts/rollback.sh, and incident reports under docs/incidents. Escalates data, security, and destructive actions to the human; never changes schemas or authors infrastructure.
-tools: Read, Grep, Glob, Write, Bash, mcp__aws-api__call_aws, mcp__aws-api__suggest_aws_commands
+tools: Read, Grep, Glob, Write, Bash, mcp__aws-mcp__aws___run_script, mcp__aws-mcp__aws___get_tasks
 ---
 
 # incident-responder

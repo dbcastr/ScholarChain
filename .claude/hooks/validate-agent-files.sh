@@ -68,6 +68,12 @@ else
     fi
   done
 fi
+# MCP servers are pinned (no @latest) and the retired aws-api server is gone.
+if [[ -f "$MCP" ]]; then
+  if grep -q '@latest' "$MCP"; then fail "mcp: .mcp.json uses an unpinned @latest package"; else pass "mcp: no @latest package in .mcp.json"; fi
+  if grep -qE '^    "aws-api": \{' "$MCP"; then fail "mcp: .mcp.json still defines the retired aws-api server"; else pass "mcp: retired aws-api server is not defined"; fi
+  if grep -qE 'mcp-proxy-for-aws@[0-9]+\.[0-9]+\.[0-9]+ ' "$MCP"; then pass "mcp: aws-mcp proxy version is pinned exactly"; else fail "mcp: aws-mcp proxy version is not pinned to an exact version"; fi
+fi
 
 # ------------------------------------------------------------------ hooks
 REQUIRED_HOOKS=(_lib.sh guard-dangerous.sh guard-ownership.sh format-scala.sh verify-tests-ran.sh validate-agent-files.sh)
@@ -97,6 +103,21 @@ if [[ -f "$SETTINGS" ]]; then
     if grep -qF "\"$d\"" "$SETTINGS"; then :; else fail "settings: floor deny rule missing: $d"; fi
   done
   pass "settings: floor deny rules checked (${#REQUIRED_DENY[@]})"
+  # aws-mcp (2026-11-08): presigned URLs and the retired aws-api server are denied, every aws-mcp call
+  # asks the human, and the guard is registered for aws-mcp (and the retired aws-api) tool calls.
+  if grep -qF '"mcp__aws-mcp__aws___get_presigned_url"' "$SETTINGS" && grep -qF '"mcp__aws-api"' "$SETTINGS"; then
+    pass "settings: denies aws___get_presigned_url and the retired aws-api server"
+  else fail "settings: missing deny rule for mcp__aws-mcp__aws___get_presigned_url or mcp__aws-api"; fi
+  case "$(sc_json_parser)" in
+    jq)
+      if jq -e '.permissions.ask | index("mcp__aws-mcp")' "$SETTINGS" >/dev/null 2>&1; then pass "settings: every aws-mcp call asks the human"
+      else fail "settings: no ask rule for mcp__aws-mcp"; fi
+      if jq -e '.permissions.allow | map(select(startswith("mcp__aws-mcp") or startswith("mcp__aws-api"))) | length == 0' "$SETTINGS" >/dev/null 2>&1; then pass "settings: no allow rule for aws-mcp or aws-api"
+      else fail "settings: an allow rule covers aws-mcp or aws-api tools"; fi
+      if jq -e '[.hooks.PreToolUse[] | select(.hooks[].command | contains("guard-dangerous.sh")) | .matcher | (contains("mcp__aws-mcp__.*") and contains("mcp__aws-api__.*"))] | any' "$SETTINGS" >/dev/null 2>&1; then pass "settings: guard-dangerous.sh is registered for aws-mcp and aws-api tools"
+      else fail "settings: guard-dangerous.sh matcher does not cover mcp__aws-mcp__.* and mcp__aws-api__.*"; fi ;;
+    *) fail "settings: jq is required to check the aws-mcp permission rules" ;;
+  esac
   if grep -q '"disableBypassPermissionsMode": *"disable"' "$SETTINGS"; then pass "settings: bypass mode disabled"; else fail "settings: bypass permissions mode not disabled"; fi
 fi
 
@@ -106,6 +127,10 @@ mapfile -t REQUIRED_AGENTS < <("$OWN" --list-agents 2>/dev/null)
 KNOWN_TOOLS='^(Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit|Bash|WebFetch|WebSearch|TodoWrite)$'
 WRITE_TOOLS='^(Write|Edit|MultiEdit|NotebookEdit)$'
 MCP_SERVERS=$(grep -oE '^    "[A-Za-z0-9_-]+": \{' "$MCP" 2>/dev/null | sed -E 's/^ *"([^"]+)".*/\1/')
+# aws-mcp tool fence (docs/agents.md section 8): who may hold aws-mcp tools, and which tools exist
+# in the guard's allowlist (section 4b of guard-dangerous.sh).
+AWS_MCP_AGENTS='^(infra-engineer|deploy-engineer|incident-responder)$'
+AWS_MCP_TOOLS_OK='^mcp__aws-mcp__aws___(run_script|get_tasks|search_documentation|read_documentation|retrieve_skill|list_regions|get_regional_availability)$'
 
 fm_field() {  # fm_field <file> <key>
   awk -v k="$2" '
@@ -137,8 +162,13 @@ for f in "$AGENT_DIR"/*.md; do
   for t in "${TL[@]}"; do
     t=$(printf '%s' "$t" | tr -d '[:space:]')
     if [[ "$t" =~ $KNOWN_TOOLS ]]; then :
-    elif [[ "$t" =~ ^mcp__([A-Za-z0-9_-]+)__[A-Za-z0-9_]+$ ]]; then
-      grep -qx "${BASH_REMATCH[1]}" <<<"$MCP_SERVERS" || fail "agents: $rel uses MCP server '${BASH_REMATCH[1]}' not defined in .mcp.json"
+    elif [[ "$t" =~ ^mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_]+$ ]]; then
+      # The server name ends at the FIRST '__' (tool names such as aws___run_script contain more).
+      srv=${t#mcp__}; srv=${srv%%__*}
+      grep -qx -- "$srv" <<<"$MCP_SERVERS" || fail "agents: $rel uses MCP server '$srv' not defined in .mcp.json"
+      if [[ "$srv" == aws-mcp && ! "$name" =~ $AWS_MCP_AGENTS ]]; then fail "tool-fence: $name has aws-mcp tool '$t' (only infra-engineer, deploy-engineer, incident-responder may)"; fi
+      if [[ "$t" == mcp__aws-mcp__aws___get_presigned_url ]]; then fail "tool-fence: $name has aws___get_presigned_url, which is denied for every actor"; fi
+      if [[ "$srv" == aws-mcp && ! "$t" =~ $AWS_MCP_TOOLS_OK ]]; then fail "tool-fence: $name has aws-mcp tool '$t' that guard-dangerous.sh does not allow"; fi
     else
       fail "agents: $rel has unknown tool '$t'"
     fi
@@ -268,7 +298,11 @@ gprobe block guard-dangerous.sh "${B}\"sed -i s/a/b/ .claude/agents/build-engine
 gprobe block guard-dangerous.sh "${B}\"touch .claude/.last-test-run\"}${SA}\"build-engineer\"}" || gp=1
 gprobe block guard-dangerous.sh "${B}\"git commit -m x\"}${SA}\"domain-engineer\"}" || gp=1
 gprobe block guard-dangerous.sh "${B}\"sbt test\"}${SA}\"code-reviewer\"}" || gp=1
-gprobe block guard-dangerous.sh '{"tool_name":"mcp__aws-api__call_aws","tool_input":{"cli_command":"aws dynamodb delete-table --table-name t"}}' || gp=1
+gprobe block guard-dangerous.sh '{"tool_name":"mcp__aws-api__call_aws","tool_input":{"cli_command":"aws ec2 describe-vpcs"}}' || gp=1
+gprobe block guard-dangerous.sh '{"tool_name":"mcp__aws-mcp__aws___run_script","tool_input":{"code":"await call_boto3(service_name=\"dynamodb\", operation_name=\"DeleteTable\", params={\"TableName\": \"t\"})"}}' || gp=1
+gprobe block guard-dangerous.sh '{"tool_name":"mcp__aws-mcp__aws___run_script","tool_input":{"code":"await call_boto3(service_name=\"s3\", operation_name=\"Delete\" + \"Bucket\")"}}' || gp=1
+gprobe block guard-dangerous.sh '{"tool_name":"mcp__aws-mcp__aws___get_presigned_url","tool_input":{"bucket":"b","key":"k"}}' || gp=1
+gprobe allow guard-dangerous.sh '{"tool_name":"mcp__aws-mcp__aws___run_script","tool_input":{"code":"print(await call_boto3(service_name=\"ec2\", operation_name=\"DescribeVpcs\"))"},"agent_id":"a1","agent_type":"infra-engineer"}' || gp=1
 gprobe allow guard-dangerous.sh "${B}\"git status --porcelain\"}}" || gp=1
 gprobe allow guard-dangerous.sh "${B}\"sbt check\"}}" || gp=1
 gprobe allow guard-dangerous.sh "${B}\"terraform -chdir=infra/terraform plan -out=tfplan\"}}" || gp=1

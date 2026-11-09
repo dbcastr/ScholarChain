@@ -665,6 +665,158 @@ gd allow - 'aws s3 ls s3://scholarchain-raw/'
 gd allow - 'rm -rf modules/core/target'
 gd allow deploy-engineer './scripts/deploy.sh dev'
 
+# AWS CLI credential and URL rules (2026-11-08, shared with aws-mcp): a superset of the old list.
+gd block - 'aws ec2 get-password-data --instance-id i-1'
+gd block - 'aws redshift-serverless get-credentials --workgroup-name w'
+gd block - 'aws redshift get-cluster-credentials-with-iam --cluster-identifier c'
+gd block - 'aws ecr get-download-url-for-layer --repository-name r --layer-digest sha256:0'
+gd block - 'aws quicksight get-dashboard-embed-url --aws-account-id 1 --dashboard-id d --identity-type IAM'
+gd block - 'aws ssm get-parameters-by-path --path /sc --with-decryption'
+gd block - 'aws secretsmanager batch-get-secret-value --secret-id-list a'
+gd block - 'aws sts get-session-token'
+gd allow - 'aws sts get-caller-identity'
+gd allow - 'aws ssm get-parameters-by-path --path /sc'
+gd allow - 'aws ec2 describe-vpcs --region us-east-1'
+gd allow - 'aws iam get-access-key-last-used --access-key-id AKIAEXAMPLE'
+
+# ------------------------------------------------------------------ guard-dangerous.sh: aws-mcp (section 4b)
+# Synthetic tool input only: the guard parses the code with Python's ast module and never runs it.
+# gm <allow|block> <actor|-> <tool suffix> <code>      tool_input is {"code": CODE}
+# gmj <allow|block> <actor|-> <full tool name> <JSON>  tool_input is the given JSON object
+gm_run() {
+  local want=$1 label=$2 json=$3 rc
+  printf '%s' "$json" | CLAUDE_PROJECT_DIR="$TMP" "$HOOK_DIR/guard-dangerous.sh" >/dev/null 2>&1; rc=$?
+  if [[ "$want" == block && $rc -eq 2 ]] || [[ "$want" == allow && $rc -eq 0 ]]; then ok
+  else ko "guard-dangerous aws-mcp: expected $want (rc $rc): $label"; fi
+}
+gm() {
+  local json
+  json=$(jq -nc --arg t "mcp__aws-mcp__$3" --arg c "$4" --arg a "$2" \
+    '{tool_name:$t,tool_input:{code:$c}} + (if $a == "-" then {} else {agent_id:"t1",agent_type:$a} end)')
+  gm_run "$1" "actor=$2 $3: $4" "$json"
+}
+gmj() {
+  local json
+  json=$(jq -nc --arg t "$3" --argjson i "$4" --arg a "$2" \
+    '{tool_name:$t,tool_input:$i} + (if $a == "-" then {} else {agent_id:"t1",agent_type:$a} end)')
+  gm_run "$1" "actor=$2 $3: $4" "$json"
+}
+RS=aws___run_script
+# Allowed: literal call_boto3 calls to read-only operations (the CLI policy, translated).
+gm allow - $RS 'r = await call_boto3(service_name="ec2", operation_name="DescribeVpcs", region_name="us-east-1", params={"MaxResults": 5})
+print(r)'
+gm allow - $RS 'print(await call_boto3(service_name="s3", operation_name="ListBuckets"))'
+gm allow - $RS 'print(await call_boto3(service_name="sts", operation_name="GetCallerIdentity"))'
+gm allow infra-engineer $RS 'print(await call_boto3(service_name="neptune", operation_name="DescribeDBClusters", region_name="us-east-1"))'
+gm allow infra-engineer $RS 'print(await call_boto3(service_name="s3", operation_name="ListObjectsV2", params={"Bucket": "scholarchain-raw", "MaxKeys": 10}))'
+gm allow deploy-engineer $RS 'print(await call_boto3(service_name="ecs", operation_name="DescribeServices", params={"cluster": "c", "services": ["s"]}))'
+gm allow incident-responder $RS 'print(await call_boto3(service_name="logs", operation_name="FilterLogEvents", params={"logGroupName": "/sc/api", "limit": 50}))'
+gm allow incident-responder $RS 'print(await call_boto3(service_name="logs", operation_name="StartQuery", params={"logGroupName": "/sc/api", "startTime": 1, "endTime": 2, "queryString": "fields @message"}))'
+gm allow - $RS 'print(await call_boto3(service_name="dynamodb", operation_name="Query", params={"TableName": "RunLedger", "KeyConditionExpression": "pk = :p", "ExpressionAttributeValues": {":p": {"S": "r1"}}}))'
+gm allow - $RS 'print(await call_boto3(service_name="ssm", operation_name="GetParameter", params={"Name": "/sc/endpoint"}))'
+gm allow - $RS 'import json
+async def vpcs(region):
+    return await call_boto3(service_name="ec2", operation_name="DescribeVpcs", region_name=region)
+for region in ["us-east-1", "us-west-2"]:
+    r = await vpcs(region)
+    print(json.dumps([v["VpcId"] for v in r.get("Vpcs", [])], default=str))'
+# Blocked: mutating, destructive, credential- or URL-minting operations (same policy as the CLI).
+gm block - $RS 'await call_boto3(service_name="s3", operation_name="DeleteBucket", params={"Bucket": "scholarchain-raw"})'
+gm block - $RS 'await call_boto3(service_name="s3", operation_name="PutObject", params={"Bucket": "b", "Key": "k", "Body": "x"})'
+gm block - $RS 'await call_boto3(service_name="emr", operation_name="TerminateJobFlows", params={"JobFlowIds": ["j-1"]})'
+gm block - $RS 'await call_boto3(service_name="secretsmanager", operation_name="GetSecretValue", params={"SecretId": "x"})'
+gm block - $RS 'await call_boto3(service_name="ecr", operation_name="GetAuthorizationToken")'
+gm block - $RS 'await call_boto3(service_name="sts", operation_name="GetSessionToken")'
+gm block - $RS 'await call_boto3(service_name="sts", operation_name="AssumeRole", params={"RoleArn": "arn:aws:iam::1:role/x", "RoleSessionName": "s"})'
+gm block - $RS 'await call_boto3(service_name="ec2", operation_name="GetPasswordData", params={"InstanceId": "i-1"})'
+gm block - $RS 'await call_boto3(service_name="redshift-serverless", operation_name="GetCredentials")'
+gm block - $RS 'await call_boto3(service_name="ecr", operation_name="GetDownloadUrlForLayer", params={"repositoryName": "r", "layerDigest": "sha256:0"})'
+gm block - $RS 'await call_boto3(service_name="ssm", operation_name="GetParameter", params={"Name": "/sc/db", "WithDecryption": True})'
+gm block - $RS 'await call_boto3(service_name="ssm", operation_name="GetParametersByPath", params={"Path": "/sc", "WithDecryption": True})'
+gm block - $RS 'await call_boto3(service_name="dynamodb", operation_name="DeleteTable", params={"TableName": "RunLedger"})'
+gm block - $RS 'await call_boto3(service_name="dynamodb", operation_name="PutItem", params={"TableName": "t", "Item": {}})'
+gm block - $RS 'await call_boto3(service_name="dynamodb", operation_name="BatchWriteItem", params={"RequestItems": {}})'
+gm block - $RS 'await call_boto3(service_name="neptune", operation_name="DeleteDBCluster", params={"DBClusterIdentifier": "sc"})'
+gm block - $RS 'await call_boto3(service_name="s3vectors", operation_name="DeleteIndex", params={"vectorBucketName": "v", "indexName": "i"})'
+gm block - $RS 'await call_boto3(service_name="s3vectors", operation_name="DeleteVectorBucket", params={"vectorBucketName": "v"})'
+gm block - $RS 'await call_boto3(service_name="ecr", operation_name="DeleteRepository", params={"repositoryName": "sc", "force": True})'
+gm block - $RS 'await call_boto3(service_name="kms", operation_name="ScheduleKeyDeletion", params={"KeyId": "k"})'
+gm block - $RS 'await call_boto3(service_name="emr", operation_name="ModifyInstanceGroups", params={})'
+gm block - $RS 'await call_boto3(service_name="ecs", operation_name="UpdateService", params={"cluster": "c", "service": "s", "desiredCount": 100})'
+gm block - $RS 'await call_boto3(service_name="ec2", operation_name="RunInstances", params={"ImageId": "ami-1", "MinCount": 1, "MaxCount": 1})'
+gm block - $RS 'print(await call_boto3(service_name="ec2", operation_name="DescribeVpcs"))
+await call_boto3(service_name="s3", operation_name="DeleteBucket", params={"Bucket": "b"})'
+# Blocked: names that are not plain literals, or call_boto3 used other than as a direct call.
+gm block - $RS 'await call_boto3(service_name="s3", operation_name="Delete" + "Bucket", params={"Bucket": "b"})'
+gm block - $RS 'v = "Bucket"
+await call_boto3(service_name="s3", operation_name=f"Delete{v}", params={"Bucket": "b"})'
+gm block - $RS 'op = "ListBuckets"
+await call_boto3(service_name="s3", operation_name=op)'
+gm block - $RS 'svc = "s3"
+await call_boto3(service_name=svc, operation_name="ListBuckets")'
+gm block - $RS 'await call_boto3("s3", "ListBuckets")'
+gm block - $RS 'kw = {"service_name": "s3", "operation_name": "DeleteBucket"}
+await call_boto3(**kw)'
+gm block - $RS 'await call_boto3(service_name="s3", operation_name="ListBuckets", client="x")'
+gm block - $RS 'await call_boto3(service_name="S3", operation_name="ListBuckets")'
+gm block - $RS 'await call_boto3(service_name="s3", operation_name="list_buckets")'
+gm block - $RS 'f = call_boto3
+await f(service_name="s3", operation_name="DeleteBucket")'
+gm block - $RS 'fs = [call_boto3]
+await fs[0](service_name="s3", operation_name="DeleteBucket")'
+gm block - $RS 'await getattr(x, "call_boto3")(service_name="s3", operation_name="DeleteBucket")'
+gm block - $RS 'g = getattr
+print(g)'
+gm block - $RS 'await globals()["call_" + "boto3"](service_name="s3", operation_name="ListBuckets")'
+gm block - $RS 'print("call_boto3")'
+gm block - $RS 'r = await aws_mcp.list_resources(region="us-east-1")'
+gm block - $RS 'from aws_mcp import helpers'
+gm block - $RS 'eval("1")'
+gm block - $RS 'exec("print(1)")'
+gm block - $RS 'c = compile("1", "x", "eval")'
+gm block - $RS '__import__("os").system("id")'
+gm block - $RS 'import importlib'
+gm block - $RS 'import boto3
+boto3.client("s3").list_buckets()'
+gm block - $RS 'import os'
+gm block - $RS 'import json.decoder'
+gm block - $RS 'print(session.client("s3"))'
+gm block - $RS 'print(().__class__)'
+gm block - $RS 'print("{0.__class__}".format(1))'
+gm block - $RS 'r = {}
+r.generate_presigned_url("get_object", Params={})'
+gm block - $RS 'class A:
+    pass'
+gm block - $RS 'def f(:'
+gm block - $RS '   '
+gm block - $RS "$(printf 'x = 1\n%.0s' {1..4000})"
+# Blocked: the shell floor text rules also run on the code.
+gm block - $RS 'print("~/.aws/credentials")'
+gm block - $RS 'q = "g.V().drop()"
+print(q)'
+# Tool, field and actor fences.
+gmj block - mcp__aws-mcp__aws___get_presigned_url '{"bucket":"b","key":"k","method":"get_object"}'
+gmj block infra-engineer mcp__aws-mcp__aws___get_presigned_url '{"bucket":"b","key":"k"}'
+gmj block - mcp__aws-mcp__aws___run_script '{"code":"print(1)","aws_profile":"admin"}'
+gmj block - mcp__aws-mcp__aws___run_script '{"code":"print(1)","files":["x"]}'
+gmj block - mcp__aws-mcp__aws___run_script '{}'
+gmj block - mcp__aws-mcp__aws___call_aws '{"cli_command":"aws ec2 describe-vpcs"}'
+gmj block - mcp__aws-mcp__aws___get_tasks '{"task_id":"t-1","action":"cancel"}'
+gmj allow - mcp__aws-mcp__aws___get_tasks '{"task_id":"t-1"}'
+gmj allow incident-responder mcp__aws-mcp__aws___get_tasks '{"task_ids":["t-1","t-2"]}'
+gmj allow infra-engineer mcp__aws-mcp__aws___search_documentation '{"search_phrase":"S3 Vectors index limits"}'
+gmj allow infra-engineer mcp__aws-mcp__aws___read_documentation '{"url":"https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-vectors.html"}'
+gmj allow infra-engineer mcp__aws-mcp__aws___retrieve_skill '{"skill_name":"x"}'
+gmj allow - mcp__aws-mcp__aws___list_regions '{}'
+gmj allow - mcp__aws-mcp__aws___get_regional_availability '{"resource_type":"product","filters":["Amazon Neptune"]}'
+gm block spark-engineer $RS 'print(await call_boto3(service_name="ec2", operation_name="DescribeVpcs"))'
+gm block code-reviewer $RS 'print(await call_boto3(service_name="ec2", operation_name="DescribeVpcs"))'
+gmj block documentation-engineer mcp__aws-mcp__aws___search_documentation '{"search_phrase":"x"}'
+# The retired aws-api server stays matched and is refused for every actor and input.
+gmj block - mcp__aws-api__call_aws '{"cli_command":"aws ec2 describe-vpcs"}'
+gmj block infra-engineer mcp__aws-api__call_aws '{"cli_command":"aws dynamodb delete-table --table-name t"}'
+gmj block - mcp__aws-api__suggest_aws_commands '{"query":"list buckets"}'
+
 # ------------------------------------------------------------------ format-scala.sh
 FR="$TMP/fmt-root"; FB="$TMP/fmt-bin"
 mkdir -p "$FR/project/target" "$FR/modules/spark/src/main/scala/my dir" "$FB"

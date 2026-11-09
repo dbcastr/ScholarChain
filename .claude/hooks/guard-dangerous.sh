@@ -2,7 +2,8 @@
 # ScholarChain PreToolUse dangerous-command and secret-read guard.
 # Owner: factory-engineer. Constitutional file: changes require human ratification.
 #
-# Registered for: Bash, Read, Grep, Glob, Write, Edit, MultiEdit, NotebookEdit, mcp__aws-api__*.
+# Registered for: Bash, Read, Grep, Glob, Write, Edit, MultiEdit, NotebookEdit, mcp__aws-mcp__*,
+# and mcp__aws-api__* (the retired aws-api server; every call to it is refused).
 # Blocks (exit 2, actionable stderr):
 #   - terraform/tofu apply, destroy, import, taint, state mutation, state reads
 #   - force push and other history-destroying git operations; commits/pushes by subagents
@@ -16,6 +17,10 @@
 #   - execution of gated operational scripts by agents other than their approved operator
 #   - any non-read-only shell command from code-reviewer (section 8: quote-aware segmentation,
 #     a command allowlist, and per-command argument checks that refuse write and exec options)
+#   - aws-mcp tool calls (section 4b): an unknown tool, aws___get_presigned_url, an actor outside
+#     orchestrator/infra-engineer/deploy-engineer/incident-responder, and any aws___run_script whose
+#     Python cannot be shown to make only call_boto3 calls with literal service and operation names
+#     that pass the same inspection-only policy as the AWS CLI (check_aws_segment)
 # The guard matches the raw command text, so quoted or echoed forms of prohibited commands
 # (for example: echo 'terraform destroy') are also refused. That is intentional.
 # Sections 1-7 first run on a deliberately naive flattening (it ignores quotes and turns every
@@ -109,13 +114,19 @@ esac
 
 # ---------------------------------------------------------------- command text
 CMD=""
+AWS_MCP_TOOL=""
 case "$TOOL" in
   Bash) CMD=$(sc_json_get "$INPUT" tool_input.command) ;;
-  mcp__aws-api__*) CMD=$(sc_json_get "$INPUT" tool_input.cli_command)
-                   [[ -z "$CMD" ]] && exit 0 ;;
+  # aws-mcp tool input is not shell text; section 4b checks it after the shared AWS policy below.
+  mcp__aws-mcp__*) AWS_MCP_TOOL=${TOOL#mcp__aws-mcp__} ;;
+  # The aws-api server was replaced by aws-mcp (constitutional change, 2026-11-08). It stays matched
+  # so that a copy registered in any scope is refused instead of bypassing the floor.
+  mcp__aws-api__*)
+    sc_block "The aws-api MCP server is retired in ScholarChain (tool '$TOOL'); its tools are refused for every actor." \
+      "Use the aws-mcp server's aws___run_script with read-only call_boto3 operations (infra-engineer, deploy-engineer, incident-responder, orchestrator), or read-only AWS CLI inspection." ;;
   *) exit 0 ;;
 esac
-[[ -z "$CMD" ]] && exit 0
+[[ -z "$CMD" && -z "$AWS_MCP_TOOL" ]] && exit 0
 
 # Flatten: join backslash-continued lines, turn newlines into command separators.
 FLAT=$(printf '%s' "$CMD" | sed -e ':a' -e 'N' -e '$!ba' -e 's/\\\n/ /g' -e 's/\n/ ; /g')
@@ -436,6 +447,364 @@ qwords() {
   done
 }
 
+# ---------------------------------------------------------------- shared rule patterns
+# Defined once, used by floor_checks (sections 1, 4, 5) on shell text and by section 4b on aws-mcp
+# input, so the AWS CLI and the aws-mcp server are judged by the same policy.
+CRED_CMD_RE='\bgh[[:space:]]+auth[[:space:]]+token\b|\bgit[[:space:]]+credential\b|\bgit[[:space:]]+config\b[^;&|]*credential|\baws[[:space:]]+configure[[:space:]]+(get|set|export-credentials|import)\b'
+DB_STMT_RE='\.drop\(\)|\bDROP[[:space:]]+(ALL|GRAPH|SILENT|DEFAULT|NAMED|TABLE|DATABASE)\b|\bCLEAR[[:space:]]+(ALL|GRAPH|DEFAULT|NAMED)\b|initiateDatabaseReset|performDatabaseReset|DeleteRequest|\bTRUNCATE[[:space:]]+TABLE\b'
+db_stmt_block() {
+  sc_block "Destructive graph or database statement denied (Neptune drop()/reset, SPARQL DROP/CLEAR, SQL DROP/TRUNCATE, DynamoDB DeleteRequest)." \
+    "Destructive data repair requires the human architect; incident-responder escalates instead of repairing."
+}
+AWS_DESTRUCTIVE='\baws\b.*([[:space:]]s3[[:space:]]+(rb|rm|mv|mb|presign)\b|--delete\b|\b(delete|terminate|remove|deregister|disassociate|detach|revoke|cancel|stop|disable)-[a-z0-9-]+\b|\b(purge-queue|schedule-key-deletion|batch-delete-[a-z-]+|modify-instance-(groups|fleet)|add-instance-(groups|fleet)|put-managed-scaling-policy|set-termination-protection|update-service|set-desired-capacity|update-auto-scaling-group|put-scaling-policy|register-scalable-target|update-table|run-job-flow|add-job-flow-steps|start-execution|put-bucket-policy|put-public-access-block|put-bucket-acl|put-object-acl|create-access-key|update-assume-role-policy|get-secret-value|get-login-password|get-session-token|get-authorization-token|failover-db-cluster|modify-db-cluster|modify-db-instance|reset-db-cluster-parameter-group|put-vectors|put-item|batch-write-item|update-item|transact-write-items|put-object|copy-object|restore-[a-z-]+)\b)'
+# aws_destructive_block [LABEL]: LABEL names the call_boto3 operation when section 4b refuses it.
+aws_destructive_block() {
+  sc_block "Destructive or mutating AWS operation denied${1:+ ($1)} (S3 bucket/object deletion or writes, recursive S3 deletion, DynamoDB tables/items, Neptune clusters, S3 Vectors buckets/indexes/vectors, ECR repositories/images, KMS key deletion/disable, EMR termination or scale changes, ECS scale changes, IAM/policy changes, secret or credential retrieval)." \
+    "Agents get read-only AWS inspection only (describe-*, list-*, get-* except credentials, s3 ls, query/scan reads)." \
+    "Cloud changes go through reviewed Terraform plus source-controlled scripts executed by deploy-engineer after human approval; cleanup is run by the human architect."
+}
+# check_aws_segment SEGMENT: the AWS inspection-only allowlist, keyed on 'aws SERVICE OPERATION'.
+# Section 7 calls it on every shell segment; section 4b calls it on a synthetic 'aws SERVICE
+# operation-name' line for every call_boto3 operation (AWS_OP_LABEL then names the real call).
+# The credential and URL rules apply to get-/batch-get- operations whose hyphen-separated words
+# include credentials, tokens, a password, a secret value, or a URL (2026-11-08: a superset of the
+# previous list, which missed get-credentials, get-cluster-credentials-with-iam, get-password-data,
+# get-download-url-for-layer and get-*-embed-url). --with-decryption is refused on every
+# get-parameter* operation (previously only get-parameter and get-parameters).
+check_aws_segment() {
+  local s=$1 w=() i=0 svc="" op="" pos=()
+  read -r -a w <<<"$s"
+  cmdword_norm "${w[0]:-}"; [[ "$CWN" == aws ]] || return 0
+  i=1
+  while (( i < ${#w[@]} )); do
+    case "${w[$i]}" in
+      --profile|--region|--output|--endpoint-url|--query|--cli-read-timeout|--cli-connect-timeout|--color|--ca-bundle|--cli-binary-format)
+        i=$((i + 2)); continue ;;
+      --*) i=$((i + 1)); continue ;;
+    esac
+    if [[ -z "$svc" ]]; then svc=${w[$i]}
+    elif [[ -z "$op" ]]; then op=${w[$i]}
+    else pos+=("${w[$i]}")
+    fi
+    i=$((i + 1))
+  done
+  [[ -z "$svc" || "$svc" == help ]] && return 0
+  local label=${AWS_OP_LABEL:-"aws $svc $op"}
+  if [[ "$svc" == s3 ]]; then
+    case "$op" in
+      ls|help|"") return 0 ;;
+      cp|sync)
+        local last=""
+        if (( ${#pos[@]} > 0 )); then last=${pos[${#pos[@]}-1]}; fi
+        if [[ -n "$last" && "$last" != s3://* ]]; then return 0; fi ;;
+    esac
+    sc_block "aws s3 $op writes to or removes from S3 and is denied for agent tool calls." \
+      "Allowed: aws s3 ls, and aws s3 cp/sync from S3 to a local path. Uploads run inside approved scripts."
+  fi
+  if [[ "$svc" == configure && "$op" =~ ^(list|list-profiles)$ ]]; then return 0; fi
+  if [[ "$svc" == logs && "$op" =~ ^(start-query|tail)$ ]]; then return 0; fi
+  if [[ "$op" =~ ^(batch-)?get-(.*-)?(credentials?|tokens?|password|secret-values?)(-.*)?$ ]]; then
+    sc_block "$label returns credentials, tokens, passwords or secret material and is denied."
+  fi
+  if [[ "$op" =~ ^(batch-)?get-(.*-)?(url|urls|presigned|signed)(-.*)?$ ]]; then
+    sc_block "$label returns a pre-signed, download or embed URL, which grants access without credentials, and is denied." \
+      "Inspect the resource's metadata with describe-*/list-* operations instead."
+  fi
+  if [[ "$op" =~ ^get-parameter ]] && [[ "$s" =~ --with-decryption ]]; then
+    sc_block "$label with decryption returns secret material and is denied."
+  fi
+  if [[ "$op" =~ ^(describe-|list-|get-|head-|batch-get-|query-|search-|lookup-|filter-).* || "$op" =~ ^(query|scan|wait|help)$ ]]; then
+    return 0
+  fi
+  sc_block "$label is not a read-only inspection operation and is denied for agent tool calls." \
+    "Read-only verbs allowed: describe-*, list-*, get-* (no credentials), head-*, batch-get-*, query, scan, query-*, search-*, lookup-*, filter-*, wait, s3 ls." \
+    "Mutations go through reviewed Terraform and approved scripts with a human gate."
+}
+
+# ---------------------------------------------------------------- 4b. aws-mcp server tools
+# The aws-mcp server (mcp-proxy-for-aws in front of the AWS-hosted AWS MCP Server) runs Python in an
+# AWS-hosted sandbox through aws___run_script, where call_boto3(...) can call ANY AWS API with the
+# caller's credentials. The guard checks the script TEXT (a Python parse, nothing is executed); it
+# does not model Python semantics. Read-only IAM on the profile named by
+# SCHOLARCHAIN_AWS_READONLY_PROFILE is the backstop. Residuals: docs/agents.md section 7.
+#   - Actors: orchestrator, infra-engineer, deploy-engineer, incident-responder (agent tool fences
+#     narrow this further). Any other actor is refused.
+#   - aws___get_presigned_url is refused for every actor (S3 upload/download URLs: a write and
+#     exfiltration path). Per-call profile switching (an aws_profile input field) is refused.
+#   - aws___get_tasks is allowed: it polls long-running tasks that an already-checked run_script
+#     started and starts no AWS call itself. Input that names a cancel/stop/kill/delete/terminate/
+#     abort action, or carries code, is refused.
+#   - Reference tools (search/read documentation, retrieve_skill, list_regions,
+#     get_regional_availability) are allowed; they return public reference data.
+#   - Any other aws-mcp tool name is refused (fail closed), so a tool the remote server adds later
+#     is not usable until a ratified change names it.
+#   - aws___run_script: the input must hold only 'code'. The code goes through the shared text rules
+#     (secret paths, credential commands, AWS_DESTRUCTIVE, database statements) and then through the
+#     Python checker below. Every call_boto3 operation it reports is translated to a synthetic
+#     'aws SERVICE operation-name' line (boto3 's3' is the CLI's 's3api') and judged by
+#     AWS_DESTRUCTIVE and check_aws_segment, exactly like a CLI command. 'WithDecryption' anywhere in
+#     the code counts as --with-decryption.
+AWS_MCP_ACTORS='^(orchestrator|infra-engineer|deploy-engineer|incident-responder)$'
+AWS_MCP_REFERENCE_TOOLS='^aws___(search_documentation|read_documentation|retrieve_skill|list_regions|get_regional_availability)$'
+# The Python checker. It reads the code on stdin, parses it with ast (never compiles or runs it),
+# and prints 'OP <service> <Operation> <operation-name>' per call_boto3 call, or 'REFUSE <reason>'
+# with exit 3. It refuses: unparsable code, more than 20000 characters or 20000 AST nodes; a
+# call_boto3 reference that is not the direct callee of a call; positional, starred, ** or unknown
+# keyword arguments; a service_name or operation_name that is not a plain string literal of the
+# expected shape (f-strings, concatenation, variables, calls are not literals); any name on the deny
+# list (exec, eval, compile, __import__, getattr, setattr, delattr, globals, locals, vars, open,
+# importlib, boto3, botocore, aws_mcp, os, sys, subprocess, ...); any name that the script neither
+# binds nor finds among a small set of safe builtins (a free name could be another object the
+# sandbox provides); an import outside a small set of pure-data standard modules; any attribute
+# that starts with '_'; any dunder in a name or string (format-string attribute traversal); any
+# 'presign' or 'signed_url' in a name, attribute or string; global, nonlocal and class definitions.
+read -r -d '' AWSMCP_PY <<'PY'
+import ast, re, sys
+
+MAX_CHARS = 20000
+MAX_NODES = 20000
+SAFE_BUILTINS = {
+    "print", "len", "range", "enumerate", "zip", "sorted", "reversed", "min", "max", "sum", "any",
+    "all", "abs", "round", "str", "int", "float", "bool", "list", "dict", "set", "tuple",
+    "frozenset", "isinstance", "map", "filter", "repr", "format", "divmod", "iter", "next",
+    "Exception", "ValueError", "KeyError", "TypeError", "IndexError", "LookupError",
+    "RuntimeError", "StopIteration", "ZeroDivisionError",
+}
+IMPORT_OK = {"json", "datetime", "re", "math", "collections", "itertools", "statistics",
+             "decimal", "string", "textwrap", "pprint", "time"}
+DENY_NAMES = {
+    "exec", "eval", "compile", "__import__", "getattr", "setattr", "delattr", "hasattr",
+    "globals", "locals", "vars", "dir", "open", "breakpoint", "input", "help", "memoryview",
+    "type", "object", "super", "classmethod", "staticmethod", "property", "exit", "quit",
+    "importlib", "builtins", "boto3", "botocore", "aws_mcp", "os", "sys", "subprocess", "socket",
+    "shutil", "pathlib", "ctypes", "pickle", "marshal", "asyncio", "threading", "multiprocessing",
+    "inspect", "functools", "operator", "urllib", "http", "requests", "httpx",
+}
+CALL = "call_boto3"
+CALL_KW_OK = {"service_name", "operation_name", "region_name", "params"}
+SVC_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+OP_RE = re.compile(r"[A-Z][A-Za-z0-9]{0,127}")
+
+
+def refuse(msg):
+    sys.stdout.write("REFUSE " + msg + "\n")
+    sys.exit(3)
+
+
+def kebab(name):
+    s = re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", "-", name)
+    return s.lower()
+
+
+try:
+    src = sys.stdin.buffer.read().decode("utf-8", "strict")
+except Exception:
+    refuse("the code is not valid UTF-8")
+if len(src) > MAX_CHARS:
+    refuse("the code is longer than %d characters" % MAX_CHARS)
+if "\x00" in src:
+    refuse("the code contains a NUL character")
+try:
+    tree = ast.parse(src, "<aws___run_script>", "exec")
+except Exception as e:
+    refuse("the code does not parse as Python (%s)" % type(e).__name__)
+
+nodes = []
+try:
+    for n in ast.walk(tree):
+        nodes.append(n)
+        if len(nodes) > MAX_NODES:
+            refuse("the code has more than %d syntax nodes" % MAX_NODES)
+except RecursionError:
+    refuse("the code is nested too deeply to check")
+
+ops = []
+callee_ids = set()
+for n in nodes:
+    if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == CALL:
+        callee_ids.add(id(n.func))
+        if n.args:
+            refuse("call_boto3 must be called with keyword arguments only")
+        kws = {}
+        for kw in n.keywords:
+            if kw.arg is None:
+                refuse("call_boto3 must not receive ** keyword expansion")
+            if kw.arg not in CALL_KW_OK:
+                refuse("call_boto3 keyword '%s' is not one of %s" % (kw.arg, sorted(CALL_KW_OK)))
+            kws[kw.arg] = kw.value
+        svc = kws.get("service_name")
+        op = kws.get("operation_name")
+        for key, val, rx in (("service_name", svc, SVC_RE), ("operation_name", op, OP_RE)):
+            if not (isinstance(val, ast.Constant) and type(val.value) is str):
+                refuse("call_boto3 %s must be a plain string literal (no variable, f-string, "
+                       "concatenation or call)" % key)
+            if not rx.fullmatch(val.value):
+                refuse("call_boto3 %s '%s' does not have the expected shape" % (key, val.value[:80]))
+        ops.append((svc.value, op.value))
+
+bound = set()
+
+
+def bind(name, what):
+    if name is None:
+        return
+    if name == CALL or name in DENY_NAMES or name.startswith("__"):
+        refuse("the script binds the name '%s' (%s), which is refused" % (name, what))
+    bound.add(name)
+
+
+for n in nodes:
+    if isinstance(n, (ast.Global, ast.Nonlocal)):
+        refuse("global and nonlocal statements are refused")
+    if isinstance(n, ast.ClassDef):
+        refuse("class definitions are refused")
+    if isinstance(n, (ast.Import, ast.ImportFrom)):
+        if isinstance(n, ast.ImportFrom):
+            if n.level or n.module not in IMPORT_OK:
+                refuse("import from '%s' is outside the allowed modules %s" % (n.module, sorted(IMPORT_OK)))
+            for a in n.names:
+                if a.name == "*" or a.name.startswith("_"):
+                    refuse("import of '%s' from '%s' is refused" % (a.name, n.module))
+                bind(a.asname or a.name, "import")
+        else:
+            for a in n.names:
+                if a.name not in IMPORT_OK:
+                    refuse("import of '%s' is outside the allowed modules %s" % (a.name, sorted(IMPORT_OK)))
+                bind(a.asname or a.name, "import")
+    elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        bind(n.name, "function")
+    elif isinstance(n, ast.arg):
+        bind(n.arg, "argument")
+    elif isinstance(n, ast.ExceptHandler):
+        bind(n.name, "exception")
+    elif isinstance(n, (ast.MatchAs, ast.MatchStar)):
+        bind(n.name, "match")
+    elif isinstance(n, ast.MatchMapping):
+        bind(n.rest, "match")
+    elif isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load):
+        bind(n.id, "assignment")
+
+for n in nodes:
+    if isinstance(n, ast.Name):
+        if n.id == CALL:
+            if id(n) not in callee_ids:
+                refuse("call_boto3 is referenced other than as the direct callee of a call "
+                       "(aliasing, passing or wrapping it is refused)")
+            continue
+        if n.id in DENY_NAMES or n.id.startswith("__"):
+            refuse("the name '%s' is refused" % n.id)
+        if "presign" in n.id.lower() or "signed_url" in n.id.lower():
+            refuse("pre-signed URL handling ('%s') is refused" % n.id)
+        if isinstance(n.ctx, ast.Load) and n.id not in bound and n.id not in SAFE_BUILTINS:
+            refuse("the name '%s' is neither defined by the script nor a safe builtin" % n.id)
+    elif isinstance(n, ast.Attribute):
+        a = n.attr
+        if a.startswith("_") or a == CALL:
+            refuse("the attribute '%s' is refused" % a)
+        if "presign" in a.lower() or "signed_url" in a.lower():
+            refuse("pre-signed URL handling ('%s') is refused" % a)
+    elif isinstance(n, ast.Constant) and isinstance(n.value, (str, bytes)):
+        v = n.value if isinstance(n.value, str) else n.value.decode("latin-1")
+        if CALL in v:
+            refuse("a string names call_boto3")
+        if "__" in v:
+            refuse("a string contains a dunder ('__'), which format strings can use to reach internals")
+        if "presign" in v.lower() or "signed_url" in v.lower():
+            refuse("a string mentions pre-signed URLs")
+
+for svc, op in ops:
+    sys.stdout.write("OP %s %s %s\n" % (svc, op, kebab(op)))
+PY
+
+# aws_mcp_input_keys: the keys of tool_input, one per line, or __notobject__.
+aws_mcp_input_keys() {
+  case "$(sc_json_parser)" in
+    jq) printf '%s' "$INPUT" | jq -r '.tool_input // {} | if type == "object" then keys[] else "__notobject__" end' 2>/dev/null || echo __notobject__ ;;
+    *) printf '%s' "$INPUT" | python3 -I -c '
+import json, sys
+try:
+    d = json.load(sys.stdin).get("tool_input") or {}
+except Exception:
+    d = None
+if isinstance(d, dict):
+    sys.stdout.write("".join(k + "\n" for k in d))
+else:
+    sys.stdout.write("__notobject__\n")
+' ;;
+  esac
+}
+# aws_mcp_text_rules TEXT: the shell floor rules that apply to any text (secret paths, credential
+# commands, destructive AWS CLI verbs, destructive database statements).
+aws_mcp_text_rules() {
+  local t=$1
+  if matches "$SECRET_RE" "$t"; then secret_block "$(printf '%s' "$t" | head -c 200)"; fi
+  if matches "$CRED_CMD_RE" "$t"; then sc_block "Credential retrieval commands are denied."; fi
+  if matches "$AWS_DESTRUCTIVE" "$t"; then aws_destructive_block; fi
+  if imatches "$DB_STMT_RE" "$t"; then db_stmt_block; fi
+}
+aws_mcp_check() {
+  local tool=$AWS_MCP_TOOL keys k text code out rc tag svc op kname line
+  [[ "$ACTOR" =~ $AWS_MCP_ACTORS ]] || sc_block "aws-mcp tools are fenced to the orchestrator, infra-engineer, deploy-engineer and incident-responder. Actor: $ACTOR." \
+    "Return STATUS: BLOCKED-ON naming one of those owners for the cloud inspection you need."
+  if [[ "$tool" == aws___get_presigned_url ]]; then
+    sc_block "aws___get_presigned_url mints S3 upload and download URLs (a write and exfiltration path) and is denied for every actor." \
+      "Inspect S3 with read-only operations (ListObjectsV2, HeadObject). Uploads run only inside approved scripts."
+  fi
+  keys=$(aws_mcp_input_keys)
+  [[ "$keys" == *__notobject__* ]] && sc_block "aws-mcp tool input is not a JSON object, so the guard cannot check it. Refused (fail closed)."
+  if grep -qx 'aws_profile' <<<"$keys"; then
+    sc_block "Per-call AWS profile switching (aws_profile) is refused. aws-mcp runs only with the read-only profile named by SCHOLARCHAIN_AWS_READONLY_PROFILE." \
+      "Omit aws_profile."
+  fi
+  case "$tool" in
+    aws___run_script) ;;
+    aws___get_tasks)
+      grep -qx 'code' <<<"$keys" && sc_block "aws___get_tasks input carries code; only aws___run_script runs code. Refused (fail closed)."
+      text=$(sc_json_get "$INPUT" tool_input)
+      if imatches '(cancel|abort|terminate|delete|stop|kill)' "$text"; then
+        sc_block "aws___get_tasks input names a cancel, stop, kill, delete, terminate or abort action; the guard allows it only for polling. Refused (fail closed)."
+      fi
+      aws_mcp_text_rules "$text"
+      exit 0 ;;
+    *)
+      [[ "$tool" =~ $AWS_MCP_REFERENCE_TOOLS ]] && exit 0
+      sc_block "The aws-mcp tool '$tool' is not on the guard's tool allowlist (run_script, get_tasks, and the documentation, skill and Region reference tools). Refused (fail closed)." \
+        "A new aws-mcp tool needs a ratified constitutional change (factory-engineer)." ;;
+  esac
+  while IFS= read -r k; do
+    [[ -z "$k" || "$k" == code ]] && continue
+    sc_block "aws___run_script input field '$k' is not checked by the guard (only 'code' is). Refused (fail closed)."
+  done <<<"$keys"
+  code=$(sc_json_get "$INPUT" tool_input.code)
+  [[ -n "${code//[[:space:]]/}" ]] || sc_block "aws___run_script has no code for the guard to check. Refused (fail closed)."
+  command -v python3 >/dev/null 2>&1 || sc_block "python3 is required to check aws___run_script code and is not available. Refused (fail closed)."
+  aws_mcp_text_rules "$code"
+  budget_check
+  out=$(printf '%s' "$code" | timeout 10 python3 -I -S -c "$AWSMCP_PY" 2>/dev/null); rc=$?
+  if (( rc == 3 )) && [[ "$out" == REFUSE\ * ]]; then
+    sc_block "aws___run_script refused: ${out#REFUSE }." \
+      "Write each AWS call as: await call_boto3(service_name=\"ec2\", operation_name=\"DescribeVpcs\", region_name=\"us-east-1\", params={...}) with literal names and a read-only operation." \
+      "The aws_mcp helper module, dynamic names, imports beyond pure-data standard modules, and pre-signed URLs are refused."
+  elif (( rc != 0 )); then
+    sc_block "aws___run_script code could not be checked (checker exit $rc; 124 means the 10 s limit). Refused (fail closed)." \
+      "Shorten the script and use only literal call_boto3 calls."
+  fi
+  while read -r tag svc op kname; do
+    [[ "$tag" == OP ]] || continue
+    line="aws $svc $kname"
+    [[ "$svc" == s3 ]] && line="aws s3api $kname"
+    if [[ "$kname" == get-parameter* ]] && imatches 'WithDecryption' "$code"; then line+=" --with-decryption"; fi
+    AWS_OP_LABEL="call_boto3 $svc $op"
+    if matches "$AWS_DESTRUCTIVE" "$line"; then aws_destructive_block "$AWS_OP_LABEL"; fi
+    check_aws_segment "$line"
+  done <<<"$out"
+  AWS_OP_LABEL=""
+}
+if [[ -n "$AWS_MCP_TOOL" ]]; then
+  aws_mcp_check
+  exit 0
+fi
+
 # Sections 1-7 apply to every actor. floor_checks FLATTENED runs them on one flattening of the
 # command; it is called on FLAT and then on each quote-aware rewrite that differs from FLAT.
 # The body below is deliberately not re-indented, to keep the rules diffable.
@@ -464,7 +833,7 @@ if matches '\bjq\b[^;&|]*(\$ENV\b|(^|[^A-Za-z0-9_.$])env\b)' "$FLAT"; then
   sc_block "jq's env / \$ENV dumps the process environment, which can expose credentials." \
     "Query a specific non-secret value instead."
 fi
-if matches '\bgh[[:space:]]+auth[[:space:]]+token\b|\bgit[[:space:]]+credential\b|\bgit[[:space:]]+config\b[^;&|]*credential|\baws[[:space:]]+configure[[:space:]]+(get|set|export-credentials|import)\b' "$FLAT"; then
+if matches "$CRED_CMD_RE" "$FLAT"; then
   sc_block "Credential retrieval commands are denied."
 fi
 
@@ -495,61 +864,15 @@ if matches "${GIT}[^;&|]*[[:space:]](reset[^;&|]*--hard|clean[^;&|]*[[:space:]]-
 fi
 
 # ---------------------------------------------------------------- 4. AWS destructive / mutating
-AWS_DESTRUCTIVE='\baws\b.*([[:space:]]s3[[:space:]]+(rb|rm|mv|mb|presign)\b|--delete\b|\b(delete|terminate|remove|deregister|disassociate|detach|revoke|cancel|stop|disable)-[a-z0-9-]+\b|\b(purge-queue|schedule-key-deletion|batch-delete-[a-z-]+|modify-instance-(groups|fleet)|add-instance-(groups|fleet)|put-managed-scaling-policy|set-termination-protection|update-service|set-desired-capacity|update-auto-scaling-group|put-scaling-policy|register-scalable-target|update-table|run-job-flow|add-job-flow-steps|start-execution|put-bucket-policy|put-public-access-block|put-bucket-acl|put-object-acl|create-access-key|update-assume-role-policy|get-secret-value|get-login-password|get-session-token|get-authorization-token|failover-db-cluster|modify-db-cluster|modify-db-instance|reset-db-cluster-parameter-group|put-vectors|put-item|batch-write-item|update-item|transact-write-items|put-object|copy-object|restore-[a-z-]+)\b)'
+# AWS_DESTRUCTIVE and check_aws_segment are defined above floor_checks, because section 4b (aws-mcp)
+# applies the same policy to call_boto3 operations.
 if matches "$AWS_DESTRUCTIVE" "$FLAT"; then
-  sc_block "Destructive or mutating AWS operation denied (S3 bucket/object deletion or writes, recursive S3 deletion, DynamoDB tables/items, Neptune clusters, S3 Vectors buckets/indexes/vectors, ECR repositories/images, KMS key deletion/disable, EMR termination or scale changes, ECS scale changes, IAM/policy changes, secret or credential retrieval)." \
-    "Agents get read-only AWS inspection only (describe-*, list-*, get-* except credentials, s3 ls, query/scan reads)." \
-    "Cloud changes go through reviewed Terraform plus source-controlled scripts executed by deploy-engineer after human approval; cleanup is run by the human architect."
+  aws_destructive_block
 fi
-check_aws_segment() {
-  local s=$1 w=() i=0 svc="" op="" pos=()
-  read -r -a w <<<"$s"
-  cmdword_norm "${w[0]:-}"; [[ "$CWN" == aws ]] || return 0
-  i=1
-  while (( i < ${#w[@]} )); do
-    case "${w[$i]}" in
-      --profile|--region|--output|--endpoint-url|--query|--cli-read-timeout|--cli-connect-timeout|--color|--ca-bundle|--cli-binary-format)
-        i=$((i + 2)); continue ;;
-      --*) i=$((i + 1)); continue ;;
-    esac
-    if [[ -z "$svc" ]]; then svc=${w[$i]}
-    elif [[ -z "$op" ]]; then op=${w[$i]}
-    else pos+=("${w[$i]}")
-    fi
-    i=$((i + 1))
-  done
-  [[ -z "$svc" || "$svc" == help ]] && return 0
-  if [[ "$svc" == s3 ]]; then
-    case "$op" in
-      ls|help|"") return 0 ;;
-      cp|sync)
-        local last=""
-        if (( ${#pos[@]} > 0 )); then last=${pos[${#pos[@]}-1]}; fi
-        if [[ -n "$last" && "$last" != s3://* ]]; then return 0; fi ;;
-    esac
-    sc_block "aws s3 $op writes to or removes from S3 and is denied for agent tool calls." \
-      "Allowed: aws s3 ls, and aws s3 cp/sync from S3 to a local path. Uploads run inside approved scripts."
-  fi
-  if [[ "$svc" == configure && "$op" =~ ^(list|list-profiles)$ ]]; then return 0; fi
-  if [[ "$svc" == logs && "$op" =~ ^(start-query|tail)$ ]]; then return 0; fi
-  if [[ "$op" =~ ^(get-secret-value|get-login-password|get-session-token|get-federation-token|get-authorization-token|get-role-credentials|get-cluster-credentials|get-credentials-for-identity|get-.*-credentials|get-.*-token)$ ]]; then
-    sc_block "aws $svc $op returns credentials or secret material and is denied."
-  fi
-  if [[ "$op" =~ ^get-parameters?$ ]] && [[ "$s" =~ --with-decryption ]]; then
-    sc_block "aws $svc $op --with-decryption returns secret material and is denied."
-  fi
-  if [[ "$op" =~ ^(describe-|list-|get-|head-|batch-get-|query-|search-|lookup-|filter-).* || "$op" =~ ^(query|scan|wait|help)$ ]]; then
-    return 0
-  fi
-  sc_block "aws $svc $op is not a read-only inspection operation and is denied for agent tool calls." \
-    "Read-only verbs allowed: describe-*, list-*, get-* (no credentials), head-*, batch-get-*, query, scan, query-*, search-*, lookup-*, filter-*, wait, s3 ls." \
-    "Mutations go through reviewed Terraform and approved scripts with a human gate."
-}
 
 # ---------------------------------------------------------------- 5. databases, containers, hosts
-if imatches '\.drop\(\)|\bDROP[[:space:]]+(ALL|GRAPH|SILENT|DEFAULT|NAMED|TABLE|DATABASE)\b|\bCLEAR[[:space:]]+(ALL|GRAPH|DEFAULT|NAMED)\b|initiateDatabaseReset|performDatabaseReset|DeleteRequest|\bTRUNCATE[[:space:]]+TABLE\b' "$FLAT"; then
-  sc_block "Destructive graph or database statement denied (Neptune drop()/reset, SPARQL DROP/CLEAR, SQL DROP/TRUNCATE, DynamoDB DeleteRequest)." \
-    "Destructive data repair requires the human architect; incident-responder escalates instead of repairing."
+if imatches "$DB_STMT_RE" "$FLAT"; then
+  db_stmt_block
 fi
 if matches '\bdocker[[:space:]]+push\b|\bkubectl[[:space:]]+delete\b|\bsudo\b|\bmkfs(\.|[[:space:]])|\bdd\b[^;&|]*of=/dev/|(curl|wget)\b[^;&|]*\|[[:space:]]*(ba|z)?sh\b' "$FLAT"; then
   sc_block "Denied: docker push, kubectl delete, sudo, mkfs, raw device writes, or piping downloads into a shell." \
