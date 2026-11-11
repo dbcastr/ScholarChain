@@ -14,7 +14,10 @@
 #   - reads of .env files, secret directories, private keys, credential files, Terraform state
 #   - shell writes to constitutional files by anyone but factory-engineer; any write to test markers
 #   - mutation of immutable raw experiment results and human-owned evidence
-#   - execution of gated operational scripts by agents other than their approved operator
+#   - execution of gated operational scripts by agents other than their approved operator. Non-
+#     executing checks (bash -n, sh -n, shellcheck, read-only readers) are allowed for every actor,
+#     alone or with other read-only commands only; deploy-engineer's single cleanup form is the exact
+#     'scripts/cleanup.sh --env ENV --dry-run [--var-file F.tfvars]...' tool call (D4, Phase 12 R05)
 #   - any non-read-only shell command from code-reviewer (section 8: quote-aware segmentation,
 #     a command allowlist, and per-command argument checks that refuse write and exec options)
 #   - aws-mcp tool calls (section 4b): an unknown tool, aws___get_presigned_url, an actor outside
@@ -311,6 +314,10 @@ normalize_segment() {
   s=${s#"${s%%[![:space:]]*}"}
   s=${s%"${s##*[![:space:]]}"}
   NSEG_WRAPPED=0; NSEG_BAD=""
+  # NSEG_ORIG is the trimmed input; NSEG_PREFIX is the text stripped from its front (assignments,
+  # wrappers, reserved words). Every branch below keeps s a suffix of NSEG_ORIG (D4: a gated-script
+  # name in a stripped assignment such as BASH_ENV=... must still be seen).
+  NSEG_ORIG=$s; NSEG_PREFIX=""
   local changed=1
   while [[ $changed -eq 1 ]]; do
     changed=0
@@ -351,6 +358,7 @@ normalize_segment() {
         s=$tr; changed=1; NSEG_WRAPPED=1; continue ;;
     esac
   done
+  NSEG_PREFIX=${NSEG_ORIG:0:$(( ${#NSEG_ORIG} - ${#s} ))}
   s=${s//[\"\']/}
   s=${s#"${s%%[![:space:]]*}"}
   s=${s%"${s##*[![:space:]]}"}
@@ -445,6 +453,325 @@ qwords() {
     w=${BASH_REMATCH[1]}; s=${s:${#BASH_REMATCH[0]}}
     w=${w//[\"\'\\]/}; QW+=("$w")
   done
+}
+
+# ---------------------------------------------------------------- shared read-only argument checks
+# Used by section 7 (gated operational scripts, D4) and by the code-reviewer allowlist (section 8).
+# short_has WORD LETTERS: WORD is a short-option bundle (-x...) containing any of LETTERS.
+short_has() { [[ "$1" == -[!-]* ]] && [[ "${1:1}" =~ [$2] ]]; }
+SED_RE_PART='/([^/\\]|\\.)*/'
+SED_ADDR="([0-9]+(~[0-9]+)?|\\\$|${SED_RE_PART}[IM]?)"
+SED_ADDR2="([0-9]+|\\\$|${SED_RE_PART}[IM]?|[+~][0-9]+)"
+SED_CMD="(${SED_ADDR}([[:space:]]*,[[:space:]]*${SED_ADDR2})?)?[[:space:]]*!?[[:space:]]*(p|=|l|q[0-9]*|Q[0-9]*)"
+SED_SCRIPT="^[[:space:]]*${SED_CMD}([[:space:]]*;[[:space:]]*${SED_CMD})*[[:space:]]*;?[[:space:]]*$"
+sed_script_ok() { [[ "$1" =~ $SED_SCRIPT ]]; }
+# sed_args_ok ARGS...: the arguments after 'sed' form a print-only invocation (p, =, l, q, Q with
+# line, $ or /regex/ addresses; no -i, -f, w, W, e, r). Sets SA_WHY on refusal.
+sed_args_ok() {
+  local a script_seen=0
+  SA_WHY=""
+  while (( $# )); do
+    a=$1; shift
+    case "$a" in
+      -n|--quiet|--silent|-E|-r|--regexp-extended|-s|--separate|-z|--null-data|-u|--unbuffered|--posix|--debug|--sandbox) ;;
+      -e|--expression)
+        (( $# )) || { SA_WHY="sed $a needs a script."; return 1; }
+        sed_script_ok "$1" || { SA_WHY="sed script '$1' is not print-only (allowed commands: p, =, l, q, Q with line, \$ or /regex/ addresses)."; return 1; }
+        script_seen=1; shift ;;
+      --expression=*)
+        sed_script_ok "${a#--expression=}" || { SA_WHY="sed script '${a#--expression=}' is not print-only."; return 1; }
+        script_seen=1 ;;
+      --)
+        if (( ! script_seen )) && (( $# )); then
+          sed_script_ok "$1" || { SA_WHY="sed script '$1' is not print-only."; return 1; }
+          script_seen=1
+        fi
+        set -- ;;
+      -*)
+        if [[ "$a" =~ ^-[nErszu]+$ ]]; then :
+        elif [[ "$a" =~ ^-[nErszu]*e$ ]]; then
+          (( $# )) || { SA_WHY="sed $a needs a script."; return 1; }
+          sed_script_ok "$1" || { SA_WHY="sed script '$1' is not print-only."; return 1; }
+          script_seen=1; shift
+        elif [[ "$a" =~ ^-[nErszu]*e(.+)$ ]]; then
+          sed_script_ok "${BASH_REMATCH[1]}" || { SA_WHY="sed script '${BASH_REMATCH[1]}' is not print-only."; return 1; }
+          script_seen=1
+        else
+          SA_WHY="sed option '$a' is not allowed (-i/--in-place edit files, -f reads an uninspected script)."; return 1
+        fi ;;
+      *)
+        if (( ! script_seen )); then
+          sed_script_ok "$a" || { SA_WHY="sed script '$a' is not print-only (allowed commands: p, =, l, q, Q with line, \$ or /regex/ addresses)."; return 1; }
+          script_seen=1
+        fi ;;
+    esac
+  done
+  (( script_seen )) || { SA_WHY="sed needs an explicit print-only script."; return 1; }
+  return 0
+}
+# shellcheck_args_ok ARGS...: every option after 'shellcheck' is on the allowlist taken from
+# 'shellcheck --help' (ShellCheck 0.11.0, observed 2026-11-10). No ShellCheck option executes the
+# checked file or writes a file; the allowlist still fails closed on any option a later version adds.
+# Options may appear anywhere (GetOpt permutes); a required argument may be attached or the next word.
+# Sets SCK_WHY on refusal.
+shellcheck_args_ok() {
+  local a rest ch
+  SCK_WHY=""
+  while (( $# )); do
+    a=$1; shift
+    case "$a" in
+      --) return 0 ;;
+      --check-sourced|--external-sources|--norc|--list-optional|--help|--version|--color) ;;
+      --color=auto|--color=always|--color=never) ;;
+      --include=*|--exclude=*|--format=*|--enable=*|--source-path=*|--shell=*|--severity=*|--wiki-link-count=*|--rcfile=*|--extended-analysis=*) ;;
+      --include|--exclude|--format|--enable|--source-path|--shell|--severity|--wiki-link-count|--rcfile|--extended-analysis)
+        (( $# )) || { SCK_WHY="shellcheck $a needs an argument."; return 1; }
+        shift ;;
+      --*) SCK_WHY="shellcheck option '$a' is not on the guard's allowlist."; return 1 ;;
+      -) ;;
+      -?*)
+        rest=${a:1}
+        while [[ -n "$rest" ]]; do
+          ch=${rest:0:1}; rest=${rest:1}
+          case "$ch" in
+            a|x|V) ;;
+            C) rest="" ;;
+            i|e|f|o|P|s|S|W)
+              if [[ -z "$rest" ]]; then
+                (( $# )) || { SCK_WHY="shellcheck -$ch needs an argument."; return 1; }
+                shift
+              fi
+              rest="" ;;
+            *) SCK_WHY="shellcheck option '-$ch' (in '$a') is not on the guard's allowlist."; return 1 ;;
+          esac
+        done ;;
+    esac
+  done
+  return 0
+}
+# git_ro_args_ok ARGS...: the arguments after 'git' form a read-only subcommand with no global option
+# other than -C DIR, -P or --no-pager, and no --output, --ext-diff or (for grep) -O/--open-files-in-pager.
+git_ro_args_ok() {
+  local -a A=("$@"); local j=0 a sub=""
+  while (( j < ${#A[@]} )); do
+    case "${A[$j]}" in
+      -C) j=$((j + 2)) ;;
+      --no-pager|-P) j=$((j + 1)) ;;
+      -*) return 1 ;;
+      *) sub=${A[$j]}; break ;;
+    esac
+  done
+  [[ "$sub" =~ ^(status|diff|log|show|blame|ls-files|ls-tree|grep|shortlog|cat-file|rev-parse)$ ]] || return 1
+  for a in "${A[@]:$((j + 1))}"; do
+    if [[ ( "$a" == --ou* && ! "$a" =~ ^--output-indicator-(new|old|context)= ) || "$a" == --ext-diff ]]; then return 1; fi
+    if [[ "$sub" == grep ]] && { short_has "$a" O || [[ "$a" == --op* ]]; }; then return 1; fi
+  done
+  return 0
+}
+
+# ---------------------------------------------------------------- gated operational scripts (D4)
+# Phase 12 repair 05, human decision D4. The gated scripts are bound to their operator agents
+# (gated_scripts_check, section 7). NON-EXECUTING uses are allowed for every actor:
+#   - bash -n FILE... / sh -n FILE... (any option after -n stays refused, check_cmd_segment);
+#   - shellcheck [allow-listed options] FILE...;
+#   - read-only readers: cat, head, tail, wc, grep/egrep/fgrep, rg (no --pre, --hostname-bin), ls,
+#     stat, file (no -C), sha256sum/sha1sum/sha512sum/md5sum, cmp, diff, test/[/[[, find (no exec,
+#     delete or write action), sed with a print-only script, git status/diff/log/show/blame/ls-files/
+#     ls-tree/grep/shortlog/cat-file/rev-parse (no --output, --ext-diff, grep -O).
+# Every other use of a gated name is EXECUTION and is bound to the operator, exactly as before:
+# direct invocation, bash/sh/source/. FILE, wrappers, xargs, find -exec, eval, a gated name in a
+# stripped assignment or wrapper prefix (BASH_ENV=scripts/deploy.sh bash x), and any other command
+# that names a gated script. A script is named by its basename in any word (with or without the
+# scripts/ directory, so 'cd scripts && ./cleanup.sh' counts), or by an UNQUOTED glob whose basename
+# matches it (scripts/clean*.sh, scripts/*.sh).
+# Whole-command rule (gated_command_check): a command that names a gated script WITHOUT executing it
+# (an inspection, a 'for' list, an assignment, echo/printf, or a non-executing command holding a
+# matching glob) may combine it only with other non-executing commands and may not redirect output
+# to a file, because a pipe (cat x | bash, ls x | xargs bash), a loop variable, an assignment, a
+# command substitution or a copy could otherwise execute it.
+GATED_NAMES='deploy rollback cleanup run-bounded-pipeline run-experiment archive-evidence'
+GATED_QUOTE_BLIND=0   # set by check_flat while a dequoted variant is checked
+GATED_LEGACY_RE='(^|[^A-Za-z0-9_-])scripts/(deploy|rollback|cleanup|run-bounded-pipeline|run-experiment|archive-evidence)\.sh'
+# Commands that can run a file or a command named in their arguments. A glob naming a gated script in
+# their arguments counts as execution.
+GATED_RUNNERS_RE='^(bash|sh|zsh|dash|ksh|mksh|fish|csh|tcsh|busybox|source|\.|eval|exec|xargs|find|flock|script|watch|parallel|nohup|setsid|env|timeout|nice|sudo|doas|su|runuser|chroot|unshare|nsenter|perl|python|python2|python3|ruby|node|awk|gawk|mawk|nawk|make|git)$'
+# deploy-engineer's only cleanup form (D4 b). The WHOLE tool-call command must match: no wrapper,
+# assignment, separator, pipe, redirection, quote or other flag. The script keeps the LAST mode flag it
+# parses, so '--dry-run --execute' would execute; extra flags are therefore never accepted.
+CLEANUP_DRYRUN_RE='^(\./)?scripts/cleanup\.sh --env [a-z][a-z0-9-]{0,31} --dry-run( --var-file [A-Za-z0-9_][A-Za-z0-9_./-]*\.tfvars)*$'
+
+# gated_lit_refs WORDS...: GR_LIT receives the gated names (space separated, may repeat) that a word
+# names literally: its basename, or the basename after its last '=' or ':', after quote removal.
+gated_lit_refs() {
+  local w c b n
+  GR_LIT=""
+  for w in "$@"; do
+    w=${w//\$\'/}; w=${w//\$\"/}; w=${w//[\"\'\\]/}
+    [[ "$w" == *.sh* ]] || continue
+    for c in "$w" "${w##*=}" "${w##*:}"; do
+      while [[ "$c" == */ ]]; do c=${c%/}; done
+      b=${c##*/}
+      for n in $GATED_NAMES; do [[ "$b" == "$n.sh" ]] && GR_LIT+=" $n"; done
+    done
+  done
+}
+# gated_glob_word WORD: appends to GR_GLOB the gated names that WORD, used as a pathname pattern,
+# matches by basename (or by the basename after its last '=' or ':'). Only a pattern that can reach
+# the gated scripts' directory counts: its directory part is empty, or its last component is
+# 'scripts', '.' or '..', or it holds a glob itself. So .claude/hooks/*.sh and scripts/lib/*.sh do
+# not count, while scripts/*.sh, ./clean*, ../*.sh and s*/clean* do.
+gated_glob_word() {
+  local w=$1 c b n dir
+  for c in "$w" "${w##*=}" "${w##*:}"; do
+    while [[ "$c" == */ ]]; do c=${c%/}; done
+    b=${c##*/}
+    [[ -n "$b" && "$b" == *[\*\?\[]* ]] || continue
+    if [[ "$c" == */* ]]; then
+      dir=${c%/*}; dir=${dir##*/}
+      [[ "$dir" == scripts || "$dir" == . || "$dir" == .. || "$dir" == '' || "${c%/*}" == *[\*\?\[]* ]] || continue
+    fi
+    for n in $GATED_NAMES; do
+      # shellcheck disable=SC2053 # $b is deliberately used as a pattern
+      [[ "$n.sh" == $b ]] && GR_GLOB+=" $n"
+    done
+  done
+}
+# gated_glob_refs TEXT: GR_GLOB receives the gated names matched by any word of TEXT that holds an
+# UNQUOTED (and unescaped) glob character, so the shell would expand it. Quoted glob characters are
+# kept in the pattern (conservative), but a word whose only glob characters are quoted is skipped:
+# the shell does not expand grep -E '[a-z]*'.
+gated_glob_refs() {
+  local s=$1 i ch q="" w="" g=0 n=${#1}
+  GR_GLOB=""
+  [[ "$s" == *[\*\?\[]* ]] || return 0
+  for ((i = 0; i <= n; i++)); do
+    ch=${s:i:1}
+    if [[ -n "$q" ]]; then
+      if [[ "$q" == '"' && "$ch" == \\ ]]; then i=$((i + 1)); w+=${s:i:1}
+      elif [[ "$ch" == "$q" ]]; then q=""
+      else w+=$ch; fi
+      continue
+    fi
+    case "$ch" in
+      \'|\") q=$ch ;;
+      \\) i=$((i + 1)); w+=${s:i:1} ;;
+      ''|[[:space:]]) (( g )) && gated_glob_word "$w"; w=""; g=0 ;;
+      \*|\?|\[) w+=$ch; g=1 ;;
+      *) w+=$ch ;;
+    esac
+  done
+}
+# gated_inspect_ok WORDS...: WORDS (a normalised command) are one of the non-executing forms above.
+gated_inspect_ok() {
+  local c a; cmdword_norm "${1:-}"; c=$CWN; shift
+  case "$c" in
+    cat|head|tail|wc|grep|egrep|fgrep|ls|stat|sha256sum|sha1sum|sha512sum|md5sum|cmp|diff|test|'['|'[[') return 0 ;;
+    file)
+      for a in "$@"; do if short_has "$a" C || [[ "$a" == --com* ]]; then return 1; fi; done
+      return 0 ;;
+    rg)
+      for a in "$@"; do if [[ "$a" =~ ^--pre($|=|-) || "$a" == --hostname-bin* ]]; then return 1; fi; done
+      return 0 ;;
+    find)
+      for a in "$@"; do if [[ "$a" =~ ^-(delete|exec.*|ok.*|fls|fprint.*)$ ]]; then return 1; fi; done
+      return 0 ;;
+    sed) sed_args_ok "$@" ;;
+    shellcheck) shellcheck_args_ok "$@" ;;
+    bash|sh)
+      [[ "${1:-}" == -n ]] || return 1
+      shift
+      for a in "$@"; do if [[ "$a" == -* || "$a" == +* ]]; then return 1; fi; done
+      return 0 ;;
+    git) git_ro_args_ok "$@" ;;
+    *) return 1 ;;
+  esac
+}
+# gated_inert_ok WORDS...: further commands that cannot execute a file, a command or their input and
+# that may appear next to a non-executing use of a gated script (cd, echo, sort without -o or a
+# compress program, uniq with at most one operand, ...).
+gated_inert_ok() {
+  local c a n=0; cmdword_norm "${1:-}"; c=$CWN; shift
+  case "$c" in
+    cd|pwd|echo|true|false|:|done|fi|exit|cut|tr|nl|basename|dirname|realpath|column|jq) return 0 ;;
+    printf) [[ "${1:-}" != -v* ]] ;;
+    sort)
+      for a in "$@"; do if short_has "$a" o || [[ "$a" == --o* || "$a" == --co* ]]; then return 1; fi; done
+      return 0 ;;
+    uniq)
+      for a in "$@"; do [[ "$a" == -* ]] || n=$((n + 1)); done
+      (( n <= 1 )) ;;
+    *) return 1 ;;
+  esac
+}
+# gated_classify RAW_SEGMENT: classifies one segment for the gated-script rules.
+#   GS_CLASS: NONE (no command), RUN (executes or otherwise uses a gated script; bound to the operator),
+#             INSPECT (a non-executing form naming a gated script), FOR (a for/select list naming one),
+#             ASSIGN (an assignment-only segment naming one), OTHERREF (echo/printf or a non-runner
+#             command that names one only through a glob), INERT (no gated name; non-executing),
+#             OTHER (no gated name; anything else).
+#   GS_RUN: the gated names a RUN segment is bound to. GS_SEG: the normalised segment.
+gated_classify() {
+  local raw=$1 seg pre rest lit glob prefs="" direct c0 c0n
+  local -a W=() PW=()
+  GS_CLASS=NONE; GS_RUN=""
+  normalize_segment "$raw"; seg=$NSEG; pre=$NSEG_PREFIX; rest=${NSEG_ORIG:${#pre}}
+  GS_SEG=$seg
+  read -r -a W <<<"$seg"
+  gated_lit_refs "${W[@]+"${W[@]}"}"; lit=$GR_LIT
+  [[ "$seg" =~ $GATED_LEGACY_RE ]] && lit+=" ${BASH_REMATCH[2]}"
+  GR_GLOB=""; (( GATED_QUOTE_BLIND )) || gated_glob_refs "$rest"; glob=$GR_GLOB
+  # find matches its own name patterns, quoted or not (find scripts -name '*.sh' | xargs bash).
+  cmdword_norm "${W[0]:-}"
+  if [[ "$CWN" == find ]]; then
+    local k
+    for ((k = 1; k + 1 < ${#W[@]}; k++)); do
+      if [[ "${W[$k]}" =~ ^-(name|iname|path|ipath|wholename|iwholename)$ ]]; then
+        GR_GLOB=""; gated_glob_word "${W[$((k + 1))]//\\/}"; glob+=$GR_GLOB
+      fi
+    done
+  fi
+  if [[ -n "$pre" ]]; then
+    read -r -a PW <<<"$pre"
+    gated_lit_refs "${PW[@]+"${PW[@]}"}"; prefs=$GR_LIT
+    GR_GLOB=""; (( GATED_QUOTE_BLIND )) || gated_glob_refs "$pre"; prefs+=$GR_GLOB
+    [[ "$pre" =~ $GATED_LEGACY_RE ]] && prefs+=" ${BASH_REMATCH[2]}"
+  fi
+  if [[ -z "$seg" ]]; then
+    [[ -n "$prefs" ]] && GS_CLASS=ASSIGN
+    return 0
+  fi
+  c0=${W[0]}; cmdword_norm "$c0"; c0n=$CWN
+  # A gated name in a stripped assignment or wrapper word can make the command run it (BASH_ENV,
+  # ENV, a wrapper argument), so it is bound to the operator whatever the command is.
+  if [[ -n "$prefs" ]]; then GS_CLASS=RUN; GS_RUN="$prefs$lit$glob"; return 0; fi
+  # Direct invocation: the command word itself names a gated script, literally or as a glob.
+  gated_lit_refs "$c0"; direct=$GR_LIT
+  GR_GLOB=""; [[ "$c0" == *[\*\?\[]* ]] && gated_glob_word "${c0//[\"\'\\]/}"; direct+=$GR_GLOB
+  if [[ -n "$direct" ]]; then GS_CLASS=RUN; GS_RUN="$direct$lit$glob"; return 0; fi
+  if [[ "$c0n" == for || "$c0n" == select ]]; then
+    if [[ -n "$lit$glob" ]]; then GS_CLASS=FOR; else GS_CLASS=INERT; fi
+    return 0
+  fi
+  if gated_inspect_ok "${W[@]}"; then
+    if [[ -n "$lit$glob" ]]; then GS_CLASS=INSPECT; else GS_CLASS=INERT; fi
+    return 0
+  fi
+  if [[ -n "$lit$glob" ]]; then
+    if [[ "$c0n" == echo || "$c0n" == printf ]]; then GS_CLASS=OTHERREF
+    elif [[ "$c0n" =~ $GATED_RUNNERS_RE ]]; then GS_CLASS=RUN; GS_RUN="$lit$glob"
+    elif [[ -n "$lit" ]]; then GS_CLASS=RUN; GS_RUN=$lit
+    else GS_CLASS=OTHERREF; fi
+    return 0
+  fi
+  if gated_inert_ok "${W[@]}"; then GS_CLASS=INERT; else GS_CLASS=OTHER; fi
+}
+# gated_cleanup_dryrun_ok: the whole tool-call command is deploy-engineer's cleanup dry-run form.
+gated_cleanup_dryrun_ok() {
+  local c=$CMD
+  c=${c#"${c%%[![:space:]]*}"}; c=${c%"${c##*[![:space:]]}"}
+  [[ "$c" =~ $CLEANUP_DRYRUN_RE ]] || return 1
+  [[ "$c" =~ (^|[[:space:]/])\.\.(/|[[:space:]]|$) ]] && return 1
+  return 0
 }
 
 # ---------------------------------------------------------------- shared rule patterns
@@ -960,37 +1287,77 @@ seg_core_checks() {
   done
 }
 
-# gated_scripts_check SEGMENT (quote-stripped) FIRSTWORD SECONDWORD: binds each gated operational
-# script to its approved operator agent. A pure inspection of the script file is allowed.
+# gated_scripts_check RAW_SEGMENT: binds each gated operational script to its approved operator agent.
+# Only a RUN segment (gated_classify) is bound; the non-executing forms (bash -n, sh -n, shellcheck,
+# read-only readers) are allowed for every actor and are judged as a whole by gated_command_check.
+GATED_HINT="Non-executing checks are allowed for every actor: bash -n FILE, sh -n FILE, shellcheck [options] FILE..., and read-only readers (cat, sed -n with a print-only script, grep, head, tail, wc, sha256sum, diff, git diff/show/log), alone or combined only with other read-only commands, with no output redirection to a file."
 gated_scripts_check() {
-  local seg=$1 c0=$2 w1=$3 script inspection args
-  [[ "$seg" =~ (^|[^A-Za-z0-9_-])scripts/(deploy|rollback|cleanup|run-bounded-pipeline|run-experiment|archive-evidence)\.sh ]] || return 0
-  script=${BASH_REMATCH[2]}
-  inspection=0
-  if [[ "${c0##*/}" =~ ^(cat|head|tail|less|wc|grep|egrep|rg|ls|stat|sha256sum|md5sum|shellcheck|test|diff|file|git)$ ]]; then inspection=1; fi
-  if [[ "${c0##*/}" =~ ^(bash|sh)$ && "$w1" =~ ^-[A-Za-z]*n[A-Za-z]*$ ]]; then inspection=1; fi
-  (( inspection )) && return 0
-  args=" $seg "
-  case "$script" in
-    deploy)
-      [[ "$ACTOR" == deploy-engineer ]] || sc_block "scripts/deploy.sh may be executed only by deploy-engineer after the human approves the plan checksum, account, Region, and cost bounds. Actor: $ACTOR." "Route via /deploy." ;;
-    rollback)
-      [[ "$ACTOR" == deploy-engineer || "$ACTOR" == incident-responder ]] || sc_block "scripts/rollback.sh may be executed only by deploy-engineer (failed in-progress deployment) or incident-responder (approved rollback). Actor: $ACTOR." "Route via /rollback." ;;
-    cleanup)
-      if [[ "$ACTOR" == deploy-engineer && "$args" == *" --dry-run "* ]]; then :; else
-        sc_block "scripts/cleanup.sh is destructive and is run only by the human architect in their own terminal. deploy-engineer may run it with --dry-run to produce the resource inventory. Actor: $ACTOR."
-      fi ;;
-    run-bounded-pipeline)
-      if [[ "$ACTOR" == deploy-engineer ]]; then :
-      elif [[ "$args" == *" --local "* && "$ACTOR" =~ ^(hadoop-engineer|entity-resolution-engineer|spark-engineer|test-engineer|experiment-engineer)$ ]]; then :
-      else
-        sc_block "scripts/run-bounded-pipeline.sh against cloud resources is executed only by deploy-engineer in an approved environment (route via /run-pipeline). Implementation agents may use --local only. Actor: $ACTOR."
-      fi ;;
-    run-experiment)
-      [[ "$ACTOR" == experiment-engineer ]] || sc_block "scripts/run-experiment.sh is executed only by experiment-engineer with a committed, approved manifest (route via /experiment). Actor: $ACTOR." ;;
-    archive-evidence)
-      [[ "$ACTOR" == deploy-engineer || "$ACTOR" == experiment-engineer ]] || sc_block "scripts/archive-evidence.sh is executed only by deploy-engineer or experiment-engineer. Actor: $ACTOR." ;;
-  esac
+  local raw=$1 d n seen=" " args
+  d=${raw//[\"\'\\]/}
+  [[ "$d" == *.sh* || "$d" == *[\*\?\[]* ]] || return 0
+  gated_classify "$raw"
+  [[ "$GS_CLASS" == RUN ]] || return 0
+  args=" $GS_SEG "
+  for n in $GS_RUN; do
+    [[ "$seen" == *" $n "* ]] && continue
+    seen+="$n "
+    case "$n" in
+      deploy)
+        [[ "$ACTOR" == deploy-engineer ]] || sc_block "scripts/deploy.sh may be executed only by deploy-engineer after the human approves the plan checksum, account, Region, and cost bounds. Actor: $ACTOR." "Route via /deploy." "$GATED_HINT" ;;
+      rollback)
+        [[ "$ACTOR" == deploy-engineer || "$ACTOR" == incident-responder ]] || sc_block "scripts/rollback.sh may be executed only by deploy-engineer (failed in-progress deployment) or incident-responder (approved rollback). Actor: $ACTOR." "Route via /rollback." "$GATED_HINT" ;;
+      cleanup)
+        if [[ "$ACTOR" == deploy-engineer ]] && gated_cleanup_dryrun_ok; then :; else
+          sc_block "scripts/cleanup.sh is destructive and is run only by the human architect in their own terminal. The one agent exception: deploy-engineer may run exactly 'scripts/cleanup.sh --env <env> --dry-run' (optionally followed by '--var-file <file>.tfvars' pairs) as the WHOLE tool call: no wrapper, assignment, pipe, redirection, other command, flag order change or extra flag. It runs under the permission prompt. Actor: $ACTOR." \
+            "$GATED_HINT"
+        fi ;;
+      run-bounded-pipeline)
+        if [[ "$ACTOR" == deploy-engineer ]]; then :
+        elif [[ "$args" == *" --local "* && "$ACTOR" =~ ^(hadoop-engineer|entity-resolution-engineer|spark-engineer|test-engineer|experiment-engineer)$ ]]; then :
+        else
+          sc_block "scripts/run-bounded-pipeline.sh against cloud resources is executed only by deploy-engineer in an approved environment (route via /run-pipeline). Implementation agents may use --local only. Actor: $ACTOR." "$GATED_HINT"
+        fi ;;
+      run-experiment)
+        [[ "$ACTOR" == experiment-engineer ]] || sc_block "scripts/run-experiment.sh is executed only by experiment-engineer with a committed, approved manifest (route via /experiment). Actor: $ACTOR." "$GATED_HINT" ;;
+      archive-evidence)
+        [[ "$ACTOR" == deploy-engineer || "$ACTOR" == experiment-engineer ]] || sc_block "scripts/archive-evidence.sh is executed only by deploy-engineer or experiment-engineer. Actor: $ACTOR." "$GATED_HINT" ;;
+    esac
+  done
+}
+
+# gated_command_check: the whole-command rule for non-executing uses of a gated script (D4). Runs on
+# every flattening's naive segments (SEGMENTS) and its NOREDIR text.
+gated_command_check() {
+  local d=${FLAT//[\"\'\\]/} raw nonrun="" other="" segs=$SEGMENTS noq
+  [[ "$d" == *.sh* || "$d" == *[\*\?\[]* ]] || return 0
+  # Arithmetic expansion $(( ... )) cannot name a file; its '*' is not a glob. Drop simple (non-nested)
+  # arithmetic before segmenting so 'echo $((3 * 4))' is not read as a glob.
+  if [[ "$FLAT" == *'$(('* ]]; then
+    segs=$(printf '%s' "$FLAT" | sed -E 's/\$\(\([^()]*\)\)/0/g; s/([<>])&/\1__SCAMP__/g; s/&>/__SCAMP__>/g; s/\$\(/\n/g; s/(&&|\|\||;|\||&|`|\(|\))/\n/g; s/__SCAMP__/\&/g')
+  fi
+  while IFS= read -r raw; do
+    [[ -z "${raw//[[:space:]]/}" ]] && continue
+    budget_check
+    gated_classify "$raw"
+    case "$GS_CLASS" in
+      INSPECT|FOR|ASSIGN|OTHERREF) [[ -n "$nonrun" ]] || nonrun=${GS_SEG:-$raw} ;;
+      OTHER) [[ -n "$other" ]] || other=$GS_SEG ;;
+    esac
+  done <<<"$segs"
+  [[ -n "$nonrun" ]] || return 0
+  if [[ -n "$other" ]]; then
+    sc_block "The command names a gated operational script without executing it ('$nonrun'), and also runs '$other', which is not a read-only command. Through a pipe, loop variable, assignment or command substitution it could execute the script, so the combination is refused (fail closed)." \
+      "Run the read-only check in its own tool call, or combine it only with read-only commands (cat, grep, head, tail, wc, sort, uniq, cut, tr, echo, printf, cd, test, sed -n print-only, git diff/show/log, shellcheck, bash -n)." "$GATED_HINT"
+  fi
+  # Output redirection to a file (a copy of the script). Judged on the quote-preserving flattening with
+  # quoted spans and escaped characters masked, so a quoted '>' (git log --format='%h -> %s') is not a
+  # redirection; the dequoted variants skip this check (their '>' may have been quoted).
+  (( GATED_QUOTE_BLIND )) && return 0
+  noq=$(printf '%s' "$FLAT" | sed -E "$QSPAN_SED; s#[0-9]*>>?[[:space:]]*/dev/null##g; s#[0-9]*>&[0-9-]##g; s#&>[[:space:]]*/dev/null##g")
+  if [[ "$noq" == *'>'* ]]; then
+    sc_block "The command names a gated operational script and redirects output to a file (or a process substitution). Copying a gated script is refused (fail closed); only redirections to /dev/null and file-descriptor duplication such as 2>&1 are allowed." \
+      "Drop the redirection, or run the read-only check without it." "$GATED_HINT"
+  fi
 }
 
 # git_safe_config KEY=VALUE: true only for a short allowlist of read-only display config keys whose
@@ -1259,7 +1626,7 @@ check_cmd_segment() {
   fi
   seg_core_checks "$seg"
   glue_floor_check "$seg"
-  gated_scripts_check "$seg" "$c0" "${W[1]:-}"
+  gated_scripts_check "$raw"
   git_gate "$raw" "${W[@]}"
   local inner
   while IFS= read -r inner; do
@@ -1268,6 +1635,7 @@ check_cmd_segment() {
   done < <(extract_inners "$seg")
 }
 
+gated_command_check
 while IFS= read -r raw_seg; do
   budget_check
   check_cmd_segment "$raw_seg" 0
@@ -1404,8 +1772,13 @@ check_flat() {
   local f=$1 dq
   floor_checks "$f"
   dq=$(dequote "$f")
+  # The dequoted variants have lost their quoting, so a quoted glob (grep -E '[a-z]*') would look
+  # like a pathname glob. The gated-script glob and redirection checks skip them (GATED_QUOTE_BLIND);
+  # the quote-preserving flattening already saw every unquoted glob and redirection (D4).
+  GATED_QUOTE_BLIND=1
   [[ "$dq" != "$f" ]] && floor_checks "$dq"
   expansion_check "$dq"
+  GATED_QUOTE_BLIND=0
   brace_floor_check "$f"
   ansic_check "$f"
 }
@@ -1529,7 +1902,7 @@ END {
   for (q = 1; q <= ns; q++) printf "%s%s", segs[q], RSEP
 }
 AWK
-  RV_ALLOWED="Allowed: git status/diff/log/show/blame/ls-files/ls-tree/grep/rev-parse/shortlog/cat-file (no --output, -O, --ext-diff), ls, cat, head, tail, wc, grep, rg (no --pre, --hostname-bin), find (no delete, exec, ok, fprint or fls actions), sort (no -o, --compress-program), uniq (at most one file), sed with a print-only script (p, =, l, q; no -i, -f, w, W, e, r), tree (no -o, -R), diff, cmp, jq, bash -n FILE, python3 -I -m json.tool [FILE], terraform fmt -check/validate. Use plain literal arguments with simple quoting."
+  RV_ALLOWED="Allowed: git status/diff/log/show/blame/ls-files/ls-tree/grep/rev-parse/shortlog/cat-file (no --output, -O, --ext-diff), ls, cat, head, tail, wc, grep, rg (no --pre, --hostname-bin), find (no delete, exec, ok, fprint or fls actions), sort (no -o, --compress-program), uniq (at most one file), sed with a print-only script (p, =, l, q; no -i, -f, w, W, e, r), tree (no -o, -R), diff, cmp, jq, bash -n FILE, shellcheck [allow-listed options] FILE..., python3 -I -m json.tool [FILE], terraform fmt -check/validate. Use plain literal arguments with simple quoting."
   rv_block() {
     sc_block "code-reviewer is read-only. $1" "$RV_ALLOWED" \
       "Report the finding with file, line, failure input, impact, and owning agent instead."
@@ -1546,14 +1919,8 @@ AWK
   [[ "$TFLAGS" == *B* ]] && rv_block "An unquoted brace ({...}) can brace-expand into option words or build a command keyword, which the reviewer's guard cannot model. Quote it or write the names out."
   [[ "$TFLAGS" == *R* ]] && rv_block "code-reviewer may not redirect output to files (only to /dev/null)."
 
-  # short_has WORD LETTERS: WORD is a short-option bundle (-x...) containing any of LETTERS.
-  short_has() { [[ "$1" == -[!-]* ]] && [[ "${1:1}" =~ [$2] ]]; }
-  SED_RE_PART='/([^/\\]|\\.)*/'
-  SED_ADDR="([0-9]+(~[0-9]+)?|\\\$|${SED_RE_PART}[IM]?)"
-  SED_ADDR2="([0-9]+|\\\$|${SED_RE_PART}[IM]?|[+~][0-9]+)"
-  SED_CMD="(${SED_ADDR}([[:space:]]*,[[:space:]]*${SED_ADDR2})?)?[[:space:]]*!?[[:space:]]*(p|=|l|q[0-9]*|Q[0-9]*)"
-  SED_SCRIPT="^[[:space:]]*${SED_CMD}([[:space:]]*;[[:space:]]*${SED_CMD})*[[:space:]]*;?[[:space:]]*$"
-  sed_script_ok() { [[ "$1" =~ $SED_SCRIPT ]]; }
+  # short_has, sed_script_ok, sed_args_ok and shellcheck_args_ok are shared with section 7 and are
+  # defined with the shared read-only argument checks near the top of this file.
 
   # rv_args_ok CMD ARGS...: per-command argument checks. Sets RV_WHY on refusal.
   rv_args_ok() {
@@ -1603,44 +1970,9 @@ AWK
       printf)
         if short_has "${1:-}" v; then RV_WHY="printf -v assigns a shell variable."; return 1; fi ;;
       sed)
-        local script_seen=0
-        while (( $# )); do
-          a=$1; shift
-          case "$a" in
-            -n|--quiet|--silent|-E|-r|--regexp-extended|-s|--separate|-z|--null-data|-u|--unbuffered|--posix|--debug|--sandbox) ;;
-            -e|--expression)
-              (( $# )) || { RV_WHY="sed $a needs a script."; return 1; }
-              sed_script_ok "$1" || { RV_WHY="sed script '$1' is not print-only (allowed commands: p, =, l, q, Q with line, \$ or /regex/ addresses)."; return 1; }
-              script_seen=1; shift ;;
-            --expression=*)
-              sed_script_ok "${a#--expression=}" || { RV_WHY="sed script '${a#--expression=}' is not print-only."; return 1; }
-              script_seen=1 ;;
-            --)
-              if (( ! script_seen )) && (( $# )); then
-                sed_script_ok "$1" || { RV_WHY="sed script '$1' is not print-only."; return 1; }
-                script_seen=1
-              fi
-              set -- ;;
-            -*)
-              if [[ "$a" =~ ^-[nErszu]+$ ]]; then :
-              elif [[ "$a" =~ ^-[nErszu]*e$ ]]; then
-                (( $# )) || { RV_WHY="sed $a needs a script."; return 1; }
-                sed_script_ok "$1" || { RV_WHY="sed script '$1' is not print-only."; return 1; }
-                script_seen=1; shift
-              elif [[ "$a" =~ ^-[nErszu]*e(.+)$ ]]; then
-                sed_script_ok "${BASH_REMATCH[1]}" || { RV_WHY="sed script '${BASH_REMATCH[1]}' is not print-only."; return 1; }
-                script_seen=1
-              else
-                RV_WHY="sed option '$a' is not allowed for the reviewer (-i/--in-place edit files, -f reads an uninspected script)."; return 1
-              fi ;;
-            *)
-              if (( ! script_seen )); then
-                sed_script_ok "$a" || { RV_WHY="sed script '$a' is not print-only (allowed commands: p, =, l, q, Q with line, \$ or /regex/ addresses)."; return 1; }
-                script_seen=1
-              fi ;;
-          esac
-        done
-        (( script_seen )) || { RV_WHY="sed needs an explicit print-only script."; return 1; } ;;
+        sed_args_ok "$@" || { RV_WHY=$SA_WHY; return 1; } ;;
+      shellcheck)
+        shellcheck_args_ok "$@" || { RV_WHY=$SCK_WHY; return 1; } ;;
     esac
     return 0
   }
@@ -1689,7 +2021,7 @@ AWK
       else
         RV_WHY="git ${sub#__opt} is not a read-only git subcommand for the reviewer (global options other than -C, -P, --no-pager are refused)."
       fi
-    elif [[ "$r0" =~ $RO_CMDS || "$r0" == sed ]]; then
+    elif [[ "$r0" =~ $RO_CMDS || "$r0" == sed || "$r0" == shellcheck ]]; then
       rv_args_ok "${RW[@]}" && ok=1
     elif [[ "$r0" =~ ^(bash|sh)$ && "${RW[1]:-}" == -n ]]; then
       ok=1

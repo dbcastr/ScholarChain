@@ -6,7 +6,7 @@ import java.nio.file.{Files, Path}
 import scala.jdk.CollectionConverters.*
 
 import org.apache.hadoop.conf.Configuration
-import scholarchain.core.config.{ConfigLoader, HadoopConfig}
+import scholarchain.core.config.{ConfigDocument, ConfigLoader, HadoopConfig}
 import scholarchain.core.json.CoreJson
 import scholarchain.core.model.{
   AuthorMention,
@@ -34,6 +34,10 @@ import scholarchain.hadoop.pipeline.{PipelineDriver, PipelineResult}
  * assertion names the records behind its number. Since the hadoop round-3 repair, differing
  * versions of one source record are quarantined together whatever their work IDs (shuffle key
  * `<source>|<sourceRecordId>`), so neither version of journals/adv/KD is emitted.
+ *
+ * Every fixture follows `raw-layout-v1` (decision D2): files sit under
+ * `<inputRoot>/<dataset_id>/snapshot_date=<snapshot>/`, globs are relative to that prefix, and the
+ * fixture DTD sits in each input root's dblp snapshot prefix. Fixture E attacks the layout itself.
  */
 class AdversarialPipelineSuite extends munit.FunSuite {
   override val munitTimeout = scala.concurrent.duration.Duration(900, "s")
@@ -144,11 +148,37 @@ class AdversarialPipelineSuite extends munit.FunSuite {
     "yuml"
   )
 
-  /** One DTD directory for the whole suite: it is part of the config hash, hence the run ID. */
-  private lazy val dtdDir: Path = {
-    val d = Files.createTempDirectory("adv-dtd")
-    writeDtd(d)
-    d
+  /**
+   * The snapshot of each dataset, as configured in [[yaml]]. Under `raw-layout-v1` (decision D2)
+   * every input file lives under `<inputRoot>/<dataset_id>/snapshot_date=<snapshot>/`, and every
+   * glob is relative to that prefix.
+   */
+  private val Snapshots: Map[String, String] = Map(
+    "dblp" -> "2026-10-03",
+    "openalex" -> "2026-10-14",
+    "orcid" -> "2025-10-20",
+    "crossref" -> "2026-10-21",
+    "opencitations" -> "2026-09-08"
+  )
+
+  /** `<dataset_id>/snapshot_date=<snapshot>`, relative to an input root. */
+  private def snapRel(ds: String): String = s"$ds/snapshot_date=${Snapshots(ds)}"
+
+  /** Creates and returns the snapshot prefix of `ds` under `root`. */
+  private def snapDir(root: Path, ds: String): Path =
+    Files.createDirectories(root.resolve(snapRel(ds)))
+
+  /** The dblp snapshot prefix, which is also the DTD directory (`raw-layout-v1`). */
+  private def dtdDirOf(root: Path): Path = root.resolve(snapRel("dblp"))
+
+  /**
+   * A fresh input root with the fixture DTD in its dblp snapshot prefix. The DTD directory is part
+   * of the config hash, hence of the run ID; it is fixed per input root.
+   */
+  private def newRoot(prefix: String): Path = {
+    val root = Files.createTempDirectory(prefix)
+    writeDtd(snapDir(root, "dblp"))
+    root
   }
 
   private def writeDtd(dir: Path): Unit = {
@@ -222,25 +252,56 @@ class AdversarialPipelineSuite extends munit.FunSuite {
        |""".stripMargin
   }
 
+  /** Loads the suite config through core (`ConfigLoader` and `HadoopConfig.from`). */
+  private def load(
+      inputRoot: Path,
+      outputRoot: Path,
+      inputs: Map[String, Seq[String]],
+      maxRecordBytes: Int
+  ): Either[String, (ConfigDocument, HadoopConfig)] =
+    for {
+      doc <- ConfigLoader
+        .fromText(
+          yaml(inputs, maxRecordBytes),
+          "adv.yaml",
+          Map(
+            "SCHOLARCHAIN_HADOOP_INPUT_ROOT" -> inputRoot.toString,
+            "SCHOLARCHAIN_HADOOP_OUTPUT_ROOT" -> outputRoot.toString,
+            "SCHOLARCHAIN_DBLP_DTD_DIR" -> dtdDirOf(inputRoot).toString
+          )
+        )
+        .left
+        .map(_.mkString("; "))
+      cfg <- HadoopConfig.from(doc).left.map(_.mkString("; "))
+    } yield (doc, cfg)
+
   private def run(
       inputRoot: Path,
       outputRoot: Path,
       inputs: Map[String, Seq[String]],
       maxRecordBytes: Int = 1048576,
       splitMaxBytes: Option[Long] = None
-  ): PipelineResult = {
-    val doc = ConfigLoader
-      .fromText(
-        yaml(inputs, maxRecordBytes),
-        "adv.yaml",
-        Map(
-          "SCHOLARCHAIN_HADOOP_INPUT_ROOT" -> inputRoot.toString,
-          "SCHOLARCHAIN_HADOOP_OUTPUT_ROOT" -> outputRoot.toString,
-          "SCHOLARCHAIN_DBLP_DTD_DIR" -> dtdDir.toString
-        )
-      )
-      .fold(es => fail(es.mkString("; ")), identity)
-    val cfg = HadoopConfig.from(doc).fold(es => fail(es.mkString("; ")), identity)
+  ): PipelineResult =
+    attempt(inputRoot, outputRoot, inputs, maxRecordBytes, splitMaxBytes).fold(
+      e => fail(e),
+      identity
+    )
+
+  /**
+   * Like [[run]], but returns the driver's refusal instead of failing the test. `inject` edits the
+   * loaded config before the driver sees it, to reach hadoop's own checks past core's.
+   */
+  private def attempt(
+      inputRoot: Path,
+      outputRoot: Path,
+      inputs: Map[String, Seq[String]],
+      maxRecordBytes: Int = 1048576,
+      splitMaxBytes: Option[Long] = None,
+      inject: HadoopConfig => HadoopConfig = identity
+  ): Either[String, PipelineResult] = {
+    val (doc, loaded) =
+      load(inputRoot, outputRoot, inputs, maxRecordBytes).fold(e => fail(e), identity)
+    val cfg = inject(loaded)
     val conf = new Configuration()
     conf.set("mapreduce.framework.name", "local")
     conf.set("fs.defaultFS", "file:///")
@@ -251,7 +312,6 @@ class AdversarialPipelineSuite extends munit.FunSuite {
     splitMaxBytes.foreach(b => conf.setLong("mapreduce.input.fileinputformat.split.maxsize", b))
     PipelineDriver
       .run(conf, cfg, doc.canonicalHash, CodeVersion, 1, PipelineDriver.AllStages, _ => ())
-      .fold(e => fail(e), identity)
   }
 
   private def lines(r: PipelineResult, rel: String): Vector[String] = {
@@ -305,8 +365,8 @@ class AdversarialPipelineSuite extends munit.FunSuite {
   }
 
   private lazy val mixedRoot: Path = {
-    val root = Files.createTempDirectory("adv-mixed-in")
-    Files.createDirectories(root.resolve("dblp"))
+    val root = newRoot("adv-mixed-in")
+    snapDir(root, "dblp")
     val sb = new StringBuilder
     sb.append("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n")
     sb.append(s"<!DOCTYPE dblp SYSTEM \"$DtdName\">\n<dblp>\n")
@@ -354,9 +414,12 @@ class AdversarialPipelineSuite extends munit.FunSuite {
     sb.append(art("journals/adv/EMO", Seq("&#129302;"), "Emoji Author."))
     sb.append("""<article key="journals/adv/TT"><author>G H</author><title>Cut""")
     val bom = Array[Byte](0xef.toByte, 0xbb.toByte, 0xbf.toByte)
-    Files.write(root.resolve("dblp/adv.xml"), bom ++ sb.toString.getBytes(StandardCharsets.UTF_8))
+    Files.write(
+      root.resolve(snapRel("dblp")).resolve("adv.xml"),
+      bom ++ sb.toString.getBytes(StandardCharsets.UTF_8)
+    )
 
-    Files.createDirectories(root.resolve("openalex"))
+    snapDir(root, "openalex")
     val oa = Vector(
       """{"id":"https://openalex.org/W901","doi":"https://doi.org/10.9999/shared","title":"Shared One","authorships":[{"author":{"id":"https://openalex.org/A1","display_name":"Ann Lee"},"raw_author_name":"Ann Lee"}]}""",
       """{"id":"https://openalex.org/W902","title":"Alpha"}""",
@@ -366,20 +429,20 @@ class AdversarialPipelineSuite extends munit.FunSuite {
       "   "
     )
     Files.write(
-      root.resolve("openalex/works.jsonl"),
+      root.resolve(snapRel("openalex")).resolve("works.jsonl"),
       oa.mkString("\n").getBytes(StandardCharsets.UTF_8)
     )
 
-    Files.createDirectories(root.resolve("crossref"))
+    snapDir(root, "crossref")
     Files.write(
-      root.resolve("crossref/works.jsonl"),
+      root.resolve(snapRel("crossref")).resolve("works.jsonl"),
       Vector(
         """{"DOI":"10.9999/CR1","title":["Cross"],"author":[{"given":"Ann","family":"Lee"}]}""",
         """{"title":["No Doi"]}"""
       ).mkString("\n").getBytes(StandardCharsets.UTF_8)
     )
 
-    Files.createDirectories(root.resolve("orcid"))
+    snapDir(root, "orcid")
     def orcidXml(doctype: String, givenName: String) =
       s"""<?xml version="1.0" encoding="UTF-8"?>
          |$doctype
@@ -389,18 +452,18 @@ class AdversarialPipelineSuite extends munit.FunSuite {
          |<personal-details:family-name>Carberry</personal-details:family-name></person:name></person:person>
          |</record:record>""".stripMargin
     Files.write(
-      root.resolve("orcid/good.xml"),
+      root.resolve(snapRel("orcid")).resolve("good.xml"),
       orcidXml("", "Josiah").getBytes(StandardCharsets.UTF_8)
     )
     Files.write(
-      root.resolve("orcid/xxe.xml"),
+      root.resolve(snapRel("orcid")).resolve("xxe.xml"),
       orcidXml(s"""<!DOCTYPE r [<!ENTITY xxe SYSTEM "${canaryFile.toUri}">]>""", "&xxe;")
         .getBytes(StandardCharsets.UTF_8)
     )
 
-    Files.createDirectories(root.resolve("opencitations"))
+    snapDir(root, "opencitations")
     Files.write(
-      root.resolve("opencitations/citations.jsonl"),
+      root.resolve(snapRel("opencitations")).resolve("citations.jsonl"),
       Vector(
         """{"oci":"0601-0602","citing":"omid:br/0601 doi:10.9999/shared","cited":"omid:br/0602"}""",
         """{"citing":"omid:br/1","cited":"omid:br/2"}"""
@@ -413,11 +476,11 @@ class AdversarialPipelineSuite extends munit.FunSuite {
     mixedRoot,
     Files.createTempDirectory("adv-mixed-out").resolve("out"),
     Map(
-      "dblp" -> Seq("dblp/*.xml"),
-      "openalexWorks" -> Seq("openalex/works.jsonl"),
-      "crossrefWorks" -> Seq("crossref/works.jsonl"),
-      "orcidSummaries" -> Seq("orcid/*.xml"),
-      "opencitations" -> Seq("opencitations/*.jsonl")
+      "dblp" -> Seq("*.xml"),
+      "openalexWorks" -> Seq("works.jsonl"),
+      "crossrefWorks" -> Seq("works.jsonl"),
+      "orcidSummaries" -> Seq("*.xml"),
+      "opencitations" -> Seq("*.jsonl")
     ),
     maxRecordBytes = 4096
   )
@@ -482,6 +545,25 @@ class AdversarialPipelineSuite extends munit.FunSuite {
         ("orcid", "MALFORMED_XML")
       )
     )
+    // raw-layout-v1: each reject names the file actually read, relative to the input root, under
+    // its dataset's configured snapshot prefix, and carries that snapshot.
+    assertEquals(
+      rejects.map(r => (r.source.wire, r.snapshot, r.inputFile)).groupBy(identity).map {
+        case (k, v) => k -> v.size
+      },
+      Map(
+        ("dblp", "2026-10-03", "dblp/snapshot_date=2026-10-03/adv.xml") -> 10,
+        ("openalex", "2026-10-14", "openalex/snapshot_date=2026-10-14/works.jsonl") -> 2,
+        ("crossref", "2026-10-21", "crossref/snapshot_date=2026-10-21/works.jsonl") -> 1,
+        ("orcid", "2025-10-20", "orcid/snapshot_date=2025-10-20/xxe.xml") -> 1,
+        (
+          "opencitations",
+          "2026-09-08",
+          "opencitations/snapshot_date=2026-09-08/citations.jsonl"
+        ) -> 1
+      )
+    )
+    assert(rejects.forall(r => Files.isRegularFile(mixedRoot.resolve(r.inputFile))), rejects)
   }
 
   test("mixed: XXE canaries never reach any output file") {
@@ -638,8 +720,8 @@ class AdversarialPipelineSuite extends munit.FunSuite {
   // ------------------------------------------------------------------------------------------
 
   private lazy val scaleRoot: Path = {
-    val root = Files.createTempDirectory("adv-scale-in")
-    Files.createDirectories(root.resolve("dblp"))
+    val root = newRoot("adv-scale-in")
+    snapDir(root, "dblp")
     val sb = new StringBuilder
     sb.append("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n")
     sb.append(s"<!DOCTYPE dblp SYSTEM \"$DtdName\">\n<dblp>\n")
@@ -656,14 +738,17 @@ class AdversarialPipelineSuite extends munit.FunSuite {
     common("Li Zhang", "LZ", 51) // one over: oversize
     common("Jun Chen", "JC", 1000) // far over: oversize, bounded reducer buffer
     sb.append("</dblp>\n")
-    Files.write(root.resolve("dblp/scale.xml"), sb.toString.getBytes(StandardCharsets.ISO_8859_1))
+    Files.write(
+      root.resolve(snapRel("dblp")).resolve("scale.xml"),
+      sb.toString.getBytes(StandardCharsets.ISO_8859_1)
+    )
     root
   }
 
   private lazy val scaleOut: Path = Files.createTempDirectory("adv-scale-out").resolve("out")
 
   private lazy val scale: PipelineResult =
-    run(scaleRoot, scaleOut, Map("dblp" -> Seq("dblp/*.xml")), splitMaxBytes = Some(4096L))
+    run(scaleRoot, scaleOut, Map("dblp" -> Seq("*.xml")), splitMaxBytes = Some(4096L))
 
   test("scale: forced 4 KiB splits read every record once, including a 1000-author record") {
     val n = counters(scale, "normalize")
@@ -766,7 +851,7 @@ class AdversarialPipelineSuite extends munit.FunSuite {
     val first = scale
     val moved = Files.createTempDirectory("adv-scale-moved").resolve("out")
     Files.move(scaleOut, moved)
-    val second = run(scaleRoot, scaleOut, Map("dblp" -> Seq("dblp/*.xml")))
+    val second = run(scaleRoot, scaleOut, Map("dblp" -> Seq("*.xml")))
     assertEquals(second.runId, first.runId)
     def parts(root: Path): Map[String, String] =
       Files.walk(root).iterator().asScala.toVector
@@ -793,11 +878,11 @@ class AdversarialPipelineSuite extends munit.FunSuite {
    * changes which map task sees which citation.
    */
   private def repRun(swap: Boolean): PipelineResult = {
-    val root = Files.createTempDirectory("adv-rep-in")
-    Files.createDirectories(root.resolve("crossref"))
-    Files.createDirectories(root.resolve("opencitations"))
+    val root = newRoot("adv-rep-in")
+    snapDir(root, "crossref")
+    snapDir(root, "opencitations")
     Files.write(
-      root.resolve("crossref/works.jsonl"),
+      root.resolve(snapRel("crossref")).resolve("works.jsonl"),
       """{"DOI":"10.9999/REP","title":["Represented"],"author":[{"given":"Ann","family":"Lee"}]}"""
         .getBytes(StandardCharsets.UTF_8)
     )
@@ -807,12 +892,18 @@ class AdversarialPipelineSuite extends munit.FunSuite {
     ).mkString("\n")
     val b = """{"oci":"10-1","citing":"omid:br/10","cited":"doi:10.9999/REP omid:br/1"}"""
     val (fa, fb) = if (swap) (b, a) else (a, b)
-    Files.write(root.resolve("opencitations/a.jsonl"), fa.getBytes(StandardCharsets.UTF_8))
-    Files.write(root.resolve("opencitations/b.jsonl"), fb.getBytes(StandardCharsets.UTF_8))
+    Files.write(
+      root.resolve(snapRel("opencitations")).resolve("a.jsonl"),
+      fa.getBytes(StandardCharsets.UTF_8)
+    )
+    Files.write(
+      root.resolve(snapRel("opencitations")).resolve("b.jsonl"),
+      fb.getBytes(StandardCharsets.UTF_8)
+    )
     run(
       root,
       Files.createTempDirectory("adv-rep-out").resolve("out"),
-      Map("crossrefWorks" -> Seq("crossref/*.jsonl"), "opencitations" -> Seq("opencitations/*"))
+      Map("crossrefWorks" -> Seq("*.jsonl"), "opencitations" -> Seq("*"))
     )
   }
 
@@ -853,8 +944,8 @@ class AdversarialPipelineSuite extends munit.FunSuite {
   private val MultiDoi = "10.9999/multi"
 
   private lazy val repeated: PipelineResult = {
-    val root = Files.createTempDirectory("adv-repeat-in")
-    Files.createDirectories(root.resolve("dblp"))
+    val root = newRoot("adv-repeat-in")
+    snapDir(root, "dblp")
     val sb = new StringBuilder
     sb.append("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n")
     sb.append(s"<!DOCTYPE dblp SYSTEM \"$DtdName\">\n<dblp>\n")
@@ -866,21 +957,24 @@ class AdversarialPipelineSuite extends munit.FunSuite {
       extra = s"<ee>https://doi.org/$MultiDoi</ee>"
     ))
     sb.append("</dblp>\n")
-    Files.write(root.resolve("dblp/rep.xml"), sb.toString.getBytes(StandardCharsets.ISO_8859_1))
-    Files.createDirectories(root.resolve("orcid"))
     Files.write(
-      root.resolve("orcid/rep.xml"),
+      root.resolve(snapRel("dblp")).resolve("rep.xml"),
+      sb.toString.getBytes(StandardCharsets.ISO_8859_1)
+    )
+    snapDir(root, "orcid")
+    Files.write(
+      root.resolve(snapRel("orcid")).resolve("rep.xml"),
       RepeatedRejectFixtures.orcidXml.getBytes(StandardCharsets.UTF_8)
     )
-    Files.createDirectories(root.resolve("crossref"))
+    snapDir(root, "crossref")
     Files.write(
-      root.resolve("crossref/works.jsonl"),
+      root.resolve(snapRel("crossref")).resolve("works.jsonl"),
       s"""{"DOI":"${MultiDoi.toUpperCase}","title":["Multi Source"],"author":[{"given":"Ann","family":"Lee"}]}"""
         .getBytes(StandardCharsets.UTF_8)
     )
-    Files.createDirectories(root.resolve("openalex"))
+    snapDir(root, "openalex")
     Files.write(
-      root.resolve("openalex/works.jsonl"),
+      root.resolve(snapRel("openalex")).resolve("works.jsonl"),
       s"""{"id":"https://openalex.org/W950","doi":"https://doi.org/$MultiDoi","title":"Multi Source","authorships":[{"author":{"id":"https://openalex.org/A1","display_name":"Ann Lee"},"raw_author_name":"Ann Lee"}]}"""
         .getBytes(StandardCharsets.UTF_8)
     )
@@ -888,10 +982,10 @@ class AdversarialPipelineSuite extends munit.FunSuite {
       root,
       Files.createTempDirectory("adv-repeat-out").resolve("out"),
       Map(
-        "dblp" -> Seq("dblp/*.xml"),
-        "orcidSummaries" -> Seq("orcid/*.xml"),
-        "crossrefWorks" -> Seq("crossref/*.jsonl"),
-        "openalexWorks" -> Seq("openalex/*.jsonl")
+        "dblp" -> Seq("*.xml"),
+        "orcidSummaries" -> Seq("*.xml"),
+        "crossrefWorks" -> Seq("*.jsonl"),
+        "openalexWorks" -> Seq("*.jsonl")
       )
     )
   }
@@ -905,6 +999,14 @@ class AdversarialPipelineSuite extends munit.FunSuite {
       paths.sorted,
       (RepeatedRejectFixtures.dblpExpected.map { case (p, c) => ("dblp", p, c) } ++
         RepeatedRejectFixtures.orcidExpected.map { case (p, c) => ("orcid", p, c) }).sorted
+    )
+    // Every value reject points at the file it came from, under the snapshot prefix (raw-layout-v1).
+    assertEquals(
+      rejects.map(r => (r.source.wire, r.snapshot, r.inputFile)).distinct.sorted,
+      Vector(
+        ("dblp", "2026-10-03", "dblp/snapshot_date=2026-10-03/rep.xml"),
+        ("orcid", "2025-10-20", "orcid/snapshot_date=2025-10-20/rep.xml")
+      )
     )
     // Counters and reject outputs reconcile: one INVALID_IDENTIFIER per value reject, and the
     // written.rejects counter equals the reject lines on disk.
@@ -996,5 +1098,100 @@ class AdversarialPipelineSuite extends munit.FunSuite {
       }
       assertEquals(wrong, Vector.empty, s"$name: records not in the partition of '$template'")
     }
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Fixture E: the raw layout itself (raw-layout-v1, decision D2)
+  // ------------------------------------------------------------------------------------------
+
+  private def oneArticle(key: String): Array[Byte] =
+    (
+      "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n" +
+        s"<!DOCTYPE dblp SYSTEM \"$DtdName\">\n<dblp>\n" +
+        art(key, Seq("Layout Author"), s"Layout $key.") + "</dblp>\n"
+    ).getBytes(StandardCharsets.ISO_8859_1)
+
+  test("layout: files outside the configured snapshot prefix are never read or written past") {
+    val root = newRoot("adv-layout-in")
+    // Decoys: the pre-D2 location (no snapshot_date= segment), for dblp and crossref, and another
+    // snapshot of dblp that has its own DTD.
+    Files.write(root.resolve("dblp/old.xml"), oneArticle("journals/adv/OLD"))
+    val other = Files.createDirectories(root.resolve("dblp/snapshot_date=2026-09-01"))
+    writeDtd(other)
+    Files.write(other.resolve("other.xml"), oneArticle("journals/adv/OTHER"))
+    Files.createDirectories(root.resolve("crossref"))
+    Files.write(
+      root.resolve("crossref/works.jsonl"),
+      """{"DOI":"10.9999/OLD","title":["Old Layout"],"author":[{"given":"Ann","family":"Lee"}]}"""
+        .getBytes(StandardCharsets.UTF_8)
+    )
+    val out = Files.createTempDirectory("adv-layout-out").resolve("out")
+    def refused(what: String, r: Either[String, PipelineResult], expected: String*): Unit = {
+      r match {
+        case Right(res) => fail(s"$what: the run was not refused (runId ${res.runId})")
+        case Left(e) =>
+          expected.foreach(x => assert(e.contains(x), s"$what: '$x' not in refusal: $e"))
+      }
+      assert(!Files.exists(out), s"$what: the refused run wrote $out")
+    }
+
+    // 1. A snapshot-relative glob matches nothing at the old location or under another snapshot,
+    // so the run is refused before the run manifest (or anything else) is written.
+    refused(
+      "dblp, old layout",
+      attempt(root, out, Map("dblp" -> Seq("*.xml"))),
+      "matched no file under",
+      dtdDirOf(root).toString
+    )
+    refused(
+      "crossref, old layout",
+      attempt(root, out, Map("crossrefWorks" -> Seq("*.jsonl"))),
+      "matched no file under",
+      root.resolve(snapRel("crossref")).toString
+    )
+
+    // 2. Globs that try to reach the decoys are refused by core at load time and, injected past
+    // core, by hadoop's own layout check. Nothing is written either way.
+    val escapes = Vector(
+      "dblp/*.xml", // the pre-D2 glob, relative to the input root
+      "../old.xml",
+      "../snapshot_date=2026-09-01/*.xml",
+      "snapshot_date=2026-09-01/*.xml",
+      "x/../../old.xml",
+      "{.,..}/*.xml",
+      root.resolve("dblp/old.xml").toString,
+      root.resolve("dblp/old.xml").toUri.toString
+    )
+    escapes.foreach { g =>
+      load(root, out, Map("dblp" -> Seq(g)), 1048576) match {
+        case Right(_) => fail(s"core accepted the glob '$g'")
+        case Left(e) => assert(e.contains("hadoop.inputs.dblp[0]"), s"'$g': $e")
+      }
+      refused(
+        s"hadoop, injected glob '$g'",
+        attempt(
+          root,
+          out,
+          Map("dblp" -> Seq("*.xml")),
+          inject = c => c.copy(inputs = c.inputs.copy(dblp = Vector(g)))
+        ),
+        "hadoop.inputs.dblp"
+      )
+    }
+
+    // 3. Control: the same kind of file in the configured snapshot prefix is read, and only it.
+    Files.write(dtdDirOf(root).resolve("right.xml"), oneArticle("journals/adv/RIGHT"))
+    val ok = attempt(root, out, Map("dblp" -> Seq("*.xml"))).fold(e => fail(e), identity)
+    assertEquals(counters(ok, "normalize")("dblp.INPUT_RECORDS"), 1L)
+    val ws = decode[WorkRecord](lines(ok, "normalize/works"))
+    assertEquals(
+      ws.map(w => (w.sourceRecordId, w.provenance.sources.map(s => (s.source.wire, s.snapshot)))),
+      Vector(("journals/adv/RIGHT", Vector(("dblp", "2026-10-03"))))
+    )
+    val runManifest = upickle.default.read[scholarchain.core.model.RunManifest](
+      Files.readString(Path.of(ok.runDir.toUri.getPath, "run-manifest.json"))
+    )
+    assertEquals(runManifest.parameters.get("rawLayout"), Some("raw-layout-v1"))
+    assertEquals(runManifest.runId, ok.runId)
   }
 }

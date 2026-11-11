@@ -25,6 +25,7 @@ import scholarchain.storage.embedding.{
 }
 import scholarchain.storage.loaders.{
   InstitutionNameSource,
+  MetricsLoadPlan,
   MetricsLoadReport,
   MetricsLoader,
   MetricsReader,
@@ -274,14 +275,27 @@ final class StorageComponents private (
       config.storageRuntime.neptuneCsvRowsPerFile
     )
 
+  /** [[prepareMetrics]], then the write of the plan, with no reject bound in between. */
   def loadMetrics(
       loadExport: VerifiedLoadExport
   ): Either[StorageError, MetricsLoadReport] =
+    prepareMetrics(loadExport).flatMap(metricsLoader.write)
+
+  /**
+   * Validates the `researcher-metrics` dataset of a verified export and builds every metric item,
+   * with the configured bounds and without any DynamoDB call ([[MetricsLoader.prepare]]). The
+   * caller applies its reject bound to the plan before `metricsLoader.write`.
+   */
+  def prepareMetrics(
+      loadExport: VerifiedLoadExport
+  ): Either[StorageError, MetricsLoadPlan] =
     loadExport
       .rowSource("researcher-metrics")
       .left
       .map(StorageError.Invalid(_))
-      .flatMap(rows => metricsLoader.load(loadExport.manifest.runId, rows, config.storageRuntime))
+      .flatMap(rows =>
+        metricsLoader.prepare(loadExport.manifest.runId, rows, config.storageRuntime)
+      )
 }
 
 object StorageComponents {

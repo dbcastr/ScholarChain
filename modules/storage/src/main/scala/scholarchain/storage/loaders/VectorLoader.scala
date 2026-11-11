@@ -169,17 +169,104 @@ final class VectorLoader(
   val Target = "s3-vectors"
 
   private def reject(u: TextUnit, code: String, detail: String): Unit =
-    rejects.reject(
-      RejectedRecord.of(
-        Target,
-        "semantic-units",
-        Option(u).flatMap(x => Option(x.chunkId)).getOrElse("unknown"),
-        Vector(code),
-        detail,
-        Option(u).flatMap(x => Option(x.runId)),
-        Option(u).flatMap(x => Option(x.textHash))
-      )
+    rejects.reject(unitReject(u, code, detail))
+
+  private def unitReject(u: TextUnit, code: String, detail: String): RejectedRecord =
+    RejectedRecord.of(
+      Target,
+      "semantic-units",
+      Option(u).flatMap(x => Option(x.chunkId)).getOrElse("unknown"),
+      Vector(code),
+      detail,
+      Option(u).flatMap(x => Option(x.runId)),
+      Option(u).flatMap(x => Option(x.textHash))
     )
+
+  /** The checks of one unit that need no store call: its index, or the reject code and detail. */
+  private def check(
+      runId: String,
+      u: TextUnit,
+      modelVersion: String,
+      dimension: Option[Int]
+  ): Either[(String, String), VectorIndexSpec] = {
+    val invalid = if (u == null) Vector("unit missing") else TextUnit.validate(u)
+    if (invalid.nonEmpty)
+      Left(
+        (if (invalid.exists(_.startsWith("provenance"))) RejectCode.MissingProvenance
+         else RejectCode.ContractViolation) -> invalid.mkString("; ")
+      )
+    else
+      catalog.indexFor(u.documentType) match {
+        case None => Left(RejectCode.ContractViolation -> s"no index stores ${u.documentType}")
+        case Some(_) if u.runId != runId =>
+          Left(RejectCode.RunMismatch -> s"unit of run ${u.runId}")
+        case Some(_) if !ModelVersions.isValid(modelVersion) =>
+          Left(RejectCode.MetadataMalformed -> "model version")
+        case Some(spec) if dimension.exists(_ != spec.dimension) =>
+          Left(
+            RejectCode.DimensionMismatch ->
+              s"embedding has ${dimension.getOrElse(0)} dimensions; ${spec.indexName} has ${spec.dimension}"
+          )
+        case Some(spec) => Right(spec)
+      }
+  }
+
+  /**
+   * The rejects [[load]] of these units is certain to produce, computed without any store call (no
+   * index binding, text document, vector or ledger write, and no read). Covered: every check of a
+   * unit ([[TextUnit]] validation and provenance, document type, run, model version, dimension),
+   * the text document's validation and location, the index writer's pre-validation of the vector
+   * record (key, key-to-text binding, finite non-zero data, metadata rules), and a record over the
+   * request budget (once per index and key). Not covered: what only the stores can tell (a text
+   * document or vector already stored with other content, service rejections) and duplicate keys
+   * inside the load (their outcome depends on the text store). Each unit appears at most once, and
+   * [[load]] rejects every unit listed here, so the list never overstates the load's rejects and a
+   * caller may refuse a load whose precheck already exceeds its reject bound without writing.
+   */
+  def precheck(runId: String, units: Vector[EmbeddedUnit]): Vector[RejectedRecord] = {
+    val oversizeKeys = scala.collection.mutable.Set.empty[(String, String)]
+    units.flatMap { e =>
+      val u = e.unit
+      check(runId, u, e.modelVersion, Some(e.embedding.size)) match {
+        case Left((code, detail)) => Some(unitReject(u, code, detail))
+        case Right(spec) =>
+          val doc = SemanticTextDocument.of(spec.indexName, u)
+          val errs = SemanticTextDocument.validate(doc)
+          if (errs.nonEmpty)
+            Some(unitReject(u, RejectCode.ContractViolation, errs.mkString("; ")))
+          else
+            texts.locationOf(doc) match {
+              case Left(err) => Some(unitReject(u, RejectCode.ContractViolation, err.message))
+              case Right(loc) =>
+                val meta = VectorFacets.metadata(u, e.modelVersion, loc.uri)
+                val record = VectorRecord(u.chunkId, e.embedding, meta)
+                val writer = writerFor(spec)
+                def writerReject(code: String, detail: String) =
+                  RejectedRecord.of(
+                    writer.Target,
+                    spec.indexName,
+                    record.key,
+                    Vector(code),
+                    detail,
+                    Some(meta.runId),
+                    Some(meta.textHash)
+                  )
+                writer.precheck(record) match {
+                  case Some((code, detail)) => Some(writerReject(code, detail))
+                  case None
+                      if record.wireBytes > writer.requestBudgetBytes &&
+                        oversizeKeys.add(spec.indexName -> record.key) =>
+                    Some(writerReject(
+                      RejectCode.Oversize,
+                      s"${record.wireBytes} bytes exceed the request budget " +
+                        s"${writer.requestBudgetBytes}"
+                    ))
+                  case None => None
+                }
+            }
+      }
+    }
+  }
 
   /**
    * Checks one unit, binds its index to the model and stores the run's text document. Returns the
@@ -191,39 +278,22 @@ final class VectorLoader(
       modelVersion: String,
       dimension: Option[Int]
   ): Either[StorageError, Option[(VectorIndexSpec, VectorMetadata)]] = {
-    val invalid = if (u == null) Vector("unit missing") else TextUnit.validate(u)
     def rejected(code: String, detail: String) = { reject(u, code, detail); Right(None) }
-    if (invalid.nonEmpty)
-      rejected(
-        if (invalid.exists(_.startsWith("provenance"))) RejectCode.MissingProvenance
-        else RejectCode.ContractViolation,
-        invalid.mkString("; ")
-      )
-    else
-      catalog.indexFor(u.documentType) match {
-        case None => rejected(RejectCode.ContractViolation, s"no index stores ${u.documentType}")
-        case Some(_) if u.runId != runId =>
-          rejected(RejectCode.RunMismatch, s"unit of run ${u.runId}")
-        case Some(_) if !ModelVersions.isValid(modelVersion) =>
-          rejected(RejectCode.MetadataMalformed, "model version")
-        case Some(spec) if dimension.exists(_ != spec.dimension) =>
-          rejected(
-            RejectCode.DimensionMismatch,
-            s"embedding has ${dimension.getOrElse(0)} dimensions; ${spec.indexName} has ${spec.dimension}"
-          )
-        case Some(spec) =>
-          binder.bind(spec, modelVersion, runId).flatMap { _ =>
-            texts.put(SemanticTextDocument.of(spec.indexName, u)) match {
-              case Left(err: StorageError.Invalid) =>
-                rejected(RejectCode.ContractViolation, err.message)
-              case Left(err: StorageError.Conflict) =>
-                rejected(RejectCode.ExistingConflict, err.message)
-              case Left(err) => Left(err)
-              case Right((loc, _)) =>
-                Right(Some(spec -> VectorFacets.metadata(u, modelVersion, loc.uri)))
-            }
+    check(runId, u, modelVersion, dimension) match {
+      case Left((code, detail)) => rejected(code, detail)
+      case Right(spec) =>
+        binder.bind(spec, modelVersion, runId).flatMap { _ =>
+          texts.put(SemanticTextDocument.of(spec.indexName, u)) match {
+            case Left(err: StorageError.Invalid) =>
+              rejected(RejectCode.ContractViolation, err.message)
+            case Left(err: StorageError.Conflict) =>
+              rejected(RejectCode.ExistingConflict, err.message)
+            case Left(err) => Left(err)
+            case Right((loc, _)) =>
+              Right(Some(spec -> VectorFacets.metadata(u, modelVersion, loc.uri)))
           }
-      }
+        }
+    }
   }
 
   /** Records METADATA_REFRESHED for every refreshed key of one index write. */

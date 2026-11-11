@@ -39,13 +39,76 @@ class S3Suite extends munit.FunSuite {
       Right(s"curated/hadoop-parse/run=$GraphRun/run-manifest.json")
     )
     assertEquals(
-      layout.rawObject("dblp", "2026-10-03", "dblp.xml.gz").map(_.key),
-      Right("raw/dblp/2026-10-03/dblp.xml.gz")
+      layout.rawObject("dblp", "2026-10-03", "dblp.xml.gz").map(_.uri),
+      Right("s3://raw-bucket/dblp/snapshot_date=2026-10-03/dblp.xml.gz")
     )
     assertEquals(
       S3Zone.values.map(_.prefix),
-      Vector("raw", "curated", "graph", "semantic-context", "reports", "logs")
+      Vector("", "curated", "graph", "semantic-context", "reports", "logs")
     )
+  }
+
+  test("raw zone (D2): <dataset_id>/snapshot_date=YYYY-MM-DD/ in the raw bucket, no raw/ prefix") {
+    // Exactly the raw_prefix of every dataset in datasets/dataset-manifest.yaml.
+    val manifestPrefixes = Vector(
+      "dblp" -> "2026-10-03",
+      "openalex" -> "2026-10-14",
+      "orcid" -> "2025-10-20",
+      "opencitations" -> "2026-09-08",
+      "crossref" -> "2026-11-01"
+    )
+    manifestPrefixes.foreach { case (id, date) =>
+      assertEquals(
+        layout.rawSnapshotPrefix(id, date).map(_.uri),
+        Right(s"s3://raw-bucket/$id/snapshot_date=$date/")
+      )
+    }
+    assertEquals(
+      layout.rawObject(SourceType.Dblp, "2026-10-03", "dblp-2023-06-28.dtd").map(_.key),
+      Right("dblp/snapshot_date=2026-10-03/dblp-2023-06-28.dtd")
+    )
+    assertEquals(
+      layout.rawObject("openalex", "2026-10-14", "data/authors/part_000.gz").map(_.key),
+      Right("openalex/snapshot_date=2026-10-14/data/authors/part_000.gz")
+    )
+    // The old layout is gone: no key starts with raw/, none lacks the snapshot_date= segment.
+    val key = layout.rawObject("dblp", "2026-10-03", "dblp.xml.gz").toOption.get.key
+    assert(!key.startsWith("raw/"), key)
+    assert(key.split("/")(1).startsWith(S3Layout.SnapshotDatePartition), key)
+    // The raw bucket's dataset prefixes never collide with a derived-zone prefix.
+    assert(SourceType.values.map(_.wire).forall(id => !S3Zone.values.map(_.prefix).contains(id)))
+  }
+
+  test("raw zone (D2) refuses unknown dataset IDs, unreal dates and traversal") {
+    Vector("raw", "DBLP", "dblp-x", "semanticscholar", "", "curated", null).foreach { id =>
+      assert(layout.rawObject(id, "2026-10-03", "a.gz").isLeft, s"dataset '$id'")
+      assert(layout.rawSnapshotPrefix(id, "2026-10-03").isLeft, s"dataset '$id'")
+    }
+    Vector("2026-02-30", "2026-13-01", "2026-1-03", "20261003", "2026-10-03T00:00", "", null)
+      .foreach(d => assert(layout.rawObject("dblp", d, "a.gz").isLeft, s"date '$d'"))
+    Vector("../x", "a/../b", "./a", "/a", "a//b", "a b", "a\\b", "", "a/", "a\tb", null).foreach(
+      p => assert(layout.rawObject("dblp", "2026-10-03", p).isLeft, s"path '$p'")
+    )
+    assert(layout.rawObject(SourceType.Orcid, "2025-10-20", "x" * 1100).isLeft)
+  }
+
+  test("run directory URIs parse only as canonical run prefixes of the configured zone bucket") {
+    val uri = s"s3://graph-bucket/graph/spark/run=$GraphRun/"
+    assertEquals(
+      layout.parseRunPrefix(S3Zone.Graph, uri, GraphRun),
+      layout.runPrefix(S3Zone.Graph, "spark", GraphRun)
+    )
+    Vector(
+      s"s3://curated-bucket/graph/spark/run=$GraphRun/",
+      s"s3://graph-bucket/graph/spark/run=$GraphRun",
+      s"s3://graph-bucket/graph/spark/run=$OtherRun/",
+      s"s3://graph-bucket/curated/spark/run=$GraphRun/",
+      s"s3://graph-bucket/graph/a/b/run=$GraphRun/",
+      s"s3://graph-bucket/graph/../run=$GraphRun/",
+      s"s3://graph-bucket/graph/Spark/run=$GraphRun/",
+      s"graph-bucket/graph/spark/run=$GraphRun/"
+    ).foreach(u => assert(layout.parseRunPrefix(S3Zone.Graph, u, GraphRun).isLeft, u))
+    assert(layout.parseRunPrefix(S3Zone.Raw, s"s3://raw-bucket/x/run=$GraphRun/", GraphRun).isLeft)
   }
 
   test(
@@ -105,6 +168,7 @@ class S3Suite extends munit.FunSuite {
     assert(layout.runPrefix(S3Zone.Raw, "s", GraphRun).isLeft)
     assert(layout.runObject(S3Zone.Graph, "s", GraphRun, "x" * 1100).isLeft)
     assert(layout.rawObject("dblp", "2026-13-40", "a").isLeft)
+    assert(layout.rawObject("dblp", "2026-10-03", "../a").isLeft)
   }
 
   test(

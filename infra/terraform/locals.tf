@@ -1,0 +1,340 @@
+locals {
+  prefix     = "${var.project}-${var.environment}"
+  account_id = data.aws_caller_identity.current.account_id
+  partition  = data.aws_partition.current.partition
+  region     = data.aws_region.current.region
+  az_count   = length(var.availability_zone_ids)
+  az_by_id   = zipmap(data.aws_availability_zones.available.zone_ids, data.aws_availability_zones.available.names)
+  azs        = [for id in var.availability_zone_ids : local.az_by_id[id]]
+
+  required_tags = {
+    Project            = var.project
+    Environment        = var.environment
+    Owner              = var.owner
+    CostCenter         = var.cost_center
+    Repository         = var.repository
+    ManagedBy          = "terraform"
+    DataClassification = "public-research-metadata"
+  }
+
+  # Persistent-resource protection is on unless the human has entered cleanup mode.
+  protect = !var.cleanup_mode
+
+  # -------------------------------------------------------------------------------------------
+  # Data lake. One bucket per zone (modules/storage/src/main/scala/scholarchain/storage/s3/
+  # S3Layout.scala S3Zone: raw, curated, graph, semantic-context -> ragBucket, reports, logs),
+  # plus the artifacts bucket (job jars, EMR scripts, rendered pipeline environment) and the
+  # access-logs bucket (S3 server access logs, VPC flow logs, ALB logs; SSE-S3 because those log
+  # deliveries do not support SSE-KMS targets). Inside each bucket the zone prefix of S3Layout is
+  # kept (`curated/`, `graph/`, `semantic-context/`, `reports/`, `logs/`), except the raw zone:
+  # raw objects live at the bucket root in the dataset manifest layout
+  # `<dataset_id>/snapshot_date=YYYY-MM-DD/` (decision D2; S3Layout.rawObject, Hadoop
+  # raw-layout-v1), so the raw zone prefix is empty.
+  # -------------------------------------------------------------------------------------------
+  data_buckets = {
+    raw       = { zone_prefix = "", purpose = "raw source snapshots (S3Zone.Raw, <dataset_id>/snapshot_date=YYYY-MM-DD/)" }
+    curated   = { zone_prefix = "curated/", purpose = "Hadoop and entity-resolution outputs (S3Zone.Curated)" }
+    graph     = { zone_prefix = "graph/", purpose = "Spark graph outputs and Neptune bulk-load files (S3Zone.Graph)" }
+    rag       = { zone_prefix = "semantic-context/", purpose = "semantic text documents (S3Zone.SemanticContext)" }
+    reports   = { zone_prefix = "reports/", purpose = "run reports and rejected records (S3Zone.Reports)" }
+    logs      = { zone_prefix = "logs/", purpose = "application and EMR logs (S3Zone.Logs)" }
+    artifacts = { zone_prefix = "", purpose = "job jars, EMR bootstrap and step scripts, pipeline environment" }
+  }
+  bucket_names = merge(
+    { for k, _ in local.data_buckets : k => "${local.prefix}-${k}-${local.account_id}" },
+    { access_logs = "${local.prefix}-access-logs-${local.account_id}" }
+  )
+
+  # -------------------------------------------------------------------------------------------
+  # DynamoDB. Keys, GSIs and TTL from modules/storage/src/main/scala/scholarchain/storage/
+  # dynamodb/TableDesigns.scala (all key attributes are strings, per its header comment).
+  # -------------------------------------------------------------------------------------------
+  dynamodb_tables = {
+    run-ledger = {
+      env_var = "SCHOLARCHAIN_DDB_RUN_LEDGER_TABLE"
+      hash    = "runId"
+      range   = "recordKey"
+      gsis    = [{ name = "byStage", hash = "pipelineStage", range = "stageSortKey", projection = "KEYS_ONLY" }]
+      ttl     = null
+    }
+    entity-link-cache = {
+      env_var = "SCHOLARCHAIN_DDB_ENTITY_LINK_CACHE_TABLE"
+      hash    = "sourceId"
+      range   = "policyRun"
+      gsis    = [{ name = "byTarget", hash = "targetId", range = "targetSortKey", projection = "ALL" }]
+      ttl     = null
+    }
+    query-session = {
+      env_var = "SCHOLARCHAIN_DDB_QUERY_SESSION_TABLE"
+      hash    = "queryId"
+      range   = "recordKey"
+      gsis    = []
+      ttl     = "expiresAt"
+    }
+    evidence-bundle = {
+      env_var = "SCHOLARCHAIN_DDB_EVIDENCE_BUNDLE_TABLE"
+      hash    = "bundleId"
+      range   = "recordKey"
+      gsis = [
+        { name = "byQuery", hash = "queryId", range = "bundleId", projection = "KEYS_ONLY" },
+        { name = "byEvidence", hash = "evidenceId", range = "bundleId", projection = "KEYS_ONLY" },
+      ]
+      ttl = null
+    }
+    artifact-registry = {
+      env_var = "SCHOLARCHAIN_DDB_ARTIFACT_REGISTRY_TABLE"
+      hash    = "artifactName"
+      range   = "version"
+      gsis    = [{ name = "byRun", hash = "runId", range = "artifactVersionKey", projection = "ALL" }]
+      ttl     = null
+    }
+    researcher-metric-cache = {
+      env_var = "SCHOLARCHAIN_DDB_RESEARCHER_METRIC_CACHE_TABLE"
+      hash    = "pk"
+      range   = "sk"
+      gsis    = []
+      ttl     = null
+    }
+    query-job = {
+      env_var = "SCHOLARCHAIN_DDB_QUERY_JOB_TABLE"
+      hash    = "jobId"
+      range   = "recordKey"
+      gsis    = []
+      ttl     = "expiresAt"
+    }
+    idempotency = {
+      env_var = "SCHOLARCHAIN_DDB_IDEMPOTENCY_TABLE"
+      hash    = "recordId"
+      range   = "recordKey"
+      gsis    = []
+      ttl     = "expiresAt"
+    }
+  }
+
+  # -------------------------------------------------------------------------------------------
+  # S3 Vectors. Non-filterable keys from modules/storage/src/main/scala/scholarchain/storage/
+  # vectors/VectorModel.scala VectorMetadata.NonFilterableKeys; an index whose spec differs is a
+  # CONFLICT for the loader (VectorIndexes.ensure), so these must match exactly.
+  # -------------------------------------------------------------------------------------------
+  vector_bucket_name           = "${local.prefix}-vectors-${local.account_id}"
+  vector_non_filterable_keys   = ["chunkOrdinal", "metricVersion", "summaryVersion", "textHash", "textRef"]
+  vector_index_name_list       = sort(values(var.vector_indexes))
+  neptune_cluster_identifier   = "${local.prefix}-graph"
+  neptune_disabled_placeholder = "neptune-disabled.invalid"
+
+  # -------------------------------------------------------------------------------------------
+  # Services. One image, six main classes (modules/services/src/main/scala/scholarchain/services/
+  # Mains.scala). Ports equal servicesRuntime.<service>.port of the deployment configuration
+  # (infra/config/scholarchain-config-<env>.yaml; config.tf refuses a plan where they differ).
+  # Routes from
+  # modules/services/src/main/scala/scholarchain/services/routes/Routes.scala.
+  # -------------------------------------------------------------------------------------------
+  services = {
+    query-api = {
+      main_class    = "scholarchain.services.QueryApiMain"
+      port          = 8081
+      api           = true
+      path_patterns = ["/v1/query", "/v1/query/*"]
+      priority      = 10
+      needs_secret  = true
+    }
+    jobs-api = {
+      main_class    = "scholarchain.services.JobsApiMain"
+      port          = 8082
+      api           = true
+      path_patterns = ["/v1/jobs/*"]
+      priority      = 20
+      needs_secret  = true
+    }
+    evidence-api = {
+      main_class    = "scholarchain.services.EvidenceApiMain"
+      port          = 8083
+      api           = true
+      path_patterns = ["/v1/evidence/*"]
+      priority      = 30
+      needs_secret  = true
+    }
+    graph-api = {
+      main_class    = "scholarchain.services.GraphApiMain"
+      port          = 8084
+      api           = true
+      path_patterns = ["/v1/graph/*"]
+      priority      = 40
+      needs_secret  = true
+    }
+    explain-api = {
+      main_class    = "scholarchain.services.ExplainApiMain"
+      port          = 8085
+      api           = true
+      path_patterns = ["/v1/explain/*"]
+      priority      = 50
+      needs_secret  = true
+    }
+    query-worker = {
+      main_class    = "scholarchain.services.QueryWorkerMain"
+      port          = 0
+      api           = false
+      path_patterns = []
+      priority      = 0
+      needs_secret  = false
+    }
+  }
+  api_services = { for k, v in local.services : k => v if v.api }
+
+  neptune_writer_endpoint = var.enable_neptune ? aws_neptune_cluster.graph[0].endpoint : local.neptune_disabled_placeholder
+  neptune_reader_endpoint = var.enable_neptune ? aws_neptune_cluster.graph[0].reader_endpoint : local.neptune_disabled_placeholder
+
+  # -------------------------------------------------------------------------------------------
+  # Runtime configuration contract: every ${SCHOLARCHAIN_*} placeholder of the configuration file
+  # that is not a secret (grep -rhoE '"SCHOLARCHAIN_[A-Z0-9_]+"' modules). The API-key document
+  # (SCHOLARCHAIN_API_KEYS_DOCUMENT) is NOT here: ECS injects it from Secrets Manager by ARN.
+  # -------------------------------------------------------------------------------------------
+  runtime_environment = merge(
+    {
+      SCHOLARCHAIN_ENVIRONMENT                = var.environment
+      SCHOLARCHAIN_AWS_REGION                 = local.region
+      SCHOLARCHAIN_AWS_ACCOUNT_ID             = local.account_id
+      SCHOLARCHAIN_RAW_BUCKET                 = aws_s3_bucket.data["raw"].bucket
+      SCHOLARCHAIN_CURATED_BUCKET             = aws_s3_bucket.data["curated"].bucket
+      SCHOLARCHAIN_GRAPH_BUCKET               = aws_s3_bucket.data["graph"].bucket
+      SCHOLARCHAIN_RAG_BUCKET                 = aws_s3_bucket.data["rag"].bucket
+      SCHOLARCHAIN_REPORTS_BUCKET             = aws_s3_bucket.data["reports"].bucket
+      SCHOLARCHAIN_LOGS_BUCKET                = aws_s3_bucket.data["logs"].bucket
+      SCHOLARCHAIN_VECTOR_BUCKET              = aws_s3vectors_vector_bucket.semantic.vector_bucket_name
+      SCHOLARCHAIN_NEPTUNE_ENDPOINT           = local.neptune_writer_endpoint
+      SCHOLARCHAIN_NEPTUNE_READER_ENDPOINT    = local.neptune_reader_endpoint
+      SCHOLARCHAIN_NEPTUNE_BULK_LOAD_ROLE_ARN = aws_iam_role.neptune_bulk_load.arn
+      SCHOLARCHAIN_EMBEDDING_QUEUE_URL        = aws_sqs_queue.embedding.url
+      SCHOLARCHAIN_EMBEDDING_DLQ_URL          = aws_sqs_queue.embedding_dlq.url
+      SCHOLARCHAIN_QUERY_JOB_QUEUE_URL        = aws_sqs_queue.query_job.url
+      SCHOLARCHAIN_QUERY_JOB_DLQ_URL          = aws_sqs_queue.query_job_dlq.url
+      SCHOLARCHAIN_EMBEDDING_MODEL_ID         = var.embedding_model_id
+      SCHOLARCHAIN_SYNTHESIS_MODEL_ID         = var.synthesis_model_id
+      SCHOLARCHAIN_VERIFICATION_MODEL_ID      = var.verification_model_id
+      SCHOLARCHAIN_SERVICES_GRAPH_RUN_ID      = var.services_graph_run_id
+      SCHOLARCHAIN_SERVICES_ER_RUN_ID         = var.services_er_run_id
+      # Raw-zone root and dblp snapshot prefix (raw-layout-v1, decision D2). Hadoop refuses any key
+      # prefix on the input root, and a DTD directory other than the dblp snapshot prefix of
+      # hadoop.snapshots.dblp, which is read from the configuration file (config.tf).
+      SCHOLARCHAIN_HADOOP_INPUT_ROOT  = "s3://${aws_s3_bucket.data["raw"].bucket}/"
+      SCHOLARCHAIN_HADOOP_OUTPUT_ROOT = "s3://${aws_s3_bucket.data["curated"].bucket}/curated/hadoop/"
+      SCHOLARCHAIN_DBLP_DTD_DIR       = "s3://${aws_s3_bucket.data["raw"].bucket}/dblp/snapshot_date=${local.dblp_snapshot}/"
+    },
+    { for k, t in local.dynamodb_tables : t.env_var => aws_dynamodb_table.this[k].name }
+  )
+
+  # -------------------------------------------------------------------------------------------
+  # Pipeline environment (EMR stages and the loader and embedding ECS tasks). The core loader
+  # resolves the whole configuration, so the two services-binding placeholders must be set even
+  # though no pipeline stage reads servicesRuntime (Hadoop reads `hadoop`, entity resolution
+  # `entityResolution`, Spark `graph` and `sparkAnalytics`, the loaders and the embedding entry
+  # points ScholarChainConfig, which has no servicesRuntime section). The binding names the runs
+  # the services serve, which a pipeline run produces, so the pipeline always gets this fixed,
+  # well-formed sentinel (a RunId that no run can have: 64 zero hex digits). Because it never
+  # changes, the resolved configuration hash, which is part of every pipeline run ID, does not
+  # change when the human later binds the services to a run.
+  # -------------------------------------------------------------------------------------------
+  pipeline_unbound_run_id = "run-${join("", [for _ in range(64) : "0"])}"
+  pipeline_environment = merge(local.runtime_environment, {
+    SCHOLARCHAIN_SERVICES_GRAPH_RUN_ID = local.pipeline_unbound_run_id
+    SCHOLARCHAIN_SERVICES_ER_RUN_ID    = local.pipeline_unbound_run_id
+  })
+
+  # -------------------------------------------------------------------------------------------
+  # Bedrock model ARNs (InvokeModel; Converse is authorized as bedrock:InvokeModel).
+  #   On-demand model ID (amazon.titan-embed-text-v2:0): the foundation model in this Region.
+  #   Geographic inference profile ID (<geo>.<model>, for example the D3 synthesis model
+  #   us.anthropic.claude-haiku-4-5-20251001-v1:0, which supports INFERENCE_PROFILE invocation
+  #   only): the profile ARN in this Region, plus the foundation model in every Region the profile
+  #   routes to, conditioned on bedrock:InferenceProfileArn so the model is reachable only through
+  #   that profile (https://docs.aws.amazon.com/bedrock/latest/userguide/
+  #   geographic-cross-region-inference.html). The destination Regions come from
+  #   var.inference_profile_regions; global profiles are not supported (toggle guard).
+  # -------------------------------------------------------------------------------------------
+  bedrock_geo_re = "^(us|eu|apac|jp|au|ca|us-gov|global)\\."
+  bedrock_models = {
+    for id in distinct(compact([var.embedding_model_id, var.synthesis_model_id, var.verification_model_id])) : id => {
+      profile = can(regex(local.bedrock_geo_re, id))
+      geo     = can(regex(local.bedrock_geo_re, id)) ? regex(local.bedrock_geo_re, id)[0] : ""
+      base    = replace(id, "/^(us|eu|apac|jp|au|ca|us-gov|global)\\./", "")
+    }
+  }
+  bedrock_direct_arns = {
+    for id, m in local.bedrock_models : id => "arn:${local.partition}:bedrock:${local.region}::foundation-model/${id}" if !m.profile
+  }
+  bedrock_profiles = {
+    for id, m in local.bedrock_models : id => {
+      profile_arn = "arn:${local.partition}:bedrock:${local.region}:${local.account_id}:inference-profile/${id}"
+      model_arns  = [for r in lookup(var.inference_profile_regions, m.geo, []) : "arn:${local.partition}:bedrock:${r}::foundation-model/${m.base}"]
+    } if m.profile
+  }
+  # The embedding model alone (loader role).
+  embedding_direct_arns = [for id, a in local.bedrock_direct_arns : a if id == var.embedding_model_id]
+  embedding_profiles    = { for id, p in local.bedrock_profiles : id => p if id == var.embedding_model_id }
+
+  log_group_prefix = "/${var.project}/${var.environment}"
+}
+
+# Toggle consistency guards: a plan fails here, with a reason, instead of producing a stack that
+# cannot work (for example Fargate tasks in private subnets with no route to ECR).
+resource "terraform_data" "toggle_guards" {
+  input = {
+    services = var.enable_services
+    ingress  = var.enable_ingress
+    emr      = var.enable_emr
+  }
+
+  lifecycle {
+    precondition {
+      condition     = !var.enable_services || var.enable_nat || var.enable_interface_endpoints
+      error_message = "enable_services needs egress: set enable_nat or enable_interface_endpoints."
+    }
+    precondition {
+      condition     = !var.enable_emr || var.enable_nat || var.enable_interface_endpoints
+      error_message = "enable_emr needs egress to the EMR service: set enable_nat or enable_interface_endpoints."
+    }
+    precondition {
+      condition     = !var.enable_emr || var.emr_standing_code_version != ""
+      error_message = "enable_emr requires emr_standing_code_version (the 40-hex release the standing cluster installs; changing it replaces the cluster)."
+    }
+    precondition {
+      condition     = !var.enable_ingress || (var.enable_services && var.ingress_certificate_arn != "")
+      error_message = "enable_ingress requires enable_services and ingress_certificate_arn."
+    }
+    precondition {
+      condition     = !var.enable_services || (var.services_graph_run_id != "" && var.services_er_run_id != "")
+      error_message = "enable_services requires services_graph_run_id and services_er_run_id (the runs a completed pipeline run produced)."
+    }
+    precondition {
+      condition     = alltrue([for id, m in local.bedrock_models : !m.profile || (m.geo != "global" && length(lookup(var.inference_profile_regions, m.geo, [])) > 0)])
+      error_message = "Every inference-profile model ID needs a geographic prefix listed in inference_profile_regions (global profiles are not supported)."
+    }
+    precondition {
+      condition     = var.pipeline_timeout_minutes * 60 >= local.pipeline_worst_case_seconds
+      error_message = "pipeline_timeout_minutes must cover the sum of the pipeline's per-stage bounds plus the RunTask start-failure retry waits of every ECS launch (${ceil(local.pipeline_worst_case_seconds / 60)} minutes with these variables), so every stage ends on its own timeout first."
+    }
+    # review-report-05 F4: an embed-work session that exits 9 because messages it left for
+    # redelivery are still in flight is rerun only after those messages are visible again;
+    # with a shorter wait the next session sees an empty queue and exits 9 again.
+    precondition {
+      condition     = var.embed_work_retry_wait_seconds >= var.embedding_queue_visibility_seconds
+      error_message = "embed_work_retry_wait_seconds must be at least embedding_queue_visibility_seconds, so messages left in flight are visible again when the next embed-work session starts."
+    }
+    # review-report-05 F5: cross-flag rules that the pipeline CLIs enforce at run time, checked at
+    # plan time so a run cannot fail with a usage error (exit 2) after the EMR spend.
+    #   neptune-load: --poll-interval-seconds <= --max-wait-seconds
+    #   (modules/storage/.../cli/LoaderCommands.scala NeptuneLoadCommand.parse).
+    precondition {
+      condition     = var.neptune_load_poll_interval_seconds <= var.neptune_load_max_wait_seconds
+      error_message = "neptune_load_poll_interval_seconds must not exceed neptune_load_max_wait_seconds (neptune-load refuses --poll-interval-seconds above --max-wait-seconds with a usage error)."
+    }
+    precondition {
+      condition     = alltrue([for k, n in var.service_desired_counts : contains(keys(local.services), k) && n >= 0 && n <= var.max_tasks_per_service])
+      error_message = "service_desired_counts keys must be service names and each count must be within 0..max_tasks_per_service."
+    }
+    precondition {
+      condition     = var.emr_core_count >= 1 && var.emr_core_count <= var.emr_max_capacity_instances
+      error_message = "emr_core_count must be within 1..emr_max_capacity_instances."
+    }
+  }
+}

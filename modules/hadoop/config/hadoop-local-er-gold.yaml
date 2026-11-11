@@ -1,15 +1,22 @@
 # ScholarChain Hadoop stage: local bounded run on the enlarged er-gold-v1 sample.
 # Copy of hadoop-local-bounded.yaml; only the dblp, crossrefWorks and openalexWorks globs add
-# datasets/samples/er-gold-v1/**. All thresholds and bounds are unchanged.
+# the er-gold-v1/ links of the local raw zone (datasets/samples/er-gold-v1/<dataset>/). All
+# thresholds and bounds are unchanged.
 # Owner: hadoop-engineer. Loaded with core's ConfigLoader; only the `hadoop` section is read.
 #
+# Input layout (raw-layout-v1, decision D2; scholarchain.hadoop.io.RawLayout): every dataset is
+# read from <inputRoot>/<dataset_id>/snapshot_date=<hadoop.snapshots[dataset_id]>/, the dataset
+# manifest's raw_prefix_pattern. Each glob under `inputs` is relative to that snapshot prefix,
+# never to the input root, and may not name a dataset ID or snapshot_date= segment itself.
+#
 # Environment-specific values are placeholders resolved from the environment (no defaults):
-#   SCHOLARCHAIN_HADOOP_INPUT_ROOT   input root, e.g. <repo>/datasets/samples locally, the raw-zone
-#                                    prefix on EMR
+#   SCHOLARCHAIN_HADOOP_INPUT_ROOT   raw-zone root: <repo>/modules/hadoop/local-raw-zone locally;
+#                                    the raw bucket root s3://<raw-bucket>/ on EMR (no key prefix)
 #   SCHOLARCHAIN_HADOOP_OUTPUT_ROOT  output root (a scratch directory locally, a curated-zone
 #                                    prefix on EMR)
-#   SCHOLARCHAIN_DBLP_DTD_DIR        directory holding the DTD named by the dblp DOCTYPE
-#                                    (dblp-2023-06-28.dtd); on EMR the dblp snapshot raw prefix
+#   SCHOLARCHAIN_DBLP_DTD_DIR        exactly the dblp snapshot prefix,
+#                                    <input root>/dblp/snapshot_date=2026-10-03 (holds
+#                                    dblp-2023-06-28.dtd); any other value is refused
 #
 # The numbers below are bounded-run values for the repository samples, not tuned production
 # values; EMR values need human approval with a cost estimate.
@@ -27,16 +34,17 @@ hadoop:
     orcid: "2025-10-20"
     crossref: "2026-10-21"
     opencitations: "2026-09-08"
+  # Globs relative to <inputRoot>/<dataset_id>/snapshot_date=<snapshot>/ (see the header).
   inputs:
-    dblp: ["dblp/*.xml", "er-gold-v1/dblp/*.xml"]
-    openalexWorks: ["openalex/works-linked-to-dblp-sample.jsonl", "openalex/snapshot-*-works-sample.jsonl", "er-gold-v1/openalex/works-er-sample-v1.jsonl"]
-    openalexAuthors: ["openalex/snapshot-*-authors-sample.jsonl"]
-    openalexInstitutions: ["openalex/snapshot-*-institutions-sample.jsonl"]
-    openalexSources: ["openalex/snapshot-*-sources-sample.jsonl"]
-    openalexTopics: ["openalex/snapshot-*-topics-sample.jsonl"]
-    crossrefWorks: ["crossref/*.jsonl", "er-gold-v1/crossref/*.jsonl"]
-    orcidSummaries: ["orcid/summaries-2025/*.xml", "orcid/synthetic/*.xml"]
-    opencitations: ["opencitations/*.jsonl"]
+    dblp: ["samples/*.xml", "er-gold-v1/*.xml"]
+    openalexWorks: ["samples/works-linked-to-dblp-sample.jsonl", "samples/snapshot-*-works-sample.jsonl", "er-gold-v1/works-er-sample-v1.jsonl"]
+    openalexAuthors: ["samples/snapshot-*-authors-sample.jsonl"]
+    openalexInstitutions: ["samples/snapshot-*-institutions-sample.jsonl"]
+    openalexSources: ["samples/snapshot-*-sources-sample.jsonl"]
+    openalexTopics: ["samples/snapshot-*-topics-sample.jsonl"]
+    crossrefWorks: ["samples/*.jsonl", "er-gold-v1/*.jsonl"]
+    orcidSummaries: ["samples/summaries-2025/*.xml", "samples/synthetic/*.xml"]
+    opencitations: ["samples/*.jsonl"]
   dblp:
     recordElements: [article, inproceedings, proceedings, book, incollection, phdthesis, mastersthesis, www, person, data]
     retainedRecordTypes: [article, inproceedings, incollection]

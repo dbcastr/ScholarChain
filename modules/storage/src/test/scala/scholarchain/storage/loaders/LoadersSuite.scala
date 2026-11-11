@@ -54,6 +54,36 @@ class LoadersSuite extends munit.FunSuite {
     assertEquals(store.writeCount, writes)
   }
 
+  test("metrics prepare validates and rejects without any DynamoDB call; write stores the plan") {
+    val store = new InMemoryDynamoStore
+    val loader = new MetricsLoader(store, retrier())
+    val noProvenance = ujson.Obj.from(metricRows(3).obj.toVector)
+    noProvenance.value.remove("provenance")
+    val rows = metricRows.updated(3, noProvenance)
+    val plan = loader.prepare(GraphRun, source("researcher-metrics", rows), 3, 100)
+      .fold(e => fail(e.toString), identity)
+    assertEquals((store.callCount, store.writeCount), (0, 0), "prepare touches no table")
+    assertEquals(plan.items.size, 4)
+    assertEquals(plan.rejects.map(_.codes), Vector(Vector(RejectCode.MissingProvenance)))
+    val report = loader.write(plan).fold(e => fail(e.toString), identity)
+    assertEquals(report.metricItemsCreated, 4)
+    assertEquals(report.rejects, plan.rejects)
+    assert(report.rankingItemsCreated > 0)
+    assertEquals(
+      store.itemCount(LogicalTable.ResearcherMetricCache),
+      report.metricItemsCreated + report.rankingItemsCreated
+    )
+    // load is prepare then write: the same rows give the same report on a fresh table.
+    val fresh = new InMemoryDynamoStore
+    assertEquals(
+      new MetricsLoader(
+        fresh,
+        retrier()
+      ).load(GraphRun, source("researcher-metrics", rows), 3, 100),
+      Right(report)
+    )
+  }
+
   test(
     "point lookup returns the exact core record; no item exists for an edge endpoint without a metric row"
   ) {
@@ -330,6 +360,43 @@ class LoadersSuite extends munit.FunSuite {
       )
     )
     assertEquals(env.objects.writeCount, 0)
+  }
+
+  test("vector precheck finds exactly the store-free rejects of a load, without any store call") {
+    val env = new VEnv
+    val foreign = EmbeddedUnit(
+      unit(summary(r(2), "researcher-profile", "x", Vector(r(2)), Some(Window), OtherRun)),
+      Vector(1f, 1f, 0f, 0f),
+      "m-1"
+    )
+    val unknown =
+      EmbeddedUnit(unit(summary(r(3), "free-text", "free", Vector(r(3)), None)), Vector(1f), "m-1")
+    val badModel = EmbeddedUnit(unit(topicUnit), Vector(0f, 1f, 0f, 0f), "model with spaces")
+    val wrongDim = EmbeddedUnit(unit(community), Vector(1f, 0f), "m-1")
+    val zero = EmbeddedUnit(unit(profile), Vector(0f, 0f, 0f, 0f), "m-1")
+    val mixed = Vector(units(1), foreign, unknown, badModel, wrongDim, zero)
+    val pre = env.loader.precheck(GraphRun, mixed)
+    // Nothing is bound, stored, written or read.
+    assertEquals(
+      (env.objects.writeCount, env.vectors.vectorWriteCount, env.dynamo.callCount),
+      (0, 0, 0)
+    )
+    assertEquals(env.sink.all, Vector.empty)
+    assertEquals(
+      pre.map(_.codes.head),
+      Vector(
+        RejectCode.RunMismatch,
+        RejectCode.ContractViolation,
+        RejectCode.MetadataMalformed,
+        RejectCode.DimensionMismatch,
+        RejectCode.NonFiniteVector
+      )
+    )
+    // The load produces the same rejects, record for record, and writes the valid unit.
+    val report = env.loader.load(GraphRun, mixed).fold(e => fail(e.toString), identity)
+    assertEquals(env.sink.all.sortBy(_.recordKey), pre.sortBy(_.recordKey))
+    assertEquals(report.perIndex.values.map(_.written).sum, 1)
+    assertEquals(env.loader.precheck(GraphRun, units), Vector.empty)
   }
 
   test("an index bound to one embedding model refuses a load under another model") {

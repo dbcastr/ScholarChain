@@ -27,7 +27,14 @@
 //     file named by SCHOLARCHAIN_CONFIG_FILE (placeholder names only, never printing values) and
 //     refuses to run if it references a placeholder outside configPlaceholderEnv.
 // checkBuildPolicy fails `sbt check` if any of these lists drifts from its source of truth. Other
-// external inputs: the `git` and `docker` executables on PATH (dockerLocal).
+// external inputs: the `git` and `docker` executables on PATH (dockerLocal), and `git` with the
+// repository at the build root for the job jar provenance stamp (jobGitProvenance, read by
+// packageJobs and by checkBuildPolicy; project/JobProvenance.scala). The stamp's git calls run with
+// every GIT_* variable removed, so no environment variable influences it. The committed deployment
+// configuration infra/config/scholarchain-config-course.yaml (owner infra-engineer) is read, never
+// written, by checkDeployConfig (part of `sbt check`) and is the named build context of dockerLocal
+// (project/DeployConfig.scala); its placeholders are filled from fixed dummy values in that file,
+// never from the environment. dockerLocal needs BuildKit (`docker build --build-context`).
 
 import scala.sys.process.{Process, ProcessLogger}
 
@@ -49,6 +56,11 @@ Global / excludeLintKeys ++= Set(projectFacts, jobJarShadesScala)
 // in parallel inside the sbt JVM.
 Global / concurrentRestrictions += Tags.limit(Tags.ForkedTestGroup, 1)
 
+// Job jar provenance (jobAssemblyBase): git HEAD and dirty flag of the repository at the build
+// root, read when the task runs (once per sbt command: within one command a job jar and its
+// verifyJobJar check see the same values). Fails, never guesses, when git cannot answer.
+ThisBuild / jobGitProvenance := JobProvenance.readGit((ThisBuild / baseDirectory).value)
+
 // ---------------------------------------------------------------------------------------------
 // Keys
 // ---------------------------------------------------------------------------------------------
@@ -59,8 +71,12 @@ lazy val markTestRun =
   taskKey[Unit]("Touch .claude/.last-test-run; runs only after every earlier check step passed.")
 lazy val checkBuildPolicy =
   taskKey[Unit]("Fail if the module graph, dependency scopes, or version pins violate policy.")
+lazy val checkDeployConfig =
+  taskKey[Unit]("Fail unless the packaged deployment configuration loads with core's loader.")
 lazy val verifyJobJar =
   taskKey[File]("Build this EMR job jar with assembly and fail if its contents violate policy.")
+lazy val jobGitProvenance =
+  taskKey[JobProvenance.Git]("Git HEAD and dirty flag, read when a job jar is assembled.")
 lazy val jobJarShadesScala =
   settingKey[Boolean]("True if the job jar bundles a shaded Scala runtime (Scala 3 jobs).")
 lazy val emrScalaModuleJars =
@@ -328,8 +344,22 @@ def providedModules(report: UpdateReport): Seq[ModuleReport] =
 // verifyJobJar builds the jar and checks its entries (BuildPolicy.inspectJobJar). The Scala
 // runtime is recognised by origin: the scala-library, scala-reflect and scala3-library jars on
 // this job's classpath.
+//
+// Provenance stamp (project/JobProvenance.scala; consumed by scripts/lib/provenance.sh): the main
+// section of each job jar's META-INF/MANIFEST.MF carries ScholarChain-Git-Sha (git rev-parse HEAD),
+// ScholarChain-Git-Dirty (true when git status --porcelain --untracked-files=normal is non-empty)
+// and ScholarChain-Job (the sbt project id). The values come from the jobGitProvenance task, so they
+// are read each time the assembly runs, never at load time. If git cannot answer for this build's
+// repository, the task fails and no jar is built: a placeholder SHA is never stamped. sbt-assembly
+// builds the manifest from `assembly / packageOptions` and discards bundled jars' manifests
+// (default merge strategy), and the manifest is part of its cache key, so a new commit rebuilds the
+// jar. checkBuildPolicy checks this configuration for all three jobs; verifyJobJar checks the
+// stamp in every built jar.
 lazy val jobAssemblyBase = assemblyMergeSettings ++ Seq(
   assembly / assemblyJarName := s"scholarchain-${name.value}-${version.value}.jar",
+  assembly / packageOptions += Package.ManifestAttributes(
+    JobProvenance.attributes(thisProject.value.id, (ThisBuild / jobGitProvenance).value): _*
+  ),
   emrScalaModuleJars := {
     val provided = providedModules(update.value)
     val emrModules = BuildPolicy.emrSuppliedScalaModules(provided.map(_.module))
@@ -346,8 +376,15 @@ lazy val jobAssemblyBase = assemblyMergeSettings ++ Seq(
         .map(_.data)
     val emrJars = emrScalaModuleJars.value
     val emrModules = if (jobJarShadesScala.value) Nil else emrJars
-    val (errors, summary) =
+    val (contentErrors, contentSummary) =
       BuildPolicy.inspectJobJar(jar, jobJarShadesScala.value, runtimeJars.distinct, emrModules)
+    val stamp =
+      JobProvenance.attributes(thisProject.value.id, (ThisBuild / jobGitProvenance).value)
+    val stampErrors =
+      JobProvenance.checkJar(jar, thisProject.value.id, BuildPolicy.jobModules, stamp)
+    val errors = contentErrors ++ stampErrors
+    val summary = contentSummary + "; manifest " + stamp.map { case (k, v) => s"$k=$v" }
+      .mkString(", ")
     if (errors.nonEmpty) {
       errors.foreach(e => log.error(s"verifyJobJar: $e"))
       throw new MessageOnlyException(s"verifyJobJar: ${errors.size} violation(s) in ${jar.getName}")
@@ -575,21 +612,34 @@ lazy val services = module("services", "modules/services")
         testClassDirs
       )
       val (jarErrors, summary) = BuildPolicy.inspectServicesJar(jar, runtimeJars)
-      val errors = inputErrors ++ jarErrors
+      // The pipeline entry points that the ECS task definitions run from app.jar (decision D5).
+      val mainClassErrors = DeployConfig.missingMainClassEntries(jar).map(m =>
+        s"pipeline entry point $m is missing from the assembly (${DeployConfig.imageJarPath} in the image)"
+      )
+      val errors = inputErrors ++ jarErrors ++ mainClassErrors
       if (errors.nonEmpty) {
         errors.foreach(e => log.error(s"verifyServicesJar: $e"))
         throw new MessageOnlyException(
           s"verifyServicesJar: ${errors.size} violation(s) in ${jar.getName}"
         )
       }
-      log.info(s"verifyServicesJar: OK ${jar.getName} ($summary)")
+      log.info(
+        s"verifyServicesJar: OK ${jar.getName} ($summary; pipeline main classes " +
+          s"${DeployConfig.pipelineMainClasses.mkString(", ")} present)"
+      )
       jar
     },
+    // Build context: the staged app.jar (target/docker-context) plus the BuildKit named context
+    // `deploy-config` = infra/config, from which the Dockerfile copies the committed deployment
+    // configuration (project/DeployConfig.scala). The configuration is never copied by the build.
+    // After the build, the image is inspected with coreutils only (no application code runs, no
+    // network, read-only root filesystem): the configuration's sha256 read as uid 10001 must equal
+    // the committed file's, it must be root-owned with mode 0444, and `timeout` must be on PATH.
     dockerBuildLocal := {
       val log = streams.value.log
       val jar = verifyServicesJar.value
       val root = (ThisBuild / baseDirectory).value
-      val dockerfile = root / "packaging" / "services" / "Dockerfile"
+      val dockerfile = root / DeployConfig.dockerfilePath
       val context = target.value / "docker-context"
       IO.delete(context)
       IO.createDirectory(context)
@@ -601,7 +651,8 @@ lazy val services = module("services", "modules/services")
         "docker",
         "build",
         "--file",
-        dockerfile.getAbsolutePath,
+        dockerfile.getAbsolutePath
+      ) ++ DeployConfig.buildContextArgs(root) ++ Seq(
         "--build-arg",
         s"GIT_SHA=$sha",
         "--tag",
@@ -612,6 +663,44 @@ lazy val services = module("services", "modules/services")
       val exit = Process(cmd, root) ! ProcessLogger(line => log.info(line), line => log.info(line))
       if (exit != 0)
         throw new MessageOnlyException(s"dockerLocal: docker build failed with exit code $exit")
+      def inImage(user: Seq[String], entrypoint: String, args: String*): String = {
+        val run = Seq("docker", "run", "--rm", "--network", "none", "--read-only") ++ user ++
+          Seq("--entrypoint", entrypoint, tag) ++ args
+        val out = new StringBuilder
+        val code = Process(run, root) !
+          ProcessLogger(l => out.append(l).append('\n'), l => log.warn(l))
+        if (code != 0)
+          throw new MessageOnlyException(
+            s"dockerLocal: image check '${(entrypoint +: args).mkString(" ")}' exited $code"
+          )
+        out.toString.trim
+      }
+      val asApp = Seq("--user", DeployConfig.imageUser)
+      val expected = DeployConfig.sha256Hex(IO.readBytes(root / DeployConfig.sourcePath))
+      val actual =
+        inImage(asApp, "sha256sum", DeployConfig.imagePath).split("\\s+").headOption.getOrElse("")
+      val ownerMode = inImage(Nil, "stat", "-c", "%u:%g:%a", DeployConfig.imagePath)
+      val timeoutVersion = inImage(asApp, "timeout", "--version").linesIterator.toSeq.headOption
+      val imageErrors =
+        (if (actual != expected)
+           Seq(
+             s"${DeployConfig.imagePath} sha256 $actual != ${DeployConfig.sourcePath} sha256 $expected"
+           )
+         else Nil) ++
+          (if (ownerMode != DeployConfig.imageFileOwnerMode)
+             Seq(
+               s"${DeployConfig.imagePath} uid:gid:mode is $ownerMode, expected ${DeployConfig.imageFileOwnerMode}"
+             )
+           else Nil)
+      if (imageErrors.nonEmpty) {
+        imageErrors.foreach(e => log.error(s"dockerLocal: $e"))
+        throw new MessageOnlyException(s"dockerLocal: ${imageErrors.size} image check failure(s)")
+      }
+      log.info(
+        s"dockerLocal: image checks OK (${DeployConfig.imagePath} sha256=$actual equals " +
+          s"${DeployConfig.sourcePath}; uid:gid:mode $ownerMode; readable as ${DeployConfig.imageUser}; " +
+          s"timeout on PATH: ${timeoutVersion.getOrElse("?")})"
+      )
       log.info(s"dockerLocal: built $tag")
       tag
     }
@@ -692,6 +781,32 @@ lazy val scholarchain = (project in file("."))
     markTestAttempt / aggregate := false,
     markTestRun / aggregate := false,
     checkBuildPolicy / aggregate := false,
+    checkDeployConfig / aggregate := false,
+    // The deployment configuration packaged into the services image (project/DeployConfig.scala):
+    // infra/config/scholarchain-config-course.yaml, with shape-valid dummy values for exactly its
+    // placeholders, must load with core's ConfigLoader and every reader of its consumers (core's
+    // Runtime classpath for the Scala 3 readers; sparkAnalytics' Runtime classpath, which holds
+    // core2_13 and no Spark, for GraphAnalyticsConfig); the Dockerfile must copy that file to the
+    // in-image path; storage and rag must define the pipeline main classes; plus a negative
+    // self-test. Reflection in an isolated class loader: no project, no module edge. Offline.
+    checkDeployConfig := {
+      val log = streams.value.log
+      val root = (ThisBuild / baseDirectory).value
+      def jarsAndDirs(cp: Classpath): Seq[File] = cp.map(_.data).filter(_.exists)
+      val (errors, summary) = DeployConfig.check(
+        root,
+        jarsAndDirs((core.jvm(Versions.scala) / Runtime / fullClasspath).value),
+        jarsAndDirs((sparkAnalytics / Runtime / fullClasspath).value),
+        (storage / Compile / discoveredMainClasses).value ++
+          (rag / Compile / discoveredMainClasses).value,
+        target.value / "deploy-config-selftest"
+      )
+      if (errors.nonEmpty) {
+        errors.foreach(e => log.error(s"checkDeployConfig: $e"))
+        throw new MessageOnlyException(s"checkDeployConfig: ${errors.size} violation(s)")
+      }
+      log.info(s"checkDeployConfig: OK ($summary)")
+    },
     markTestAttempt := {
       val marker = (ThisBuild / baseDirectory).value / ".claude" / ".last-test-attempt"
       IO.touch(marker, setModified = true)
@@ -705,6 +820,8 @@ lazy val scholarchain = (project in file("."))
     checkBuildPolicy := {
       val log = streams.value.log
       val root = (ThisBuild / baseDirectory).value
+      // Runs first and fails the policy check on its own violations.
+      checkDeployConfig.value
       val facts = projectFacts.all(ScopeFilter(inAnyProject)).value
       val edges = buildDependencies.value.classpath.map { case (ref, deps) =>
         ref.project -> deps.map(d => d.project.project -> d.configuration.getOrElse("compile"))
@@ -773,6 +890,32 @@ lazy val scholarchain = (project in file("."))
       ).flatMap { case (name, cp) =>
         BuildPolicy.checkNoTestArtifacts(name, classpathEntries(cp), testClassDirs)
       }
+      // Job jar provenance stamp: each job's effective assembly manifest carries well-formed
+      // ScholarChain-Git-Sha, -Git-Dirty and -Job attributes, and bundled jars' manifests are
+      // discarded. Evaluating packageOptions reads git (jobGitProvenance) but builds no jar.
+      val manifestPath = "META-INF/MANIFEST.MF"
+      val discard = MergeStrategy.discard.name
+      val jobProvenance = Seq(
+        "hadoop" -> (
+          (hadoop / assembly / packageOptions).value,
+          (hadoop / assembly / assemblyMergeStrategy).value(manifestPath).name
+        ),
+        "entityResolution" -> (
+          (entityResolution / assembly / packageOptions).value,
+          (entityResolution / assembly / assemblyMergeStrategy).value(manifestPath).name
+        ),
+        "sparkAnalytics" -> (
+          (sparkAnalytics / assembly / packageOptions).value,
+          (sparkAnalytics / assembly / assemblyMergeStrategy).value(manifestPath).name
+        )
+      )
+      val jobProvenanceErrors =
+        BuildPolicy.jobModules.toSeq.sorted.filterNot(jobProvenance.map(_._1).toSet).map { j =>
+          s"job module $j has no provenance-stamp check in checkBuildPolicy"
+        } ++ jobProvenance.flatMap { case (job, (options, strategy)) =>
+          JobProvenance.checkAssemblyConfig(job, BuildPolicy.jobModules, options, strategy, discard)
+        } ++
+          JobProvenance.selfTest(BuildPolicy.jobModules, target.value / "job-provenance-selftest")
       val sparkPackagesScala = (sparkAnalytics / assemblyPackageScala / assembleArtifact).value
       val scalaVersions = facts.map(f => f._1 -> f._2).toMap
       val errors =
@@ -781,6 +924,7 @@ lazy val scholarchain = (project in file("."))
           BuildPolicy.checkGraph(edges) ++
           servicesTestFixtures ++
           jobTestArtifacts ++
+          jobProvenanceErrors ++
           BuildPolicy.checkEdgeScalaVersions(edges, scalaVersions) ++
           BuildPolicy.checkDependencies(facts.map(f => f._1 -> f._3).toMap) ++
           BuildPolicy.checkAwsSdkDeclarations(facts.map(f => f._1 -> f._3).toMap) ++
@@ -817,9 +961,9 @@ lazy val scholarchain = (project in file("."))
       log.info(
         s"checkBuildPolicy: OK (${facts.size} projects; policy self-test, module graph, " +
           "services test-fixture edges (no test artifacts on services Compile/Runtime/assembly), " +
-          "no test artifacts in job jar inputs, " +
+          "no test artifacts in job jar inputs, job jar provenance manifest stamp (3 jobs), " +
           "Scala versions, scopes, AWS SDK allowlist, bundled classpaths, pins, mirrors, " +
-          "storageIntegration and ragIntegration env)"
+          "storageIntegration and ragIntegration env, packaged deployment configuration)"
       )
     }
   )

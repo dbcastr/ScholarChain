@@ -33,6 +33,7 @@ import scholarchain.core.model.{
 }
 import scholarchain.hadoop.contracts.{OversizeBlock, OversizeTeam, StatEntry}
 import scholarchain.hadoop.dblp.{DblpProlog, DtdEntities}
+import scholarchain.hadoop.io.RawLayout
 import scholarchain.hadoop.jobs.{
   BlockingJob,
   CandidateJob,
@@ -63,6 +64,11 @@ final case class PipelineResult(
  *                        │      ──works──> [5 teams]
  *                        └─ profiles, citations ──> [2 identifiers]
  * }}}
+ *
+ * Input layout ([[RawLayout]], `raw-layout-v1`, decision D2): each dataset is read from
+ * `<hadoop.inputRoot>/<dataset_id>/snapshot_date=<hadoop.snapshots[dataset_id]>/<glob>`, and the
+ * dblp DTD from that same dblp prefix. The layout is validated before anything is written; a record
+ * whose input path does not carry its provenance dataset and snapshot fails the run.
  *
  * Output layout (idempotent): `<outputRoot>/run=<runId>/snapshot=<tag>/` where the run ID is the
  * content address of the run manifest (code version, config hash, dataset snapshots, parameters,
@@ -102,6 +108,7 @@ object PipelineDriver {
       Map(
         "stages" -> stages.mkString(","),
         "partitionPolicy" -> StablePartition.PolicyVersion,
+        "rawLayout" -> RawLayout.PolicyVersion,
         "textNormalization" -> TextNormalization.PolicyVersion
       ),
       attempt
@@ -126,6 +133,12 @@ object PipelineDriver {
         (),
         s"unknown stage in ${stages.mkString(",")}"
       )
+      // The raw layout, the input files, and the DTD are checked before anything is written.
+      layout <- RawLayout.resolve(cfg)
+      inputs <- expandInputs(base, layout)
+      dblp <-
+        if (inputs.dblp.nonEmpty) resolveDblpDtd(base, layout, inputs.dblp).map(Some(_))
+        else Right(None)
       m <- manifest(cfg, configHash, codeVersion, attempt, AllStages.filter(stages.contains))
       runDir = runDirOf(cfg, m.runId)
       fs = runDir.getFileSystem(base)
@@ -139,10 +152,12 @@ object PipelineDriver {
         ConfKeys.write(c, m.runId, cfg)
         c.setBoolean("mapreduce.map.output.compress", true)
         c.set("mapreduce.map.output.compress.codec", cfg.intermediateCompressionCodec)
+        dblp.foreach { case (encoding, dtd) =>
+          c.set(ConfKeys.DblpEncoding, encoding)
+          c.set(ConfKeys.DblpDtdPath, dtd.toString)
+        }
         c
       }
-      inputs <- expandInputs(conf, cfg)
-      _ <- if (inputs.dblp.nonEmpty) dblpSettings(conf, cfg, inputs.dblp) else Right(())
       results <- runStages(conf, cfg, runDir, inputs, AllStages.filter(stages.contains), log)
     } yield {
       val stats = readStats(fs, runDir)
@@ -169,32 +184,46 @@ object PipelineDriver {
     finally out.close()
   }
 
-  /** Expands every configured glob under the input root; a glob with no file is an error. */
+  /**
+   * Expands every configured glob under its dataset's snapshot prefix
+   * (`<inputRoot>/<dataset_id>/snapshot_date=<snapshot>/<glob>`, [[RawLayout]]). A glob with no
+   * file is an error, and so is a matched file outside its snapshot prefix.
+   */
   def expandInputs(
       conf: Configuration,
       cfg: HadoopConfig
+  ): Either[String, NormalizeJob.Inputs] =
+    RawLayout.resolve(cfg).flatMap(expandInputs(conf, _))
+
+  /** [[expandInputs]] over an already validated layout. */
+  def expandInputs(
+      conf: Configuration,
+      layout: RawLayout.Resolved
   ): Either[String, NormalizeJob.Inputs] = {
-    val root = new Path(cfg.inputRoot)
-    val fs = root.getFileSystem(conf)
-    val expanded = cfg.inputs.all.map { case (name, _, globs) =>
-      val files = globs.map { g =>
-        val st = Option(fs.globStatus(new Path(
-          root,
-          g
-        ))).map(_.toVector).getOrElse(Vector.empty).filter(_.isFile)
-        if (st.isEmpty) Left(s"input '$name' glob '$g' matched no file under ${cfg.inputRoot}")
-        else Right(st.map(_.getPath))
+    val fs = layout.inputRoot.getFileSystem(conf)
+    val expanded = layout.inputs.map { in =>
+      val files = in.globs.map { g =>
+        val st = Option(fs.globStatus(new Path(in.prefix, g)))
+          .map(_.toVector)
+          .getOrElse(Vector.empty)
+          .filter(_.isFile)
+          .map(_.getPath)
+        val outside = st.filterNot(RawLayout.isUnder(_, in.prefix))
+        if (st.isEmpty) Left(s"input '${in.key}' glob '$g' matched no file under ${in.prefix}")
+        else if (outside.nonEmpty)
+          Left(s"input '${in.key}' glob '$g' matched ${outside.head}, outside ${in.prefix}")
+        else Right(st)
       }
       files.collectFirst { case Left(e) => e } match {
         case Some(e) => Left(e)
         case None =>
-          Right(name -> files.flatMap(_.toOption.get).distinct.sortBy(_.toString)(IdOrdering))
+          Right(in.key -> files.flatMap(_.toOption.get).distinct.sortBy(_.toString)(IdOrdering))
       }
     }
     expanded.collectFirst { case Left(e) => e } match {
       case Some(e) => Left(e)
       case None =>
-        val m = expanded.map(_.toOption.get).toMap
+        val m = expanded.map(_.toOption.get).toMap.withDefaultValue(Vector.empty[Path])
         Right(
           NormalizeJob.Inputs(
             m("dblp"),
@@ -212,13 +241,16 @@ object PipelineDriver {
   }
 
   /**
-   * Reads every dblp prolog: one encoding and one DOCTYPE system ID; resolves and checks the DTD.
+   * Reads every dblp prolog (one encoding and one DOCTYPE system ID) and returns the dblp encoding
+   * and the DTD named by the DOCTYPE system ID, resolved inside the dblp snapshot prefix
+   * (`hadoop.dblpDtdDirectory` equals that prefix, [[RawLayout.resolve]]). The DTD must exist there
+   * and declare parseable entities; it is never fetched from the network.
    */
-  private def dblpSettings(
+  def resolveDblpDtd(
       conf: Configuration,
-      cfg: HadoopConfig,
+      layout: RawLayout.Resolved,
       files: Vector[Path]
-  ): Either[String, Unit] = {
+  ): Either[String, (String, Path)] = {
     val factory = new CompressionCodecFactory(conf)
     val prologs = files.map { f =>
       val fs = f.getFileSystem(conf)
@@ -246,11 +278,12 @@ object PipelineDriver {
         (),
         s"unsupported dblp encoding ${p.encoding}"
       )
-      dtd = new Path(cfg.dblpDtdDirectory, p.systemId)
+      dir <- layout.dblpDtdDirectory.toRight("dblp inputs without a dblp snapshot prefix")
+      dtd <- RawLayout.dtdPath(dir, p.systemId)
       text <- {
         val fs = dtd.getFileSystem(conf)
         if (!fs.exists(dtd))
-          Left(s"DTD $dtd (DOCTYPE system ID) not found in hadoop.dblpDtdDirectory")
+          Left(s"DTD $dtd (DOCTYPE system ID) not found in the dblp snapshot prefix $dir")
         else {
           val in = fs.open(dtd)
           try Right(new String(in.readAllBytes(), StandardCharsets.ISO_8859_1))
@@ -258,10 +291,7 @@ object PipelineDriver {
         }
       }
       _ <- DtdEntities.parse(text).left.map(e => s"DTD $dtd: $e")
-    } yield {
-      conf.set(ConfKeys.DblpEncoding, p.encoding)
-      conf.set(ConfKeys.DblpDtdPath, dtd.toString)
-    }
+    } yield (p.encoding, dtd)
   }
 
   private def runStages(
@@ -670,7 +700,13 @@ object PipelineDriver {
     write(fs, new Path(runDir, "reports/pipeline-report.json"), ujson.write(report, indent = 2))
   }
 
-  /** Command line: `--config <file> --code-version <git sha> --attempt <n> [--stages a,b]`. */
+  /**
+   * Command line: `--config <file> --code-version <git sha> --attempt <n> [--stages a,b]`. The
+   * input root and DTD directory come from the configuration (placeholders
+   * `SCHOLARCHAIN_HADOOP_INPUT_ROOT`, the raw bucket root such as `s3://<raw-bucket>/`, and
+   * `SCHOLARCHAIN_DBLP_DTD_DIR`, the dblp snapshot prefix
+   * `s3://<raw-bucket>/dblp/snapshot_date=<hadoop.snapshots.dblp>/`), not from flags.
+   */
   def main(args: Array[String]): Unit = {
     val code = ToolRunner.run(new Configuration(), new PipelineTool, args)
     if (code != 0) sys.exit(code)

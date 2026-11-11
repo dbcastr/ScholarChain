@@ -191,7 +191,13 @@ object ResearcherNameIndexBuilder {
     val result =
       try CoreJson.decodeValue[A](row.value)
       catch { case NonFatal(e) => Left(CodecError.Malformed(e.getClass.getSimpleName)) }
+    // An object row whose `provenance` is absent or null is MISSING_PROVENANCE whether the codec
+    // stops at the missing field (Malformed) or the validator reports it (Invalid).
+    val provenanceAbsent =
+      row.value.objOpt.exists(o => o.get("provenance").forall(_ == ujson.Null))
     result.left.map {
+      case CodecError.Malformed(m) if provenanceAbsent =>
+        RowError(key, Vector(RejectCode.MissingProvenance), m, run, Some(row.payloadHash))
       case CodecError.Malformed(m) =>
         RowError(key, Vector(RejectCode.MalformedRow), m, run, Some(row.payloadHash))
       case CodecError.Invalid(vs) =>

@@ -1,0 +1,154 @@
+# Outputs read by scripts/deploy.sh, scripts/smoke-test.sh, scripts/rollback.sh,
+# scripts/run-bounded-pipeline.sh and scripts/cleanup.sh. No output is sensitive: secrets are
+# referenced by ARN, never by value.
+
+output "environment" {
+  description = "Environment name."
+  value       = var.environment
+}
+
+output "account_id" {
+  description = "Account the stack is deployed to."
+  value       = local.account_id
+}
+
+output "region" {
+  description = "Region of the stack."
+  value       = local.region
+}
+
+output "runtime_environment" {
+  description = "Non-secret SCHOLARCHAIN_* values of the runtime configuration contract."
+  value       = local.runtime_environment
+}
+
+output "api_keys_secret_arn" {
+  description = "Secrets Manager ARN of the api-keys-v1 document (value set out of band)."
+  value       = aws_secretsmanager_secret.api_keys_document.arn
+}
+
+output "buckets" {
+  description = "Bucket name per zone."
+  value       = merge({ for k, b in aws_s3_bucket.data : k => b.bucket }, { access_logs = aws_s3_bucket.access_logs.bucket })
+}
+
+output "vector_bucket" {
+  description = "S3 Vectors bucket name."
+  value       = aws_s3vectors_vector_bucket.semantic.vector_bucket_name
+}
+
+output "vector_indexes" {
+  description = "Logical index -> index name."
+  value       = { for k, i in aws_s3vectors_index.this : k => i.index_name }
+}
+
+output "dynamodb_tables" {
+  description = "Logical table -> physical table name."
+  value       = { for k, t in aws_dynamodb_table.this : k => t.name }
+}
+
+output "queues" {
+  description = "Queue name -> URL."
+  value       = { for k, q in local.all_queues : k => q.url }
+}
+
+output "ecr_repository_url" {
+  description = "Services image repository (tags are Git SHAs)."
+  value       = aws_ecr_repository.services.repository_url
+}
+
+output "ecs_cluster_name" {
+  description = "ECS cluster name."
+  value       = aws_ecs_cluster.main.name
+}
+
+output "ecs_services" {
+  description = "Service name -> desired count (empty when enable_services is false)."
+  value       = { for k, s in aws_ecs_service.service : k => s.desired_count }
+}
+
+output "task_definition_arns" {
+  description = "Service -> task definition ARN of this revision."
+  value       = { for k, t in aws_ecs_task_definition.service : k => t.arn }
+}
+
+output "pipeline_task_definition_arns" {
+  description = "Pipeline task (storage-loader, embed-enqueue, embed-work) -> task definition ARN of this revision; the state machine runs exactly these revisions."
+  value       = { for k, t in aws_ecs_task_definition.pipeline : k => t.arn }
+}
+
+output "pipeline_config" {
+  description = "Deployment configuration (decision D1): the committed file, its sha256, and the artifacts-bucket key the EMR bootstrap installs (the services image carries the same file at services_config_file)."
+  value = {
+    file                = "infra/config/scholarchain-config-${var.environment}.yaml"
+    sha256              = local.pipeline_config_sha256
+    key                 = aws_s3_object.pipeline_config.key
+    services_image_path = var.services_config_file
+  }
+}
+
+output "image_tag" {
+  description = "Git SHA the task definitions reference."
+  value       = var.image_tag
+}
+
+output "pipeline_state_machine_arn" {
+  description = "Bounded pipeline state machine."
+  value       = aws_sfn_state_machine.pipeline.arn
+}
+
+output "service_rollback_state_machine_arn" {
+  description = "State machine that rolls one ECS service back to a recorded task definition (scripts/rollback.sh); it cannot change desired counts."
+  value       = aws_sfn_state_machine.service_rollback.arn
+}
+
+output "data_kms_key_arn" {
+  description = "ARN of the data KMS key (explicit SSE-KMS key ID for script uploads; not a secret)."
+  value       = aws_kms_key.data.arn
+}
+
+output "artifacts_bucket" {
+  description = "Artifacts bucket (releases/<sha>/, config/<sha>/, emr/)."
+  value       = aws_s3_bucket.data["artifacts"].bucket
+}
+
+output "neptune_endpoints" {
+  description = "Neptune writer and reader endpoints (placeholder hostnames when disabled)."
+  value       = { writer = local.neptune_writer_endpoint, reader = local.neptune_reader_endpoint }
+}
+
+output "alb_dns_name" {
+  description = "ALB DNS name (empty when enable_ingress is false)."
+  value       = var.enable_ingress ? aws_lb.api[0].dns_name : ""
+}
+
+output "service_discovery_namespace" {
+  description = "Cloud Map namespace (empty when enable_services is false)."
+  value       = var.enable_services ? aws_service_discovery_private_dns_namespace.internal[0].name : ""
+}
+
+output "toggles" {
+  description = "Expensive-tier toggles of this apply."
+  value = {
+    nat                 = var.enable_nat
+    interface_endpoints = var.enable_interface_endpoints
+    services            = var.enable_services
+    ingress             = var.enable_ingress
+    neptune             = var.enable_neptune
+    emr                 = var.enable_emr
+    cleanup_mode        = var.cleanup_mode
+  }
+}
+
+output "deployment_roles" {
+  description = "Deployment execution roles (separate from runtime)."
+  value = {
+    release_deployer  = aws_iam_role.release_deployer.arn
+    pipeline_operator = aws_iam_role.pipeline_operator.arn
+  }
+}
+
+output "dashboard_name" {
+  description = "CloudWatch dashboard."
+  value       = aws_cloudwatch_dashboard.main.dashboard_name
+}

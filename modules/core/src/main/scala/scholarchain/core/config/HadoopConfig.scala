@@ -9,9 +9,17 @@ import Collect.*
  * `hadoop`: the Hadoop MapReduce stage section of `scholarchain-config-v1`.
  *
  * Every value is required; there are no defaults. The input root, output root, and DTD directory
- * are environment-specific and must each be exactly one `${SCHOLARCHAIN_...}` placeholder. Input
- * globs are relative to `inputRoot`. All thresholds, bounds, reducer counts, policy versions, and
- * the dataset subset are read from the file, never from code.
+ * are environment-specific and must each be exactly one `${SCHOLARCHAIN_...}` placeholder. All
+ * thresholds, bounds, reducer counts, policy versions, and the dataset subset are read from the
+ * file, never from code.
+ *
+ * Raw layout (`raw-layout-v1`, the dataset manifest's `raw_prefix_pattern`): `inputRoot` is the
+ * raw-zone root (`s3://<raw-bucket>/`; locally an absolute directory laid out the same way); input
+ * globs are relative to each dataset's snapshot prefix
+ * `<inputRoot>/<dataset_id>/snapshot_date=<snapshots[dataset_id]>/`; `dblpDtdDirectory` is the dblp
+ * snapshot prefix. A glob therefore never names a dataset directory or a `snapshot_date=` segment:
+ * the snapshot comes from `snapshots` only. Checks that need a file system (the input root's shape,
+ * the files a glob expands to, the DTD location) are made by the Hadoop stage.
  *
  * Cross-field rules: every dataset with a non-empty input list and every team source has a
  * snapshot; retained DBLP record types are a non-empty subset of the record elements; the DBLP year
@@ -35,7 +43,10 @@ final case class HadoopConfig(
     outputCompressionCodec: Option[String]
 )
 
-/** `hadoop.inputs`: input globs per dataset entity, relative to `inputRoot`; empty means unused. */
+/**
+ * `hadoop.inputs`: input globs per dataset entity, relative to the dataset's snapshot prefix
+ * `<inputRoot>/<dataset_id>/snapshot_date=<snapshot>/`; empty means unused.
+ */
 final case class HadoopInputPaths(
     dblp: Vector[String],
     openalexWorks: Vector[String],
@@ -218,21 +229,50 @@ object HadoopConfig {
       else build(parsed: _*)(parsed.map(get(_)).toMap)
     }
 
-  /** A glob relative to the input root: no absolute path, URI scheme, or `..` segment. */
-  private def isRelativeGlob(g: String): Boolean =
-    g.trim.nonEmpty && g == g.trim && !g.startsWith("/") && !g.contains(":") &&
-      !g.split('/').contains("..")
+  /** The partition segment of a snapshot prefix; it comes from `hadoop.snapshots`, never a glob. */
+  private val SnapshotDatePartition = "snapshot_date="
+
+  /**
+   * A glob segment that cannot traverse, escape, or alternate: non-empty, not `.`, no `..`
+   * anywhere, and no `:` (scheme), backslash, brace (a Hadoop glob alternation could hide `..`),
+   * whitespace, or control character. Mirrors the Hadoop stage's raw-layout-v1 segment rule.
+   */
+  private def isSafeSegment(s: String): Boolean =
+    s.nonEmpty && s != "." && !s.contains("..") &&
+      !s.exists(c =>
+        Character.isWhitespace(c) || Character.isISOControl(c) || c == ':' || c == '\\' ||
+          c == '{' || c == '}'
+      )
+
+  private val GlobBase =
+    "input globs are relative to the dataset snapshot prefix " +
+      "<inputRoot>/<dataset_id>/snapshot_date=<snapshot>/"
+
+  /**
+   * The refusal reason for one `hadoop.inputs` glob, if any. A glob is relative to its dataset's
+   * snapshot prefix, so one that starts with a dataset ID (the old layout, relative to the input
+   * root) or names a `snapshot_date=` segment is refused at load time, not only at job time.
+   */
+  private def globProblem(g: String): Option[String] = {
+    val segments = g.split("/", -1).toVector
+    if (g.isEmpty || g.startsWith("/") || !segments.forall(isSafeSegment))
+      Some(
+        s"$GlobBase (no absolute path, scheme, '..', empty or '.' segment, brace, backslash, " +
+          "whitespace, or control character)"
+      )
+    else if (segments.exists(_.startsWith(SnapshotDatePartition)))
+      Some(s"$GlobBase; the snapshot comes from hadoop.snapshots, not a snapshot_date= segment")
+    else if (segments.headOption.exists(h => SourceType.fromWire(h).isDefined))
+      Some(s"$GlobBase; a glob may not start with a dataset ID (raw-layout-v1)")
+    else None
+  }
 
   private def readInputs(doc: ConfigDocument): R[HadoopInputPaths] = {
     def l(k: String): R[Vector[String]] = {
       val path = s"$P.inputs.$k"
       doc.stringList(path).flatMap { gs =>
-        val bad = gs.zipWithIndex.collect {
-          case (g, i) if !isRelativeGlob(g) =>
-            ConfigError(
-              s"$path[$i]",
-              "input globs are relative to hadoop.inputRoot (no absolute path, scheme, or '..')"
-            )
+        val bad = gs.zipWithIndex.flatMap { case (g, i) =>
+          globProblem(g).map(ConfigError(s"$path[$i]", _))
         }
         if (bad.isEmpty) Right(gs) else Left(bad)
       }

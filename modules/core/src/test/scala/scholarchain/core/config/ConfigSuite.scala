@@ -266,7 +266,8 @@ class ConfigSuite extends munit.FunSuite {
     assertEquals(h.dblpDtdDirectory, "file:///dummy/dtd")
     assertEquals(h.snapshots(SourceType.Dblp), "2026-10-03")
     assertEquals(h.snapshots.size, 5)
-    assertEquals(h.inputs.dblp, Vector("dblp/*.xml"))
+    assertEquals(h.inputs.dblp, Vector("*.xml"))
+    assertEquals(h.inputs.orcidSummaries, Vector("*/*.xml"))
     assertEquals(h.inputs.openalexTopics, Vector.empty)
     assertEquals(h.dblp.retainedRecordTypes, Vector("article", "inproceedings", "incollection"))
     assertEquals(h.dblp.recordElements.size, 10)
@@ -352,20 +353,85 @@ class ConfigSuite extends munit.FunSuite {
   }
 
   test("hadoop: inputs are relative globs, and every used dataset has a snapshot") {
-    val absolute = exampleText.replace("[\"dblp/*.xml\"]", "[\"/data/dblp/*.xml\"]")
+    val absolute = exampleText.replace("[\"*.xml\"]", "[\"/data/dblp/*.xml\"]")
     assertEquals(hadoopErrors(absolute), Vector("hadoop.inputs.dblp[0]"))
-    val uri = exampleText.replace("[\"dblp/*.xml\"]", "[\"s3://bucket/dblp/*.xml\"]")
+    val uri = exampleText.replace("[\"*.xml\"]", "[\"s3://bucket/dblp/*.xml\"]")
     assertEquals(hadoopErrors(uri), Vector("hadoop.inputs.dblp[0]"))
-    val escape = exampleText.replace("[\"dblp/*.xml\"]", "[\"../dblp/*.xml\"]")
+    val escape = exampleText.replace("[\"*.xml\"]", "[\"../dblp/*.xml\"]")
     assertEquals(hadoopErrors(escape), Vector("hadoop.inputs.dblp[0]"))
     val noSnapshot = exampleText.replace("    crossref: \"2026-10-21\"\n", "")
     assertEquals(hadoopErrors(noSnapshot), Vector("hadoop.inputs.crossrefWorks"))
     val noTeamSnapshot = exampleText
       .replace("    dblp: \"2026-10-03\"\n", "")
-      .replace("[\"dblp/*.xml\"]", "[]")
+      .replace("[\"*.xml\"]", "[]")
     assertEquals(hadoopErrors(noTeamSnapshot), Vector("hadoop.teams.sources"))
     val badDate = exampleText.replace("orcid: \"2025-10-20\"", "orcid: \"2025-02-30\"")
     assertEquals(hadoopErrors(badDate), Vector("hadoop.snapshots.orcid"))
+  }
+
+  test("hadoop: input globs are relative to the dataset snapshot prefix (raw-layout-v1)") {
+    def withDblp(glob: String) = exampleText.replace("[\"*.xml\"]", s"[\"$glob\"]")
+    def messages(text: String): Vector[String] =
+      HadoopConfig.from(doc(text)).fold(_.map(e => s"${e.path}: ${e.message}"), _ => Vector.empty)
+    // The example loads, with snapshot-relative globs.
+    assertEquals(hadoop(exampleText).inputs.crossrefWorks, Vector("*.jsonl"))
+    // Old-style globs, relative to the input root, start with a dataset ID: refused for every
+    // SourceType wire value, in any input key, at load time.
+    for (s <- scholarchain.core.model.SourceType.values) {
+      val old = withDblp(s"${s.wire}/*.xml")
+      assertEquals(hadoopErrors(old), Vector("hadoop.inputs.dblp[0]"), s.wire)
+      assert(messages(old).exists(_.contains("may not start with a dataset ID")), messages(old))
+    }
+    val oldOrcid = exampleText.replace("[\"*/*.xml\"]", "[\"samples/*.xml\", \"orcid/*/*.xml\"]")
+    assertEquals(hadoopErrors(oldOrcid), Vector("hadoop.inputs.orcidSummaries[1]"))
+    // A snapshot_date= segment, anywhere in the glob, is refused: the snapshot comes from
+    // hadoop.snapshots only.
+    for (
+      g <- Vector(
+        "snapshot_date=2026-10-03/*.xml",
+        "samples/snapshot_date=2026-09-01/*.xml",
+        "dblp/snapshot_date=2026-10-03/*.xml",
+        "samples/snapshot_date=*/x.xml"
+      )
+    ) {
+      assertEquals(hadoopErrors(withDblp(g)), Vector("hadoop.inputs.dblp[0]"), g)
+      assert(messages(withDblp(g)).exists(_.contains("hadoop.snapshots")), g)
+    }
+    // Traversal, alternation, and malformed segments stay refused.
+    for (
+      g <- Vector(
+        "/abs/*.xml",
+        "s3://bucket/*.xml",
+        "file:x.xml",
+        "../x.xml",
+        "samples/../../orcid/*.xml",
+        "x..xml",
+        "./x.xml",
+        "samples//x.xml",
+        "samples/",
+        "{..,samples}/*.xml",
+        "samples/{a,b}.xml",
+        "a\\\\..\\\\b",
+        "samples\\\\x.xml",
+        "samples/ x.xml",
+        " *.xml",
+        "\\t*.xml",
+        ""
+      )
+    ) assertEquals(hadoopErrors(withDblp(g)), Vector("hadoop.inputs.dblp[0]"), g)
+    // Snapshot-relative globs, including subdirectories and names that merely contain a dataset
+    // ID or the word snapshot, are accepted.
+    for (
+      g <- Vector(
+        "*.xml",
+        "samples/*.xml",
+        "er-gold-v1/*.xml",
+        "dblp-2026-10-03.xml.gz",
+        "samples/dblp/*.xml",
+        "snapshot-*-works-sample.jsonl",
+        "dblpx/*.xml"
+      )
+    ) assertEquals(hadoop(withDblp(g)).inputs.dblp, Vector(g), g)
   }
 
   test("typed accessors reject wrong types") {

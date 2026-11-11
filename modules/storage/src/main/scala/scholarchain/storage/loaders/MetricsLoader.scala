@@ -21,7 +21,10 @@ import scholarchain.storage.dynamodb.{
   Item,
   KeyCondition,
   LogicalTable,
-  WriteOutcome
+  TableDesigns,
+  WriteCondition,
+  WriteOutcome,
+  WritePolicy
 }
 import scholarchain.storage.rows.{MetricsRow, RowSource, SparkExportRows}
 
@@ -113,6 +116,19 @@ final case class MetricsLoadReport(
 )
 
 /**
+ * A validated metrics load not yet written ([[MetricsLoader.prepare]]): the metric items to put,
+ * each with its row, and the rejects found before any DynamoDB call. Only the loader builds one.
+ */
+final case class MetricsLoadPlan private[loaders] (
+    graphRunId: String,
+    dataset: String,
+    rankingDepth: Int,
+    items: Vector[(MetricsRow, Item.Item)],
+    duplicatesCollapsed: Int,
+    rejects: Vector[RejectedRecord]
+)
+
+/**
  * One rank of a top-k ranking. `metricRecordId` is the `core` MetricRecordId of the cited metric
  * record (`ResearcherMetrics.metricRecordId`), the `referenceId` of METRIC_RECORD evidence.
  *
@@ -177,6 +193,31 @@ final class MetricsLoader(store: DynamoStore, retrier: Retrier) {
       rankingDepth: Int,
       maxRecords: Int
   ): Either[StorageError, MetricsLoadReport] =
+    prepare(graphRunId, rows, rankingDepth, maxRecords).flatMap(write)
+
+  /** The validation half of a load, bounded by `core` StorageRuntimeConfig (see [[prepare]]). */
+  def prepare(
+      graphRunId: String,
+      rows: RowSource,
+      runtime: StorageRuntimeConfig
+  ): Either[StorageError, MetricsLoadPlan] =
+    prepare(graphRunId, rows, runtime.metricsRankingDepth, runtime.loadMaxRecords)
+
+  /**
+   * Reads and validates the rows and builds every metric item, without any DynamoDB call. Rejected
+   * (in [[MetricsLoadPlan.rejects]]): undecodable rows and rows without valid provenance, rows of
+   * another graph run, every row of a conflicting duplicate, and metric items the table's write
+   * policy refuses as too large (OVERSIZE). A caller applies its reject bound to the plan before
+   * [[write]], so a load over the bound writes no metric item and no ranking item. Refused whole
+   * (Left): a malformed run ID or ranking depth, more than `maxRecords` rows, or a metric item that
+   * cannot be encoded.
+   */
+  def prepare(
+      graphRunId: String,
+      rows: RowSource,
+      rankingDepth: Int,
+      maxRecords: Int
+  ): Either[StorageError, MetricsLoadPlan] =
     if (!RunId.isValid(graphRunId)) Left(StorageError.Invalid("malformed graph run ID"))
     else if (rankingDepth < 1 || rankingDepth > MaxRankingDepth)
       Left(StorageError.Invalid(s"rankingDepth outside 1..$MaxRankingDepth"))
@@ -236,22 +277,73 @@ final class MetricsLoader(store: DynamoStore, retrier: Retrier) {
             Some(distinct.head)
           }
         }
-        writeAll(graphRunId, accepted, rankingDepth, rows.dataset, rejects).map {
-          case (mc, mu, rc, ru) =>
-            MetricsLoadReport(
-              mc,
-              mu,
-              rc,
-              ru,
-              collapsed,
-              rejects.result().sortBy(r => (r.recordKey, r.codes.mkString(",")))(Ordering.Tuple2(
-                IdOrdering,
-                IdOrdering
-              ))
-            )
+        // The table's write policy, checked here exactly as the store checks it before a put.
+        val design = TableDesigns.of(T)
+        val condition = WriteCondition.NotExists(design.keys.partitionKey)
+        val built = accepted.foldLeft[Either[StorageError, Vector[(MetricsRow, Item.Item)]]](
+          Right(Vector.empty)
+        ) { (acc, mr) =>
+          acc.flatMap { out =>
+            metricItem(graphRunId, mr).flatMap { item =>
+              WritePolicy.check(design, item, condition) match {
+                case Right(()) => Right(out :+ (mr -> item))
+                case Left(e @ StorageError.LimitExceeded(_)) =>
+                  rejects += oversize(rows.dataset, graphRunId, mr, e)
+                  Right(out)
+                case Left(e) => Left(e)
+              }
+            }
+          }
         }
+        built.map(items =>
+          MetricsLoadPlan(
+            graphRunId,
+            rows.dataset,
+            rankingDepth,
+            items,
+            collapsed,
+            MetricsLoader.sorted(rejects.result())
+          )
+        )
       }
     }
+
+  /**
+   * The write half of a load: puts the plan's metric items, then the rankings of the items this
+   * write stored, all put-if-absent with content comparison (a rerun finds every item unchanged).
+   * The report's rejects are the plan's plus the items the table refuses at write time (an existing
+   * item with other content: EXISTING_CONFLICT), which are left out of the rankings.
+   */
+  def write(plan: MetricsLoadPlan): Either[StorageError, MetricsLoadReport] = {
+    val rejects = Vector.newBuilder[RejectedRecord] ++= plan.rejects
+    writeAll(plan.graphRunId, plan.items, plan.rankingDepth, plan.dataset, rejects).map {
+      case (mc, mu, rc, ru) =>
+        MetricsLoadReport(
+          mc,
+          mu,
+          rc,
+          ru,
+          plan.duplicatesCollapsed,
+          MetricsLoader.sorted(rejects.result())
+        )
+    }
+  }
+
+  private def oversize(
+      dataset: String,
+      graphRunId: String,
+      mr: MetricsRow,
+      e: StorageError
+  ): RejectedRecord =
+    RejectedRecord.of(
+      Target,
+      dataset,
+      mr.metrics.researcherId,
+      Vector(RejectCode.Oversize),
+      e.message,
+      Some(graphRunId),
+      None
+    )
 
   def metricItem(graphRunId: String, mr: MetricsRow): Either[StorageError, Item.Item] = {
     val m = mr.metrics
@@ -312,16 +404,16 @@ final class MetricsLoader(store: DynamoStore, retrier: Retrier) {
 
   private def writeAll(
       graphRunId: String,
-      accepted: Vector[MetricsRow],
+      items: Vector[(MetricsRow, Item.Item)],
       depth: Int,
       dataset: String,
       rejects: scala.collection.mutable.Builder[RejectedRecord, Vector[RejectedRecord]]
   ): Either[StorageError, (Int, Int, Int, Int)] = {
     var mc, mu, rc, ru = 0
     var fatal: Option[StorageError] = None
-    val written = accepted.filter { mr =>
+    val written = items.filter { case (mr, item) =>
       fatal.isEmpty &&
-      (metricItem(graphRunId, mr).flatMap(ImmutableWrites.put(store, retrier, T, _)) match {
+      (ImmutableWrites.put(store, retrier, T, item) match {
         case Right(WriteOutcome.Created) => mc += 1; true
         case Right(WriteOutcome.Unchanged) => mu += 1; true
         case Left(e @ StorageError.Conflict(_)) =>
@@ -336,21 +428,13 @@ final class MetricsLoader(store: DynamoStore, retrier: Retrier) {
           )
           false
         case Left(e @ StorageError.LimitExceeded(_)) =>
-          rejects += RejectedRecord.of(
-            Target,
-            dataset,
-            mr.metrics.researcherId,
-            Vector(RejectCode.Oversize),
-            e.message,
-            Some(graphRunId),
-            None
-          )
+          rejects += oversize(dataset, graphRunId, mr, e)
           false
         case Left(e) => fatal = Some(e); false
       })
     }
     fatal.toLeft(()).flatMap { _ =>
-      val groups = written.map(_.metrics).groupBy(m =>
+      val groups = written.map(_._1.metrics).groupBy(m =>
         (TimeWindow(m.windowStartYear, m.windowEndYear), m.metricVersion)
       )
       val writes = for {
@@ -390,6 +474,10 @@ final class MetricsLoader(store: DynamoStore, retrier: Retrier) {
 }
 
 object MetricsLoader {
+
+  /** Rejects in report order: record key, then codes. */
+  private[loaders] def sorted(rs: Vector[RejectedRecord]): Vector[RejectedRecord] =
+    rs.sortBy(r => (r.recordKey, r.codes.mkString(",")))(Ordering.Tuple2(IdOrdering, IdOrdering))
 
   /** Metric item attributes: the record's completeness flags (checked against `metricsJson`). */
   val DegreeCompleteAttr = "degreeMeasuresComplete"

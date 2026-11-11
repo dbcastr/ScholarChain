@@ -5,7 +5,7 @@ import scholarchain.core.model.SourceType
 import scholarchain.hadoop.TestSupport
 
 class LocalConfigSuite extends munit.FunSuite {
-  private val in = TestSupport.samples
+  private val in = TestSupport.localRawZone
   private val out = TestSupport.tempDir("cfg-out")
 
   private def load(edit: String => String, env: Map[String, String] = TestSupport.env(in, out)) =

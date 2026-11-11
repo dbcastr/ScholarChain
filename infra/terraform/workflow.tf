@@ -1,0 +1,877 @@
+# Workflow and messaging: SQS queues with dead-letter queues, the bounded-pipeline state machine,
+# and EventBridge failure rules.
+
+# ---------------------------------------------------------------------------------------------
+# SQS. Standard queues (the adapters send no MessageGroupId: modules/storage/.../aws/
+# SqsMessageQueue.scala). Redrive counts and visibility timeouts are the example configuration's
+# embeddingQueue and servicesRuntime.query values; the deployment configuration must agree, because
+# core validates visibilityTimeoutSeconds against the worst-case processing time.
+# Dead-letter queues keep messages 14 days; each accepts redrive only from its own source queue.
+# The query worker drains the job DLQ (modules/services/.../worker/QueryWorker.scala), so the job
+# DLQ is consumed at runtime; the embedding DLQ is inspected by operators.
+# ---------------------------------------------------------------------------------------------
+locals {
+  queues = {
+    embedding = {
+      visibility = var.embedding_queue_visibility_seconds
+      max_recv   = var.embedding_queue_max_receive_count
+    }
+    query-job = {
+      visibility = var.query_job_queue_visibility_seconds
+      max_recv   = var.query_job_queue_max_receive_count
+    }
+  }
+}
+
+resource "aws_sqs_queue" "embedding_dlq" {
+  name                              = "${local.prefix}-embedding-dlq"
+  message_retention_seconds         = 1209600
+  visibility_timeout_seconds        = var.embedding_queue_visibility_seconds
+  receive_wait_time_seconds         = var.queue_receive_wait_seconds
+  kms_master_key_id                 = aws_kms_key.data.arn
+  kms_data_key_reuse_period_seconds = 300
+}
+
+resource "aws_sqs_queue" "embedding" {
+  name                              = "${local.prefix}-embedding"
+  message_retention_seconds         = 345600
+  visibility_timeout_seconds        = var.embedding_queue_visibility_seconds
+  receive_wait_time_seconds         = var.queue_receive_wait_seconds
+  kms_master_key_id                 = aws_kms_key.data.arn
+  kms_data_key_reuse_period_seconds = 300
+
+  redrive_policy = jsonencode({
+    deadLetterTargetArn = aws_sqs_queue.embedding_dlq.arn
+    maxReceiveCount     = var.embedding_queue_max_receive_count
+  })
+}
+
+resource "aws_sqs_queue" "query_job_dlq" {
+  name                              = "${local.prefix}-query-job-dlq"
+  message_retention_seconds         = 1209600
+  visibility_timeout_seconds        = var.query_job_queue_visibility_seconds
+  receive_wait_time_seconds         = var.queue_receive_wait_seconds
+  kms_master_key_id                 = aws_kms_key.data.arn
+  kms_data_key_reuse_period_seconds = 300
+}
+
+resource "aws_sqs_queue" "query_job" {
+  name                              = "${local.prefix}-query-job"
+  message_retention_seconds         = 345600
+  visibility_timeout_seconds        = var.query_job_queue_visibility_seconds
+  receive_wait_time_seconds         = var.queue_receive_wait_seconds
+  kms_master_key_id                 = aws_kms_key.data.arn
+  kms_data_key_reuse_period_seconds = 300
+
+  redrive_policy = jsonencode({
+    deadLetterTargetArn = aws_sqs_queue.query_job_dlq.arn
+    maxReceiveCount     = var.query_job_queue_max_receive_count
+  })
+}
+
+resource "aws_sqs_queue_redrive_allow_policy" "embedding_dlq" {
+  queue_url = aws_sqs_queue.embedding_dlq.id
+  redrive_allow_policy = jsonencode({
+    redrivePermission = "byQueue"
+    sourceQueueArns   = [aws_sqs_queue.embedding.arn]
+  })
+}
+
+resource "aws_sqs_queue_redrive_allow_policy" "query_job_dlq" {
+  queue_url = aws_sqs_queue.query_job_dlq.id
+  redrive_allow_policy = jsonencode({
+    redrivePermission = "byQueue"
+    sourceQueueArns   = [aws_sqs_queue.query_job.arn]
+  })
+}
+
+locals {
+  all_queues = {
+    embedding     = aws_sqs_queue.embedding
+    embedding-dlq = aws_sqs_queue.embedding_dlq
+    query-job     = aws_sqs_queue.query_job
+    query-job-dlq = aws_sqs_queue.query_job_dlq
+  }
+}
+
+data "aws_iam_policy_document" "queue_tls_only" {
+  for_each = local.all_queues
+
+  statement {
+    sid       = "DenyInsecureTransport"
+    effect    = "Deny"
+    actions   = ["sqs:*"]
+    resources = [each.value.arn]
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+
+  statement {
+    sid       = "DenyOtherAccounts"
+    effect    = "Deny"
+    actions   = ["sqs:*"]
+    resources = [each.value.arn]
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+    condition {
+      test     = "StringNotEquals"
+      variable = "aws:PrincipalAccount"
+      values   = [local.account_id]
+    }
+  }
+}
+
+resource "aws_sqs_queue_policy" "tls_only" {
+  for_each = local.all_queues
+
+  queue_url = each.value.id
+  policy    = data.aws_iam_policy_document.queue_tls_only[each.key].json
+}
+
+# ---------------------------------------------------------------------------------------------
+# Bounded pipeline (STANDARD state machine):
+#
+#   ValidateRunInput                                                        (neptuneLoad flag)
+#   -> CreateCluster -> HadoopStage -> EntityResolutionStage -> SparkStage  (transient EMR cluster)
+#   -> TerminateCluster                                                     (EMR billing ends here)
+#   -> ReadEntityResolutionRecord -> ReadSparkRecord -> CheckStageRecords   (run IDs and run dirs)
+#   -> MetricsLoad -> NameIndexLoad -> EmbedEnqueue
+#   -> EmbedWork (rerun while it exits 9, at most embed_work_max_iterations)
+#   [-> NeptuneLoadOptedIn -> NeptuneLoad, only when enable_neptune; NeptuneLoad runs only when
+#       the execution input's neptuneLoad is true, else the run goes to PipelineSucceeded]
+#   -> PipelineSucceeded
+#
+# Neptune last (review-report-05 F1): one Neptune cluster holds exactly one graph run for ever
+# (storage NeptuneLoader's put-if-absent lock, ArtifactRegistry item (neptune-graph/<cluster>,
+# CURRENT); any other graph run is CONFLICT, exit 8). The load is an explicit per-run opt-in
+# (approval record `neptune_load: true|false`, passed as neptuneLoad), refused by
+# scripts/run-bounded-pipeline.sh when the cluster already holds a graph run, and it runs after
+# metrics, the name index and embeddings, so a CONFLICT or any other NeptuneLoad failure still
+# fails the execution but never skips those stages. ValidateRunInput refuses, before any EMR
+# spend, an input whose neptuneLoad is not a boolean, or is true when enable_neptune is false.
+#
+# Exit codes: every ECS RunTask .sync state checks, on success too, that the task's only
+# (essential) container exited 0 (Containers[0].ExitCode; both key casings are accepted because
+# the casing of the .sync output is not documented: Phase 14 first-run check). embed-work exit 9
+# goes to the rerun loop; any other code goes to LoadStageFailed; a task description without a
+# numeric exit code goes to TaskExitCodeMissing. The States.TaskFailed Catch path is kept.
+#
+# EMR stages: EMR steps running infra/emr/steps/scholarchain-stage.sh. Each step has a timeout
+# (emr_stage_timeout_minutes); any caught failure terminates the cluster. An execution that hits
+# its overall TimeoutSeconds before termination leaves it to the cluster's idle auto-termination
+# (var.emr_idle_timeout_seconds), which cleanup.sh also reports; the toggle guards keep the
+# overall timeout above the sum of the stage bounds, so the stage timeouts fire first.
+#
+# Loader and embedding stages (decision D5): ECS RunTask .sync of the pipeline task definitions
+# (compute.tf) on Fargate in the private app subnets with the loader security group, after the
+# cluster is terminated, so they add no EMR cost. The run IDs and canonical run directories come
+# from the EMR stage records the step script writes to
+# s3://<reports>/reports/pipeline/<execution>/<stage>.json (schema pipeline-stage-record-v2),
+# read with aws-sdk:s3:getObject and checked before any loader runs. Each task gets its
+# in-container wall-clock bound as the first command word (compute.tf), and the state's
+# TimeoutSeconds is that bound plus ecs_start_margin_seconds for provisioning and image pull.
+# A non-zero exit fails the execution (LoadStageFailed), except embed-work's exit 9 ("stopped at a
+# bound or messages still in flight; rerun to continue"), which is rerun after
+# embed_work_retry_wait_seconds until embed_work_max_iterations sessions ran
+# (then EmbeddingIncomplete). The wait is at least the embedding queue's visibility timeout
+# (toggle guard in locals.tf), so messages a session left in flight are visible again when the
+# next session starts.
+#
+# Execution input (built by scripts/run-bounded-pipeline.sh):
+#   { "codeVersion": "<40-hex Git SHA of the job jars>", "attempt": "1", "adjudicator": "none",
+#     "neptuneLoad": true|false }
+# The configuration is not an input: the bootstrap action installs the Terraform-managed object
+# config/<env>/<sha256>/scholarchain-config.yaml named literally below (config.tf).
+# ---------------------------------------------------------------------------------------------
+locals {
+  emr_ebs = {
+    EbsBlockDeviceConfigs = [{
+      VolumeSpecification = { VolumeType = "gp3", SizeInGB = var.emr_ebs_size_gb }
+      VolumesPerInstance  = 1
+    }]
+    EbsOptimized = true
+  }
+
+  emr_instance_groups = concat(
+    [
+      { Name = "primary", InstanceRole = "MASTER", Market = "ON_DEMAND", InstanceType = var.emr_instance_type, InstanceCount = 1, EbsConfiguration = local.emr_ebs },
+      { Name = "core", InstanceRole = "CORE", Market = "ON_DEMAND", InstanceType = var.emr_instance_type, InstanceCount = var.emr_core_count, EbsConfiguration = local.emr_ebs },
+    ],
+    var.emr_allow_spot_task_capacity ? [
+      { Name = "task-spot", InstanceRole = "TASK", Market = "SPOT", InstanceType = var.emr_instance_type, InstanceCount = 0, EbsConfiguration = local.emr_ebs },
+    ] : []
+  )
+
+  emr_compute_limits = merge(
+    {
+      UnitType             = "Instances"
+      MinimumCapacityUnits = var.emr_core_count
+      MaximumCapacityUnits = var.emr_max_capacity_instances
+    },
+    var.emr_allow_spot_task_capacity ? {
+      MaximumCoreCapacityUnits     = var.emr_core_count
+      MaximumOnDemandCapacityUnits = var.emr_core_count
+      } : {
+      MaximumOnDemandCapacityUnits = var.emr_max_capacity_instances
+    }
+  )
+
+  emr_configurations = [
+    {
+      Classification = "spark-defaults"
+      Properties = {
+        "spark.dynamicAllocation.enabled"      = "true"
+        "spark.dynamicAllocation.maxExecutors" = tostring(var.emr_max_capacity_instances * 2)
+      }
+    },
+  ]
+
+  emr_tags = [for k, v in local.required_tags : { Key = k, Value = v }]
+
+  stage_script = "/opt/scholarchain/bin/scholarchain-stage.sh"
+
+  # ---- Bounds ---------------------------------------------------------------------------------
+  emr_stage_timeout_seconds = var.emr_stage_timeout_minutes * 60
+  ecs_start_margin_seconds  = 300
+  record_read_timeout       = 60
+  # In-container wall-clock bound per stage (seconds), from the entry-point interface tables.
+  task_bound = {
+    metrics    = var.loader_task_timeout_seconds
+    name_index = var.loader_task_timeout_seconds
+    neptune    = var.neptune_load_max_wait_seconds + 900
+    enqueue    = var.embed_enqueue_timeout_seconds
+    work       = var.embed_work_max_duration_seconds + var.embedding_queue_visibility_seconds + 60
+  }
+  # Longest an execution can take when every stage runs to its own bound: 1800 s each for cluster
+  # creation and termination (neither has a state timeout; termination must keep trying), the
+  # three EMR steps, two record reads with retries, the loader stages, and every embed-work
+  # session plus the waits between them, and the RunTask start-failure retry waits of every ECS
+  # launch (ecs_retry below: 60 + 120 s each when a task could not start). The toggle guards
+  # require pipeline_timeout_minutes to cover it.
+  ecs_start_retry_wait_seconds = sum([
+    for i in range(local.ecs_retry[0].MaxAttempts) :
+    local.ecs_retry[0].IntervalSeconds * pow(local.ecs_retry[0].BackoffRate, i)
+  ])
+  # ECS launches: metrics-load, name-index-load, embed-enqueue, neptune-load (only with
+  # enable_neptune), and every embed-work session.
+  ecs_launches_worst_case = 3 + (var.enable_neptune ? 1 : 0) + var.embed_work_max_iterations
+  pipeline_worst_case_seconds = (
+    1800 + 3 * local.emr_stage_timeout_seconds + 1800 +
+    2 * (3 * local.record_read_timeout + 30) +
+    (local.task_bound.metrics + local.ecs_start_margin_seconds) +
+    (local.task_bound.name_index + local.ecs_start_margin_seconds) +
+    (var.enable_neptune ? local.task_bound.neptune + local.ecs_start_margin_seconds : 0) +
+    (local.task_bound.enqueue + local.ecs_start_margin_seconds) +
+    var.embed_work_max_iterations * (local.task_bound.work + local.ecs_start_margin_seconds) +
+    (var.embed_work_max_iterations - 1) * var.embed_work_retry_wait_seconds +
+    local.ecs_launches_worst_case * local.ecs_start_retry_wait_seconds
+  )
+
+  # ---- ECS RunTask ----------------------------------------------------------------------------
+  ecs_run_common = {
+    Cluster              = aws_ecs_cluster.main.arn
+    LaunchType           = "FARGATE"
+    PlatformVersion      = "LATEST"
+    PropagateTags        = "TASK_DEFINITION"
+    EnableExecuteCommand = false
+    NetworkConfiguration = {
+      AwsvpcConfiguration = {
+        Subnets        = aws_subnet.app[*].id
+        SecurityGroups = [aws_security_group.loader_tasks.id]
+        AssignPublicIp = "DISABLED"
+      }
+    }
+  }
+  # RunTask returned Failures (for example no capacity): the task never started, so a retry is
+  # safe. Every command is idempotent anyway (put-if-absent writes, ledger claims).
+  ecs_retry   = [{ ErrorEquals = ["AmazonECS.Unknown"], IntervalSeconds = 60, MaxAttempts = 2, BackoffRate = 2 }]
+  ecs_catch   = [{ ErrorEquals = ["States.ALL"], ResultPath = "$.error", Next = "LoadStageFailed" }]
+  java_prefix = "'java', '-cp', '${local.services_image_jar}'"
+
+  spark_run_id  = "$.records.spark.parsed.runId"
+  spark_run_dir = "$.records.spark.parsed.runDirectory"
+  er_run_id     = "$.records.entityResolution.parsed.runId"
+  er_run_dir    = "$.records.entityResolution.parsed.runDirectory"
+
+  storage_loader = "'scholarchain.storage.cli.StorageLoaderMain'"
+  rag_embedding  = "'scholarchain.rag.cli.RagEmbeddingMain'"
+
+  cmd_metrics = join(", ", [
+    "'${local.task_bound.metrics}'", local.java_prefix, local.storage_loader, "'metrics-load'",
+    "'--graph-run-id'", local.spark_run_id, "'--graph-run-dir'", local.spark_run_dir,
+    "'--max-rejects'", "'${var.loader_max_rejects}'",
+  ])
+  cmd_name_index = join(", ", [
+    "'${local.task_bound.name_index}'", local.java_prefix, local.storage_loader, "'name-index-load'",
+    "'--er-run-id'", local.er_run_id, "'--er-run-dir'", local.er_run_dir,
+    "'--graph-run-id'", local.spark_run_id, "'--graph-run-dir'", local.spark_run_dir,
+    "'--max-ids-per-list'", "'${var.name_index_max_ids_per_list}'", "'--max-rejects'", "'${var.loader_max_rejects}'",
+  ])
+  cmd_neptune = join(", ", [
+    "'${local.task_bound.neptune}'", local.java_prefix, local.storage_loader, "'neptune-load'",
+    "'--graph-run-id'", local.spark_run_id, "'--graph-run-dir'", local.spark_run_dir,
+    "'--max-rejects'", "'${var.loader_max_rejects}'",
+    "'--max-wait-seconds'", "'${var.neptune_load_max_wait_seconds}'",
+    "'--poll-interval-seconds'", "'${var.neptune_load_poll_interval_seconds}'",
+  ])
+  # --code-version is the services image tag: the code that runs in the task (var.image_tag, the
+  # same value the task definition's image names).
+  cmd_enqueue = join(", ", [
+    "'${local.task_bound.enqueue}'", local.java_prefix, local.rag_embedding, "'embed-enqueue'",
+    "'--graph-run-id'", local.spark_run_id, "'--graph-run-dir'", local.spark_run_dir,
+    "'--code-version'", "'${var.image_tag}'", "'--attempt'", "$.attempt",
+    "'--max-units'", "'${var.embedding_max_units}'",
+    "'--max-estimated-tokens'", "'${var.embedding_max_estimated_tokens}'",
+    "'--max-rejects'", "'${var.loader_max_rejects}'",
+  ])
+  cmd_work = join(", ", [
+    "'${local.task_bound.work}'", local.java_prefix, local.rag_embedding, "'embed-work'",
+    "'--max-messages'", "'${var.embed_work_max_messages}'",
+    "'--max-duration-seconds'", "'${var.embed_work_max_duration_seconds}'",
+    "'--max-input-tokens'", "'${var.embed_work_max_input_tokens}'",
+    "'--max-dead-letters'", "'${var.embed_work_max_dead_letters}'",
+  ])
+
+  # Stage order (review-report-05 F1): MetricsLoad -> NameIndexLoad -> EmbedEnqueue -> EmbedWork
+  # loop [-> NeptuneLoadOptedIn -> NeptuneLoad] -> PipelineSucceeded. Each ECS state is followed
+  # by its exit-code check "<state>Exit" (below), which goes to `next` only on exit 0.
+  after_embed_work = var.enable_neptune ? "NeptuneLoadOptedIn" : "PipelineSucceeded"
+
+  run_task = {
+    MetricsLoad   = { task = "storage-loader", cmd = local.cmd_metrics, bound = local.task_bound.metrics, next = "NameIndexLoad" }
+    NameIndexLoad = { task = "storage-loader", cmd = local.cmd_name_index, bound = local.task_bound.name_index, next = "EmbedEnqueue" }
+    EmbedEnqueue  = { task = "embed-enqueue", cmd = local.cmd_enqueue, bound = local.task_bound.enqueue, next = "EmbedWorkInit" }
+    NeptuneLoad   = { task = "storage-loader", cmd = local.cmd_neptune, bound = local.task_bound.neptune, next = "PipelineSucceeded" }
+  }
+  run_task_enabled = { for name, s in local.run_task : name => s if name != "NeptuneLoad" || var.enable_neptune }
+
+  # The .sync result (the ECS task description) is kept at $.lastTask, overwritten by each ECS
+  # state, so the execution payload stays bounded (one task description, a few KB).
+  loader_states = {
+    for name, s in local.run_task_enabled : name => {
+      Type           = "Task"
+      Resource       = "arn:${local.partition}:states:::ecs:runTask.sync"
+      TimeoutSeconds = s.bound + local.ecs_start_margin_seconds
+      Parameters = merge(local.ecs_run_common, {
+        TaskDefinition = aws_ecs_task_definition.pipeline[s.task].arn
+        Overrides = {
+          ContainerOverrides = [{ Name = s.task, "Command.$" = "States.Array(${s.cmd})" }]
+        }
+      })
+      ResultPath = "$.lastTask"
+      Retry      = local.ecs_retry
+      Catch      = local.ecs_catch
+      Next       = "${name}Exit"
+    }
+  }
+
+  # Exit-code rules. The pipeline task definitions have exactly one container, which is essential
+  # (compute.tf), so Containers[0] is the essential container. The ECS DescribeTasks Container
+  # shape has `exitCode` (https://docs.aws.amazon.com/AmazonECS/latest/APIReference/
+  # API_Container.html); Step Functions returns the task description as the .sync result
+  # (https://docs.aws.amazon.com/step-functions/latest/dg/connect-ecs.html,
+  # https://docs.aws.amazon.com/step-functions/latest/apireference/API_TaskSucceededEventDetails.html:
+  # "the full JSON response from a resource"), but neither page documents the key casing, so both
+  # Containers[0].ExitCode and containers[0].exitCode are accepted (Phase 14 first-run check).
+  # Each rule guards with IsPresent and IsNumeric before NumericEquals (the "And with IsPresent"
+  # pattern of https://docs.aws.amazon.com/step-functions/latest/dg/state-choice.html), so an
+  # absent or non-numeric code never matches.
+  #   task  : the success output at $.lastTask;
+  #   cause : embed-work's States.TaskFailed cause, parsed to $.embedExit.task.
+  exit_code_paths = ["Containers[0].ExitCode", "containers[0].exitCode"]
+  exit_rules = {
+    for root_key, root in { task = "$.lastTask", cause = "$.embedExit.task" } : root_key => {
+      code0 = { Or = [for p in local.exit_code_paths : { And = [
+        { Variable = "${root}.${p}", IsPresent = true },
+        { Variable = "${root}.${p}", IsNumeric = true },
+        { Variable = "${root}.${p}", NumericEquals = 0 },
+      ] }] }
+      code9 = { Or = [for p in local.exit_code_paths : { And = [
+        { Variable = "${root}.${p}", IsPresent = true },
+        { Variable = "${root}.${p}", IsNumeric = true },
+        { Variable = "${root}.${p}", NumericEquals = 9 },
+      ] }] }
+      present = { Or = [for p in local.exit_code_paths : { And = [
+        { Variable = "${root}.${p}", IsPresent = true },
+        { Variable = "${root}.${p}", IsNumeric = true },
+      ] }] }
+    }
+  }
+
+  # "<state>Exit" for every loader state: exit 0 -> next stage; another numeric code ->
+  # LoadStageFailed; no numeric exit code -> TaskExitCodeMissing.
+  loader_exit_states = {
+    for name, s in local.run_task_enabled : "${name}Exit" => {
+      Type = "Choice"
+      Choices = [
+        merge(local.exit_rules.task.code0, { Next = s.next }),
+        merge(local.exit_rules.task.present, { Next = "LoadStageFailed" }),
+      ]
+      Default = "TaskExitCodeMissing"
+    }
+  }
+
+  # Neptune opt-in (only when enable_neptune): ValidateRunInput already refused a non-boolean, so
+  # the Default is unreachable and fails closed.
+  neptune_opt_in_states = var.enable_neptune ? {
+    NeptuneLoadOptedIn = {
+      Type = "Choice"
+      Choices = [
+        { Variable = "$.neptuneLoad", BooleanEquals = true, Next = "NeptuneLoad" },
+        { Variable = "$.neptuneLoad", BooleanEquals = false, Next = "PipelineSucceeded" },
+      ]
+      Default = "RunInputInvalid"
+    }
+  } : {}
+
+  # neptuneLoad must be a boolean; with enable_neptune = false it must be false.
+  run_input_rule = {
+    And = concat(
+      [{ Variable = "$.neptuneLoad", IsPresent = true }, { Variable = "$.neptuneLoad", IsBoolean = true }],
+      var.enable_neptune ? [] : [{ Variable = "$.neptuneLoad", BooleanEquals = false }]
+    )
+  }
+
+  record_reader = {
+    ReadEntityResolutionRecord = { stage = "entity-resolution", path = "$.records.entityResolution", next = "ReadSparkRecord" }
+    ReadSparkRecord            = { stage = "spark", path = "$.records.spark", next = "CheckStageRecords" }
+  }
+
+  record_states = {
+    for name, r in local.record_reader : name => {
+      Type           = "Task"
+      Resource       = "arn:${local.partition}:states:::aws-sdk:s3:getObject"
+      TimeoutSeconds = local.record_read_timeout
+      Parameters = {
+        Bucket  = aws_s3_bucket.data["reports"].bucket
+        "Key.$" = "States.Format('reports/pipeline/{}/${r.stage}.json', $$.Execution.Name)"
+      }
+      ResultSelector = { "parsed.$" = "States.StringToJson($.Body)" }
+      ResultPath     = r.path
+      Retry          = [{ ErrorEquals = ["States.ALL"], IntervalSeconds = 10, MaxAttempts = 2, BackoffRate = 2 }]
+      Catch          = [{ ErrorEquals = ["States.ALL"], ResultPath = "$.error", Next = "StageRecordsInvalid" }]
+      Next           = r.next
+    }
+  }
+
+  emr_states = {
+    CreateCluster = {
+      Type     = "Task"
+      Resource = "arn:${local.partition}:states:::elasticmapreduce:createCluster.sync"
+      Parameters = {
+        "Name.$"              = "States.Format('${local.prefix}-pipeline-{}', $$.Execution.Name)"
+        ReleaseLabel          = var.emr_release_label
+        Applications          = [{ Name = "Hadoop" }, { Name = "Spark" }]
+        ServiceRole           = aws_iam_role.emr_service.arn
+        JobFlowRole           = aws_iam_instance_profile.emr_ec2.name
+        LogUri                = "s3://${aws_s3_bucket.data["logs"].bucket}/logs/emr/"
+        LogEncryptionKmsKeyId = aws_kms_key.data.arn
+        SecurityConfiguration = aws_emr_security_configuration.this.name
+        VisibleToAllUsers     = true
+        StepConcurrencyLevel  = 1
+        AutoTerminationPolicy = { IdleTimeout = var.emr_idle_timeout_seconds }
+        ManagedScalingPolicy  = { ComputeLimits = local.emr_compute_limits }
+        Configurations        = local.emr_configurations
+        Tags                  = local.emr_tags
+        Instances = {
+          Ec2SubnetId                   = aws_subnet.app[0].id
+          EmrManagedMasterSecurityGroup = aws_security_group.emr_primary.id
+          EmrManagedSlaveSecurityGroup  = aws_security_group.emr_core.id
+          ServiceAccessSecurityGroup    = aws_security_group.emr_service_access.id
+          KeepJobFlowAliveWhenNoSteps   = true
+          TerminationProtected          = false
+          InstanceGroups                = local.emr_instance_groups
+        }
+        BootstrapActions = [{
+          Name = "install-scholarchain"
+          ScriptBootstrapAction = {
+            Path     = "s3://${aws_s3_bucket.data["artifacts"].bucket}/${aws_s3_object.emr_bootstrap.key}"
+            "Args.$" = "States.Array('${aws_s3_bucket.data["artifacts"].bucket}', $.codeVersion, '${aws_s3_object.pipeline_config.key}', '${aws_s3_object.pipeline_env.key}')"
+          }
+        }]
+      }
+      ResultSelector = { "ClusterId.$" = "$.ClusterId" }
+      ResultPath     = "$.cluster"
+      Catch          = [{ ErrorEquals = ["States.ALL"], ResultPath = "$.error", Next = "PipelineFailed" }]
+      Next           = "HadoopStage"
+    }
+    HadoopStage = {
+      Type           = "Task"
+      Resource       = "arn:${local.partition}:states:::elasticmapreduce:addStep.sync"
+      TimeoutSeconds = local.emr_stage_timeout_seconds
+      Parameters = {
+        "ClusterId.$" = "$.cluster.ClusterId"
+        Step = {
+          Name            = "hadoop-normalize"
+          ActionOnFailure = "CONTINUE"
+          HadoopJarStep = {
+            Jar      = "command-runner.jar"
+            "Args.$" = "States.Array('bash', '${local.stage_script}', 'hadoop', '--code-version', $.codeVersion, '--attempt', $.attempt, '--execution', $$.Execution.Name)"
+          }
+        }
+      }
+      ResultPath = "$.stages.hadoop"
+      Catch      = [{ ErrorEquals = ["States.ALL"], ResultPath = "$.error", Next = "TerminateAfterFailure" }]
+      Next       = "EntityResolutionStage"
+    }
+    EntityResolutionStage = {
+      Type           = "Task"
+      Resource       = "arn:${local.partition}:states:::elasticmapreduce:addStep.sync"
+      TimeoutSeconds = local.emr_stage_timeout_seconds
+      Parameters = {
+        "ClusterId.$" = "$.cluster.ClusterId"
+        Step = {
+          Name            = "entity-resolution"
+          ActionOnFailure = "CONTINUE"
+          HadoopJarStep = {
+            Jar      = "command-runner.jar"
+            "Args.$" = "States.Array('bash', '${local.stage_script}', 'entity-resolution', '--code-version', $.codeVersion, '--attempt', $.attempt, '--execution', $$.Execution.Name, '--adjudicator', $.adjudicator)"
+          }
+        }
+      }
+      ResultPath = "$.stages.entityResolution"
+      Catch      = [{ ErrorEquals = ["States.ALL"], ResultPath = "$.error", Next = "TerminateAfterFailure" }]
+      Next       = "SparkStage"
+    }
+    SparkStage = {
+      Type           = "Task"
+      Resource       = "arn:${local.partition}:states:::elasticmapreduce:addStep.sync"
+      TimeoutSeconds = local.emr_stage_timeout_seconds
+      Parameters = {
+        "ClusterId.$" = "$.cluster.ClusterId"
+        Step = {
+          Name            = "spark-graph-analytics"
+          ActionOnFailure = "CONTINUE"
+          HadoopJarStep = {
+            Jar      = "command-runner.jar"
+            "Args.$" = "States.Array('bash', '${local.stage_script}', 'spark', '--code-version', $.codeVersion, '--attempt', $.attempt, '--execution', $$.Execution.Name)"
+          }
+        }
+      }
+      ResultPath = "$.stages.spark"
+      Catch      = [{ ErrorEquals = ["States.ALL"], ResultPath = "$.error", Next = "TerminateAfterFailure" }]
+      Next       = "TerminateCluster"
+    }
+    TerminateCluster = {
+      Type       = "Task"
+      Resource   = "arn:${local.partition}:states:::elasticmapreduce:terminateCluster.sync"
+      Parameters = { "ClusterId.$" = "$.cluster.ClusterId" }
+      ResultPath = "$.terminated"
+      Retry      = [{ ErrorEquals = ["States.ALL"], IntervalSeconds = 30, MaxAttempts = 3, BackoffRate = 2 }]
+      Catch      = [{ ErrorEquals = ["States.ALL"], ResultPath = "$.error", Next = "PipelineFailed" }]
+      Next       = "ReadEntityResolutionRecord"
+    }
+    TerminateAfterFailure = {
+      Type       = "Task"
+      Resource   = "arn:${local.partition}:states:::elasticmapreduce:terminateCluster.sync"
+      Parameters = { "ClusterId.$" = "$.cluster.ClusterId" }
+      ResultPath = "$.terminated"
+      Retry      = [{ ErrorEquals = ["States.ALL"], IntervalSeconds = 30, MaxAttempts = 3, BackoffRate = 2 }]
+      Next       = "PipelineFailed"
+    }
+  }
+
+  check_and_embed_states = {
+    ValidateRunInput = {
+      Type    = "Choice"
+      Choices = [merge(local.run_input_rule, { Next = "CreateCluster" })]
+      Default = "RunInputInvalid"
+    }
+    CheckStageRecords = {
+      Type = "Choice"
+      Choices = [{
+        And = [
+          { Variable = "${local.er_run_id}", IsPresent = true },
+          { Variable = "${local.er_run_dir}", IsPresent = true },
+          { Variable = "${local.spark_run_id}", IsPresent = true },
+          { Variable = "${local.spark_run_dir}", IsPresent = true },
+          { Variable = "$.records.entityResolution.parsed.schemaVersion", StringEquals = "pipeline-stage-record-v2" },
+          { Variable = "$.records.entityResolution.parsed.status", StringEquals = "SUCCEEDED" },
+          { Variable = local.er_run_id, StringMatches = "run-*" },
+          { Variable = local.er_run_dir, StringMatches = "s3://${aws_s3_bucket.data["curated"].bucket}/curated/entity-resolution/run=*/" },
+          { Variable = "$.records.spark.parsed.schemaVersion", StringEquals = "pipeline-stage-record-v2" },
+          { Variable = "$.records.spark.parsed.status", StringEquals = "SUCCEEDED" },
+          { Variable = local.spark_run_id, StringMatches = "run-*" },
+          { Variable = local.spark_run_dir, StringMatches = "s3://${aws_s3_bucket.data["graph"].bucket}/graph/spark-graph-analytics/run=*/" },
+        ]
+        Next = "MetricsLoad"
+      }]
+      Default = "StageRecordsInvalid"
+    }
+    EmbedWorkInit = {
+      Type       = "Pass"
+      Result     = { iteration = 1 }
+      ResultPath = "$.embedLoop"
+      Next       = "EmbedWork"
+    }
+    EmbedWork = {
+      Type           = "Task"
+      Resource       = "arn:${local.partition}:states:::ecs:runTask.sync"
+      TimeoutSeconds = local.task_bound.work + local.ecs_start_margin_seconds
+      Parameters = merge(local.ecs_run_common, {
+        TaskDefinition = aws_ecs_task_definition.pipeline["embed-work"].arn
+        Overrides = {
+          ContainerOverrides = [{ Name = "embed-work", "Command.$" = "States.Array(${local.cmd_work})" }]
+        }
+      })
+      ResultPath = "$.lastTask"
+      Retry      = local.ecs_retry
+      Catch = [
+        { ErrorEquals = ["States.TaskFailed"], ResultPath = "$.embedError", Next = "EmbedWorkExitCode" },
+        { ErrorEquals = ["States.ALL"], ResultPath = "$.error", Next = "LoadStageFailed" },
+      ]
+      Next = "EmbedWorkExit"
+    }
+    # Success output: 0 -> drained, continue; 9 -> rerun loop; other -> failed; none -> missing.
+    EmbedWorkExit = {
+      Type = "Choice"
+      Choices = [
+        merge(local.exit_rules.task.code0, { Next = local.after_embed_work }),
+        merge(local.exit_rules.task.code9, { Next = "EmbedWorkSessionsLeft" }),
+        merge(local.exit_rules.task.present, { Next = "LoadStageFailed" }),
+      ]
+      Default = "TaskExitCodeMissing"
+    }
+    # States.TaskFailed path (kept): the cause is the stopped task's description as JSON.
+    EmbedWorkExitCode = {
+      Type       = "Pass"
+      Parameters = { "task.$" = "States.StringToJson($.embedError.Cause)" }
+      ResultPath = "$.embedExit"
+      Next       = "EmbedWorkExited9"
+    }
+    EmbedWorkExited9 = {
+      Type    = "Choice"
+      Choices = [merge(local.exit_rules.cause.code9, { Next = "EmbedWorkSessionsLeft" })]
+      Default = "LoadStageFailed"
+    }
+    EmbedWorkSessionsLeft = {
+      Type    = "Choice"
+      Choices = [{ Variable = "$.embedLoop.iteration", NumericLessThan = var.embed_work_max_iterations, Next = "EmbedWorkWait" }]
+      Default = "EmbeddingIncomplete"
+    }
+    EmbedWorkWait = {
+      Type    = "Wait"
+      Seconds = var.embed_work_retry_wait_seconds
+      Next    = "EmbedWorkNextSession"
+    }
+    EmbedWorkNextSession = {
+      Type       = "Pass"
+      Parameters = { "iteration.$" = "States.MathAdd($.embedLoop.iteration, 1)" }
+      ResultPath = "$.embedLoop"
+      Next       = "EmbedWork"
+    }
+    PipelineSucceeded = { Type = "Succeed" }
+    PipelineFailed = {
+      Type  = "Fail"
+      Error = "ScholarChain.PipelineFailed"
+      Cause = "An EMR stage failed; the cluster was terminated. See the EMR step logs under the logs bucket and the execution history."
+    }
+    StageRecordsInvalid = {
+      Type  = "Fail"
+      Error = "ScholarChain.StageRecordsInvalid"
+      Cause = "The entity-resolution or Spark stage record under reports/pipeline/<execution>/ is missing, unreadable or not a SUCCEEDED pipeline-stage-record-v2 with a canonical run directory. No loader ran; the EMR cluster was terminated."
+    }
+    LoadStageFailed = {
+      Type  = "Fail"
+      Error = "ScholarChain.LoadStageFailed"
+      Cause = "A loader or embedding task failed (non-zero exit, timeout or start failure). The EMR cluster was already terminated. See the task's log group under /scholarchain/<env>/ecs/pipeline-* and the execution history; every loader is idempotent, so a new approved run resumes."
+    }
+    EmbeddingIncomplete = {
+      Type  = "Fail"
+      Error = "ScholarChain.EmbeddingIncomplete"
+      Cause = "embed-work still exited 9 (stopped at a bound or messages in flight) after embed_work_max_iterations sessions. The queued work is kept; a new approved run continues it."
+    }
+    TaskExitCodeMissing = {
+      Type  = "Fail"
+      Error = "ScholarChain.TaskExitCodeMissing"
+      Cause = "An ECS task returned without a numeric exit code in Containers[0].ExitCode or containers[0].exitCode, so its success cannot be confirmed. The EMR cluster was already terminated. See the execution history ($.lastTask) and the task's log group."
+    }
+    RunInputInvalid = {
+      Type  = "Fail"
+      Error = "ScholarChain.RunInputInvalid"
+      Cause = "The execution input's neptuneLoad is missing or not a boolean, or is true while enable_neptune is false. Nothing ran (no EMR cluster was created). scripts/run-bounded-pipeline.sh sets it from the approval record's neptune_load."
+    }
+  }
+
+  pipeline_definition = {
+    Comment        = "ScholarChain bounded pipeline: transient EMR cluster (Hadoop -> entity resolution -> Spark), then Fargate loaders and embeddings, and the opt-in Neptune load last."
+    TimeoutSeconds = var.pipeline_timeout_minutes * 60
+    StartAt        = "ValidateRunInput"
+    States = merge(
+      local.emr_states, local.record_states, local.loader_states, local.loader_exit_states,
+      local.neptune_opt_in_states, local.check_and_embed_states
+    )
+  }
+}
+
+resource "aws_cloudwatch_log_group" "pipeline" {
+  name              = "/aws/vendedlogs/states/${local.prefix}-pipeline"
+  retention_in_days = var.log_retention_days
+  kms_key_id        = aws_kms_key.data.arn
+}
+
+resource "aws_sfn_state_machine" "pipeline" {
+  name       = "${local.prefix}-pipeline"
+  role_arn   = aws_iam_role.pipeline_states.arn
+  type       = "STANDARD"
+  definition = jsonencode(local.pipeline_definition)
+
+  logging_configuration {
+    log_destination = "${aws_cloudwatch_log_group.pipeline.arn}:*"
+    # Execution data is the run input (Git SHA, attempt, adjudicator, neptuneLoad), EMR and ECS API results
+    # (task descriptions with the command overrides, which hold run IDs, S3 URIs and bounds) and
+    # the stage records; it holds no secret, and full history is the pipeline's audit trail.
+    include_execution_data = true
+    level                  = "ALL"
+  }
+
+  tracing_configuration {
+    enabled = true
+  }
+
+  encryption_configuration {
+    type                              = "CUSTOMER_MANAGED_KMS_KEY"
+    kms_key_id                        = aws_kms_key.data.arn
+    kms_data_key_reuse_period_seconds = 300
+  }
+}
+
+# ---------------------------------------------------------------------------------------------
+# Service rollback: one fixed-parameter UpdateService call. The deployment principal
+# (release-deployer) starts it instead of holding ecs:UpdateService, because UpdateService has no
+# IAM condition key for desiredCount. The Parameters block is the whole interface: Cluster is
+# fixed to this stack's cluster, Service and TaskDefinition come from the input
+# ({"service": "<name>", "taskDefinition": "<task definition ARN>"}), and no other field
+# (DesiredCount, NetworkConfiguration, CapacityProviderStrategy, ...) can be set, so the desired
+# count stays what Terraform declared. The role (iam.tf service_rollback_states) only accepts task
+# definitions of this stack's families. Idle cost: none (Standard workflow, per transition).
+# ---------------------------------------------------------------------------------------------
+resource "aws_cloudwatch_log_group" "service_rollback" {
+  name              = "/aws/vendedlogs/states/${local.prefix}-service-rollback"
+  retention_in_days = var.log_retention_days
+  kms_key_id        = aws_kms_key.data.arn
+}
+
+resource "aws_sfn_state_machine" "service_rollback" {
+  name     = "${local.prefix}-service-rollback"
+  role_arn = aws_iam_role.service_rollback_states.arn
+  type     = "STANDARD"
+  definition = jsonencode({
+    Comment        = "ScholarChain service rollback: UpdateService with a recorded task definition only."
+    TimeoutSeconds = 300
+    StartAt        = "UpdateTaskDefinitionOnly"
+    States = {
+      UpdateTaskDefinitionOnly = {
+        Type     = "Task"
+        Resource = "arn:${local.partition}:states:::aws-sdk:ecs:updateService"
+        Parameters = {
+          Cluster            = aws_ecs_cluster.main.arn
+          "Service.$"        = "$.service"
+          "TaskDefinition.$" = "$.taskDefinition"
+        }
+        ResultSelector = {
+          "serviceArn.$"     = "$.Service.ServiceArn"
+          "taskDefinition.$" = "$.Service.TaskDefinition"
+          "desiredCount.$"   = "$.Service.DesiredCount"
+        }
+        End = true
+      }
+    }
+  })
+
+  logging_configuration {
+    log_destination = "${aws_cloudwatch_log_group.service_rollback.arn}:*"
+    # Execution data is a service name and a task definition ARN; no secret.
+    include_execution_data = true
+    level                  = "ALL"
+  }
+
+  tracing_configuration {
+    enabled = true
+  }
+
+  encryption_configuration {
+    type                              = "CUSTOMER_MANAGED_KMS_KEY"
+    kms_key_id                        = aws_kms_key.data.arn
+    kms_data_key_reuse_period_seconds = 300
+  }
+}
+
+# ---------------------------------------------------------------------------------------------
+# EventBridge: failures of the pipeline, of EMR clusters of this environment, and of ECS task
+# launches and deployments go to the alert topic.
+# ---------------------------------------------------------------------------------------------
+locals {
+  event_rules = {
+    pipeline-failed = {
+      description = "Bounded pipeline execution failed, timed out or was aborted"
+      pattern = {
+        source      = ["aws.states"]
+        detail-type = ["Step Functions Execution Status Change"]
+        detail = {
+          status          = ["FAILED", "TIMED_OUT", "ABORTED"]
+          stateMachineArn = [aws_sfn_state_machine.pipeline.arn]
+        }
+      }
+    }
+    emr-cluster-failed = {
+      description = "An EMR cluster of this environment terminated with errors"
+      pattern = {
+        source      = ["aws.emr"]
+        detail-type = ["EMR Cluster State Change"]
+        detail = {
+          state = ["TERMINATED_WITH_ERRORS"]
+          name  = [{ prefix = local.prefix }]
+        }
+      }
+    }
+    ecs-task-failed-to-start = {
+      description = "An ECS task of this environment failed to start"
+      pattern = {
+        source      = ["aws.ecs"]
+        detail-type = ["ECS Task State Change"]
+        detail = {
+          clusterArn = [aws_ecs_cluster.main.arn]
+          lastStatus = ["STOPPED"]
+          stopCode   = ["TaskFailedToStart"]
+        }
+      }
+    }
+    ecs-deployment-failed = {
+      description = "An ECS service deployment of this environment failed"
+      pattern = {
+        source      = ["aws.ecs"]
+        detail-type = ["ECS Deployment State Change"]
+        resources   = [{ prefix = "arn:${local.partition}:ecs:${local.region}:${local.account_id}:service/${aws_ecs_cluster.main.name}/" }]
+        detail = {
+          eventName = ["SERVICE_DEPLOYMENT_FAILED"]
+        }
+      }
+    }
+  }
+}
+
+resource "aws_cloudwatch_event_rule" "alerts" {
+  for_each = local.event_rules
+
+  name          = "${local.prefix}-${each.key}"
+  description   = each.value.description
+  event_pattern = jsonencode(each.value.pattern)
+}
+
+resource "aws_cloudwatch_event_target" "alerts" {
+  for_each = local.event_rules
+
+  rule      = aws_cloudwatch_event_rule.alerts[each.key].name
+  target_id = "alerts-topic"
+  arn       = aws_sns_topic.alerts.arn
+}

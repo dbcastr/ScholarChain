@@ -10,6 +10,15 @@
 # servicesRuntime.binding.erRunId, servicesRuntime.tables.*, servicesRuntime.query.jobQueueUrl,
 # servicesRuntime.query.jobDeadLetterQueueUrl, and hadoop.inputRoot, hadoop.outputRoot,
 # hadoop.dblpDtdDirectory.
+#
+# Hadoop raw layout (raw-layout-v1, the dataset manifest's raw_prefix_pattern):
+#   SCHOLARCHAIN_HADOOP_INPUT_ROOT  the raw-zone root: s3://<raw-bucket>/ (bucket root, no key
+#                                   prefix); locally an absolute directory laid out the same way.
+#   SCHOLARCHAIN_DBLP_DTD_DIR       the dblp snapshot prefix, for example
+#                                   s3://<raw-bucket>/dblp/snapshot_date=2026-10-03/ (it must match
+#                                   hadoop.snapshots.dblp); the DOCTYPE system ID resolves there.
+#   hadoop.inputs globs are relative to each dataset's snapshot prefix
+#   <inputRoot>/<dataset_id>/snapshot_date=<hadoop.snapshots[dataset_id]>/.
 configVersion: "scholarchain-config-v1"
 
 application:
@@ -321,16 +330,18 @@ hadoop:
     orcid: "2025-10-20"
     crossref: "2026-10-21"
     opencitations: "2026-09-08"
+  # Globs relative to <inputRoot>/<dataset_id>/snapshot_date=<snapshots[dataset_id]>/ (see the
+  # header); they never start with a dataset ID or name a snapshot_date= segment.
   inputs:
-    dblp: ["dblp/*.xml"]
-    openalexWorks: ["openalex/*-works-sample.jsonl"]
-    openalexAuthors: ["openalex/*-authors-sample.jsonl"]
+    dblp: ["*.xml"]
+    openalexWorks: ["*-works-sample.jsonl"]
+    openalexAuthors: ["*-authors-sample.jsonl"]
     openalexInstitutions: []
     openalexSources: []
     openalexTopics: []
-    crossrefWorks: ["crossref/*.jsonl"]
-    orcidSummaries: ["orcid/*/*.xml"]
-    opencitations: ["opencitations/*.jsonl"]
+    crossrefWorks: ["*.jsonl"]
+    orcidSummaries: ["*/*.xml"]
+    opencitations: ["*.jsonl"]
   dblp:
     recordElements: [article, inproceedings, proceedings, book, incollection, phdthesis, mastersthesis, www, person, data]
     retainedRecordTypes: [article, inproceedings, incollection]

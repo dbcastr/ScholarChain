@@ -1,0 +1,14 @@
+# S3 backend configuration for the course environment (example; copy to course.s3.hcl after the
+# human has created the state bucket with infra/terraform/bootstrap/state-backend).
+#
+#   terraform -chdir=infra/terraform init -backend-config=backends/course.s3.hcl
+#
+# The bucket name contains the account ID, so the real file is written by the human from the
+# bootstrap output `backend_config` and reviewed like any other change. No credentials here:
+# the caller's AWS_PROFILE supplies them.
+
+bucket       = "scholarchain-tfstate-<ACCOUNT_ID>-us-east-1"
+key          = "course/scholarchain.tfstate"
+region       = "us-east-1"
+encrypt      = true
+use_lockfile = true

@@ -3,7 +3,8 @@ package scholarchain.storage.s3
 import java.nio.charset.StandardCharsets
 
 import scholarchain.core.config.StorageConfig
-import scholarchain.core.ids.{ChunkId, RunId, VersionLabel}
+import scholarchain.core.ids.{ChunkId, RunId, SnapshotDate, VersionLabel}
+import scholarchain.core.model.SourceType
 import scholarchain.storage.limits.ServiceLimits
 
 /** An S3 object address. */
@@ -25,15 +26,17 @@ object S3Location {
 }
 
 /**
- * Storage zones. Each zone has a fixed top-level prefix inside its bucket. The bucket comes from
- * `core` StorageConfig, one configured bucket per zone: raw -> rawBucket, curated -> curatedBucket,
- * graph -> graphBucket, semantic-context -> ragBucket, reports -> reportsBucket, logs ->
- * logsBucket. A deployment may point several zones at one bucket; the zone prefixes keep their keys
- * disjoint.
+ * Storage zones. The bucket comes from `core` StorageConfig, one configured bucket per zone: raw ->
+ * rawBucket, curated -> curatedBucket, graph -> graphBucket, semantic-context -> ragBucket, reports
+ * -> reportsBucket, logs -> logsBucket. Every derived zone has a fixed top-level prefix inside its
+ * bucket. The raw zone has none (its prefix is empty): the raw bucket is the raw zone, and its keys
+ * start with the dataset ID of `datasets/dataset-manifest.yaml` (decision D2, see
+ * [[S3Layout.rawObject]]). No dataset ID equals a derived-zone prefix, so a deployment may point
+ * several zones at one bucket and their keys stay disjoint.
  */
 sealed abstract class S3Zone(val prefix: String) extends Product with Serializable
 object S3Zone {
-  case object Raw extends S3Zone("raw")
+  case object Raw extends S3Zone("")
   case object Curated extends S3Zone("curated")
   case object Graph extends S3Zone("graph")
   case object SemanticContext extends S3Zone("semantic-context")
@@ -47,7 +50,8 @@ object S3Zone {
  * Versioned object key layout. Every derived object lives under a run-scoped prefix
  * `<zone>/<stage>/run=<runId>/`, and run IDs are content addresses of immutable run manifests, so a
  * key is written once and its bytes never change (writes are put-if-absent). Raw-zone keys are
- * addressed by source and snapshot date instead (`raw/<source>/<snapshot>/...`).
+ * addressed by dataset ID and snapshot date instead (`<dataset_id>/snapshot_date=YYYY-MM-DD/...`,
+ * the dataset manifest's `raw_prefix_pattern`).
  *
  * Every key is validated: path segments are non-empty, contain no `..`, no control characters, no
  * whitespace, no backslash, and the whole key fits the S3 key length limit.
@@ -68,7 +72,7 @@ final class S3Layout(config: StorageConfig) {
     for {
       _ <- S3Layout.requireStage(stage)
       _ <- S3Layout.require(RunId.isValid(runId), s"malformed run ID '$runId'")
-      _ <- S3Layout.require(zone != S3Zone.Raw, "raw-zone keys are addressed by source snapshot")
+      _ <- S3Layout.require(zone != S3Zone.Raw, "raw-zone keys are addressed by dataset snapshot")
       loc <- S3Layout.checked(bucketFor(zone), s"${zone.prefix}/$stage/run=$runId/")
     } yield loc
 
@@ -89,24 +93,77 @@ final class S3Layout(config: StorageConfig) {
   def runManifest(zone: S3Zone, stage: String, runId: String): Either[String, S3Location] =
     runObject(zone, stage, runId, S3Layout.RunManifestFile)
 
-  /** `raw/<source>/<snapshot>/<relativePath>` */
+  /**
+   * The raw-zone prefix of one dataset snapshot: `<dataset_id>/snapshot_date=<YYYY-MM-DD>/` in the
+   * raw bucket, exactly the dataset manifest's `raw_prefix_pattern` (`s3://<raw
+   * bucket>/<dataset_id>/snapshot_date=YYYY-MM-DD/`, decision D2). There is no `raw/` key prefix:
+   * the bucket is already the raw zone. `datasetId` must be one of the manifest's dataset IDs (the
+   * `core` SourceType wire values) and `snapshotDate` a real ISO calendar date.
+   */
+  def rawSnapshotPrefix(datasetId: String, snapshotDate: String): Either[String, S3Location] =
+    for {
+      _ <- S3Layout.requireDatasetId(datasetId)
+      _ <- S3Layout.require(
+        SnapshotDate.isValid(snapshotDate),
+        s"snapshot date '$snapshotDate' is not a real ISO date YYYY-MM-DD"
+      )
+      loc <- S3Layout.checked(
+        bucketFor(S3Zone.Raw),
+        s"$datasetId/${S3Layout.SnapshotDatePartition}$snapshotDate/"
+      )
+    } yield loc
+
+  /** [[rawSnapshotPrefix]] of a `core` SourceType. */
+  def rawSnapshotPrefix(source: SourceType, snapshotDate: String): Either[String, S3Location] =
+    rawSnapshotPrefix(Option(source).map(_.wire).orNull, snapshotDate)
+
+  /**
+   * One raw-zone object: `<dataset_id>/snapshot_date=<YYYY-MM-DD>/<relativePath>` in the raw bucket
+   * (see [[rawSnapshotPrefix]]). `relativePath` is '/'-separated safe segments: no empty segment,
+   * no `.` or `..`, no leading '/', no whitespace, control character or backslash.
+   */
   def rawObject(
-      source: String,
-      snapshot: String,
+      datasetId: String,
+      snapshotDate: String,
       relativePath: String
   ): Either[String, S3Location] =
     for {
-      _ <- S3Layout.requireStage(source)
-      _ <- S3Layout.require(
-        scholarchain.core.ids.SnapshotDate.isValid(snapshot),
-        s"snapshot '$snapshot' is not YYYY-MM-DD"
-      )
+      prefix <- rawSnapshotPrefix(datasetId, snapshotDate)
       _ <- S3Layout.requireRelative(relativePath)
-      loc <- S3Layout.checked(
-        bucketFor(S3Zone.Raw),
-        s"${S3Zone.Raw.prefix}/$source/$snapshot/$relativePath"
-      )
+      loc <- S3Layout.checked(prefix.bucket, prefix.key + relativePath)
     } yield loc
+
+  /** [[rawObject]] of a `core` SourceType. */
+  def rawObject(
+      source: SourceType,
+      snapshotDate: String,
+      relativePath: String
+  ): Either[String, S3Location] =
+    rawObject(Option(source).map(_.wire).orNull, snapshotDate, relativePath)
+
+  /**
+   * Parses a run directory URI `s3://<bucket>/<zone>/<stage>/run=<runId>/` of a derived zone and
+   * checks it against the configuration: the bucket must be the zone's configured bucket, the stage
+   * a valid stage name, and the run segment must name `runId`. The result is the location
+   * [[runPrefix]] builds for that stage, so it is always a canonical run prefix.
+   */
+  def parseRunPrefix(zone: S3Zone, uri: String, runId: String): Either[String, S3Location] =
+    for {
+      _ <- S3Layout.require(zone != S3Zone.Raw, "raw-zone keys are addressed by dataset snapshot")
+      loc <- S3Location.parse(uri)
+      _ <- S3Layout.require(
+        loc.bucket == bucketFor(zone),
+        s"'$uri' is not in the configured bucket of the ${zone.prefix} zone"
+      )
+      _ <- S3Layout.require(loc.key.endsWith("/"), s"'$uri' must end with '/'")
+      parts = loc.key.stripSuffix("/").split("/", -1).toVector
+      _ <- S3Layout.require(
+        parts.size == 3 && parts(0) == zone.prefix && parts(2) == s"run=$runId",
+        s"'$uri' is not ${zone.prefix}/<stage>/run=$runId/"
+      )
+      canonical <- runPrefix(zone, parts(1), runId)
+      _ <- S3Layout.require(canonical == loc, s"'$uri' is not a canonical run prefix")
+    } yield canonical
 
   /**
    * The text document of one vector in one run:
@@ -154,6 +211,9 @@ object S3Layout {
   val NeptuneLoadStage = "neptune-load"
   val StorageLoadStage = "storage-load"
 
+  /** The Hive-style partition segment of raw-zone snapshot prefixes. */
+  val SnapshotDatePartition = "snapshot_date="
+
   private val StageGrammar = """[a-z0-9][a-z0-9-]{0,62}""".r
 
   private[s3] def require(cond: Boolean, msg: => String): Either[String, Unit] =
@@ -163,6 +223,17 @@ object S3Layout {
     require(
       stage != null && StageGrammar.pattern.matcher(stage).matches(),
       s"stage or name '$stage' must match [a-z0-9][a-z0-9-]{0,62}"
+    )
+
+  /**
+   * A dataset ID of `datasets/dataset-manifest.yaml`. The accepted IDs are exactly the manifest's
+   * selected datasets, which are the `core` SourceType wire values; any other string is refused.
+   */
+  def requireDatasetId(datasetId: String): Either[String, Unit] =
+    require(
+      datasetId != null && SourceType.fromWire(datasetId).isDefined,
+      s"dataset ID '$datasetId' is not a manifest dataset ID " +
+        SourceType.values.map(_.wire).mkString("(", ", ", ")")
     )
 
   /** A relative path: '/'-separated safe segments. */

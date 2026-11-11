@@ -1,7 +1,8 @@
 package scholarchain.rag.units
 
 import scholarchain.core.ids.{IdOrdering, RunId, WorkId}
-import scholarchain.core.model.{Provenance, SourceType}
+import scholarchain.core.model.{Provenance, RunManifest, SourceSnapshot, SourceType}
+import scholarchain.core.validation.Validator
 import scholarchain.rag.chunk.{AbstractPermission, ChunkingPolicy}
 import scholarchain.rag.render.{RenderInput, RenderProvenance, Rendering, Templates}
 import scholarchain.rag.text.{ExactMetricGuard, MetricFinding}
@@ -54,6 +55,17 @@ final case class RagRun(runId: String, graphRunId: String)
 object RagRun {
   val Stage = "rag-embedding"
 
+  /** The run parameters that pin every text-producing policy and the embedding model version. */
+  def parameters(modelVersion: String): Map[String, String] =
+    Map(
+      "templateSet" -> Templates.TemplateSetVersion,
+      "chunkingPolicy" -> ChunkingPolicy.AbstractV1.policyVersion,
+      "abstractPermission" -> AbstractPermission.Current.policyVersion,
+      "textNormalization" -> scholarchain.rag.text.TextNormalization.Version,
+      "exactMetricGuard" -> ExactMetricGuard.PolicyVersion,
+      "embeddingModelVersion" -> modelVersion
+    )
+
   def of(
       codeVersion: String,
       configHash: String,
@@ -71,17 +83,44 @@ object RagRun {
           configHash,
           snapshots,
           Vector(graphRunId),
-          Map(
-            "templateSet" -> Templates.TemplateSetVersion,
-            "chunkingPolicy" -> ChunkingPolicy.AbstractV1.policyVersion,
-            "abstractPermission" -> AbstractPermission.Current.policyVersion,
-            "textNormalization" -> scholarchain.rag.text.TextNormalization.Version,
-            "exactMetricGuard" -> ExactMetricGuard.PolicyVersion,
-            "embeddingModelVersion" -> modelVersion
-          ),
+          parameters(modelVersion),
           attempt
         )
         .map(RagRun(_, graphRunId))
+
+  /**
+   * The immutable `core` run manifest of the run [[of]] identifies (same stage, inputs and
+   * parameters, so `manifest.runId` equals `of(...).runId`). It is validated by the `core` manifest
+   * validator, which requires at least one dataset snapshot: a run without provenance of its
+   * sources is refused, never defaulted.
+   */
+  def manifest(
+      codeVersion: String,
+      configHash: String,
+      graphRunId: String,
+      snapshots: Vector[(SourceType, String)],
+      modelVersion: String,
+      attempt: Int
+  ): Either[String, RunManifest] =
+    for {
+      run <- of(codeVersion, configHash, graphRunId, snapshots, modelVersion, attempt)
+      m <- RunManifest.create(
+        Stage,
+        codeVersion,
+        configHash,
+        snapshots.map { case (t, d) => SourceSnapshot(t, d) },
+        Vector(graphRunId),
+        parameters(modelVersion),
+        attempt
+      )
+      _ <- Validator.validate(m)(RunManifest.validator) match {
+        case Vector() => Right(())
+        case vs => Left("run manifest: " + vs.map(v => s"${v.path}=${v.code}").mkString(","))
+      }
+      _ <-
+        if (m.runId == run.runId) Right(())
+        else Left(s"run manifest ID ${m.runId} differs from the run ID ${run.runId}")
+    } yield m
 }
 
 /** A permitted abstract (or other long source text) of one work. */

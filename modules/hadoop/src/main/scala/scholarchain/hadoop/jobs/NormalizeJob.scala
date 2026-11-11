@@ -33,6 +33,7 @@ import scholarchain.hadoop.dblp.{
 }
 import scholarchain.hadoop.io.WholeFileInputFormat
 import scholarchain.hadoop.mr.{CompositeKey, ConfKeys, Counters, NamedOutputs, StablePartition}
+import scholarchain.hadoop.io.RawLayout
 import scholarchain.hadoop.sources.{
   CrossrefNormalizer,
   Emission,
@@ -105,6 +106,12 @@ object NormalizeJob {
   /** Mapper counters: dblp raw records the record reader cut short, by reader status. */
   val DblpRecordTruncated = "dblp.RECORD_TRUNCATED"
   val DblpRecordOversize = "dblp.RECORD_OVERSIZE"
+
+  /**
+   * Mapper counter `<source>.PROVENANCE_PATH_MISMATCH`: an input file whose path does not carry the
+   * record's dataset and snapshot (raw-layout-v1). The task then fails; the run produces no output.
+   */
+  val ProvenancePathMismatch = "PROVENANCE_PATH_MISMATCH"
 
   /**
    * Emits each distinct value of a run of values once (equal values are adjacent: they share a
@@ -259,6 +266,14 @@ abstract class NormalizeMapperBase[KI, VI] extends Mapper[KI, VI, Text, Text] {
     maxExcerpt = ConfKeys.reqInt(context.getConfiguration, ConfKeys.MaxRejectExcerptChars)
   }
 
+  /** The last input file whose provenance passed [[RawLayout.checkProvenance]]. */
+  private var checkedFile: String = null
+
+  /**
+   * The record input with its provenance. The snapshot written on the record must equal the
+   * snapshot in the path actually read (`<source>/snapshot_date=<snapshot>/...` relative to the
+   * input root); a mismatch fails the task (a run-level layout error, never a defaulted record).
+   */
   protected def input(
       context: Ctx,
       source: SourceType,
@@ -266,17 +281,18 @@ abstract class NormalizeMapperBase[KI, VI] extends Mapper[KI, VI, Text, Text] {
       locator: String,
       raw: String,
       bytes: Array[Byte]
-  ): SourceInput =
-    SourceInput(
-      source,
-      ConfKeys.snapshotOf(context.getConfiguration, source),
-      runId,
-      file,
-      locator,
-      raw,
-      bytes,
-      maxExcerpt
-    )
+  ): SourceInput = {
+    val snapshot = ConfKeys.snapshotOf(context.getConfiguration, source)
+    if (file != checkedFile) {
+      RawLayout.checkProvenance(source, snapshot, file) match {
+        case Left(e) =>
+          count(context, s"${source.wire}.${NormalizeJob.ProvenancePathMismatch}")
+          throw new IllegalStateException(e)
+        case Right(_) => checkedFile = file
+      }
+    }
+    SourceInput(source, snapshot, runId, file, locator, raw, bytes, maxExcerpt)
+  }
 
   protected def count(context: Ctx, name: String): Unit =
     context.getCounter(group, name).increment(1L)
@@ -727,12 +743,14 @@ object JobWiring {
 
   /**
    * The input path relative to the configured input root (so reject locators do not depend on where
-   * the input root is mounted), or the full path when it lies outside the root.
+   * the input root is mounted), or the full path when it lies outside the root (another scheme,
+   * bucket, or directory). Under raw-layout-v1 the relative name starts with
+   * `<dataset_id>/snapshot_date=<date>/`, which [[RawLayout.checkProvenance]] verifies.
    */
   def relativeName(conf: org.apache.hadoop.conf.Configuration, path: Path): String = {
-    val root = ConfKeys.req(conf, ConfKeys.InputRoot).stripSuffix("/")
+    val root = new Path(ConfKeys.req(conf, ConfKeys.InputRoot))
     val p = path.toUri.getPath
-    val r = new Path(root).toUri.getPath.stripSuffix("/")
-    if (p.startsWith(r + "/")) p.substring(r.length + 1) else path.toString
+    val r = root.toUri.getPath.stripSuffix("/")
+    if (RawLayout.isUnder(path, root)) p.substring(r.length + 1) else path.toString
   }
 }

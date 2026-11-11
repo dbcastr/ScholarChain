@@ -115,7 +115,15 @@ if [[ -f "$SETTINGS" ]]; then
       if jq -e '.permissions.allow | map(select(startswith("mcp__aws-mcp") or startswith("mcp__aws-api"))) | length == 0' "$SETTINGS" >/dev/null 2>&1; then pass "settings: no allow rule for aws-mcp or aws-api"
       else fail "settings: an allow rule covers aws-mcp or aws-api tools"; fi
       if jq -e '[.hooks.PreToolUse[] | select(.hooks[].command | contains("guard-dangerous.sh")) | .matcher | (contains("mcp__aws-mcp__.*") and contains("mcp__aws-api__.*"))] | any' "$SETTINGS" >/dev/null 2>&1; then pass "settings: guard-dangerous.sh is registered for aws-mcp and aws-api tools"
-      else fail "settings: guard-dangerous.sh matcher does not cover mcp__aws-mcp__.* and mcp__aws-api__.*"; fi ;;
+      else fail "settings: guard-dangerous.sh matcher does not cover mcp__aws-mcp__.* and mcp__aws-api__.*"; fi
+      # D4 (Phase 12 repair 05): every cleanup.sh invocation asks the human (the guard admits only
+      # deploy-engineer's exact --dry-run form), no allow rule covers cleanup.sh, and --execute is denied.
+      if jq -e '(.permissions.ask | index("Bash(./scripts/cleanup.sh:*)")) and (.permissions.ask | index("Bash(scripts/cleanup.sh:*)"))' "$SETTINGS" >/dev/null 2>&1; then pass "settings: every scripts/cleanup.sh invocation asks the human"
+      else fail "settings: no ask rule for Bash(./scripts/cleanup.sh:*) and Bash(scripts/cleanup.sh:*)"; fi
+      if jq -e '.permissions.allow | map(select(contains("cleanup"))) | length == 0' "$SETTINGS" >/dev/null 2>&1; then pass "settings: no allow rule covers cleanup.sh"
+      else fail "settings: an allow rule covers cleanup.sh"; fi
+      if jq -e '(.permissions.deny | index("Bash(./scripts/cleanup.sh --execute:*)")) and (.permissions.deny | index("Bash(bash scripts/cleanup.sh:*)"))' "$SETTINGS" >/dev/null 2>&1; then pass "settings: cleanup.sh --execute and interpreter forms are denied"
+      else fail "settings: missing deny rule for cleanup.sh --execute or bash scripts/cleanup.sh"; fi ;;
     *) fail "settings: jq is required to check the aws-mcp permission rules" ;;
   esac
   if grep -q '"disableBypassPermissionsMode": *"disable"' "$SETTINGS"; then pass "settings: bypass mode disabled"; else fail "settings: bypass permissions mode not disabled"; fi
@@ -311,6 +319,14 @@ gprobe allow guard-dangerous.sh "${B}\"aws emr describe-cluster --cluster-id j-1
 gprobe allow guard-dangerous.sh "${B}\"rm -rf modules/core/target\"}}" || gp=1
 gprobe allow guard-dangerous.sh "${B}\"bash -n scripts/deploy.sh\"}${SA}\"infra-engineer\"}" || gp=1
 gprobe allow guard-dangerous.sh "${B}\"./scripts/deploy.sh dev\"}${SA}\"deploy-engineer\"}" || gp=1
+# D4 (Phase 12 repair 05); the full set is in test-hooks.sh.
+gprobe allow guard-dangerous.sh "${B}\"shellcheck -x -P SCRIPTDIR -S style scripts/cleanup.sh\"}${SA}\"infra-engineer\"}" || gp=1
+gprobe allow guard-dangerous.sh "${B}\"shellcheck -x scripts/deploy.sh\"}${SA}\"code-reviewer\"}" || gp=1
+gprobe allow guard-dangerous.sh "${B}\"./scripts/cleanup.sh --env course --dry-run\"}${SA}\"deploy-engineer\"}" || gp=1
+gprobe block guard-dangerous.sh "${B}\"./scripts/cleanup.sh --env course --dry-run --execute\"}${SA}\"deploy-engineer\"}" || gp=1
+gprobe block guard-dangerous.sh "${B}\"./scripts/cleanup.sh --env course --dry-run\"}${SA}\"infra-engineer\"}" || gp=1
+gprobe block guard-dangerous.sh "${B}\"cat scripts/cleanup.sh | bash\"}${SA}\"infra-engineer\"}" || gp=1
+gprobe block guard-dangerous.sh "${B}\"cd scripts && ./cleanup.sh --env course --execute\"}${SA}\"infra-engineer\"}" || gp=1
 gprobe allow guard-dangerous.sh "${B}\"git diff HEAD~1 -- modules | head -n 50\"}${SA}\"code-reviewer\"}" || gp=1
 # Reviewer write/exec fences (Phase 11 F3/F6); the full set is in test-hooks.sh.
 gprobe block guard-dangerous.sh "${B}\"sort -o out.txt in.txt\"}${SA}\"code-reviewer\"}" || gp=1

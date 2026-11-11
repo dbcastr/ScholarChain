@@ -181,7 +181,7 @@ class PipelineIntegrationSuite extends munit.FunSuite {
 
   test("graph-export manifest: every partitionKey reproduces the part-file assignment") {
     val out = TestSupport.tempDir("pipeline-keys")
-    val r = runPipeline(TestSupport.samples, out).fold(e => fail(e), identity)
+    val r = runPipeline(TestSupport.localRawZone, out).fold(e => fail(e), identity)
     val checked = assertPartitionKeys(r.runDir)
     val perDataset = checked.groupBy(_._1).map { case (k, v) => k -> v.size }
     // Every non-empty export was checked record by record.
@@ -219,7 +219,7 @@ class PipelineIntegrationSuite extends munit.FunSuite {
     assert(works.exists(w => partitionOf(s"work\t${w._4("workId").str}", 4) != w._2))
     // The samples have no abstracts, so the abstract key is checked against the normalize shuffle
     // key directly: a Crossref record with an abstract, keyed as the mapper keys it.
-    val (cfg, _) = TestSupport.config(TestSupport.samples, out)
+    val (cfg, _) = TestSupport.config(TestSupport.localRawZone, out)
     val templates = PipelineDriver.graphExport(cfg).map(d => d.name -> d.partitionKey).toMap
     val crossref = scholarchain.hadoop.sources.CrossrefNormalizer.normalize(
       TestSupport.input(
@@ -251,7 +251,7 @@ class PipelineIntegrationSuite extends munit.FunSuite {
     "samples: five MapReduce jobs run; counters, rejects, provenance, determinism, idempotency"
   ) {
     val out1 = TestSupport.tempDir("pipeline-a")
-    val r = runPipeline(TestSupport.samples, out1).fold(e => fail(e), identity)
+    val r = runPipeline(TestSupport.localRawZone, out1).fold(e => fail(e), identity)
     assertEquals(r.stages.map(s => (s.stage, s.status)), PipelineDriver.AllStages.map(_ -> "RAN"))
     assert(
       r.runDir.toString.contains(s"run=${r.runId}/snapshot=crossref-2026-10-21_dblp-2026-10-03_")
@@ -320,6 +320,31 @@ class PipelineIntegrationSuite extends munit.FunSuite {
         x.sourceRecordId.contains("journals/scholarchain-synthetic/Aranwyn00")
     ))
     assert(rejects.forall(x => x.runId == r.runId && x.rawExcerpt.nonEmpty))
+    // raw-layout-v1: the snapshot recorded on every record is the snapshot of the path it was read
+    // from. Rejects carry that path relative to the input root.
+    assert(rejects.map(_.source).distinct.size >= 2, rejects.map(_.source).distinct.toString)
+    rejects.foreach { x =>
+      assertEquals(x.snapshot, TestSupport.Snapshots(x.source))
+      assert(
+        x.inputFile.startsWith(s"${x.source.wire}/snapshot_date=${x.snapshot}/"),
+        s"${x.source.wire} reject of snapshot ${x.snapshot} read from ${x.inputFile}"
+      )
+      assert(Files.isRegularFile(TestSupport.localRawZone.resolve(x.inputFile)), x.inputFile)
+    }
+    assertEquals(
+      works.map(_.source).distinct.sortBy(_.wire),
+      Vector(SourceType.Crossref, SourceType.Dblp, SourceType.OpenAlex)
+    )
+    works.foreach(w =>
+      assertEquals(
+        w.provenance.sources,
+        Vector(SourceSnapshot(w.source, TestSupport.Snapshots(w.source)))
+      )
+    )
+    val runManifest = ujson.read(
+      Files.readString(Path.of(r.runDir.toUri.getPath, "run-manifest.json"))
+    )
+    assertEquals(runManifest("parameters")("rawLayout").str, "raw-layout-v1")
     val teams = decodeAll[PublicationTeam](lines(r.runDir, "teams/teams"))
     val pairs = decodeAll[CoauthorPairCandidate](lines(r.runDir, "teams/pairs"))
     val authorships = decodeAll[AuthorshipRecord](lines(r.runDir, "teams/authorships"))
@@ -342,7 +367,7 @@ class PipelineIntegrationSuite extends munit.FunSuite {
     )).iterator().asScala.count(_.getFileName.toString.startsWith("part-r-")) <= 4)
 
     // Idempotency: the same run ID and output root skips every completed stage.
-    val again = runPipeline(TestSupport.samples, out1).fold(e => fail(e), identity)
+    val again = runPipeline(TestSupport.localRawZone, out1).fold(e => fail(e), identity)
     assertEquals(again.runId, r.runId)
     assert(again.stages.forall(_.status == "SKIPPED_ALREADY_COMPLETE"))
     assertEquals(counters(again, "teams")("EMITTED_PAIR"), 92L)
@@ -352,7 +377,7 @@ class PipelineIntegrationSuite extends munit.FunSuite {
     // moved aside first so the second run starts from nothing.
     val firstCopy = TestSupport.tempDir("pipeline-a-moved").resolve("out")
     Files.move(out1, firstCopy)
-    val r2 = runPipeline(TestSupport.samples, out1).fold(e => fail(e), identity)
+    val r2 = runPipeline(TestSupport.localRawZone, out1).fold(e => fail(e), identity)
     assertEquals(r2.runId, r.runId)
     assert(r2.stages.forall(_.status == "RAN"))
     val movedRunDir = new org.apache.hadoop.fs.Path(
@@ -369,7 +394,7 @@ class PipelineIntegrationSuite extends munit.FunSuite {
 
   test("an incomplete stage directory stops the run and is not overwritten") {
     val out = TestSupport.tempDir("pipeline-partial")
-    val (cfg, hash) = TestSupport.config(TestSupport.samples, out)
+    val (cfg, hash) = TestSupport.config(TestSupport.localRawZone, out)
     val m = PipelineDriver.manifest(
       cfg,
       hash,
@@ -379,15 +404,18 @@ class PipelineIntegrationSuite extends munit.FunSuite {
     ).toOption.get
     val stageDir = Path.of(PipelineDriver.runDirOf(cfg, m.runId).toUri.getPath, "normalize")
     Files.createDirectories(stageDir)
-    val r = runPipeline(TestSupport.samples, out)
+    val r = runPipeline(TestSupport.localRawZone, out)
     assert(r.left.exists(_.contains("exists without _SUCCESS")), r.toString)
     assert(Files.exists(stageDir))
   }
 
-  /** dblp-only fixture with edge cases, written to a temporary input root. */
+  /**
+   * dblp-only fixture with edge cases, written to a temporary input root in the raw-layout-v1
+   * layout (`dblp/snapshot_date=2026-10-03/edge.xml`, DTD in the same prefix).
+   */
   private def edgeFixture(): Path = {
-    val root = TestSupport.tempDir("edge-in")
-    Files.createDirectories(root.resolve("dblp"))
+    val root = TestSupport.rawZone("edge-in")
+    val dblpDir = TestSupport.snapshotDir(root, SourceType.Dblp)
     val sb = new StringBuilder
     sb.append(
       "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n<!DOCTYPE dblp SYSTEM \"dblp-2023-06-28.dtd\">\n<dblp>\n"
@@ -436,7 +464,7 @@ class PipelineIntegrationSuite extends munit.FunSuite {
     )
     // A record cut off at the end of the file.
     sb.append("""<article key="journals/edge/Cut"><author>G H</author><title>Cut""")
-    Files.write(root.resolve("dblp/edge.xml"), sb.toString.getBytes(StandardCharsets.ISO_8859_1))
+    Files.write(dblpDir.resolve("edge.xml"), sb.toString.getBytes(StandardCharsets.ISO_8859_1))
     root
   }
 
@@ -445,7 +473,7 @@ class PipelineIntegrationSuite extends munit.FunSuite {
     val end = text.indexOf("  dblp:\n", start)
     text.substring(0, start) +
       """  inputs:
-        |    dblp: ["dblp/*.xml"]
+        |    dblp: ["*.xml"]
         |    openalexWorks: []
         |    openalexAuthors: []
         |    openalexInstitutions: []

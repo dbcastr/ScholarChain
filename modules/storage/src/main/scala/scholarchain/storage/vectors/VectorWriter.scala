@@ -113,6 +113,9 @@ final class VectorWriter(
 
   def indexSpec: VectorIndexSpec = spec
 
+  /** The request byte budget: a record whose own wire size exceeds it is rejected as OVERSIZE. */
+  def requestBudgetBytes: Long = payloadBudgetBytes
+
   private def reject(v: VectorRecord, code: String, detail: String): Unit =
     rejects.reject(
       RejectedRecord.of(

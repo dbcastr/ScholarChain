@@ -328,6 +328,12 @@ class ResearcherNameIndexSuite extends munit.FunSuite {
     assertEquals(b.candidates, Vector.empty)
     val codes = b.rejects.flatMap(_.codes).toSet
     assert(codes.contains(RejectCode.MissingProvenance), b.rejects)
+    // An absent provenance key is MISSING_PROVENANCE too, not merely a malformed row.
+    assertEquals(
+      b.rejects.filter(_.recordKey == m(3)).flatMap(_.codes),
+      Vector(RejectCode.MissingProvenance),
+      b.rejects
+    )
     assert(codes.contains(RejectCode.RunMismatch))
     assert(codes.contains(RejectCode.PolicyMismatch))
     assert(codes.contains(RejectCode.MalformedRow) || codes.contains(RejectCode.ContractViolation))

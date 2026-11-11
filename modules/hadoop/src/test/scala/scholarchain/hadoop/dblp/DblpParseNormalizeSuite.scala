@@ -12,7 +12,7 @@ import scholarchain.hadoop.sources.{Emission, NormalizeResult, SourceInput}
 
 class DblpParseNormalizeSuite extends munit.FunSuite {
   private val dtd = DtdEntities
-    .parse(TestSupport.read(TestSupport.fixtureDtdDir.resolve("dblp-2023-06-28.dtd")))
+    .parse(TestSupport.read(TestSupport.fixtureDtd))
     .fold(e => throw new AssertionError(e), identity)
   private val settings =
     DblpSettings(Set("article", "inproceedings", "incollection"), 1990, 2026, "venue-name-v1")
