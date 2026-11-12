@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Stub AWS CLI for the offline self-tests. Owner: infra-engineer. It never contacts AWS: it answers
+# the fixed read calls that scripts/smoke-test.sh makes with canned values consistent with the
+# test's outputs file, logs every call to $STUB_LOG, and fails (exit 254) on any other call so a
+# new, unexpected AWS call shows up as a test failure.
+#
+# Inputs (environment): STUB_LOG (call log), STUB_SHA (expected image tag), STUB_REPO (ECR
+# repository URL), STUB_TG_STATE (target health state, default healthy), STUB_CW_POINTS
+# (datapoints per query in a cloudwatch get-metric-data answer, default 10; the answer is printed
+# indented like the AWS CLI, so a large value gives a response of hundreds of kilobytes),
+# STUB_CW_FAIL (when 1, get-metric-data fails with exit 255).
+set -euo pipefail
+
+log="${STUB_LOG:-/dev/null}"
+{
+  printf 'aws'
+  printf ' %q' "$@"
+  printf '\n'
+} >>"$log"
+
+# Global options before the service name.
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --no-cli-pager) shift ;;
+    --output | --region | --profile) shift 2 ;;
+    *) break ;;
+  esac
+done
+service="${1:-}"
+op="${2:-}"
+shift 2 || true
+
+arg() {
+  local want="$1" prev=""
+  for a in "${ARGS[@]}"; do
+    if [[ "$prev" == "$want" ]]; then
+      printf '%s\n' "$a"
+      return 0
+    fi
+    prev="$a"
+  done
+  return 1
+}
+ARGS=("$@")
+sha="${STUB_SHA:-}"
+repo="${STUB_REPO:-}"
+
+case "${service} ${op}" in
+  "ecr describe-images")
+    printf '{"imageDetails":[{"imageDigest":"sha256:%064d","imageTags":["%s"]}]}\n' 0 "$sha" ;;
+  "ecr describe-image-scan-findings") echo "None" ;;
+  "ecs describe-task-definition") printf '%s:%s\n' "$repo" "$sha" ;;
+  "ecs describe-services")
+    svc="$(arg --services)"
+    printf '{"services":[{"serviceName":"%s","desiredCount":1,"runningCount":1,"taskDefinition":"arn:aws:ecs:us-east-1:111111111111:task-definition/%s:7","deployments":[{"status":"PRIMARY","rolloutState":"COMPLETED"}]}]}\n' "$svc" "$svc" ;;
+  "ecs list-tasks")
+    svc="$(arg --service-name)"
+    printf '["arn:aws:ecs:us-east-1:111111111111:task/stub-cluster/%s-task1"]\n' "$svc" ;;
+  "ecs describe-tasks")
+    task="$(arg --tasks)"
+    svc="${task##*/}"
+    svc="${svc%-task1}"
+    printf '[{"td":"arn:aws:ecs:us-east-1:111111111111:task-definition/%s:7","image":"%s:%s"}]\n' "$svc" "$repo" "$sha" ;;
+  "dynamodb describe-table") echo "ACTIVE" ;;
+  "dynamodb describe-continuous-backups") echo "ENABLED" ;;
+  "s3api get-public-access-block")
+    echo '{"BlockPublicAcls":true,"IgnorePublicAcls":true,"BlockPublicPolicy":true,"RestrictPublicBuckets":true}' ;;
+  "s3vectors get-index") echo "1024" ;;
+  "sqs get-queue-attributes") echo '{"Attributes":{"QueueArn":"arn:aws:sqs:us-east-1:111111111111:stub"}}' ;;
+  "stepfunctions describe-state-machine") echo "ACTIVE" ;;
+  "elbv2 describe-target-health") printf '["%s"]\n' "${STUB_TG_STATE:-healthy}" ;;
+  "cloudwatch get-metric-data")
+    [[ "${STUB_CW_FAIL:-0}" != "1" ]] || { echo "stub aws: get-metric-data failure requested" >&2; exit 255; }
+    qfile="$(arg --metric-data-queries)"
+    qfile="${qfile#file://}"
+    [[ -f "$qfile" ]] || { echo "stub aws: --metric-data-queries file not found" >&2; exit 252; }
+    [[ "$(arg --scan-by)" == "TimestampAscending" ]] || { echo "stub aws: --scan-by TimestampAscending expected" >&2; exit 252; }
+    start="$(arg --start-time)"
+    jq --argjson n "${STUB_CW_POINTS:-10}" --arg s "$start" '
+      {MetricDataResults: [.[] | {Id, Label, StatusCode:"Complete",
+         Timestamps:[range(0; $n) | ($s | sub("Z$"; "") + "+00:00")],
+         Values:[range(0; $n) | (. * 1.5)]}],
+       Messages: []}' "$qfile" ;;
+  *)
+    printf 'stub aws: unexpected call: %s %s\n' "$service" "$op" >&2
+    exit 254
+    ;;
+esac

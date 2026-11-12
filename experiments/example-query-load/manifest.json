@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "scholarchain-experiment-manifest-v1",
+  "experimentId": "example-query-load",
+  "kind": "query-load",
+  "environment": "course",
+  "region": "us-east-1",
+  "costBoundUsd": 0.1,
+  "maxDurationMinutes": 1,
+  "parameters": {
+    "concurrencyLevels": [1],
+    "requestsPerLevel": 1,
+    "pauseBetweenLevelsSeconds": 0,
+    "metricPeriodSeconds": 60
+  },
+  "notes": "EXAMPLE ONLY, NOT APPROVED, NOT FOR EXECUTION. Phase 13 step 2a schema example written by experiment-engineer to exercise the validation and refusal paths of scripts/run-experiment.sh. Smallest bounds the schema permits: one concurrency level of 1 client, 1 request, no pause, 60 s metric period, 1 minute wall-clock bound; estimated cost 1 level x 1 request x USD 0.10 = USD 0.10, equal to costBoundUsd. Uncommitted; no human approval record exists for it."
+}

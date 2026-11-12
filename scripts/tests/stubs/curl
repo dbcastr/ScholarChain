@@ -1,0 +1,209 @@
+#!/usr/bin/env bash
+# Stub curl for the offline self-tests. Owner: infra-engineer. It never opens a connection: it
+# emulates the ScholarChain API routes that scripts/smoke-test.sh calls, following the contracts
+# in modules/services (Routes.scala, Wire.scala, QueryService.scala, ApiError.scala), and it
+# enforces the smoke test's own rules:
+#   - every call has --max-time (else exit 97);
+#   - no Authorization header and no API key ever appears on the command line (else exit 98);
+#   - the bearer key is read from stdin through -H @- and must equal $STUB_KEY to authenticate.
+# Every call is logged to $STUB_LOG (arguments only; stdin is never logged).
+#
+# Inputs (environment): STUB_LOG, STUB_STATE (directory for idempotency records), STUB_KEY,
+# STUB_SCENARIO, one of:
+#   pass                 every route follows its contract
+#   missing-evidence     a claim cites an evidence ID that is not in the answer's evidenceIds
+#   evidence-404         the evidence route answers 404
+#   duplicate-replay     the replay creates a new query (new queryId) and omits Idempotent-Replayed
+#   replay-new-query     the replay says Idempotent-Replayed: true but carries a new queryId
+#   replay-new-hash      the replay says Idempotent-Replayed: true, same queryId, other answer hash
+#   conflict-accepted    the same key with another body is accepted (200, a new query), not 409
+#   conflict-wrong-code  the same key with another body is 409 with another error code
+#   explain-over-bound   the executed plan's graphLimit exceeds the configured bound (101 > 100)
+#   explain-over-depth   the executed plan's maxPathDepth exceeds the configured bound (7 > 6)
+#   explain-no-plan      the explain response has no plan
+#   explain-over-vector  the executed plan's vectorLimit exceeds the configured bound (51 > 50)
+#   explain-other-query  the explain response describes another queryId than the one requested
+#   explain-wrong-schema the explain response carries another schemaVersion (explain-response-v0)
+#   explain-wrong-status the explain route answers 202 with an otherwise valid explain body
+#   wrong-error-status   a blank question is answered 200 instead of 400
+set -euo pipefail
+
+log="${STUB_LOG:-/dev/null}"
+state="${STUB_STATE:?STUB_STATE is required}"
+scenario="${STUB_SCENARIO:-pass}"
+{
+  printf 'curl'
+  printf ' %q' "$@"
+  printf '\n'
+} >>"$log"
+
+out=/dev/null
+hdr_out=""
+fmt=""
+method=GET
+max=""
+body_file=""
+url=""
+headers=()
+stdin_headers=false
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -sS | -s | -S) shift ;;
+    -o) out="$2"; shift 2 ;;
+    -D) hdr_out="$2"; shift 2 ;;
+    -w) fmt="$2"; shift 2 ;;
+    --connect-timeout) shift 2 ;;
+    --max-time) max="$2"; shift 2 ;;
+    -X) method="$2"; shift 2 ;;
+    -H)
+      if [[ "$2" == "@-" ]]; then stdin_headers=true; else headers+=("$2"); fi
+      shift 2
+      ;;
+    --data-binary) body_file="${2#@}"; shift 2 ;;
+    -*) echo "stub curl: unsupported option $1" >&2; exit 96 ;;
+    *) url="$1"; shift ;;
+  esac
+done
+
+[[ "$max" =~ ^[0-9]+$ ]] || { echo "stub curl: call without --max-time" >&2; exit 97; }
+for h in "${headers[@]}"; do
+  if [[ "${h,,}" == authorization:* || ( -n "${STUB_KEY:-}" && "$h" == *"${STUB_KEY}"* ) ]]; then
+    echo "stub curl: credential on the command line" >&2
+    exit 98
+  fi
+done
+if [[ -n "${STUB_KEY:-}" && "$url" == *"${STUB_KEY}"* ]]; then
+  echo "stub curl: credential in the URL" >&2
+  exit 98
+fi
+
+authed=false
+if $stdin_headers; then
+  while IFS= read -r line; do
+    [[ "$line" == "Authorization: Bearer ${STUB_KEY:-}" && -n "${STUB_KEY:-}" ]] && authed=true
+  done
+fi
+idem=""
+for h in "${headers[@]}"; do
+  [[ "${h,,}" == idempotency-key:* ]] && idem="${h#*: }"
+done
+
+path="${url#https://*/}"
+path="/${path}"
+EV1="ev-$(printf '1%.0s' {1..64})"
+EV2="ev-$(printf '2%.0s' {1..64})"
+EV3="ev-$(printf '3%.0s' {1..64})"
+BUNDLE="bundle-$(printf 'b%.0s' {1..64})"
+HASH="sha256:$(printf 'c%.0s' {1..64})"
+
+code=500
+extra=""
+err() { # err <status> <code> [field]
+  local d='[]'
+  [[ -z "${3:-}" ]] || d="[{\"field\":\"$3\",\"issue\":\"must not be blank\"}]"
+  local retry=false
+  printf '{"schemaVersion":"error-v1","error":{"code":"%s","status":%s,"message":"stub","retryable":%s,"requestId":"req-1","traceId":"trace-1","details":%s}}' \
+    "$2" "$1" "$retry" "$d" >"$out"
+  code="$1"
+}
+answer() { # answer <queryId> [answerHash]
+  local cited="$EV1" h="${2:-$HASH}"
+  [[ "$scenario" != "missing-evidence" ]] || cited="$EV3"
+  jq -n --arg q "$1" --arg ev1 "$EV1" --arg ev2 "$EV2" --arg cited "$cited" --arg b "$BUNDLE" --arg h "$h" '
+    {schemaVersion:"query-response-v1", queryId:$q, mode:"SYNC", status:"COMPLETED",
+     answer:{schemaVersion:"answer-response-v1", queryId:$q, abstained:false, summary:"stub",
+       claims:[{claimId:"claim-1", text:"stub claim", evidenceIds:[$cited], verificationStatus:"VERIFIED", uncertainty:null}],
+       evidenceBundleId:$b, evidenceIds:[$ev1, $ev2],
+       provenance:{graphRunId:("run-" + ("d" * 64)), plannerVersion:"planner-v1", promptVersions:["p-v1"], modelIds:["m"], answerHash:$h}},
+     links:{explain:("/v1/explain/" + $q), evidence:[("/v1/evidence/" + $ev1 + "?bundleId=" + $b)]}}' >"$out"
+  code=200
+}
+
+case "${method} ${path}" in
+  "GET /v1/jobs/"*)
+    if $authed; then err 404 NOT_FOUND; else err 401 UNAUTHENTICATED; fi ;;
+  "POST /v1/query")
+    if ! $authed; then
+      err 401 UNAUTHENTICATED
+    else
+      question="$(jq -r '.question // ""' "$body_file")"
+      if [[ -z "${question// /}" ]]; then
+        if [[ "$scenario" == "wrong-error-status" ]]; then answer "qry-stub-blank"; else err 400 INVALID_REQUEST question; fi
+      elif [[ -n "$idem" ]]; then
+        req_hash="$(sha256sum "$body_file" | cut -d' ' -f1)"
+        rec="${state}/idem-$(printf '%s' "$idem" | sha256sum | cut -d' ' -f1)"
+        if [[ ! -f "$rec" ]]; then
+          printf '%s qry-stub-1\n' "$req_hash" >"$rec"
+          answer "qry-stub-1"
+        elif [[ "$(cut -d' ' -f1 "$rec")" != "$req_hash" ]]; then
+          case "$scenario" in
+            conflict-accepted) answer "qry-stub-3" ;;
+            conflict-wrong-code) err 409 CONFLICT ;;
+            *) err 409 IDEMPOTENCY_CONFLICT ;;
+          esac
+        elif [[ "$scenario" == "duplicate-replay" ]]; then
+          answer "qry-stub-2"
+        elif [[ "$scenario" == "replay-new-query" ]]; then
+          answer "qry-stub-2"
+          extra="Idempotent-Replayed: true"
+        elif [[ "$scenario" == "replay-new-hash" ]]; then
+          answer "$(cut -d' ' -f2 "$rec")" "sha256:$(printf 'e%.0s' {1..64})"
+          extra="Idempotent-Replayed: true"
+        else
+          answer "$(cut -d' ' -f2 "$rec")"
+          extra="Idempotent-Replayed: true"
+        fi
+      else
+        answer "qry-stub-unkeyed"
+      fi
+    fi
+    ;;
+  "GET /v1/evidence/"*)
+    ev="${path#/v1/evidence/}"
+    ev="${ev%%\?*}"
+    b="${path#*bundleId=}"
+    if ! $authed; then
+      err 401 UNAUTHENTICATED
+    elif [[ "$scenario" == "evidence-404" ]]; then
+      err 404 NOT_FOUND
+    else
+      jq -n --arg e "$ev" --arg b "$b" '{schemaVersion:"evidence-response-v1", evidenceId:$e, bundleId:$b,
+        evidenceType:"COLLABORATION_METRIC", deterministic:true, referenceId:"metric-1", researcherIds:[],
+        workId:null, window:null, sourceUri:"s3://stub/x", sourceRecordIds:[], provenance:{runId:"run-x"},
+        graphPath:null, textPointer:null, score:null, content:null, contentTruncated:false}' >"$out"
+      code=200
+    fi
+    ;;
+  "GET /v1/explain/"*)
+    q="${path#/v1/explain/}"
+    if ! $authed; then
+      err 401 UNAUTHENTICATED
+    else
+      g=100
+      vec=50
+      depth=6
+      schema=explain-response-v1
+      [[ "$scenario" != "explain-over-bound" ]] || g=101
+      [[ "$scenario" != "explain-over-vector" ]] || vec=51
+      [[ "$scenario" != "explain-over-depth" ]] || depth=7
+      [[ "$scenario" != "explain-other-query" ]] || q="qry-stub-other"
+      [[ "$scenario" != "explain-wrong-schema" ]] || schema=explain-response-v0
+      jq -n --arg q "$q" --arg sv "$schema" --argjson g "$g" --argjson v "$vec" --argjson d "$depth" --arg s "$scenario" '{schemaVersion:$sv, queryId:$q,
+        plan:{graphLimit:$g, vectorLimit:$v, maxPathDepth:$d, window:{startYear:2015, endYear:2024}}}
+        | if $s == "explain-no-plan" then del(.plan) else . end' >"$out"
+      code=200
+      [[ "$scenario" != "explain-wrong-status" ]] || code=202
+    fi
+    ;;
+  *) err 404 NOT_FOUND ;;
+esac
+
+if [[ -n "$hdr_out" ]]; then
+  {
+    printf 'HTTP/1.1 %s Stub\r\n' "$code"
+    printf 'Content-Type: application/json\r\n'
+    [[ -z "$extra" ]] || printf '%s\r\n' "$extra"
+    printf '\r\n'
+  } >"$hdr_out"
+fi
+[[ "$fmt" != '%{http_code}' ]] || printf '%s' "$code"

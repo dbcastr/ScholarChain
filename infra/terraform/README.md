@@ -191,6 +191,13 @@ scripts/cleanup.sh --env course --dry-run          # inventory only
 scripts/cleanup.sh --env course --execute --confirm course/<account>   # human architect only
 ```
 
+`scripts/plan.sh` records in `metadata.json` the commit, dirty flag, target account (read with
+`sts get-caller-identity` and required to be in `allowed_account_ids`) and Region, the plan file
+and directory, the checksum and the counts; `summary.json` adds every action on a stateful
+resource type, the deletions or replacements among them, IAM changes with per-action counts and
+high-cost creations. The full plan output is printed and kept in `plan.log`. All scripts, their
+inputs and their evidence are listed in `scripts/README.md`.
+
 ### Human approval flow for a deployment (exact order)
 
 A commit cannot contain its own SHA, so the approval is a separate, later commit that changes
@@ -212,7 +219,20 @@ nothing but the approval record. `scripts/deploy.sh` (and the cloud mode of
 4. **Deploy** at `A`: deploy-engineer runs
    `scripts/deploy.sh --env course --plan-dir <plan dir from step 2> --approval-record docs/agent-runs/phase-NN/plan-approval.md`.
 5. **Commit the deployment evidence** that deploy.sh wrote to `reports/deployments/<D>/`
-   (untracked, so the tree is dirty until then). Owner of that path: deploy-engineer.
+   (untracked, so the tree is dirty until then): `deployment.json` (with the ECR image digest),
+   `pre-deploy-state.json`, `outputs.json`, `deployed-images.json` (image digest, every task
+   definition's family and revision, the digests the running tasks report), `smoke-test.json`
+   and `apply.log`. Owner of that path: deploy-engineer.
+
+When the plan enables services and ingress, deploy.sh also requires `SCHOLARCHAIN_SMOKE_API_KEY`
+and `SCHOLARCHAIN_API_BASE_URL` (the https host the certificate names) before any mutation: the
+smoke test then runs one real bounded query, fetches the evidence of a cited claim, checks the
+idempotent replay and an expected error path (`scripts/smoke-test.sh` header). The ALB routes only
+`/v1/...` paths, so `/readyz` is not reachable from outside; health is the ALB target health of
+each API (outputs `api_target_groups`), and readiness is shown by the served API requests. This
+inference is an accepted limitation (human decision 2026-11-11, Phase 13 repair 01): no readiness
+route is exposed and the target groups keep their `/healthz` check; graph-api's readiness is not
+verified by the smoke test. See `scripts/README.md` "Known limitation".
 
 The script refuses (exit 20, 21, 22 or 23, before any mutation) if the tree is dirty; if the plan
 was local-backend, review-variant, dirty or placeholder; if the plan checksum differs from the
@@ -262,8 +282,10 @@ against one committed outputs file, before an expiry.
    (no `--config`: the run uses the deployed configuration, and the script refuses unless the
    committed `infra/config/scholarchain-config-course.yaml` matches `pipeline_config.sha256` in the
    outputs file).
-5. Commit the run's evidence (`reports/deployments/pipeline-runs/<stamp>-<P12>-<run_id>/`) before
-   any further run. The next run repeats steps 1-4 with a new `P`, new jars and a new `run_id`.
+5. Commit the run's evidence (`reports/deployments/pipeline-runs/<stamp>-<P12>-<run_id>/`,
+   `run-manifest.json` schema `bounded-pipeline-run-v5`: dataset snapshots, start time, per-stage
+   run IDs and output directories, stage-record and EMR log prefixes, configuration checksum,
+   jar provenance) before any further run. The next run repeats steps 1-4 with a new `P`, new jars and a new `run_id`.
 
 What the pipeline record's `git_sha` names: `P`, the commit whose tree the jars were built from.
 It is also the run's code version, which every stage record and output carries. The services
@@ -307,6 +329,69 @@ a key, has expired or reuses a `run_id`; if `git diff P HEAD` lists any path oth
 if the outputs file is not committed under `reports/deployments/` or its checksum differs; if the
 Region or account disagree; or if any job jar fails the provenance checks.
 
+### Human approval flow for an experiment run (exact order)
+
+`scripts/run-experiment.sh` mirrors the pipeline flow: one record authorizes **one** run of one
+committed manifest at one commit `E`, before an expiry. The manifest schema (JSON, six kinds for
+the specification's experiments A-F, bounded integer parameters only, no command, path, URL or
+shell fragment) is in the header of `scripts/lib/experiment.sh`; command lines, inputs and outputs
+are in `scripts/README.md`.
+
+1. experiment-engineer commits `experiments/<id>/manifest.json`. For kinds A-C
+   (`pipeline-baseline`, `pipeline-burst`, `embedding-backlog`) the measured pipeline run's
+   evidence (`reports/deployments/pipeline-runs/<run>/run-manifest.json`) is already committed;
+   the pipeline run itself is started by deploy-engineer under its own record. Call that commit
+   `E`; the tree is clean at `E`. `scripts/run-experiment.sh --validate-manifest <file>` checks
+   the manifest offline.
+2. The human writes a new record, for example
+   `docs/agent-runs/phase-NN/experiment-approval-<run_id>.md`, and commits **only** that file
+   (commit `R`, a child of `E`):
+
+   ```text
+   experiment_id: <id>
+   manifest_path: experiments/<id>/manifest.json
+   manifest_sha256: <sha256sum of the manifest>
+   git_sha: <E>
+   environment: course
+   region: us-east-1
+   account_id: <12 digits>
+   outputs_sha256: <sha256sum of reports/deployments/<D>/outputs.json>
+   pipeline_run_manifest_sha256: <sha256sum of the pipeline run manifest; kinds A-C only>
+   run_id: <6-40 characters of a-z, 0-9 and '-', new for every run>
+   expires_utc: <YYYY-MM-DDTHH:MM:SSZ, at most 72 hours after commit R>
+   cost_bound_usd: <equal to the manifest's costBoundUsd, at most 25>
+   approved_by: <name>
+   experiment_run_approved: true
+   failure_trigger: <optional; kind failure-recovery only>
+   ```
+
+   `failure_trigger` is optional and accepted only for kind `failure-recovery`: 1-64 characters
+   of `[A-Za-z0-9._-]` naming the approved safe failure that the human triggers during the
+   observation window (for example `stop-one-query-worker-task`). It is recorded as
+   `runIds.failureTrigger` in `run-record.json` and never executed. Any other kind, or another
+   grammar, is refused at the approval gate (exit 21).
+
+3. experiment-engineer runs, at `R`,
+   `scripts/run-experiment.sh --manifest experiments/<id>/manifest.json --approval-record <record> --outputs-file reports/deployments/<D>/outputs.json`
+   (plus `--pipeline-run-manifest <file>` for kinds A-C). `--dry-run` runs every gate and stops.
+4. The raw results in `experiments/<id>/raw/<run_id>/` (immutable: an existing directory is
+   refused, exit 26) are committed before any later run. A failed run still writes
+   `run-record.json` with status FAILED, the reason and the start and end times, also after an
+   unplanned exit or a signal (INT, TERM, HUP), through the run guard in
+   `scripts/lib/experiment.sh` (exit 72). Raw results with secret-like text are recorded FAILED
+   (locations only, never the text) before any SUCCEEDED record is written.
+
+The script refuses (exit 20, 21, 22, 25 or 26, before any experiment traffic) if the tree is
+dirty; if the manifest is not committed at `experiments/<id>/manifest.json` or is invalid; for
+kind `retrieval-modes`, which the deployed API cannot express (query-request-v1 has no retrieval
+mode); if the record is not a committed regular file under `docs/agent-runs/` identical to its
+blob, lacks a key, disagrees with the manifest (path, sha256, ID, environment, Region, cost bound),
+has expired, or reuses a `run_id`; if `git diff E HEAD` lists any path other than the record; if
+the outputs file or the pipeline run manifest is not committed with the recorded checksum; or if
+the caller's account differs from the record and the deployment. Query-load cost is bounded before
+the run: levels x requests x USD 0.10 (the per-question bound above) must not exceed the
+manifest's `costBoundUsd`.
+
 ### Rollback path
 
 `scripts/rollback.sh` never calls `ecs:UpdateService` itself, and the release-deployer role has
@@ -335,6 +420,36 @@ have deletion protection, buckets deny `s3:DeleteBucket`, the vector bucket deni
 bucket deletion, and nothing is force-destroyed. Only `scripts/cleanup.sh` sets it. Its
 cleanup-mode step refuses to apply a plan that would delete or replace anything; pass the
 deployment's extra variable files with `--var-file` so the plan matches the deployed stack.
+
+### Cleanup policy
+
+`scripts/cleanup.sh --dry-run` lists every target first (T1 state, T2 tagged resources, T3 active
+EMR clusters, executions and tasks, T4 bucket contents including all object versions, and T5 the
+tagged resources grouped by the specification's cleanup categories with the treatment of each). It
+makes only read calls and writes only the local inventory. With nothing deployed it is still
+meaningful: it records the empty "before" baseline (every section absent or empty).
+
+| Category | Treatment by `--execute` |
+|---|---|
+| Ephemeral EMR resources | running pipeline executions stopped, active environment clusters terminated (X1); EMR configuration destroyed (X3) |
+| ECS services and tasks | pipeline tasks stopped (X1); services, task definitions and cluster destroyed (X3) |
+| Load balancers and networking | ALB (deletion protection lifted in X2), VPC, subnets, NAT, endpoints destroyed (X3) |
+| Neptune | deletion protection lifted (X2), cluster destroyed (X3) |
+| DynamoDB tables | deletion protection lifted (X2), tables destroyed (X3) |
+| S3 Vectors indexes and bucket | deletion denial lifted (X2), destroyed (X3) |
+| Optional OpenSearch | not part of this stack |
+| ECR images | repository and images destroyed (X3) |
+| S3 buckets and retained evidence | emptied (all versions) and destroyed (X3); the evidence required for grading is in Git, so `--execute` refuses a dirty tree (everything committed first) |
+| Terraform state | kept: the state bucket belongs to `bootstrap/state-backend`, which cleanup never touches |
+| KMS and Secrets Manager | the data key enters its 7-day deletion window (X4 lists it as retained); the API-key secret is deleted without a recovery window (`recovery_window_in_days = 0` in cleanup mode; it holds only key digests) |
+
+Preserved on purpose: the Git history (all inventories, deployment and pipeline evidence,
+experiment raw results, archives and phase records), the remote state, and the KMS key during its
+window. The before and after inventories are written to
+`reports/deployments/cleanup/<stamp>/` and committed by the human, who explains every retained
+resource. Cloud copies of logs and reports are deleted only after their evidence is committed;
+if the instructor requires another archival location first, the human archives there before
+running `--execute`.
 
 ## Cost (estimates)
 

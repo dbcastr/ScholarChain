@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "scholarchain-package-v1",
+  "git_sha": "109fb36e1b92d205a48b6a6587bd95015d1256a3",
+  "dirty": true,
+  "built_at": "2026-11-11T19:03:32Z",
+  "jobs": [
+    {
+      "job": "hadoop",
+      "path": "modules/hadoop/target/scala-3.3.8/scholarchain-hadoop-0.1.0.jar",
+      "sha256": "4ec6452a2578b239a39bf13aa87287b468ad0db277960c4bca25837130260b9a",
+      "bytes": 11852275,
+      "manifest": {
+        "ScholarChain-Git-Sha": "109fb36e1b92d205a48b6a6587bd95015d1256a3",
+        "ScholarChain-Git-Dirty": "true",
+        "ScholarChain-Job": "hadoop"
+      }
+    },
+    {
+      "job": "entityResolution",
+      "path": "modules/entity-resolution/target/scala-3.3.8/scholarchain-entityResolution-0.1.0.jar",
+      "sha256": "6a49bb1f0d2075242458e7ee861957b555350c8374d1a6e2f94dbc29cdb290e5",
+      "bytes": 11730568,
+      "manifest": {
+        "ScholarChain-Git-Sha": "109fb36e1b92d205a48b6a6587bd95015d1256a3",
+        "ScholarChain-Git-Dirty": "true",
+        "ScholarChain-Job": "entityResolution"
+      }
+    },
+    {
+      "job": "sparkAnalytics",
+      "path": "modules/spark/target/scala-2.13/scholarchain-sparkAnalytics-0.1.0.jar",
+      "sha256": "3545e215d7a72d31de668e6e8f80d703394093e2d781749f98ba5ceb65f16c0b",
+      "bytes": 3591374,
+      "manifest": {
+        "ScholarChain-Git-Sha": "109fb36e1b92d205a48b6a6587bd95015d1256a3",
+        "ScholarChain-Git-Dirty": "true",
+        "ScholarChain-Job": "sparkAnalytics"
+      }
+    }
+  ],
+  "image": {
+    "repository": "scholarchain-services",
+    "tag": "109fb36e1b92d205a48b6a6587bd95015d1256a3-dirty",
+    "reference": "scholarchain-services:109fb36e1b92d205a48b6a6587bd95015d1256a3-dirty",
+    "image_id": "sha256:dc48f8754a5d77147a5126e0d941fcb9beb1265531462dcc09314656bb2bc980",
+    "bytes": 442408294,
+    "created": "2026-11-11T13:03:28.603246748-06:00",
+    "labels": {
+      "org.opencontainers.image.revision": "109fb36e1b92d205a48b6a6587bd95015d1256a3",
+      "org.opencontainers.image.title": "scholarchain-services",
+      "org.opencontainers.image.version": "24.04"
+    }
+  },
+  "note": "local build; pushed only by scripts/deploy.sh from a clean approved commit (tag = git_sha, never -dirty)"
+}

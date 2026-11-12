@@ -1,0 +1,3 @@
+4ec6452a2578b239a39bf13aa87287b468ad0db277960c4bca25837130260b9a  modules/hadoop/target/scala-3.3.8/scholarchain-hadoop-0.1.0.jar
+6a49bb1f0d2075242458e7ee861957b555350c8374d1a6e2f94dbc29cdb290e5  modules/entity-resolution/target/scala-3.3.8/scholarchain-entityResolution-0.1.0.jar
+3545e215d7a72d31de668e6e8f80d703394093e2d781749f98ba5ceb65f16c0b  modules/spark/target/scala-2.13/scholarchain-sparkAnalytics-0.1.0.jar

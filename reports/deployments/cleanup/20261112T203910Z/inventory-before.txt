@@ -1,0 +1,31 @@
+# ScholarChain cleanup inventory: course 577638354140 us-east-1 2026-11-12T20:39:10Z
+## T1 Terraform state
+(no state available)
+## T2 tagged resources (Project=scholarchain, Environment=course)
+## T3 active EMR clusters and running pipeline executions
+(no state machine or no running execution)
+(no ECS cluster or no running task)
+## T4 data that a destroy deletes (per bucket: current objects; all versions, current and noncurrent, with bytes; delete markers)
+scholarchain-course-raw-577638354140 (absent)
+scholarchain-course-curated-577638354140 (absent)
+scholarchain-course-graph-577638354140 (absent)
+scholarchain-course-rag-577638354140 (absent)
+scholarchain-course-reports-577638354140 (absent)
+scholarchain-course-logs-577638354140 (absent)
+scholarchain-course-artifacts-577638354140 (absent)
+scholarchain-course-access-logs-577638354140 (absent)
+## vector bucket
+scholarchain-course-vectors-577638354140 (absent)
+## T5 tagged resources by cleanup category (what cleanup does)
+### Ephemeral EMR resources: transient clusters terminated (X1); EMR configuration destroyed (X3): 0
+### ECS services and tasks: pipeline tasks stopped (X1); services, task definitions, cluster destroyed (X3): 0
+### Load balancers and networking: ALB, target groups, VPC, subnets, NAT, endpoints destroyed (X3): 0
+### Neptune: deletion protection lifted (X2), cluster destroyed without a final snapshot (X3): 0
+### DynamoDB tables: deletion protection lifted (X2), tables destroyed (X3): 0
+### S3 Vectors indexes and vector bucket: deletion denial lifted (X2), destroyed (X3): 0
+### Optional OpenSearch: not implemented in this stack: 0
+### ECR images: repository and images destroyed (X3): 0
+### S3 buckets: emptied (all versions) and destroyed (X3) after the evidence is committed to Git: 0
+### Terraform state: kept (bootstrap module; never touched by cleanup): 0
+### KMS and Secrets Manager: key scheduled for deletion (7-day window, retained meanwhile); API-key secret deleted without recovery window (X3): 0
+### Other tagged resources (IAM, logs, alarms, queues, state machines, ...): destroyed (X3): 0

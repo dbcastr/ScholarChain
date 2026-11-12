@@ -103,6 +103,22 @@ sc_require_run_id_unused() {
   done < <(find "$root" -name run-manifest.json -type f -print0)
 }
 
+# sc_config_snapshots_json <config>: hadoop.snapshots of a scholarchain-config-v1 file (the
+# four-space-indented keys of the two-space-indented `snapshots:` mapping directly under the
+# top-level `hadoop:` key) as one compact JSON object {"dblp":"YYYY-MM-DD",...}; {} when absent.
+# Values are kept as text (quotes removed); the caller decides what to require.
+sc_config_snapshots_json() {
+  awk '
+    /^[^[:space:]#]/ { in_hadoop = ($0 ~ /^hadoop:[[:space:]]*$/); in_snap = 0; next }
+    in_hadoop && /^  [^[:space:]#]/ { in_snap = ($0 ~ /^  snapshots:[[:space:]]*$/); next }
+    in_hadoop && in_snap && /^    [A-Za-z0-9_-]+:/ {
+      line = $0; sub(/^    /, "", line); i = index(line, ":")
+      k = substr(line, 1, i - 1); v = substr(line, i + 1)
+      sub(/[[:space:]]+#.*$/, "", v); gsub(/"/, "", v); gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+      print k "\t" v
+    }' "$1" | jq -Rnc '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}'
+}
+
 # sc_refuse_remote_urls <file...>: exit 2 if a non-comment line names a URL scheme other than
 # file:// (s3://, s3a://, s3n://, http://, https://, ftp://, ...). Comment lines (first non-blank
 # character '#') are skipped; a URL in a trailing comment is still refused.

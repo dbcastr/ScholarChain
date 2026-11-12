@@ -42,14 +42,27 @@
 # services, run scripts/smoke-test.sh against the approved SHA, and on a failed verification
 # record VERIFICATION_FAILED and run the rollback gate (scripts/rollback.sh --from-deploy).
 #
+# Deployed revisions: after the services settle and before the smoke test, deployed-images.json
+# records the ECR image digest of the approved tag (sha256:..., not only the tag), every service
+# and pipeline task definition's family, revision and image, and for every running service its
+# primary task definition and the image digests its running tasks report. deployment.json carries
+# the digest. If these reads fail after a passing smoke test, the record says
+# SUCCEEDED_EVIDENCE_INCOMPLETE and the script exits 40 (no rollback: verification passed).
+#
+# Smoke-test inputs: when the plan enables services and ingress, SCHOLARCHAIN_SMOKE_API_KEY (a
+# bearer API key whose digest is in the API-key secret; sent to curl on stdin, never printed) and
+# SCHOLARCHAIN_API_BASE_URL (https://<the DNS name of the ALB certificate>) are required; gate 5
+# refuses before any mutation when either is missing or malformed.
+#
 # Evidence: reports/deployments/<UTC stamp>-<sha12>/ (deployment.json, pre-deploy-state.json,
-# outputs.json, smoke-test.json, apply.log). It is untracked when this script ends, so the tree
+# outputs.json, deployed-images.json, smoke-test.json, apply.log). It is untracked when this script ends, so the tree
 # is dirty until the human commits it. A later bounded pipeline run does NOT reuse this approval
 # record: it needs that evidence committed (commit P, including outputs.json) and its own record
 # naming P, the outputs.json checksum, a run_id and an expiry (scripts/run-bounded-pipeline.sh,
 # infra/terraform/README.md "Human approval flow for a bounded pipeline run").
 #
-# Inputs (names only): AWS_PROFILE (deployment principal), TF_VAR_budget_notification_email.
+# Inputs (names only): AWS_PROFILE (deployment principal), TF_VAR_budget_notification_email,
+# SCHOLARCHAIN_SMOKE_API_KEY and SCHOLARCHAIN_API_BASE_URL (only when services and ingress are on).
 # Exit codes: scripts/lib/common.sh (20 dirty tree, 21 approval mismatch, 22 account mismatch,
 # 23 plan metadata refused, 24 image missing, 30 terraform, 40 AWS, 50 smoke failed, 61 rollback
 # failed).
@@ -130,20 +143,87 @@ sc_tf init -input=false -no-color -lockfile=readonly "-backend-config=${backend_
 plan_json="$(sc_tf show -json "$plan_file")" || sc_die 30 "terraform show -json of the approved plan failed"
 allowed="$(jq -r '.variables.allowed_account_ids.value // [] | join(",")' <<<"$plan_json")"
 [[ ",${allowed}," == *",${approved_account},"* ]] || sc_die 22 "the plan's allowed_account_ids (${allowed:-empty}) does not contain the approved account"
+# The smoke test's HTTP checks run when services and ingress are on; their inputs must exist now,
+# not after the apply (a missing key would otherwise fail verification and trigger a rollback).
+if [[ "$(jq -r '.variables.enable_services.value // false' <<<"$plan_json")" == "true" &&
+  "$(jq -r '.variables.enable_ingress.value // false' <<<"$plan_json")" == "true" ]]; then
+  sc_api_key_ok SCHOLARCHAIN_SMOKE_API_KEY ||
+    sc_die 11 "the plan enables services and ingress: SCHOLARCHAIN_SMOKE_API_KEY must hold a well-formed API key (32-512 b64token characters; value not printed)"
+  sc_require_env SCHOLARCHAIN_API_BASE_URL
+  sc_https_base_url "$SCHOLARCHAIN_API_BASE_URL"
+  sc_info "smoke-test inputs present (API key value not printed; base URL ${SCHOLARCHAIN_API_BASE_URL})"
+fi
 
 evidence="${SC_REPO_ROOT}/reports/deployments/$(sc_utc_stamp)-${git_sha:0:12}"
 mkdir -p "$evidence"
 deployment_id="$(basename "$evidence")"
 sc_info "evidence: ${evidence#"$SC_REPO_ROOT"/}"
 
+image_digest=""
 write_record() {
   jq -n --arg id "$deployment_id" --arg env "$env_name" --arg sha "$git_sha" --arg head "$head_sha" \
     --arg plan "$actual_sha" --arg approval "${approval#"$SC_REPO_ROOT"/}" \
     --arg account "$approved_account" --arg region "$region" --arg result "$1" \
-    --arg at "$(sc_utc_now)" \
+    --arg at "$(sc_utc_now)" --arg digest "$image_digest" \
     '{schemaVersion:"scholarchain-deployment-v1", deploymentId:$id, environment:$env, gitSha:$sha,
       headSha:$head, planSha256:$plan, approvalRecord:$approval, account:$account, region:$region,
+      imageDigest:(if $digest == "" then null else $digest end),
       result:$result, recordedAt:$at}' >"${evidence}/deployment.json"
+}
+
+# record_deployed <outputs.json>: writes deployed-images.json (read-only ECR and ECS calls) and
+# sets image_digest. Returns non-zero when any read fails; the file then lists the failures.
+record_deployed() {
+  local out="$1" repo_url repo_name ok=0 tds='[]' svcs='[]' errors='[]' svc td desc
+  repo_url="$(jq -r '.ecr_repository_url.value // empty' "$out")"
+  repo_name="${repo_url#*/}"
+  if image_digest="$(sc_retry 3 5 sc_aws ecr describe-images --repository-name "$repo_name" \
+    --image-ids "imageTag=${git_sha}" --query 'imageDetails[0].imageDigest' --output text)" &&
+    [[ "$image_digest" == sha256:* ]]; then
+    sc_info "deployed image ${repo_url}:${git_sha} digest ${image_digest}"
+  else
+    image_digest=""
+    errors="$(jq -c '. + ["ecr describe-images for the approved tag failed"]' <<<"$errors")"
+    ok=1
+  fi
+  while IFS=$'\t' read -r svc td; do
+    [[ -n "$svc" ]] || continue
+    if desc="$(sc_retry 3 5 sc_aws ecs describe-task-definition --task-definition "$td" \
+      --query 'taskDefinition.{arn:taskDefinitionArn,family:family,revision:revision,status:status,image:containerDefinitions[0].image}' --output json)"; then
+      tds="$(jq -c --arg n "$svc" --argjson d "$desc" '. + [{name:$n} + $d]' <<<"$tds")"
+    else
+      errors="$(jq -c --arg n "$svc" '. + ["describe-task-definition " + $n + " failed"]' <<<"$errors")"
+      ok=1
+    fi
+  done < <(jq -r '((.task_definition_arns.value // {}) | to_entries[] | "\(.key)\t\(.value)"),
+                   ((.pipeline_task_definition_arns.value // {}) | to_entries[] | "pipeline-\(.key)\t\(.value)")' "$out")
+  local c
+  c="$(jq -r '.ecs_cluster_name.value // empty' "$out")"
+  for svc in $(jq -r '.ecs_services.value // {} | to_entries[] | select(.value > 0) | .key' "$out"); do
+    local primary arns digests
+    if primary="$(sc_aws ecs describe-services --cluster "$c" --services "$svc" --query 'services[0].taskDefinition' --output text)" &&
+      arns="$(sc_aws ecs list-tasks --cluster "$c" --service-name "$svc" --desired-status RUNNING --query 'taskArns' --output json)"; then
+      digests='[]'
+      if [[ "$(jq 'length' <<<"$arns")" -gt 0 ]]; then
+        local -a task_arns
+        mapfile -t task_arns < <(jq -r '.[]' <<<"$arns")
+        digests="$(sc_aws ecs describe-tasks --cluster "$c" --tasks "${task_arns[@]}" \
+          --query 'tasks[].{task:taskArn,taskDefinition:taskDefinitionArn,imageDigest:containers[0].imageDigest}' --output json)" ||
+          { digests='[]'; errors="$(jq -c --arg n "$svc" '. + ["describe-tasks " + $n + " failed"]' <<<"$errors")"; ok=1; }
+      fi
+      svcs="$(jq -c --arg n "$svc" --arg p "$primary" --argjson t "$digests" '. + [{service:$n, primaryTaskDefinition:$p, runningTasks:$t}]' <<<"$svcs")"
+    else
+      errors="$(jq -c --arg n "$svc" '. + ["describe-services or list-tasks " + $n + " failed"]' <<<"$errors")"
+      ok=1
+    fi
+  done
+  jq -n --arg id "$deployment_id" --arg sha "$git_sha" --arg repo "$repo_url" --arg digest "$image_digest" \
+    --argjson tds "$tds" --argjson svcs "$svcs" --argjson errors "$errors" --arg at "$(sc_utc_now)" \
+    '{schemaVersion:"deployed-images-v1", deploymentId:$id, imageTag:$sha, repository:$repo,
+      imageDigest:(if $digest == "" then null else $digest end),
+      imageReference:(if $digest == "" then null else ($repo + "@" + $digest) end),
+      taskDefinitions:$tds, services:$svcs, errors:$errors, recordedAt:$at}' >"${evidence}/deployed-images.json"
+  return "$ok"
 }
 
 sc_step "record pre-deployment state (rollback target)"
@@ -240,6 +320,14 @@ for svc in $(jq -r '.ecs_services.value | to_entries[] | select(.value > 0) | .k
   fi
 done
 
+sc_step "record deployed image digest and task definition revisions (deployed-images.json)"
+revisions_recorded=true
+if ! record_deployed "${evidence}/outputs.json"; then
+  revisions_recorded=false
+  sc_warn "some deployed revisions could not be read; see ${evidence#"$SC_REPO_ROOT"/}/deployed-images.json"
+fi
+write_record "APPLIED"
+
 sc_step "smoke test against the deployed revision"
 if ! $verify_failed; then
   if ! "${SC_REPO_ROOT}/scripts/smoke-test.sh" --env "$env_name" --expect-sha "$git_sha" \
@@ -265,5 +353,9 @@ if $verify_failed; then
   sc_die 50 "verification failed and there is no previous revision to roll back to (first deployment)"
 fi
 
+if ! $revisions_recorded; then
+  write_record "SUCCEEDED_EVIDENCE_INCOMPLETE"
+  sc_die 40 "deployed and verified, but the deployed image digest or task definition revisions could not all be read; re-read them (read-only) and add them to ${evidence#"$SC_REPO_ROOT"/} before committing the evidence"
+fi
 write_record "SUCCEEDED"
 sc_result "PASS deployed ${git_sha} (HEAD ${head_sha}) to ${env_name} (${approved_account}/${region}); evidence ${evidence#"$SC_REPO_ROOT"/}"

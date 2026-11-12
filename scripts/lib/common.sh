@@ -20,9 +20,17 @@
 #   22 account or Region mismatch   70 pipeline run failed
 #   23 plan metadata refused        71 pipeline run did not finish in time
 #   24 artifact missing or invalid  80 cleanup refused by its gate
+# Added in Phase 13 (the codes above are unchanged):
+#   25 experiment manifest refused  72 experiment run failed
+#   26 destination already exists   90 a validation gate failed (check.sh)
+#      (immutable raw results or    91 build or packaging failed (package.sh)
+#      an evidence archive)         92 secret-like or forbidden file refused (archive-evidence.sh)
 
 SC_NAME="${SC_NAME:-$(basename "${BASH_SOURCE[1]:-$0}" .sh)}"
-SC_REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+# The repository that holds this library (not the caller's working directory), so a script always
+# acts on its own checkout even when started from another directory.
+SC_REPO_ROOT="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel 2>/dev/null ||
+  { cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd; })"
 SC_TF_DIR="${SC_REPO_ROOT}/infra/terraform"
 SC_AWS_TIMEOUT="${SC_AWS_TIMEOUT:-120}"
 SC_TF_TIMEOUT="${SC_TF_TIMEOUT:-3600}"
@@ -196,4 +204,83 @@ sc_env_tfvars() {
 
 sc_validate_env_name() {
   [[ "$1" =~ ^[a-z][a-z0-9-]{1,11}$ ]] || sc_die 2 "invalid environment name: $1"
+}
+
+# sc_env_region <env>: the region = "..." value of environments/<env>.tfvars (default us-east-1).
+sc_env_region() {
+  local f r
+  f="$(sc_env_tfvars "$1")"
+  r="$(sed -n 's/^region[[:space:]]*=[[:space:]]*"\([a-z0-9-]*\)".*/\1/p' "$f" | head -n 1)"
+  printf '%s\n' "${r:-us-east-1}"
+}
+
+# Secret-like text: AWS access key IDs, PEM private keys, credential file keys, Secrets Manager
+# values, password assignments, bearer tokens, and container-registry auth values (a docker
+# config.json "auth", "identitytoken" or "registrytoken" holding base64). One pattern, shared by
+# plan.sh's plan-output scan, archive-evidence.sh's archive scan and run-experiment.sh's raw scan.
+SC_LEAK_PATTERNS='(AKIA|ASIA)[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|aws_secret_access_key|aws_session_token|SecretString|"password"[[:space:]]*[:=]|[Bb]earer [A-Za-z0-9._~+/=-]{20,}|"(auth|identitytoken|registrytoken)"[[:space:]]*:[[:space:]]*"[A-Za-z0-9+/]{16,}={0,2}"'
+
+# sc_leak_scan <file...>: true (0) when any file contains secret-like text, AND when the scan
+# cannot vouch for every file (a missing, unreadable or other grep error, exit 2): the scan fails
+# closed (Phase 13 review F7). Binary files are scanned as text (-a), so a NUL byte does not end
+# the scan of a file. Prints nothing on stdout; an unreadable file is reported as a warning (the
+# path only, never content).
+sc_leak_scan() {
+  local rc=0
+  grep -Eqa -- "$SC_LEAK_PATTERNS" "$@" 2>/dev/null || rc=$?
+  case "$rc" in
+    0) return 0 ;;
+    1) return 1 ;;
+    *)
+      sc_warn "secret scan could not read every file (grep exit ${rc}); treated as secret-like (fail closed)"
+      return 0
+      ;;
+  esac
+}
+
+# sc_leak_scan_report <file...>: file:line of each secret-like match, never the matching text, and
+# file:unreadable for each argument that is not a readable regular file.
+sc_leak_scan_report() {
+  local f
+  for f in "$@"; do
+    [[ -f "$f" && -r "$f" ]] || printf '%s:unreadable\n' "$f"
+  done
+  grep -EHna -o -- "$SC_LEAK_PATTERNS" "$@" 2>/dev/null | cut -d: -f1,2 | sort -u || true
+}
+
+# sc_https_base_url <url>: exits 2 unless the value is https://<host>[:port] with no path, query,
+# credentials or whitespace (the API base URL of the smoke test and the query-load experiment).
+sc_https_base_url() {
+  [[ "$1" =~ ^https://[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(:[0-9]{1,5})?$ ]] ||
+    sc_die 2 "the API base URL must be https://<host>[:port] with no path, query or credentials"
+}
+
+# sc_yaml_scalar <file> <a.b.c>: the scalar value at a dotted key path of a block-style YAML
+# mapping indented by two spaces per level (the committed scholarchain-config-v1 files). Quotes
+# and trailing comments are removed. Prints nothing when the path is absent; never evaluates text.
+sc_yaml_scalar() {
+  awk -v want="$2" '
+    BEGIN { n = split(want, parts, ".") }
+    /^[[:space:]]*(#|$)/ { next }
+    {
+      match($0, /^ */); depth = RLENGTH / 2
+      line = substr($0, RLENGTH + 1); i = index(line, ":")
+      if (i == 0) next
+      key = substr(line, 1, i - 1); val = substr(line, i + 1)
+      path[depth + 1] = key
+      for (d = depth + 2; d <= 32; d++) delete path[d]
+      if (depth + 1 != n) next
+      ok = 1
+      for (d = 1; d <= n; d++) if (path[d] != parts[d]) { ok = 0; break }
+      if (!ok) next
+      sub(/[[:space:]]+#.*$/, "", val); gsub(/^[[:space:]]+|[[:space:]]+$/, "", val); gsub(/"/, "", val)
+      print val; exit
+    }' "$1"
+}
+
+# sc_api_key_ok <NAME>: the variable holds a well-formed bearer API key (32..512 characters of the
+# RFC 6750 b64token alphabet, the services' ApiKeys.isWellFormedKey). Never prints the value.
+sc_api_key_ok() {
+  local name="$1"
+  [[ "${!name:-}" =~ ^[A-Za-z0-9._~+/=-]{32,512}$ ]]
 }

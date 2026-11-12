@@ -121,12 +121,17 @@
 # machine with input {codeVersion, attempt, adjudicator, neptuneLoad} (transient EMR cluster,
 # terminated after Spark; then the metrics, name-index and embedding tasks; then, only with
 # neptuneLoad true, the Neptune load), poll it until it ends or --max-wait-minutes passes, and
-# write the run manifest (bounded-pipeline-run-v4: code version, run ID, record, outputs
-# checksum, configuration checksum and key, deployed image tag and the C..P paths, the Neptune
-# opt-in and lock check, pipeline task definitions, per-jar provenance and checksums).
+# write the run manifest (bounded-pipeline-run-v5: code version, run ID, record, outputs
+# checksum, configuration checksum and key, dataset snapshots (hadoop.snapshots of the committed
+# configuration), start and record times, per-stage run IDs and run directories (output
+# locations) from the stage records, the stage-record and EMR log prefixes, deployed image tag and
+# the C..P paths, the Neptune opt-in and lock check, pipeline task definitions, per-jar provenance
+# and checksums).
 #
 # Evidence: reports/deployments/pipeline-runs/<stamp>-<sha12>-<run_id>/run-manifest.json (cloud)
-#           or target/bounded-pipeline/<stamp>/run-manifest.json (local).
+#           or target/bounded-pipeline/<stamp>/run-manifest.json (local,
+#           bounded-pipeline-run-v2: configuration and checksum, dataset snapshots, the Hadoop,
+#           entity-resolution and Spark run IDs, and their output directories).
 # Exit codes: 0 succeeded (or dry run); 2 usage; 11 input missing; 20 dirty tree; 21 approval;
 # 22 account; 24 artifact missing or provenance refused; 40 AWS; 70 run failed; 71 run did not
 # finish in time.
@@ -281,12 +286,24 @@ if [[ "$mode" == "local" ]]; then
   (cd "$SC_REPO_ROOT" && sbt -batch "sparkAnalytics/Test/runMain scholarchain.spark.cli.GraphAnalyticsJob --config ${config} --hadoop-run ${hadoop_run} --er-run ${er_runs[0]} --out ${out}/spark --code-version ${git_sha} --attempt ${attempt} --master local[2]") |
     tee "$out/spark.out" || sc_die 70 "spark stage failed"
 
+  # Run IDs as the stages print or name them: Hadoop prints runId=, the entity-resolution run
+  # directory is run=<id>, and the Spark job prints "graph analytics run <runId> -> <directory>".
+  hadoop_run_id="$(sed -n 's/^runId=//p' "$out/hadoop.out" | tail -n 1)"
+  er_run_id="$(basename "${er_runs[0]}")"
+  er_run_id="${er_run_id#run=}"
+  spark_line="$(grep -Eo 'graph analytics run [^ ]+ -> .*$' "$out/spark.out" | tail -n 1 || true)"
+  spark_run_id="$(sed -n 's/^graph analytics run \([^ ]*\) -> .*$/\1/p' <<<"$spark_line")"
+  spark_run_dir="$(sed -n 's/^graph analytics run [^ ]* -> \(.*\)$/\1/p' <<<"$spark_line")"
   jq -n --arg sha "$git_sha" --arg cfg "$config" --arg cfg_sha "$(sc_sha256 "$config")" --arg h "$hadoop_run" \
     --arg er "${er_runs[0]}" --arg out "$out" --arg at "$(sc_utc_now)" --argjson attempt "$attempt" \
     --arg raw "${raw_zone#"$SC_REPO_ROOT"/}" --arg dblp "$dblp_snapshot" \
+    --argjson snapshots "$(sc_config_snapshots_json "$config")" \
+    --arg h_id "$hadoop_run_id" --arg er_id "$er_run_id" --arg s_id "$spark_run_id" --arg s_dir "$spark_run_dir" \
     --argjson dirty "$(sc_tree_dirty && echo true || echo false)" \
-    '{schemaVersion:"bounded-pipeline-run-v1", mode:"local", codeVersion:$sha, treeDirty:$dirty, attempt:$attempt,
-      config:$cfg, configSha256:$cfg_sha, rawZone:$raw, dblpSnapshot:$dblp,
+    '{schemaVersion:"bounded-pipeline-run-v2", mode:"local", codeVersion:$sha, treeDirty:$dirty, attempt:$attempt,
+      config:$cfg, configSha256:$cfg_sha, rawZone:$raw, dblpSnapshot:$dblp, datasetSnapshots:$snapshots,
+      runIds:{hadoop:$h_id, entityResolution:$er_id, spark:$s_id},
+      outputLocations:{root:$out, hadoop:$h, entityResolution:$er, spark:$s_dir},
       hadoopRun:$h, entityResolutionRun:$er, output:$out, finishedAt:$at}' \
     >"$out/run-manifest.json"
   sc_result "PASS local bounded run; manifest ${out#"$SC_REPO_ROOT"/}/run-manifest.json"
@@ -535,6 +552,7 @@ for f in hadoop.jar entity-resolution.jar spark-analytics.jar SHA256SUMS; do
 done
 
 sc_step "start the pipeline execution ${execution}"
+started_at="$(sc_utc_now)"
 # Not retried: a second StartExecution with this name fails with ExecutionAlreadyExists once the
 # first has closed, which is the intended one-run-per-record bound.
 execution_arn="$(sc_aws stepfunctions start-execution --state-machine-arn "$state_machine" --name "$execution" \
@@ -573,8 +591,14 @@ jq -n --arg sha "$git_sha" --arg run "$run_id" --arg exec "$execution_arn" --arg
   --argjson inputs_epoch "$inputs_epoch" --arg head "$(sc_git_sha)" --arg at "$(sc_utc_now)" \
   --argjson neptune "$neptune_load" --arg lock_table "$lock_table" --arg lock_artifact "$lock_artifact" \
   --arg cluster "$cluster_key" --argjson c2p "$(printf '%s\0' "${c_to_p_paths[@]}" | jq -Rs 'split("\u0000") | map(select(length > 0))')" \
-  '{schemaVersion:"bounded-pipeline-run-v4", mode:"cloud", codeVersion:$sha, headSha:$head, runId:$run,
-    executionArn:$exec, status:$status, input:$input,
+  --argjson snapshots "$(sc_config_snapshots_json "$config")" --arg started "$started_at" \
+  --arg logs "s3://$(o '.buckets.value.logs')/logs/emr/" --arg records "s3://${reports_bucket}/reports/pipeline/${execution}/" \
+  '{schemaVersion:"bounded-pipeline-run-v5", mode:"cloud", codeVersion:$sha, headSha:$head, runId:$run,
+    executionArn:$exec, status:$status, input:$input, startedAt:$started,
+    datasetSnapshots:$snapshots,
+    stageRunIds:([$stages[] | {(.stage): .runId}] | add // {}),
+    outputLocations:{stages:([$stages[] | {(.stage): .runDirectory}] | add // {}), stageRecords:$records,
+      emrLogs:$logs, releaseArtifacts:("releases/" + $sha + "/")},
     config:{file:$cfg_file, sha256:$cfg_sha, key:$cfg_key}, configSha256:$cfg_sha,
     approvalRecord:$approval, approvalExpiresUtc:$expires, outputsFile:$outputs, outputsSha256:$outputs_sum,
     deployedImageTag:$image, deployedCommitDiff:$c2p, pipelineTaskDefinitions:$tasks,

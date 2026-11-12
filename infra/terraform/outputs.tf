@@ -122,6 +122,21 @@ output "alb_dns_name" {
   value       = var.enable_ingress ? aws_lb.api[0].dns_name : ""
 }
 
+output "api_target_groups" {
+  description = "API service -> ALB target group ARN (empty when enable_ingress is false); scripts/smoke-test.sh reads target health (the ALB's /healthz probes) from these."
+  value       = { for k, tg in aws_lb_target_group.api : k => tg.arn }
+}
+
+output "api_metric_dimensions" {
+  description = "API service -> CloudWatch AWS/ApplicationELB dimensions (TargetGroup and LoadBalancer ARN suffixes) for the experiment and evidence metric exports (empty when enable_ingress is false)."
+  value = {
+    for k, tg in aws_lb_target_group.api : k => {
+      TargetGroup  = tg.arn_suffix
+      LoadBalancer = aws_lb.api[0].arn_suffix
+    }
+  }
+}
+
 output "service_discovery_namespace" {
   description = "Cloud Map namespace (empty when enable_services is false)."
   value       = var.enable_services ? aws_service_discovery_private_dns_namespace.internal[0].name : ""

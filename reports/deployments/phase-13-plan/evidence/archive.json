@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "scholarchain-evidence-archive-v1",
+  "kind": "deployment",
+  "archiveId": "phase-13-plan",
+  "experimentId": null,
+  "destination": "reports/deployments/phase-13-plan/evidence",
+  "gitSha": "109fb36e1b92d205a48b6a6587bd95015d1256a3",
+  "treeDirty": true,
+  "createdAt": "2026-11-12T19:29:14Z",
+  "items": [
+    {
+      "source": "infra/terraform/.terraform/plans/course/20261111T175903Z-defaults/metadata.json",
+      "archivedAs": "plans/20261111T175903Z-defaults/metadata.json",
+      "sha256": "b227dfbec2debba39c62a286215c1c6b82959fbe709f21470ce560f5b8231930",
+      "bytes": 818
+    },
+    {
+      "source": "infra/terraform/.terraform/plans/course/20261111T175903Z-defaults/summary.json",
+      "archivedAs": "plans/20261111T175903Z-defaults/summary.json",
+      "sha256": "96057353b319640841f40e21c85bd8d8c63a93ce43a726ada742f59eb4a4303a",
+      "bytes": 10352
+    },
+    {
+      "source": "infra/terraform/.terraform/plans/course/20261111T175903Z-defaults/plan.sha256",
+      "archivedAs": "plans/20261111T175903Z-defaults/plan.sha256",
+      "sha256": "53c66b18b1762a8a01f3f26c0151312bc5df80a8043f4f0c6b2bce495507650a",
+      "bytes": 78
+    },
+    {
+      "source": "infra/terraform/.terraform/plans/course/20261111T175934Z-all-toggles/metadata.json",
+      "archivedAs": "plans/20261111T175934Z-all-toggles/metadata.json",
+      "sha256": "d33596056532cc7cc63d498cc3dd4ec63307bbc09995c18edb29cbfff7e93f9e",
+      "bytes": 886
+    },
+    {
+      "source": "infra/terraform/.terraform/plans/course/20261111T175934Z-all-toggles/summary.json",
+      "archivedAs": "plans/20261111T175934Z-all-toggles/summary.json",
+      "sha256": "71e1d88b6ec456ed5893dcc0cb38f39e22fc6eeee4bdea367155034176ffa133",
+      "bytes": 12397
+    },
+    {
+      "source": "infra/terraform/.terraform/plans/course/20261111T175934Z-all-toggles/plan.sha256",
+      "archivedAs": "plans/20261111T175934Z-all-toggles/plan.sha256",
+      "sha256": "c4ac117982885460129520efc2baf3926ab3f8cb13f2fc5b513e47f52180c5b9",
+      "bytes": 78
+    },
+    {
+      "source": "target/check/20261111T194833Z-109fb36e1b92/summary.json",
+      "archivedAs": "checks/20261111T194833Z-109fb36e1b92/summary.json",
+      "sha256": "4a70a8cb9e565e297a88d0b1a7cf258fcdad2a07b9c1682c93dbf311836cf2fa",
+      "bytes": 2041
+    },
+    {
+      "source": "target/check/20261111T194833Z-109fb36e1b92/check.log",
+      "archivedAs": "checks/20261111T194833Z-109fb36e1b92/check.log",
+      "sha256": "8437debdf690dbab84e5208b972d6749dcc6f95dfab1b3f91251eb0cd80b5be6",
+      "bytes": 114793
+    },
+    {
+      "source": "target/package/20261111T190310Z-109fb36e1b92/package-manifest.json",
+      "archivedAs": "packages/20261111T190310Z-109fb36e1b92/package-manifest.json",
+      "sha256": "12c76c05c8bea60cd0355863b3845a24abdbecd9252db6d7e8814e2101cd7a08",
+      "bytes": 2188
+    },
+    {
+      "source": "target/package/20261111T190310Z-109fb36e1b92/SHA256SUMS",
+      "archivedAs": "packages/20261111T190310Z-109fb36e1b92/SHA256SUMS",
+      "sha256": "0681eee3e20aba95d9907dbde84363a54b0eaf13ec443828ad73aaa82697e754",
+      "bytes": 417
+    }
+  ],
+  "referencedFiles": [],
+  "metricsWindow": null,
+  "excluded": "plan.tfplan files, Terraform state, environment, key and credential files are never archived"
+}

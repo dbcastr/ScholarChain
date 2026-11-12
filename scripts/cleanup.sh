@@ -19,11 +19,32 @@
 #      tasks of the environment's ECS cluster (the pipeline's loader and embedding tasks)
 #   T4 per data bucket: current objects, ALL object versions (current and noncurrent, which a
 #      force-destroy of a versioned bucket also deletes) with their bytes, and delete markers
-# --dry-run stops after the inventory and exits 0. It performs only read calls.
+#   T5 the T2 resources grouped by the cleanup categories of the course specification, each with
+#      what cleanup does to it (local text processing of the T2 list; no further AWS call)
+# --dry-run stops after the inventory and exits 0. It performs only read calls (sts
+# get-caller-identity, terraform init and state list when a backend file exists, tagging
+# get-resources, emr list-clusters, stepfunctions list-executions, ecs list-tasks, s3api
+# head-bucket and list-object-versions, s3vectors list-indexes) and writes only the local
+# inventory file. With nothing deployed every section reports "absent" or an empty list, which is
+# the "before" baseline the specification asks for.
+#
+# Cleanup policy (what is preserved; infra/terraform/README.md "Cleanup policy"):
+#   - Evidence required for grading lives in Git (reports/, experiments/, docs/agent-runs/), not
+#     in the cloud. --execute therefore refuses a dirty tree: every inventory, run manifest,
+#     deployment record and archive must be committed first (scripts/archive-evidence.sh gathers
+#     them). Cloud copies (the reports and logs buckets, CloudWatch logs) are deleted by the
+#     destroy after their evidence is committed.
+#   - Terraform state is kept: the remote-state bucket belongs to the separate bootstrap module
+#     and is never touched here.
+#   - The data KMS key enters its 7-day deletion window (recoverable during it) and is listed as
+#     retained by X4. The API-key secret is deleted without a recovery window in cleanup mode
+#     (foundation.tf recovery_window_in_days = 0): it holds only key digests, re-created on the
+#     next deployment.
 #
 # --execute additionally requires: an interactive terminal on stdin (explicit human invocation;
 # no prompt is shown, the check only refuses non-interactive callers), --confirm equal to
-# "<env>/<caller account>", and the environment "course" (the only one with a cleanup mode). It:
+# "<env>/<caller account>", the environment "course" (the only one with a cleanup mode), and a
+# clean source tree (all evidence committed; exit 20 otherwise). It:
 #   X1 stops running pipeline executions, terminates active environment EMR clusters, and stops
 #      running pipeline tasks (task definition families <project>-<env>-pipeline-*), so the ECS
 #      cluster can be deleted;
@@ -84,6 +105,8 @@ if [[ "$mode" == "execute" ]]; then
   [[ -t 0 ]] || sc_die 80 "--execute requires an interactive terminal (human invocation); agents may only run --dry-run"
   [[ "$env_name" == "course" ]] || sc_die 80 "cleanup is defined only for the course environment"
   [[ "$confirm" == "${env_name}/${account}" ]] || sc_die 80 "--confirm must be exactly \"${env_name}/<caller account>\" for the account these credentials belong to"
+  sc_step "gate: evidence committed (clean source tree)"
+  sc_require_clean_tree
 fi
 
 evidence="${SC_REPO_ROOT}/reports/deployments/cleanup/$(sc_utc_stamp)"
@@ -103,7 +126,9 @@ else
 fi
 
 inventory() {
-  local out="$1"
+  local out="$1" t2
+  # The T2 list, kept for the T5 grouping (a private temporary file, removed below).
+  t2="$(mktemp "${TMPDIR:-/tmp}/scholarchain-cleanup-t2.XXXXXX")"
   {
     echo "# ScholarChain cleanup inventory: ${env_name} ${account} ${AWS_REGION} $(sc_utc_now)"
     echo "## T1 Terraform state"
@@ -115,7 +140,7 @@ inventory() {
     echo "## T2 tagged resources (Project=${project}, Environment=${env_name})"
     sc_aws resourcegroupstaggingapi get-resources \
       --tag-filters "Key=Project,Values=${project}" "Key=Environment,Values=${env_name}" \
-      --query 'ResourceTagMappingList[].ResourceARN' --output text | tr '\t' '\n' || echo "(tagging API call failed)"
+      --query 'ResourceTagMappingList[].ResourceARN' --output text | tr '\t' '\n' | tee "$t2" || echo "(tagging API call failed)"
     echo "## T3 active EMR clusters and running pipeline executions"
     sc_aws emr list-clusters --active --query "Clusters[?starts_with(Name, '${prefix}')].[Id,Name,Status.State]" --output text || echo "(list-clusters failed)"
     local sm="arn:aws:states:${AWS_REGION}:${account}:stateMachine:${prefix}-pipeline"
@@ -142,7 +167,52 @@ inventory() {
     echo "## vector bucket"
     sc_aws s3vectors list-indexes --vector-bucket-name "${prefix}-vectors-${account}" --query 'indexes[].indexName' --output text 2>/dev/null |
       tr '\t' '\n' || echo "${prefix}-vectors-${account} (absent)"
+    echo "## T5 tagged resources by cleanup category (what cleanup does)"
+    categorize <"$t2"
   } | tee "$out"
+  rm -f -- "$t2"
+}
+
+# categorize: reads ARNs (one per line) and prints them under the cleanup categories of the
+# course specification ("Cleanup requirements"), with the treatment of each category.
+categorize() {
+  awk -F: '
+    BEGIN {
+      n = split("emr ecs network neptune dynamodb vectors opensearch ecr s3 state kms other", order, " ")
+      label["emr"] = "Ephemeral EMR resources: transient clusters terminated (X1); EMR configuration destroyed (X3)"
+      label["ecs"] = "ECS services and tasks: pipeline tasks stopped (X1); services, task definitions, cluster destroyed (X3)"
+      label["network"] = "Load balancers and networking: ALB, target groups, VPC, subnets, NAT, endpoints destroyed (X3)"
+      label["neptune"] = "Neptune: deletion protection lifted (X2), cluster destroyed without a final snapshot (X3)"
+      label["dynamodb"] = "DynamoDB tables: deletion protection lifted (X2), tables destroyed (X3)"
+      label["vectors"] = "S3 Vectors indexes and vector bucket: deletion denial lifted (X2), destroyed (X3)"
+      label["opensearch"] = "Optional OpenSearch: not implemented in this stack"
+      label["ecr"] = "ECR images: repository and images destroyed (X3)"
+      label["s3"] = "S3 buckets: emptied (all versions) and destroyed (X3) after the evidence is committed to Git"
+      label["state"] = "Terraform state: kept (bootstrap module; never touched by cleanup)"
+      label["kms"] = "KMS and Secrets Manager: key scheduled for deletion (7-day window, retained meanwhile); API-key secret deleted without recovery window (X3)"
+      label["other"] = "Other tagged resources (IAM, logs, alarms, queues, state machines, ...): destroyed (X3)"
+    }
+    /^arn:/ {
+      svc = $3; res = $6; c = "other"
+      if (svc == "elasticmapreduce") c = "emr"
+      else if (svc == "ecs") c = "ecs"
+      else if (svc == "elasticloadbalancing" || svc == "ec2") c = "network"
+      else if (svc == "rds" || svc == "neptune-db") c = "neptune"
+      else if (svc == "dynamodb") c = "dynamodb"
+      else if (svc == "s3vectors") c = "vectors"
+      else if (svc == "es" || svc == "aoss") c = "opensearch"
+      else if (svc == "ecr") c = "ecr"
+      else if (svc == "s3") c = (res ~ /tfstate|terraform-state/) ? "state" : "s3"
+      else if (svc == "kms" || svc == "secretsmanager") c = "kms"
+      items[c] = items[c] "  - " $0 "\n"; count[c]++
+    }
+    END {
+      for (i = 1; i <= n; i++) {
+        c = order[i]
+        printf "### %s: %d\n", label[c], count[c] + 0
+        printf "%s", items[c]
+      }
+    }'
 }
 
 sc_step "inventory before cleanup (read-only)"

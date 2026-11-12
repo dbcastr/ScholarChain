@@ -1,0 +1,506 @@
+{
+  "add": 270,
+  "change": 0,
+  "destroy": 0,
+  "replace": 0,
+  "stateful_deletions_or_replacements": [],
+  "stateful_actions": [
+    {
+      "address": "aws_cloudwatch_log_group.pipeline",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_cloudwatch_log_group.pipeline_task[\"embed-enqueue\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_cloudwatch_log_group.pipeline_task[\"embed-work\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_cloudwatch_log_group.pipeline_task[\"storage-loader\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_cloudwatch_log_group.service[\"evidence-api\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_cloudwatch_log_group.service[\"explain-api\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_cloudwatch_log_group.service[\"graph-api\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_cloudwatch_log_group.service[\"jobs-api\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_cloudwatch_log_group.service[\"query-api\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_cloudwatch_log_group.service[\"query-worker\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_cloudwatch_log_group.service_rollback",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_dynamodb_table.this[\"artifact-registry\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_dynamodb_table.this[\"entity-link-cache\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_dynamodb_table.this[\"evidence-bundle\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_dynamodb_table.this[\"idempotency\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_dynamodb_table.this[\"query-job\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_dynamodb_table.this[\"query-session\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_dynamodb_table.this[\"researcher-metric-cache\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_dynamodb_table.this[\"run-ledger\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_ecr_repository.services",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_kms_key.data",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_s3_bucket.access_logs",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_s3_bucket.data[\"artifacts\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_s3_bucket.data[\"curated\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_s3_bucket.data[\"graph\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_s3_bucket.data[\"logs\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_s3_bucket.data[\"rag\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_s3_bucket.data[\"raw\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_s3_bucket.data[\"reports\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_s3vectors_index.this[\"abstracts\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_s3vectors_index.this[\"communities\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_s3vectors_index.this[\"paths\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_s3vectors_index.this[\"researchers\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_s3vectors_index.this[\"topicInstitutions\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_s3vectors_vector_bucket.semantic",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_secretsmanager_secret.api_keys_document",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_sqs_queue.embedding",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_sqs_queue.embedding_dlq",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_sqs_queue.query_job",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_sqs_queue.query_job_dlq",
+      "actions": [
+        "create"
+      ]
+    }
+  ],
+  "stateful_action_counts": {
+    "create": 40
+  },
+  "iam_changes": [
+    {
+      "address": "aws_iam_instance_profile.emr_ec2",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role.ecs_execution",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role.emr_ec2",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role.emr_service",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role.loader",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role.neptune_bulk_load",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role.pipeline_operator",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role.pipeline_states",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role.release_deployer",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role.service_rollback_states",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role.task[\"evidence-api\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role.task[\"explain-api\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role.task[\"graph-api\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role.task[\"jobs-api\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role.task[\"query-api\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role.task[\"query-worker\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role_policy.ecs_execution",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role_policy.emr_ec2",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role_policy.emr_service_inline",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role_policy.loader",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role_policy.neptune_bulk_load",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role_policy.pipeline_operator",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role_policy.pipeline_states",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role_policy.release_deployer",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role_policy.service_rollback_states",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role_policy.task[\"evidence-api\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role_policy.task[\"explain-api\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role_policy.task[\"graph-api\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role_policy.task[\"jobs-api\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role_policy.task[\"query-api\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role_policy.task[\"query-worker\"]",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "aws_iam_role_policy_attachment.emr_service_managed",
+      "actions": [
+        "create"
+      ]
+    }
+  ],
+  "iam_action_counts": {
+    "create": 32
+  },
+  "high_cost_creations": [],
+  "resource_types": {
+    "aws_budgets_budget": 1,
+    "aws_cloudwatch_dashboard": 1,
+    "aws_cloudwatch_event_rule": 4,
+    "aws_cloudwatch_event_target": 4,
+    "aws_cloudwatch_log_group": 11,
+    "aws_cloudwatch_log_metric_filter": 23,
+    "aws_cloudwatch_metric_alarm": 6,
+    "aws_default_security_group": 1,
+    "aws_dynamodb_table": 8,
+    "aws_ecr_lifecycle_policy": 1,
+    "aws_ecr_repository": 1,
+    "aws_ecs_cluster": 1,
+    "aws_ecs_cluster_capacity_providers": 1,
+    "aws_ecs_task_definition": 9,
+    "aws_emr_security_configuration": 1,
+    "aws_flow_log": 1,
+    "aws_iam_instance_profile": 1,
+    "aws_iam_role": 15,
+    "aws_iam_role_policy": 15,
+    "aws_iam_role_policy_attachment": 1,
+    "aws_internet_gateway": 1,
+    "aws_kms_alias": 1,
+    "aws_kms_key": 1,
+    "aws_route": 1,
+    "aws_route_table": 3,
+    "aws_route_table_association": 6,
+    "aws_s3_bucket": 8,
+    "aws_s3_bucket_lifecycle_configuration": 8,
+    "aws_s3_bucket_logging": 7,
+    "aws_s3_bucket_notification": 7,
+    "aws_s3_bucket_ownership_controls": 8,
+    "aws_s3_bucket_policy": 8,
+    "aws_s3_bucket_public_access_block": 8,
+    "aws_s3_bucket_server_side_encryption_configuration": 8,
+    "aws_s3_bucket_versioning": 8,
+    "aws_s3_object": 4,
+    "aws_s3vectors_index": 5,
+    "aws_s3vectors_vector_bucket": 1,
+    "aws_s3vectors_vector_bucket_policy": 1,
+    "aws_secretsmanager_secret": 1,
+    "aws_security_group": 9,
+    "aws_sfn_state_machine": 2,
+    "aws_sns_topic": 1,
+    "aws_sns_topic_policy": 1,
+    "aws_sns_topic_subscription": 1,
+    "aws_sqs_queue": 4,
+    "aws_sqs_queue_policy": 4,
+    "aws_sqs_queue_redrive_allow_policy": 2,
+    "aws_subnet": 6,
+    "aws_vpc": 1,
+    "aws_vpc_endpoint": 2,
+    "aws_vpc_security_group_egress_rule": 18,
+    "aws_vpc_security_group_ingress_rule": 16,
+    "terraform_data": 2
+  }
+}

@@ -26,11 +26,18 @@
 #     plan.log      full plan output as printed
 #     plan.txt      `terraform show` of the plan
 #     plan.sha256   checksum of plan.tfplan (what the human approves)
-#     summary.json  add/change/destroy/replace counts, stateful deletions, IAM, high-cost
-#     metadata.json git SHA, dirty flag, backend, variant, var files, versions, checksum
+#     summary.json  add/change/destroy/replace counts, every action on a stateful resource type
+#                   (creations included) and the deletions or replacements among them, IAM
+#                   changes with per-action counts, high-cost creations, resource types
+#     metadata.json git SHA, dirty flag, target account and Region, backend, variant, var
+#                   files, versions, plan file and directory, checksum, counts
+#
+# Target account: read once with sts get-caller-identity (read-only, timeout, retried) before
+# planning, recorded in metadata.json, and required to be in the environment's
+# allowed_account_ids (exit 22 otherwise; the provider refuses other accounts too).
 #
 # Exit codes: see scripts/lib/common.sh (0 success; 2 usage; 10/11 missing tool or input;
-# 30 terraform failure; 31 secret-like text in the plan output).
+# 22 account not allowed; 30 terraform failure; 31 secret-like text in the plan output; 40 AWS).
 set -euo pipefail
 IFS=$'\n\t'
 SC_NAME="plan"
@@ -66,7 +73,7 @@ if $all_toggles && ! $local_backend; then
 fi
 
 sc_step "preflight"
-sc_require_cmd terraform jq git sha256sum tar timeout
+sc_require_cmd terraform jq git sha256sum tar timeout aws
 tf_version="$(terraform version -json | jq -r .terraform_version)"
 [[ "$tf_version" == 1.17.* ]] || sc_die 10 "Terraform 1.17.x required (found ${tf_version})"
 sc_info "terraform ${tf_version}"
@@ -107,8 +114,19 @@ fi
 if $readonly_profile; then
   sc_use_readonly_profile
 fi
-region="$(sed -n 's/^region[[:space:]]*=[[:space:]]*"\([a-z0-9-]*\)".*/\1/p' "$env_tfvars" | head -n 1)"
-export AWS_REGION="${region:-us-east-1}"
+export AWS_REGION
+AWS_REGION="$(sc_env_region "$env_name")"
+
+sc_step "target account and Region"
+# stderr is discarded: an AWS CLI profile error message would name the profile.
+account_id="$(sc_retry 3 5 sc_caller_account 2>/dev/null)" ||
+  sc_die 40 "sts get-caller-identity failed (credentials for the target account are required to plan; error text suppressed because it can name the profile)"
+[[ "$account_id" =~ ^[0-9]{12}$ ]] || sc_die 40 "sts get-caller-identity returned no 12-digit account"
+allowed_accounts="$(sed -n 's/^allowed_account_ids[[:space:]]*=[[:space:]]*\[\(.*\)\].*/\1/p' "$env_tfvars" | tr -d ' "' | head -n 1)"
+if [[ -n "$allowed_accounts" && ",${allowed_accounts}," != *",${account_id},"* ]]; then
+  sc_die 22 "the credentials belong to account ${account_id}, which is not in allowed_account_ids of ${env_tfvars#"$SC_REPO_ROOT"/} (${allowed_accounts})"
+fi
+sc_info "TARGET account ${account_id} Region ${AWS_REGION}"
 export TF_IN_AUTOMATION=1
 export TF_INPUT=0
 export TF_PLUGIN_CACHE_DIR="${TF_PLUGIN_CACHE_DIR:-${SC_TF_DIR}/.terraform/plugin-cache}"
@@ -190,8 +208,14 @@ sc_tf show -json "${run_dir}/plan.tfplan" | jq --argjson stateful "$stateful_typ
       replace: ([$rc[] | select(is_replace)] | length),
       stateful_deletions_or_replacements:
         [$rc[] | select(.type as $t | $stateful | index($t)) | select((acts | index("delete")) != null) | .address],
+      stateful_actions:
+        [$rc[] | select(.type as $t | $stateful | index($t)) | {address, actions: acts}],
+      stateful_action_counts:
+        ([$rc[] | select(.type as $t | $stateful | index($t)) | (acts | join("/"))] | group_by(.) | map({(.[0]): length}) | add // {}),
       iam_changes:
         [$rc[] | select(.type | startswith("aws_iam_")) | {address, actions: acts}],
+      iam_action_counts:
+        ([$rc[] | select(.type | startswith("aws_iam_")) | (acts | join("/"))] | group_by(.) | map({(.[0]): length}) | add // {}),
       high_cost_creations:
         [$rc[] | select((acts | index("create")) != null)
                | select(.type == "aws_nat_gateway" or .type == "aws_neptune_cluster_instance"
@@ -203,8 +227,9 @@ sc_tf show -json "${run_dir}/plan.tfplan" | jq --argjson stateful "$stateful_typ
     }' >"${run_dir}/summary.json" || sc_die 30 "could not summarize the plan"
 
 sc_step "secret scan of plan output"
-secret_patterns='(AKIA|ASIA)[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|aws_secret_access_key|SecretString|"password"[[:space:]]*[:=]'
-if grep -Eq "$secret_patterns" "${run_dir}/plan.log" "${run_dir}/plan.txt"; then
+# Shared pattern (scripts/lib/common.sh SC_LEAK_PATTERNS); only file:line is ever printed.
+if sc_leak_scan "${run_dir}/plan.log" "${run_dir}/plan.txt"; then
+  sc_leak_scan_report "${run_dir}/plan.log" "${run_dir}/plan.txt" | sed "s|^${run_dir}/|    secret-like text at |" >&2
   sc_die 31 "secret-like text found in the plan output; inspect ${run_dir#"$SC_REPO_ROOT"/} locally and do not share it"
 fi
 if ! $placeholder_email && grep -Fq -- "$TF_VAR_budget_notification_email" "${run_dir}/plan.log" "${run_dir}/plan.txt"; then
@@ -218,24 +243,28 @@ jq -n \
   --arg env "$env_name" --arg variant "$variant" --arg backend "$backend" \
   --arg git_sha "$git_sha" --argjson tree_dirty "$tree_dirty" --arg image_tag "$image_tag" \
   --arg tf "$tf_version" --arg provider "$provider_version" --arg region "$AWS_REGION" \
-  --arg sha "$plan_sha256" --arg created "$(sc_utc_now)" \
+  --arg sha "$plan_sha256" --arg created "$(sc_utc_now)" --arg account "$account_id" \
+  --arg plan_dir "${run_dir#"$SC_REPO_ROOT"/}" \
   --argjson placeholder_email "$placeholder_email" \
   --argjson summary "$(cat "${run_dir}/summary.json")" \
   --args '{
     schemaVersion: "scholarchain-plan-metadata-v1",
-    environment: $env, variant: $variant, backend: $backend, region: $region,
+    environment: $env, variant: $variant, backend: $backend, account_id: $account, region: $region,
     git_sha: $git_sha, tree_dirty: $tree_dirty, image_tag: $image_tag,
     terraform_version: $tf, aws_provider_version: $provider,
     var_files: $ARGS.positional, placeholder_email: $placeholder_email,
-    plan_file: "plan.tfplan", plan_sha256: $sha, created_at: $created,
+    plan_file: "plan.tfplan", plan_dir: $plan_dir, plan_sha256: $sha, created_at: $created,
     counts: {add: $summary.add, change: $summary.change, destroy: $summary.destroy, replace: $summary.replace}
   }' "${var_files[@]#"$SC_REPO_ROOT"/}" >"${run_dir}/metadata.json"
 
 sc_step "plan summary"
+printf 'TARGET account %s Region %s environment %s variant %s commit %s%s\n' "$account_id" "$AWS_REGION" \
+  "$env_name" "$variant" "$git_sha" "$($tree_dirty && echo ' (dirty tree)' || true)"
 jq -r '"add=\(.add) change=\(.change) destroy=\(.destroy) replace=\(.replace)",
+       "stateful resource actions: \(.stateful_actions | length) \(.stateful_action_counts | tojson)",
        "stateful deletions or replacements: \(.stateful_deletions_or_replacements | length)",
        (.stateful_deletions_or_replacements[] | "  - \(.)"),
-       "IAM resource changes: \(.iam_changes | length)",
+       "IAM resource changes: \(.iam_changes | length) \(.iam_action_counts | tojson)",
        "high-cost creations: \(.high_cost_creations | length)",
        (.high_cost_creations[] | "  - \(.)")' "${run_dir}/summary.json"
 printf 'PLAN CHECKSUM sha256:%s\n' "$plan_sha256"

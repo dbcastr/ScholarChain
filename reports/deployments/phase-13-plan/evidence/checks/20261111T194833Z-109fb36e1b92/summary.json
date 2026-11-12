@@ -1,0 +1,92 @@
+{
+  "schemaVersion": "scholarchain-check-v1",
+  "gitSha": "109fb36e1b92d205a48b6a6587bd95015d1256a3",
+  "treeDirty": true,
+  "finishedAt": "2026-11-11T20:01:09Z",
+  "tools": {
+    "terraform": "1.17.1",
+    "shellcheck": "0.11.0",
+    "java": "openjdk version \"17.0.20.1\" 2026-08-18",
+    "bash": "5.3.9(1)-release"
+  },
+  "passed": true,
+  "gates": [
+    {
+      "gate": "G1",
+      "name": "agent constitution (validate-agent-files.sh)",
+      "passed": true,
+      "exitCode": 0,
+      "seconds": 5
+    },
+    {
+      "gate": "G2",
+      "name": "hook regression cases (test-hooks.sh)",
+      "passed": true,
+      "exitCode": 0,
+      "seconds": 77
+    },
+    {
+      "gate": "G3",
+      "name": "JSON configuration parse",
+      "passed": true,
+      "exitCode": 0,
+      "seconds": 0
+    },
+    {
+      "gate": "G4",
+      "name": "hook syntax (bash -n)",
+      "passed": true,
+      "exitCode": 0,
+      "seconds": 0
+    },
+    {
+      "gate": "G5",
+      "name": "sbt check (format, build policy, compile, tests, contract tests, markTestRun)",
+      "passed": true,
+      "exitCode": 0,
+      "seconds": 608
+    },
+    {
+      "gate": "G6",
+      "name": "dataset validation (offline)",
+      "passed": true,
+      "exitCode": 0,
+      "seconds": 40
+    },
+    {
+      "gate": "G7",
+      "name": "shell syntax (bash -n) of scripts/, stubs and infra/emr/",
+      "passed": true,
+      "exitCode": 0,
+      "seconds": 0
+    },
+    {
+      "gate": "G8",
+      "name": "shellcheck -x -P SCRIPTDIR -S style",
+      "passed": true,
+      "exitCode": 0,
+      "seconds": 5
+    },
+    {
+      "gate": "G9",
+      "name": "script self-tests (stub aws and curl)",
+      "passed": true,
+      "exitCode": 0,
+      "seconds": 14
+    },
+    {
+      "gate": "G10",
+      "name": "terraform fmt -recursive -check",
+      "passed": true,
+      "exitCode": 0,
+      "seconds": 0
+    },
+    {
+      "gate": "G11",
+      "name": "terraform init -backend=false and validate",
+      "passed": true,
+      "exitCode": 0,
+      "seconds": 7
+    }
+  ]
+}

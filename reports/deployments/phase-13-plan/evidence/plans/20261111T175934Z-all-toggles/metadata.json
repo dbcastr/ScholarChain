@@ -1,0 +1,28 @@
+{
+  "schemaVersion": "scholarchain-plan-metadata-v1",
+  "environment": "course",
+  "variant": "all-toggles",
+  "backend": "local",
+  "account_id": "577638354140",
+  "region": "us-east-1",
+  "git_sha": "109fb36e1b92d205a48b6a6587bd95015d1256a3",
+  "tree_dirty": true,
+  "image_tag": "109fb36e1b92d205a48b6a6587bd95015d1256a3",
+  "terraform_version": "1.17.1",
+  "aws_provider_version": "6.72.0",
+  "var_files": [
+    "infra/terraform/environments/course.tfvars",
+    "infra/terraform/environments/course-all-toggles.tfvars"
+  ],
+  "placeholder_email": true,
+  "plan_file": "plan.tfplan",
+  "plan_dir": "infra/terraform/.terraform/plans/course/20261111T175934Z-all-toggles",
+  "plan_sha256": "7a026f18ee9ef5056fb3de65143124668643e1dae712cdea8810c63f55afd5aa",
+  "created_at": "2026-11-11T17:59:54Z",
+  "counts": {
+    "add": 329,
+    "change": 0,
+    "destroy": 0,
+    "replace": 0
+  }
+}
