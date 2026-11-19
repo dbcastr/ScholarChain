@@ -122,6 +122,22 @@ output "alb_dns_name" {
   value       = var.enable_ingress ? aws_lb.api[0].dns_name : ""
 }
 
+output "api_base_url" {
+  description = "HTTPS base URL of the APIs, https://<api_domain_name> (empty when enable_ingress is false). scripts/deploy.sh and scripts/smoke-test.sh use it; the certificate names exactly this host."
+  value       = var.enable_ingress && local.api_dns_enabled ? "https://${var.api_domain_name}" : ""
+}
+
+output "api_certificate" {
+  description = "The Terraform-managed ACM certificate of the API hostname (dns.tf) and the human-owned zone that validates it; empty values when api_domain_name is unset. The ARN is that of the issued certificate (it exists only after DNS validation completed)."
+  value = {
+    domain_name      = var.api_domain_name
+    certificate_arn  = one(aws_acm_certificate_validation.api[*].certificate_arn)
+    hosted_zone_name = var.api_hosted_zone_name
+    hosted_zone_id   = one(data.aws_route53_zone.api[*].zone_id)
+    alias_record     = one(aws_route53_record.api_alias[*].fqdn)
+  }
+}
+
 output "api_target_groups" {
   description = "API service -> ALB target group ARN (empty when enable_ingress is false); scripts/smoke-test.sh reads target health (the ALB's /healthz probes) from these."
   value       = { for k, tg in aws_lb_target_group.api : k => tg.arn }

@@ -1,0 +1,32 @@
+==> [run-bounded-pipeline] STEP gate: clean source tree
+==> [run-bounded-pipeline] STEP gate: approval record and commit binding
+    [run-bounded-pipeline] HEAD cd0eda36c6c57f1d3ce685a6095c16d50a1b5a71 = approved commit 52d6529830b0de665e6d27c1d6c2784ebfd1faf2 plus only the approval record docs/agent-runs/phase-14/pipeline-approval-p14-sample-01.md
+    [run-bounded-pipeline] run p14-sample-01 approved by Daniel until 2026-11-18T23:00:00Z; cost bound USD 10
+==> [run-bounded-pipeline] STEP gate: committed deployment outputs bound to the record
+==> [run-bounded-pipeline] STEP gate: run_id p14-sample-01 not used by an earlier run manifest
+==> [run-bounded-pipeline] STEP gate: deployed configuration equals the committed infra/config/scholarchain-config-course.yaml
+==> [run-bounded-pipeline] STEP gate: P 52d6529830b0de665e6d27c1d6c2784ebfd1faf2 differs from the deployed commit C 21b601a6fb0b7ff0562f7b47f7e6ff8a02a86e42 only in reports/** and docs/agent-runs/**
+    [run-bounded-pipeline] C..P changes 10 path(s), all under reports/ or docs/agent-runs/
+==> [run-bounded-pipeline] STEP gate: egress for the transient EMR cluster and the loader tasks
+==> [run-bounded-pipeline] STEP gate: Neptune opt-in (neptune_load: false) agrees with the deployment
+==> [run-bounded-pipeline] STEP gate: account
+==> [run-bounded-pipeline] STEP gate: no execution named run-52d6529830b0-p14-sample-01 exists
+==> [run-bounded-pipeline] STEP gate: job jar provenance (built at 52d6529830b0de665e6d27c1d6c2784ebfd1faf2, clean, newer than the commit and its build inputs)
+    hadoop: modules/hadoop/target/scala-3.3.8/scholarchain-hadoop-0.1.0.jar sha256=3f91ca04e2d372e7a4111c9932c355512690a30bb5e81fc975fcc1f2fba8dcd4 built at 52d6529830b0de665e6d27c1d6c2784ebfd1faf2
+    entityResolution: modules/entity-resolution/target/scala-3.3.8/scholarchain-entityResolution-0.1.0.jar sha256=973a59b36f7a2c922de7a57a510f889dc27a0fe32e80d68f4c9572b56dd9674a built at 52d6529830b0de665e6d27c1d6c2784ebfd1faf2
+    sparkAnalytics: modules/spark/target/scala-2.13/scholarchain-sparkAnalytics-0.1.0.jar sha256=43bfcd6714a0491862af3f06a8af70b5eb271fd6cf49eccebf9c575a4a25d972 built at 52d6529830b0de665e6d27c1d6c2784ebfd1faf2
+3f91ca04e2d372e7a4111c9932c355512690a30bb5e81fc975fcc1f2fba8dcd4  hadoop.jar
+973a59b36f7a2c922de7a57a510f889dc27a0fe32e80d68f4c9572b56dd9674a  entity-resolution.jar
+43bfcd6714a0491862af3f06a8af70b5eb271fd6cf49eccebf9c575a4a25d972  spark-analytics.jar
+==> [run-bounded-pipeline] STEP upload release artifacts
+    [run-bounded-pipeline] uploaded s3://scholarchain-course-artifacts-577638354140/releases/52d6529830b0de665e6d27c1d6c2784ebfd1faf2/hadoop.jar
+    [run-bounded-pipeline] uploaded s3://scholarchain-course-artifacts-577638354140/releases/52d6529830b0de665e6d27c1d6c2784ebfd1faf2/entity-resolution.jar
+    [run-bounded-pipeline] uploaded s3://scholarchain-course-artifacts-577638354140/releases/52d6529830b0de665e6d27c1d6c2784ebfd1faf2/spark-analytics.jar
+    [run-bounded-pipeline] uploaded s3://scholarchain-course-artifacts-577638354140/releases/52d6529830b0de665e6d27c1d6c2784ebfd1faf2/SHA256SUMS
+==> [run-bounded-pipeline] STEP start the pipeline execution run-52d6529830b0-p14-sample-01
+
+aws: [ERROR]: An error occurred (KmsAccessDeniedException) when calling the StartExecution operation: User: arn:aws:sts::577638354140:assumed-role/scholarchain-course-pipeline-states/BsFoBFZvyiZnqfJDrNjyWkrRUacMgGki is not authorized to perform: kms:GenerateDataKey on resource: arn:aws:kms:us-east-1:577638354140:key/d1e38f78-5340-4ce6-8d89-8f409c292bf8 because no identity-based policy allows the kms:GenerateDataKey action (Service: Kms, Status Code: 400, Request ID: 8efe4aae-377d-410b-b46c-07a755def510) (SDK Attempt Count: 1)
+ERROR [run-bounded-pipeline] start-execution failed (ExecutionAlreadyExists means run_id p14-sample-01 was used)
+==> [run-bounded-pipeline] RESULT FAIL exit=40 start-execution failed (ExecutionAlreadyExists means run_id p14-sample-01 was used)
+
+[exited with code 40]

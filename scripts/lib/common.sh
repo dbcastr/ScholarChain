@@ -25,6 +25,9 @@
 #   26 destination already exists   90 a validation gate failed (check.sh)
 #      (immutable raw results or    91 build or packaging failed (package.sh)
 #      an evidence archive)         92 secret-like or forbidden file refused (archive-evidence.sh)
+# Added in Phase 14 repair 33 (the codes above are unchanged):
+#   62 rollback target refused: a target task definition outside its service's own family
+#      (rollback.sh, scripts/lib/rollback-target.sh)
 
 SC_NAME="${SC_NAME:-$(basename "${BASH_SOURCE[1]:-$0}" .sh)}"
 # The repository that holds this library (not the caller's working directory), so a script always

@@ -145,7 +145,7 @@ variable "enable_services" {
 }
 
 variable "enable_ingress" {
-  description = "Create the internet-facing HTTPS Application Load Balancer for the five APIs (requires enable_services and ingress_certificate_arn)."
+  description = "Create the internet-facing HTTPS Application Load Balancer for the five APIs (requires enable_services, api_domain_name and api_hosted_zone_name: the listener uses the Terraform-managed, DNS-validated certificate of dns.tf)."
   type        = bool
   default     = false
 }
@@ -218,10 +218,22 @@ variable "interface_endpoint_subnet_count" {
   }
 }
 
+# Phase 14 repair 27: the allowed client CIDR is personal data (the operator's address) and the
+# repository is public, so no committed file holds it. It comes ONLY from the environment as
+# TF_VAR_ingress_allowed_cidrs (for example '["<address>/32"]'), like budget_notification_email:
+# scripts/plan.sh refuses an environment variable file that assigns it, and refuses an empty or
+# unset value while enable_ingress is true (scripts/lib/ingress.sh). sensitive = true keeps the
+# value out of Terraform's own rendering of this variable. The ALB rule (network.tf) keys its
+# instances by the CIDR string, so the instance address carries the value: the scripts filter it
+# from plan.log, plan.txt, apply.log and the cleanup logs (sc_redact_ingress, which also hides
+# IPv4 literals in alb_https contexts that are not in the environment, such as an old CIDR), then
+# plan.sh scans for a trace (exit 31) and deploy.sh and cleanup.sh scrub their evidence files
+# (network.tf comment). The toggle guards (locals.tf) refuse enable_ingress with an empty list.
 variable "ingress_allowed_cidrs" {
-  description = "Client CIDR blocks allowed to reach the ALB on 443. Empty means the listener exists but no client can connect."
+  description = "Client CIDR blocks allowed to reach the ALB on 443. Sensitive: pass only as TF_VAR_ingress_allowed_cidrs, never in a committed file. Required (non-empty) when enable_ingress is true; with enable_ingress false an empty list means no client rule."
   type        = list(string)
   default     = []
+  sensitive   = true
 
   # A prefix-length floor instead of a literal 0.0.0.0/0 check: split prefixes such as 0.0.0.0/1
   # plus 128.0.0.0/1 would otherwise open the listener to the internet. /16 is the widest block a
@@ -238,10 +250,42 @@ variable "ingress_allowed_cidrs" {
   }
 }
 
-variable "ingress_certificate_arn" {
-  description = "ACM certificate ARN for the HTTPS listener (required when enable_ingress is true)."
+# ---------------------------------------------------------------------------------------------
+# API hostname (dns.tf). The domain and its public hosted zone are human-owned and outside
+# Terraform; these two values only name them. Both empty: no certificate, no DNS record, and
+# enable_ingress is refused.
+# ---------------------------------------------------------------------------------------------
+
+variable "api_hosted_zone_name" {
+  description = "Name of the existing, human-owned public Route 53 hosted zone (no trailing dot) that holds the API hostname. Read with a data source; Terraform never creates, imports or deletes it. Empty disables the certificate and DNS records."
   type        = string
   default     = ""
+
+  validation {
+    condition = var.api_hosted_zone_name == "" || (
+      length(var.api_hosted_zone_name) <= 253 &&
+      can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", var.api_hosted_zone_name))
+    )
+    error_message = "api_hosted_zone_name must be empty or a lowercase DNS name without a trailing dot (for example example.org)."
+  }
+}
+
+variable "api_domain_name" {
+  description = "API hostname: the name the ACM certificate is issued for (DNS-validated in api_hosted_zone_name) and, with enable_ingress, the alias record to the ALB. The API base URL is https://<api_domain_name>. At most 64 characters: it is the certificate's DomainName (Common Name), which ACM RequestCertificate limits to 64 octets including periods (RFC 5280; https://docs.aws.amazon.com/acm/latest/APIReference/API_RequestCertificate.html). Empty disables the certificate and DNS records."
+  type        = string
+  default     = ""
+
+  # The 64-octet bound is checked here so a longer name fails the plan, not RequestCertificate in
+  # the middle of an apply (review-report-01 finding 3).
+  validation {
+    condition = var.api_domain_name == "" || (
+      length(var.api_domain_name) <= 64 &&
+      can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", var.api_domain_name)) &&
+      var.api_hosted_zone_name != "" &&
+      (var.api_domain_name == var.api_hosted_zone_name || endswith(var.api_domain_name, ".${var.api_hosted_zone_name}"))
+    )
+    error_message = "api_domain_name must be empty or a lowercase DNS name of at most 64 characters (ACM's limit for a certificate's first domain name; no wildcard, no trailing dot) inside api_hosted_zone_name, which must then be set too."
+  }
 }
 
 # Pipeline inputs: no variable. The Hadoop input root is the raw bucket root and the dblp DTD
@@ -556,9 +600,25 @@ variable "neptune_query_timeout_ms" {
 # ---------------------------------------------------------------------------------------------
 
 variable "emr_release_label" {
-  description = "EMR release label. Must match project/Versions.scala (ListReleaseLabels in us-east-1 returned emr-spark-8.1.0 on 2026-11-08)."
+  description = "EMR release label. Must match project/Versions.scala (ListReleaseLabels in us-east-1 returned emr-spark-8.1.0 on 2026-11-08) and must have an entry in local.emr_release_applications (workflow.tf), recorded from DescribeReleaseLabel; the pipeline state machine's precondition refuses any other label."
   type        = string
   default     = "emr-spark-8.1.0"
+}
+
+# Phase 14 repair 14: emr-spark-8.1.0 is an application-specific release whose selectable
+# applications are AmazonCloudWatchAgent, JupyterEnterpriseGateway, Livy and Spark only
+# (DescribeReleaseLabel, us-east-1, 2026-11-17); RunJobFlow refused [Hadoop, Spark] in pipeline run
+# p14-sample-02. Hadoop 3.4.2 (hadoop CLI, MapReduce, YARN, HDFS) is installed as components, not
+# as a selectable application (infra/terraform/README.md "EMR release and applications").
+variable "emr_applications" {
+  description = "Applications of the transient pipeline cluster and the standing cluster. Every name must be selectable on var.emr_release_label (local.emr_release_applications); the pipeline state machine's precondition refuses a plan otherwise."
+  type        = list(string)
+  default     = ["Spark"]
+
+  validation {
+    condition     = length(var.emr_applications) > 0 && length(distinct(var.emr_applications)) == length(var.emr_applications) && contains(var.emr_applications, "Spark")
+    error_message = "emr_applications must be a non-empty list of distinct names that includes Spark (the Spark stage needs it)."
+  }
 }
 
 variable "emr_instance_type" {
@@ -613,9 +673,9 @@ variable "emr_idle_timeout_seconds" {
 }
 
 variable "pipeline_timeout_minutes" {
-  description = "Hard timeout of one bounded pipeline execution (Step Functions TimeoutSeconds, 10-720), a backstop above the per-stage bounds; the toggle guards require it to cover their sum plus the RunTask start-failure retry waits of every ECS launch (563 minutes with the course defaults, 616 with Neptune). scripts/run-bounded-pipeline.sh waits 640 minutes by default (--max-wait-minutes), above this default. EMR billing is bounded separately by emr_stage_timeout_minutes, because the cluster is terminated before the loader and embedding stages, which run on Fargate (about USD 0.05-0.06 per task-hour)."
+  description = "Hard timeout of one bounded pipeline execution (Step Functions TimeoutSeconds, 10-720), a backstop above the per-stage bounds; the toggle guards require it to cover their sum plus the RunTask start-failure retry waits of every ECS launch (576 minutes with the course defaults, 629 with Neptune). scripts/run-bounded-pipeline.sh waits 660 minutes by default (--max-wait-minutes), above this default. EMR billing is bounded separately by emr_stage_timeout_minutes, because the cluster is terminated before the loader and embedding stages, which run on Fargate (about USD 0.05-0.06 per task-hour)."
   type        = number
-  default     = 620
+  default     = 640
 
   validation {
     condition     = var.pipeline_timeout_minutes >= 10 && var.pipeline_timeout_minutes <= 720
@@ -652,8 +712,19 @@ variable "loader_task_timeout_seconds" {
   }
 }
 
+variable "record_manifest_task_timeout_seconds" {
+  description = "In-container wall-clock bound of record-run-manifest (pipeline state RecordRunManifest). The command makes at most 3 S3 GETs (each capped at 4 MiB) and 3 DynamoDB calls (1 PutItem, at most 2 GetItems), so a normal run takes seconds of JVM start plus sub-second calls. 300 s also covers two calls that each exhaust the course configuration's own budget (storageRuntime.retry.maxElapsedMs 60 s plus one last attempt of http.apiCallTimeoutMs 60 s, about 120 s per call); a longer stall is a sustained outage, where ending the stage (exit 124, LoadStageFailed) is the intended result and a rerun is safe (put-if-absent; an identical replay exits 0). 780 s or more would let every call exhaust its own budget, so a store failure surfaces as exit 5 instead of 124."
+  type        = number
+  default     = 300
+
+  validation {
+    condition     = var.record_manifest_task_timeout_seconds == floor(var.record_manifest_task_timeout_seconds) && var.record_manifest_task_timeout_seconds >= 120 && var.record_manifest_task_timeout_seconds <= 900
+    error_message = "record_manifest_task_timeout_seconds must be an integer of 120-900."
+  }
+}
+
 variable "loader_max_rejects" {
-  description = "--max-rejects of every loader and of embed-enqueue: rejected records (for example a row without provenance) above it fail the stage. 0: any rejected record fails the run."
+  description = "--max-rejects of every loader except record-run-manifest (which has no such flag) and of embed-enqueue: rejected records (for example a row without provenance) above it fail the stage. 0: any rejected record fails the run."
   type        = number
   default     = 0
 

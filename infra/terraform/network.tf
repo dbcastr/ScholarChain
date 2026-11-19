@@ -14,7 +14,15 @@ resource "aws_vpc" "main" {
   enable_dns_support   = true
   enable_dns_hostnames = true
 
-  tags = { Name = "${local.prefix}-vpc" }
+  # for-use-with-amazon-emr-managed-policies = true (Phase 14 repair 14). From emr-spark-8.0.0 on,
+  # EMR provisions a VPC endpoint (service aws.api.<region>.emr-service-cell01, tag Name =
+  # emr-service-vpce) in the VPC of a private-subnet cluster; AmazonEMRServicePolicy_v2 allows
+  # ec2:CreateVpcEndpoint only when the VPC, subnet and security group carry this tag (statement
+  # CreateAndModifyEmrServiceVPCEndpoint, policy version v6). "To launch clusters with v2 managed
+  # policies in VPCs, you must tag those VPCs with the predefined user tag."
+  # https://docs.aws.amazon.com/emr/latest/ManagementGuide/emr-managed-iam-policies.html
+  # https://docs.aws.amazon.com/emr/latest/ManagementGuide/emr-clusters-in-a-vpc.html
+  tags = merge(local.emr_tag, { Name = "${local.prefix}-vpc" })
 }
 
 # The default security group allows nothing (every resource uses a role-specific group).
@@ -230,6 +238,9 @@ resource "aws_security_group" "loader_tasks" {
   tags = { Name = "${local.prefix}-loader-tasks" }
 }
 
+# The description still names EMR, but since Phase 14 repair 20 EMR is not a Neptune client
+# (neptune_clients below). It is left unchanged on purpose: in the AWS provider a description
+# change forces replacement of the security group, which a stale word does not justify.
 resource "aws_security_group" "neptune" {
   name        = "${local.prefix}-neptune"
   description = "Neptune: 8182 from runtime readers, worker, loaders and EMR only"
@@ -246,8 +257,26 @@ resource "aws_security_group" "endpoints" {
   tags = { Name = "${local.prefix}-endpoints" }
 }
 
-# EMR-managed groups: EMR writes their rules itself (documented behaviour for managed security
-# groups), so Terraform declares them without rules and ignores rule drift.
+# EMR-managed groups (custom, passed to RunJobFlow and the standing cluster). Who writes which rule
+# (Phase 14 repair 19; https://docs.aws.amazon.com/emr/latest/ManagementGuide/emr-man-sec-groups.html):
+#   - EMR writes the INBOUND rules: "When you create a new cluster, Amazon EMR checks the rules in
+#     the managed security groups that you specify, and then creates any missing *inbound* rules".
+#     For these groups that is all ICMP/TCP/UDP between primary and core, and HTTPS 443 from the
+#     VPC CIDR on the service-access group (attached to EMR's service VPC endpoint on
+#     emr-spark-8.x). Terraform declares none of them, so it never creates a duplicate
+#     (InvalidPermission.Duplicate) and never deletes one.
+#   - Terraform writes the OUTBOUND rules (aws_vpc_security_group_egress_rule.emr below). EMR does
+#     not add them to custom groups ("Amazon EMR does not add this rule when you use a custom
+#     managed security group"), and the AWS provider removes the default allow-all egress when it
+#     creates a group. Pipeline run p14-sample-04: cluster j-06593701VZKBQVVVFXB5 stayed in
+#     bootstrap for 31 min (SSM, the service gateway client and the EMR instance-data bucket all
+#     timed out) and EMR terminated it with VALIDATION_ERROR "The security group ... for the
+#     master instance ... does not have any egress rule".
+# Coexistence: the groups declare no inline rules, so the provider does not manage the inline rule
+# sets (an omitted ingress/egress is not reconciled), and ignore_changes = [ingress, egress] keeps
+# it that way even if someone adds an inline block by mistake. Each standalone rule resource owns
+# exactly one rule ID (sgr-...), so EMR's rules are invisible to Terraform and Terraform's rules
+# are not touched by EMR (it only adds missing inbound rules).
 resource "aws_security_group" "emr_primary" {
   #checkov:skip=CKV2_AWS_5:Attached by EMR at cluster creation (aws_emr_cluster and the Step Functions RunJobFlow parameters).
   name                   = "${local.prefix}-emr-primary"
@@ -291,8 +320,26 @@ resource "aws_security_group" "emr_service_access" {
 }
 
 # --- ALB rules ---------------------------------------------------------------------------------
+# var.ingress_allowed_cidrs is sensitive (Phase 14 repair 27), and Terraform refuses a sensitive
+# for_each, so the set is unmarked here. This is deliberate and keeps the deployed rule unchanged:
+#   - the instance key stays the CIDR string, so the address in the state
+#     (alb_https["<cidr>"]) is the same and a plan with the same value moves nothing; keying by
+#     index or hash would destroy and re-create the rule (a moved block would have to name the
+#     address, and so the value, in a committed file);
+#   - cidr_ipv4 stays unmarked as it is in the state: a sensitive attribute would plan an
+#     in-place "sensitivity only" update of the existing rule.
+# The value therefore appears in Terraform's output wherever this resource is listed (refresh
+# lines, plan headers and their `# (because key [...])` reason lines, diffs, apply progress,
+# diagnostics). The scripts filter that output (scripts/lib/ingress.sh sc_redact_ingress): the
+# exact values of TF_VAR_ingress_allowed_cidrs on every line, and, whatever the environment holds,
+# every IPv4 literal on lines that name alb_https, on reason lines, inside alb_https plan blocks
+# and in diagnostics whose `with` line names alb_https, so an old or deployed value that is not in
+# the environment is hidden in those places, and not elsewhere. As a backstop, plan.sh scans its
+# files (exit 31) and deploy.sh and cleanup.sh scrub their evidence files when a scan for the exact
+# values and for IPv4 literals in a wider alb_https scope still finds a trace
+# (sc_ingress_leak_scan, sc_ingress_scrub_file).
 resource "aws_vpc_security_group_ingress_rule" "alb_https" {
-  for_each = toset(var.ingress_allowed_cidrs)
+  for_each = nonsensitive(toset(var.ingress_allowed_cidrs))
 
   security_group_id = aws_security_group.alb.id
   description       = "HTTPS from approved client CIDR"
@@ -387,14 +434,209 @@ resource "aws_vpc_security_group_egress_rule" "workload_https_nat" {
   to_port           = 443
 }
 
+# --- EMR primary and core egress (Phase 14 repair 19) --------------------------------------------
+# Private-subnet cluster on emr-spark-8.1.0 with the NAT gateway, the S3 and DynamoDB gateway
+# endpoints and EMR's service VPC endpoint (aws.api.<region>.emr-service-cell01, security group
+# emr_service_access). Source of the minimum rules: "Editing outbound rules" and the private-subnet
+# tables of https://docs.aws.amazon.com/emr/latest/ManagementGuide/emr-man-sec-groups.html. The
+# default the documentation describes, all traffic to 0.0.0.0/0, is NOT used; instead:
+#   <g>-to-primary, <g>-to-core  all traffic to the primary and core groups (documented minimum:
+#                     YARN, HDFS, Spark shuffle and the step traffic between the nodes);
+#   <g>-service-access  TCP 443 to the service-access group ("a minimum requirement for Amazon EMR
+#                     5.30.0 and later to connect to Amazon S3 over https. For Amazon EMR 8.0.0 and
+#                     later and Amazon EMR Spark 8.0.0 and later, this rule is also required for
+#                     the primary instance to communicate with the cluster manager through the VPC
+#                     endpoint"; documented for primary and core);
+#   <g>-s3            all TCP to the S3 prefix list (documented minimum, through the S3 gateway
+#                     endpoint: the bootstrap and job artifacts, the data buckets, the log bucket,
+#                     the AL2023 and EMR repositories and the EMR instance-data buckets
+#                     aws157-instance-data-{0,1}-prod-<region>, which emr-spark-8.x requires;
+#                     https://docs.aws.amazon.com/emr/latest/ManagementGuide/private-subnet-iampolicy.html);
+#   <g>-interface-endpoints  TCP 443 to this stack's interface endpoints (when they are enabled:
+#                     kms, sts, elasticmapreduce, monitoring, logs, ...; the endpoints group already
+#                     admits the EMR groups, endpoint_clients below);
+#   <g>-https-nat     TCP 443 to 0.0.0.0/0 when the NAT gateway exists: AWS APIs with no endpoint
+#                     in the VPC. The instance role calls KMS directly for local-disk encryption
+#                     (iam.tf LocalDiskEncryptionKey) and EMR DescribeCluster; agents on the
+#                     node (CloudWatch agent, SSM agent) try their services too. Not in the EMR
+#                     minimum, which assumes those services are reachable another way; HTTPS only,
+#                     never all traffic. Without the NAT gateway, the interface endpoints must
+#                     cover local.emr_node_endpoint_services (guard key aws_api_path below).
+# Not added, with the reason: TCP 9443 to the service-access group (EMR releases 7.x and earlier
+# only); DynamoDB (no EMR role or job uses it: the instance role grants no dynamodb action); Neptune
+# 8182 (no EMR stage connects to Neptune; neptune-load runs as an ECS task). DNS (AmazonProvidedDNS),
+# the instance metadata service and Amazon Time Sync are not filtered by security groups
+# (https://docs.aws.amazon.com/vpc/latest/userguide/AmazonDNS-concepts.html). The service-access
+# group gets no egress: on emr-spark-8.x it is attached only to the interface endpoint, which
+# answers connections (security groups are stateful) and initiates none.
+locals {
+  emr_instance_sgs = {
+    primary = aws_security_group.emr_primary.id
+    core    = aws_security_group.emr_core.id
+  }
+
+  emr_egress_rules = merge(
+    {
+      for p in setproduct(keys(local.emr_instance_sgs), keys(local.emr_instance_sgs)) : "${p[0]}-to-${p[1]}" => {
+        group       = p[0]
+        description = "All traffic to the EMR ${p[1]} group (YARN, HDFS, Spark)"
+        protocol    = "-1"
+        from        = tonumber(null)
+        to          = tonumber(null)
+        cidr        = tostring(null)
+        prefix_list = tostring(null)
+        ref         = local.emr_instance_sgs[p[1]]
+      }
+    },
+    {
+      for g in keys(local.emr_instance_sgs) : "${g}-service-access" => {
+        group       = g
+        description = "HTTPS to the EMR service VPC endpoint (cluster manager)"
+        protocol    = "tcp"
+        from        = 443
+        to          = 443
+        cidr        = tostring(null)
+        prefix_list = tostring(null)
+        ref         = aws_security_group.emr_service_access.id
+      }
+    },
+    {
+      for g in keys(local.emr_instance_sgs) : "${g}-s3" => {
+        group       = g
+        description = "All TCP to the S3 gateway endpoint (EMR documented minimum)"
+        protocol    = "tcp"
+        from        = 0
+        to          = 65535
+        cidr        = tostring(null)
+        prefix_list = aws_vpc_endpoint.s3.prefix_list_id
+        ref         = tostring(null)
+      }
+    },
+    {
+      for g in keys(local.emr_instance_sgs) : "${g}-interface-endpoints" => {
+        group       = g
+        description = "HTTPS to interface VPC endpoints"
+        protocol    = "tcp"
+        from        = 443
+        to          = 443
+        cidr        = tostring(null)
+        prefix_list = tostring(null)
+        ref         = aws_security_group.endpoints.id
+      }
+    },
+    {
+      for g in(var.enable_nat ? keys(local.emr_instance_sgs) : []) : "${g}-https-nat" => {
+        group       = g
+        description = "HTTPS to AWS public endpoints through the NAT gateway"
+        protocol    = "tcp"
+        from        = 443
+        to          = 443
+        cidr        = "0.0.0.0/0"
+        prefix_list = tostring(null)
+        ref         = tostring(null)
+      }
+    },
+  )
+}
+
+resource "aws_vpc_security_group_egress_rule" "emr" {
+  for_each = local.emr_egress_rules
+
+  security_group_id            = local.emr_instance_sgs[each.value.group]
+  description                  = each.value.description
+  ip_protocol                  = each.value.protocol
+  from_port                    = each.value.from
+  to_port                      = each.value.to
+  cidr_ipv4                    = each.value.cidr
+  prefix_list_id               = each.value.prefix_list
+  referenced_security_group_id = each.value.ref
+}
+
+# EMR network guard: the documented minimum egress of each EMR instance group, judged on the
+# planned rule resources (not on local.emr_egress_rules), so a rule dropped from the map, an empty
+# for_each or a narrowed port fails the plan through the preconditions on
+# aws_sfn_state_machine.pipeline and aws_emr_cluster.standing (and tests/emr_network.tftest.hcl).
+# try(): from_port and to_port are null for the all-traffic rules.
+#
+# aws_api_path (Phase 14 repair 20): the nodes call AWS APIs other than S3 and the cluster manager
+# themselves, so each group needs a path to them: the NAT gateway (route and TCP 443 to
+# 0.0.0.0/0), or interface endpoints, with private DNS, for every service in
+# local.emr_node_endpoint_services (and TCP 443 to the endpoints' group, which admits the group).
+# Without either (enable_nat = false and enable_interface_endpoints = false, the variables.tf
+# defaults) a transient pipeline cluster would hang in bootstrap like p14-sample-04, so the plan
+# fails instead. The services, from the instance role (iam.tf data.aws_iam_policy_document.emr_ec2)
+# and the step and bootstrap scripts (which call only S3):
+#   kms               LocalDiskEncryptionKey: each node calls KMS directly at launch for the LUKS
+#                     data key (aws_emr_security_configuration.this, AwsKms);
+#   elasticmapreduce  DescribeOwnCluster: the regional EMR API (DescribeCluster, ListSteps, ...).
+# S3 is reached through the gateway endpoint and the cluster manager through EMR's own service VPC
+# endpoint. The instance role grants no CloudWatch, CloudWatch Logs, SSM or STS action, so those
+# are not required.
+locals {
+  emr_node_endpoint_services = ["elasticmapreduce", "kms"]
+  emr_node_endpoints_planned = [
+    for e in aws_vpc_endpoint.interface : trimprefix(e.service_name, "com.amazonaws.${local.region}.")
+    if e.vpc_endpoint_type == "Interface" && e.private_dns_enabled == true
+  ]
+  emr_node_endpoints_missing = sort(tolist(setsubtract(local.emr_node_endpoint_services, local.emr_node_endpoints_planned)))
+
+  emr_egress_required = {
+    for g, id in local.emr_instance_sgs : g => {
+      to_primary = anytrue([
+        for r in aws_vpc_security_group_egress_rule.emr :
+        r.security_group_id == id && r.ip_protocol == "-1" && r.referenced_security_group_id == aws_security_group.emr_primary.id
+      ])
+      to_core = anytrue([
+        for r in aws_vpc_security_group_egress_rule.emr :
+        r.security_group_id == id && r.ip_protocol == "-1" && r.referenced_security_group_id == aws_security_group.emr_core.id
+      ])
+      service_access_443 = anytrue([
+        for r in aws_vpc_security_group_egress_rule.emr :
+        r.security_group_id == id && r.ip_protocol == "tcp" && try(r.from_port <= 443 && r.to_port >= 443, false) &&
+        r.referenced_security_group_id == aws_security_group.emr_service_access.id
+      ])
+      s3_prefix_list = anytrue([
+        for r in aws_vpc_security_group_egress_rule.emr :
+        r.security_group_id == id && r.ip_protocol == "tcp" && try(r.from_port <= 80 && r.to_port >= 443, false) &&
+        r.prefix_list_id == aws_vpc_endpoint.s3.prefix_list_id
+      ])
+      https_nat = !var.enable_nat || anytrue([
+        for r in aws_vpc_security_group_egress_rule.emr :
+        r.security_group_id == id && r.ip_protocol == "tcp" && try(r.from_port <= 443 && r.to_port >= 443, false) &&
+        r.cidr_ipv4 == "0.0.0.0/0"
+      ])
+      aws_api_path = (
+        (length(aws_route.app_nat) > 0 && anytrue([
+          for r in aws_vpc_security_group_egress_rule.emr :
+          r.security_group_id == id && r.ip_protocol == "tcp" && try(r.from_port <= 443 && r.to_port >= 443, false) &&
+          r.cidr_ipv4 == "0.0.0.0/0"
+        ])) ||
+        (length(local.emr_node_endpoints_missing) == 0 && anytrue([
+          for r in aws_vpc_security_group_egress_rule.emr :
+          r.security_group_id == id && r.ip_protocol == "tcp" && try(r.from_port <= 443 && r.to_port >= 443, false) &&
+          r.referenced_security_group_id == aws_security_group.endpoints.id
+          ]) && anytrue([
+          for r in aws_vpc_security_group_ingress_rule.endpoint_clients :
+          r.referenced_security_group_id == id && r.ip_protocol == "tcp" && try(r.from_port <= 443 && r.to_port >= 443, false)
+        ]))
+      )
+    }
+  }
+  emr_egress_violations = sort(flatten([
+    for g, req in local.emr_egress_required : [for k, ok in req : "${g}:${k}" if !ok]
+  ]))
+}
+
 # --- Neptune ingress -----------------------------------------------------------------------------
+# No EMR group (Phase 14 repair 20): no EMR step, bootstrap action or job connects to Neptune. The
+# Spark stage only writes load manifests (modules/spark LoadManifests: "calls no AWS API"), and
+# the bulk load runs as the ECS task storage-loader neptune-load (workflow.tf NeptuneLoad) with the
+# loader group.
 locals {
   neptune_clients = {
-    api         = aws_security_group.api_tasks.id
-    worker      = aws_security_group.worker_tasks.id
-    loader      = aws_security_group.loader_tasks.id
-    emr_primary = aws_security_group.emr_primary.id
-    emr_core    = aws_security_group.emr_core.id
+    api    = aws_security_group.api_tasks.id
+    worker = aws_security_group.worker_tasks.id
+    loader = aws_security_group.loader_tasks.id
   }
 }
 
@@ -424,6 +666,8 @@ resource "aws_vpc_security_group_ingress_rule" "neptune_clients" {
 }
 
 # --- Interface endpoint ingress ------------------------------------------------------------------
+# Not the EMR service-access group (Phase 14 repair 20): on emr-spark-8.x it is attached only to
+# EMR's service VPC endpoint, which answers connections and initiates none.
 locals {
   endpoint_clients = {
     api         = aws_security_group.api_tasks.id
@@ -431,7 +675,6 @@ locals {
     loader      = aws_security_group.loader_tasks.id
     emr_primary = aws_security_group.emr_primary.id
     emr_core    = aws_security_group.emr_core.id
-    emr_service = aws_security_group.emr_service_access.id
   }
 }
 

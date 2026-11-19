@@ -36,6 +36,13 @@ import sbt._
  *   4. The pipeline entry points that Terraform runs from app.jar (pipelineMainClasses) are main
  *      classes of the runtime modules that the services assembly packs.
  *   5. A negative self-test (selfTest) shows that each rule rejects a broken input.
+ *   6. Image platform and manifest shape: every ECS runtime_platform in the top-level
+ *      infra/terraform .tf files is LINUX/X86_64 (read, never written; owner infra-engineer), and
+ *      the dockerLocal command passes exactly
+ *      `--platform linux/amd64 --provenance=false --sbom=false`, so the image is one linux/amd64
+ *      manifest with no attestation (ECR basic scanning does not scan an image index). After the
+ *      build, dockerLocal also checks the stored image with checkImageInspect, judged against the
+ *      image store that detectImageStore identifies from `docker info` (unknown store: fail).
  *
  * Core's loader is reached by reflection in an isolated class loader built from the module's own
  * Runtime classpath (core for Scala 3, sparkAnalytics with core2_13 for Scala 2.13, Spark excluded
@@ -435,6 +442,333 @@ object DeployConfig {
     MessageDigest.getInstance("SHA-256").digest(bytes).map(b => f"${b & 0xff}%02x").mkString
 
   // ---------------------------------------------------------------------------------------------
+  // 6. Image platform and manifest shape (Phase 14 work order 06)
+  // ---------------------------------------------------------------------------------------------
+
+  /** ECS task platform: every runtime_platform block of the task definitions in terraformDir. */
+  val ecsOperatingSystemFamily = "LINUX"
+  val ecsCpuArchitecture = "X86_64"
+
+  /** The OCI platform that matches the ECS task platform. */
+  val imageOs = "linux"
+  val imageArchitecture = "amd64"
+  val imagePlatform = s"$imageOs/$imageArchitecture"
+
+  /** Terraform root whose task definitions fix the ECS runtime platform (owner infra-engineer). */
+  val terraformDir = "infra/terraform"
+
+  /**
+   * BuildKit output flags: exactly one platform, no provenance and no SBOM attestation. Without
+   * them, Docker Engine 29 with BuildKit and the containerd image store stores the tag as an OCI
+   * image index holding the image manifest and an attestation manifest, and `docker push` sends
+   * that index. In the Phase 14 redeploy ECR basic scanning scanned the image manifest on push
+   * (COMPLETE), not the index the tag named: the index had no scan (smoke check R2:scan,
+   * ScanNotFoundException) and the attestation manifest's scan FAILED as unsupported (observed by
+   * read-only inspection, infra/terraform/README.md "ECR image scanning"; that an index is never
+   * scanned is an observed fact, not a documented rule for basic scanning). With these flags the
+   * tag is a single image manifest, so the tag names the scanned image (observed with Docker Engine
+   * 29.9.1, buildx 0.38.0, BuildKit 0.34.0).
+   */
+  val imageOutputArgs: Seq[String] =
+    Seq("--platform", imagePlatform, "--provenance=false", "--sbom=false")
+
+  /** The whole `docker build` command of `sbt dockerLocal`. */
+  def dockerBuildCommand(root: File, context: File, gitSha: String, tag: String): Seq[String] =
+    Seq("docker", "build", "--file", (root / dockerfilePath).getAbsolutePath) ++
+      buildContextArgs(root) ++ imageOutputArgs ++
+      Seq("--build-arg", s"GIT_SHA=$gitSha", "--tag", tag, context.getAbsolutePath)
+
+  /** Flags that would add attestations, change the exporter, or change the builder. */
+  private val forbiddenBuildFlags = Seq("--attest", "--output", "-o", "--push", "--builder")
+
+  /**
+   * A `docker build` command yields one linux/amd64 image manifest with no attestation: exactly one
+   * `--platform linux/amd64`, exactly `--provenance=false` and `--sbom=false`, and none of
+   * forbiddenBuildFlags.
+   */
+  def checkBuildCommand(cmd: Seq[String]): Seq[String] = {
+    val errors = Seq.newBuilder[String]
+    if (cmd.take(2) != Seq("docker", "build"))
+      errors += s"not a `docker build` command: ${cmd.take(2).mkString(" ")}"
+    val words = cmd.drop(2)
+    def flagWords(flag: String): Seq[String] =
+      words.filter(w => w == flag || w.startsWith(flag + "="))
+    val platforms = words.zipWithIndex.collect {
+      case ("--platform", i) => words.lift(i + 1).getOrElse("")
+      case (w, _) if w.startsWith("--platform=") => w.stripPrefix("--platform=")
+    }
+    if (platforms != Seq(imagePlatform))
+      errors +=
+        s"docker build must pass exactly one `--platform $imagePlatform` (the ECS task platform $ecsOperatingSystemFamily/$ecsCpuArchitecture), found ${if (
+            platforms.isEmpty
+          ) "none"
+          else platforms.mkString(", ")}"
+    Seq("--provenance", "--sbom").foreach { flag =>
+      val found = flagWords(flag)
+      if (found != Seq(s"$flag=false"))
+        errors +=
+          s"docker build must pass exactly `$flag=false` (an attestation turns the image into an index that ECR basic scanning does not scan), found ${if (
+              found.isEmpty
+            ) "none"
+            else found.mkString(" ")}"
+    }
+    forbiddenBuildFlags.flatMap(flagWords).foreach { w =>
+      errors += s"docker build must not pass $w (attestations, exporter or builder are fixed)"
+    }
+    errors.result()
+  }
+
+  /**
+   * `docker info --format` template, one line: the storage driver, `|`, and DriverStatus as JSON (a
+   * list of [key, value] string pairs). The daemon's image store is identified from this, never
+   * from the image itself (repair 09): with the containerd image store Docker reports DriverStatus
+   * `[["driver-type","io.containerd.snapshotter.v1"]]` (observed with Docker Engine 29.9.1, driver
+   * `overlayfs`); a classic graph driver reports its own status keys and no `driver-type`.
+   */
+  val storeInfoFormat: String = """{{.Driver}}|{{json .DriverStatus}}"""
+
+  /** The image store of the local Docker daemon, as identified by detectImageStore. */
+  sealed trait ImageStore { def label: String }
+  final case class ContainerdStore(driver: String) extends ImageStore {
+    def label = s"containerd ($containerdDriverType, driver $driver)"
+  }
+  final case class ClassicStore(driver: String) extends ImageStore {
+    def label = s"classic (graph driver $driver)"
+  }
+  final case class UnknownStore(reason: String) extends ImageStore {
+    def label = s"unknown ($reason)"
+  }
+
+  private val containerdDriverType = "io.containerd.snapshotter.v1"
+
+  /** Docker's classic graph drivers. One of these with no `driver-type` status means classic. */
+  private val classicGraphDrivers =
+    Seq("overlay2", "fuse-overlayfs", "btrfs", "zfs", "vfs", "aufs", "devicemapper")
+
+  private val jsonStr = "\"((?:[^\"\\\\]|\\\\.)*)\""
+  private val statusPair = s"\\[\\s*$jsonStr\\s*,\\s*$jsonStr\\s*\\]"
+  private val statusList = s"\\[\\s*(?:$statusPair\\s*(?:,\\s*$statusPair\\s*)*)?\\]"
+
+  /**
+   * Identifies the image store from one line of `docker info --format storeInfoFormat`. Containerd:
+   * DriverStatus is a well-formed pair list whose only `driver-type` entry is
+   * io.containerd.snapshotter.v1. Classic: a known classic graph driver, a well-formed pair list
+   * with no `driver-type` entry, and no mention of containerd or a snapshotter. Anything else
+   * (another driver-type, two of them, an unknown driver, malformed or missing output) is unknown,
+   * which checkImageInspect rejects: the store is never guessed.
+   */
+  def detectImageStore(line: String): ImageStore = {
+    val t = line.trim
+    val bar = t.indexOf('|')
+    if (bar <= 0) UnknownStore(s"unexpected docker info output: $t")
+    else {
+      val driver = t.substring(0, bar).trim
+      val status = t.substring(bar + 1).trim
+      val pairs: Option[Seq[(String, String)]] =
+        if (status == "null") Some(Nil)
+        else if (status.matches(statusList))
+          Some(statusPair.r.findAllMatchIn(status).map(m => m.group(1) -> m.group(2)).toSeq)
+        else None
+      pairs match {
+        case None => UnknownStore(s"unparsable DriverStatus for driver '$driver': $status")
+        case Some(ps) =>
+          val driverTypes = ps.filter(_._1 == "driver-type").map(_._2)
+          if (driverTypes == Seq(containerdDriverType)) ContainerdStore(driver)
+          else if (driverTypes.nonEmpty)
+            UnknownStore(s"driver '$driver' with driver-type ${driverTypes.mkString(", ")}")
+          else if (!classicGraphDrivers.contains(driver))
+            UnknownStore(
+              s"driver '$driver' is not a classic graph driver and reports no driver-type"
+            )
+          else if (
+            status.toLowerCase.contains("containerd") || status.toLowerCase.contains("snapshotter")
+          )
+            UnknownStore(s"driver '$driver' status mentions containerd: $status")
+          else ClassicStore(driver)
+      }
+    }
+  }
+
+  /**
+   * `docker image inspect --format` template, one line of six `|`-separated fields: Id, Os,
+   * Architecture, Variant, and the media type and digest of the stored top-level descriptor. The
+   * Docker API sets Descriptor only for an image store that can hold multi-platform images (the
+   * containerd store); whether an empty pair is acceptable is decided by the store that
+   * detectImageStore identified, never by the absence itself. Map lookups with `index` because the
+   * inspect document omits an empty Variant.
+   */
+  val inspectFormat: String =
+    """{{index . "Id"}}|{{index . "Os"}}|{{index . "Architecture"}}|""" +
+      """{{with index . "Variant"}}{{.}}{{end}}|""" +
+      """{{with index . "Descriptor"}}{{index . "mediaType"}}{{end}}|""" +
+      """{{with index . "Descriptor"}}{{index . "digest"}}{{end}}"""
+
+  private val manifestMediaTypes = Seq(
+    "application/vnd.oci.image.manifest.v1+json",
+    "application/vnd.docker.distribution.manifest.v2+json"
+  )
+  private val indexMediaTypes = Seq(
+    "application/vnd.oci.image.index.v1+json",
+    "application/vnd.docker.distribution.manifest.list.v2+json"
+  )
+
+  /**
+   * Judges one line of `docker image inspect --format inspectFormat <tag>` given the image store of
+   * the same daemon. The local image must be linux/amd64 with no variant. Then, by store:
+   *   - containerd: a Descriptor is required, and it must be a single image manifest whose digest
+   *     is the image ID. The top-level descriptor is what `docker push` sends unchanged, so an
+   *     index here (where BuildKit puts attestation manifests) is exactly the R2:scan failure, and
+   *     a missing Descriptor (a CLI/daemon pairing that omits it) leaves the shape unverified:
+   *     fail.
+   *   - classic: no Descriptor is expected (the classic store holds neither an index nor an
+   *     attestation; push sends one Docker schema 2 manifest). A Descriptor contradicts the store
+   *     identification: fail.
+   *   - unknown: fail closed.
+   * Returns (errors, summary).
+   */
+  def checkImageInspect(tag: String, store: ImageStore, line: String): (Seq[String], String) = {
+    val f = line.trim.split("\\|", -1).toSeq
+    if (f.size != 6)
+      (
+        Seq(s"$tag: unexpected docker image inspect output (${f.size} fields, expected 6): $line"),
+        ""
+      )
+    else {
+      val Seq(id, os, arch, variant, mediaType, digest) = f
+      val errors = Seq.newBuilder[String]
+      if (os != imageOs || arch != imageArchitecture || variant.nonEmpty)
+        errors +=
+          s"$tag: platform is $os/$arch${if (variant.isEmpty) "" else "/" + variant}, expected $imagePlatform (ECS runtime_platform $ecsOperatingSystemFamily/$ecsCpuArchitecture)"
+      val noDescriptor = mediaType.isEmpty && digest.isEmpty
+      val shape = store match {
+        case UnknownStore(reason) =>
+          errors +=
+            s"$tag: the Docker image store could not be identified from `docker info` ($reason), so the stored image shape cannot be verified; refusing (fail closed)"
+          ""
+        case ClassicStore(_) if noDescriptor =>
+          "no stored descriptor (the classic store holds no index or attestation; docker push sends one Docker schema 2 manifest)"
+        case ClassicStore(_) =>
+          errors +=
+            s"$tag: docker info identifies the classic image store, but docker image inspect reports a Descriptor ($mediaType $digest); the evidence is inconsistent, refusing (fail closed)"
+          ""
+        case ContainerdStore(_) if noDescriptor =>
+          errors +=
+            s"$tag: the containerd image store is in use but docker image inspect reports no Descriptor (a docker CLI/daemon pairing that omits it), so an image index cannot be ruled out; refusing (fail closed). Use a docker CLI whose inspect output includes Descriptor"
+          ""
+        case ContainerdStore(_) if manifestMediaTypes.contains(mediaType) =>
+          if (digest != id)
+            errors += s"$tag: top-level manifest digest $digest differs from image ID $id"
+          s"single image manifest $mediaType $digest (docker push sends this manifest)"
+        case ContainerdStore(_) if indexMediaTypes.contains(mediaType) =>
+          errors +=
+            s"$tag: stored as an image index ($mediaType $digest), which docker push sends as is; BuildKit keeps attestation manifests in it and ECR basic scanning does not scan an index. Build with ${imageOutputArgs.mkString(" ")}"
+          ""
+        case ContainerdStore(_) =>
+          errors += s"$tag: unexpected top-level media type '$mediaType' ($digest)"
+          ""
+      }
+      (errors.result(), s"$os/$arch, image store ${store.label}, $shape, image ID $id")
+    }
+  }
+
+  /**
+   * Removes `#` and `//` line comments, quote-aware (a `#` or `//` inside a string literal is
+   * kept). A line whose string literal holds a template interpolation (`${` or `%{`), where nested
+   * quotes would make the scan unreliable, is kept whole, so the strip can only keep text, never
+   * drop text that is not a comment. Block comments are kept; anything they hold is judged as code
+   * (fail closed).
+   */
+  def stripTfLineComments(text: String): String =
+    text.split("\n", -1).map { line =>
+      var inString = false
+      var i = 0
+      var cut = -1
+      var keepWhole = false
+      while (i < line.length && cut < 0 && !keepWhole) {
+        val c = line.charAt(i)
+        if (inString) {
+          if (c == '\\') i += 1
+          else if (c == '"') inString = false
+          else if ((c == '$' || c == '%') && i + 1 < line.length && line.charAt(i + 1) == '{')
+            keepWhole = true
+        } else if (c == '"') inString = true
+        else if (c == '#') cut = i
+        else if (c == '/' && i + 1 < line.length && line.charAt(i + 1) == '/') cut = i
+        i += 1
+      }
+      if (keepWhole || cut < 0) line else line.substring(0, cut)
+    }.mkString("\n")
+
+  /** `name` as a whole HCL identifier (not part of a longer name, not an attribute reference). */
+  private def tfToken(name: String): String = s"(?<![A-Za-z0-9_.\\-])$name(?![A-Za-z0-9_\\-])"
+
+  /**
+   * Every `operating_system_family` and `cpu_architecture` token in the given Terraform files
+   * (anywhere outside `#` and `//` line comments, at any position on a line, including single-line
+   * blocks and object literals) must be an assignment `<name> = "<expected literal>"` followed only
+   * by the end of the line, `,` or `}`. Any other occurrence (another value, a variable or
+   * expression, a quoted or `:` key, a declaration, a mention in a string) fails closed. Every
+   * `runtime_platform` token must open a literal block (`runtime_platform {`; a `dynamic` block
+   * fails closed), and the numbers of runtime_platform blocks, operating_system_family assignments
+   * and cpu_architecture assignments must be equal and at least one. So a single-line block, which
+   * HCL limits to one argument, always fails closed, even `runtime_platform { cpu_architecture =
+   * "X86_64" }`: its operating system is not stated. `files` are (relative path, content).
+   */
+  def checkEcsPlatform(files: Seq[(String, String)]): Seq[String] = {
+    val errors = Seq.newBuilder[String]
+    val code = files.map { case (rel, text) => rel -> stripTfLineComments(text) }
+    def lineOf(text: String, offset: Int): Int = text.substring(0, offset).count(_ == '\n') + 1
+    val counts = Seq(
+      "operating_system_family" -> ecsOperatingSystemFamily,
+      "cpu_architecture" -> ecsCpuArchitecture
+    ).map { case (attr, expected) =>
+      val literal = "\"" + expected + "\""
+      val accepted =
+        ("(?m)" + tfToken(attr) + "[ \\t]*=(?!=)[ \\t]*" + java.util.regex.Pattern.quote(
+          literal
+        ) + "(?=[ \\t]*(?:\\r?$|[,}]))").r
+      val n = code.map { case (rel, text) =>
+        val starts = accepted.findAllMatchIn(text).map(_.start).toSet
+        val all = tfToken(attr).r.findAllMatchIn(text).toSeq
+        all.filterNot(m => starts.contains(m.start)).foreach { m =>
+          val rest = text.substring(m.start).takeWhile(_ != '\n').trim
+          errors +=
+            s"$rel:${lineOf(text, m.start)}: `$rest` is not `$attr = $literal`; the image is built for $imagePlatform ($attr = $literal), so every $attr must be that literal (change DeployConfig.imagePlatform with it)"
+        }
+        starts.size
+      }.sum
+      if (n == 0)
+        errors +=
+          s"no runtime_platform $attr = $literal in $terraformDir/*.tf; the image platform $imagePlatform cannot be matched to the ECS task platform"
+      attr -> n
+    }
+    val blockRe = (tfToken("runtime_platform") + "[ \\t]*\\{").r
+    val blocks = code.map { case (rel, text) =>
+      val starts = blockRe.findAllMatchIn(text).map(_.start).toSet
+      val all = tfToken("runtime_platform").r.findAllMatchIn(text).toSeq
+      all.filterNot(m => starts.contains(m.start)).foreach { m =>
+        errors +=
+          s"$rel:${lineOf(text, m.start)}: runtime_platform is not a literal `runtime_platform {` block (a dynamic or computed platform cannot be matched to $imagePlatform)"
+      }
+      starts.size
+    }.sum
+    val countText =
+      (("runtime_platform blocks" -> blocks) +: counts.map { case (a, n) =>
+        s"$a assignments" -> n
+      }).map { case (k, n) => s"$n $k" }.mkString(", ")
+    if ((blocks +: counts.map(_._2)).distinct.size != 1)
+      errors +=
+        s"$terraformDir/*.tf: $countText; every runtime_platform block must state both operating_system_family and cpu_architecture literally (a single-line block can hold only one)"
+    errors.result()
+  }
+
+  /** The top-level Terraform files of terraformDir as (relative path, content). */
+  def terraformFiles(root: File)
+      : Seq[(String, String)] = (root / terraformDir * "*.tf").get.sortBy(_.getName).map(f =>
+    s"$terraformDir/${f.getName}" -> IO.read(f)
+  )
+
+  // ---------------------------------------------------------------------------------------------
   // 5. Negative self-test
   // ---------------------------------------------------------------------------------------------
 
@@ -715,6 +1049,230 @@ object DeployConfig {
     if (checkMainClasses(pipelineMainClasses.tail).isEmpty)
       fail(s"checkMainClasses accepted a missing ${pipelineMainClasses.head}")
 
+    // Build command (pure): the real command builder, then one flag broken at a time.
+    val cmd = dockerBuildCommand(new File("/selftest"), new File("/selftest/ctx"), "0" * 40, "t:x")
+    def without(ws: String*): Seq[String] = cmd.filterNot(ws.contains)
+    def replaced(from: String, to: String*): Seq[String] =
+      cmd.flatMap(w => if (w == from) to else Seq(w))
+    val buildCases: Seq[(String, Seq[String], Boolean)] = Seq(
+      ("the dockerLocal command", cmd, true),
+      (
+        "--platform=linux/amd64 form",
+        without("--platform", imagePlatform) :+ s"--platform=$imagePlatform",
+        true
+      ),
+      ("no --platform", without("--platform", imagePlatform), false),
+      ("linux/arm64", replaced(imagePlatform, "linux/arm64"), false),
+      ("two platforms", replaced(imagePlatform, s"$imagePlatform,linux/arm64"), false),
+      ("a second --platform", cmd ++ Seq("--platform", imagePlatform), false),
+      ("no --provenance=false", without("--provenance=false"), false),
+      ("--provenance=mode=min", replaced("--provenance=false", "--provenance=mode=min"), false),
+      ("no --sbom=false", without("--sbom=false"), false),
+      ("--sbom=true", replaced("--sbom=false", "--sbom=true"), false),
+      ("--attest", cmd ++ Seq("--attest", "type=provenance"), false),
+      ("--output", cmd :+ "--output=type=registry", false),
+      ("--push", cmd :+ "--push", false),
+      ("--builder", cmd ++ Seq("--builder", "container"), false),
+      ("not docker build", "docker" +: "buildx" +: cmd.drop(1), false)
+    )
+    buildCases.foreach { case (label, c, accept) =>
+      if (checkBuildCommand(c).isEmpty != accept)
+        fail(s"checkBuildCommand ${if (accept) "rejected" else "accepted"} '$label'")
+    }
+
+    // Image store identification (pure, synthetic `docker info` output).
+    val containerdInfo = "overlayfs|[[\"driver-type\",\"io.containerd.snapshotter.v1\"]]"
+    val classicInfo = "overlay2|[[\"Backing Filesystem\",\"extfs\"],[\"Supports d_type\"," +
+      "\"true\"],[\"Using metacopy\",\"false\"],[\"Native Overlay Diff\",\"true\"]," +
+      "[\"userxattr\",\"false\"]]"
+    val storeCases: Seq[(String, String, String)] = Seq(
+      ("containerd snapshotter (Docker 29)", containerdInfo, "containerd"),
+      ("classic overlay2", classicInfo, "classic"),
+      ("classic vfs, null status", "vfs|null", "classic"),
+      ("containerd driver name without driver-type", "overlayfs|null", "unknown"),
+      (
+        "another driver-type",
+        "overlayfs|[[\"driver-type\",\"io.containerd.snapshotter.v2\"]]",
+        "unknown"
+      ),
+      (
+        "two driver-type entries",
+        "overlayfs|[[\"driver-type\",\"io.containerd.snapshotter.v1\"],[\"driver-type\",\"x\"]]",
+        "unknown"
+      ),
+      (
+        "classic driver whose status mentions containerd",
+        "overlay2|[[\"Backing Filesystem\",\"containerd\"]]",
+        "unknown"
+      ),
+      ("malformed status", "overlay2|[[\"Backing Filesystem\"]]", "unknown"),
+      ("no driver", "|[]", "unknown"),
+      ("template error text", "template parsing error: function \"x\" not defined", "unknown")
+    )
+    def storeKind(s: ImageStore): String = s match {
+      case ContainerdStore(_) => "containerd"
+      case ClassicStore(_) => "classic"
+      case UnknownStore(_) => "unknown"
+    }
+    storeCases.foreach { case (label, line, kind) =>
+      val got = storeKind(detectImageStore(line))
+      if (got != kind) fail(s"detectImageStore identified '$label' as $got, expected $kind")
+    }
+
+    // Image inspect lines (pure, synthetic inspect output) under each identified store.
+    val containerd = detectImageStore(containerdInfo)
+    val classic = detectImageStore(classicInfo)
+    val unknown = detectImageStore("overlayfs|null")
+    val dm = "sha256:" + hexA
+    val di = "sha256:" + hexB
+    val oci = "application/vnd.oci.image.manifest.v1+json"
+    val storeSpecificCases: Seq[(String, ImageStore, String, Boolean)] = Seq(
+      ("classic store without Descriptor", classic, s"$dm|linux|amd64|||", true),
+      ("containerd store without Descriptor", containerd, s"$dm|linux|amd64|||", false),
+      ("unknown store without Descriptor", unknown, s"$dm|linux|amd64|||", false),
+      ("unknown store with an OCI image manifest", unknown, s"$dm|linux|amd64||$oci|$dm", false),
+      ("classic store with a Descriptor", classic, s"$dm|linux|amd64||$oci|$dm", false),
+      (
+        "classic store with an OCI image index",
+        classic,
+        s"$di|linux|amd64||application/vnd.oci.image.index.v1+json|$di",
+        false
+      ),
+      ("classic store, arm64", classic, s"$dm|linux|arm64|||", false)
+    )
+    storeSpecificCases.foreach { case (label, store, line, accept) =>
+      if (checkImageInspect("selftest", store, line)._1.isEmpty != accept)
+        fail(s"checkImageInspect ${if (accept) "rejected" else "accepted"} '$label'")
+    }
+    // Under the containerd store (the store dockerLocal runs on in this project).
+    val inspectCases: Seq[(String, String, Boolean)] = Seq(
+      ("OCI image manifest", s"$dm|linux|amd64||$oci|$dm", true),
+      (
+        "Docker schema 2 manifest",
+        s"$dm|linux|amd64||application/vnd.docker.distribution.manifest.v2+json|$dm",
+        true
+      ),
+      ("seven fields", s"$dm|linux|amd64||||", false),
+      ("OCI image index", s"$di|linux|amd64||application/vnd.oci.image.index.v1+json|$di", false),
+      (
+        "Docker manifest list",
+        s"$di|linux|amd64||application/vnd.docker.distribution.manifest.list.v2+json|$di",
+        false
+      ),
+      ("arm64", s"$dm|linux|arm64||$oci|$dm", false),
+      ("windows", s"$dm|windows|amd64||$oci|$dm", false),
+      ("a variant", s"$dm|linux|amd64|v2|$oci|$dm", false),
+      ("manifest digest differs from the ID", s"$dm|linux|amd64||$oci|$di", false),
+      ("unknown media type", s"$dm|linux|amd64||application/json|$dm", false),
+      ("media type without digest", s"$dm|linux|amd64||$oci|", false),
+      ("five fields", s"$dm|linux|amd64||$oci", false),
+      ("template error text", "template parsing error: map has no entry for key", false)
+    )
+    inspectCases.foreach { case (label, line, accept) =>
+      if (checkImageInspect("selftest", containerd, line)._1.isEmpty != accept)
+        fail(s"checkImageInspect ${if (accept) "rejected" else "accepted"} '$label' (containerd)")
+    }
+
+    // ECS runtime platform in Terraform (pure, synthetic files).
+    def tf(os: String, arch: String): (String, String) =
+      "selftest/compute.tf" ->
+        s"  runtime_platform {\n    operating_system_family = $os\n    cpu_architecture        = $arch\n  }\n"
+    def oneLine(attr: String): (String, String) =
+      "selftest/third.tf" -> s"  runtime_platform { $attr }\n"
+    val linux = "\"" + ecsOperatingSystemFamily + "\""
+    val x86 = "\"" + ecsCpuArchitecture + "\""
+    val ecsCases: Seq[(String, Seq[(String, String)], Boolean)] = Seq(
+      ("LINUX/X86_64 twice", Seq(tf(linux, x86), tf(linux, x86)), true),
+      ("ARM64", Seq(tf(linux, "\"ARM64\"")), false),
+      ("one of two task definitions on ARM64", Seq(tf(linux, x86), tf(linux, "\"ARM64\"")), false),
+      ("Windows", Seq(tf("\"WINDOWS_SERVER_2022_CORE\"", x86)), false),
+      ("architecture from a variable", Seq(tf(linux, "var.cpu_architecture")), false),
+      ("no runtime_platform", Seq("selftest/compute.tf" -> "resource \"x\" \"y\" {}\n"), false),
+      (
+        "third task definition with a single-line ARM64 block",
+        Seq(tf(linux, x86), tf(linux, x86), oneLine("cpu_architecture = \"ARM64\"")),
+        false
+      ),
+      (
+        // HCL allows one argument in a single-line block, so its operating system is never stated.
+        "third task definition with a single-line X86_64 block (fails closed)",
+        Seq(tf(linux, x86), tf(linux, x86), oneLine(s"cpu_architecture = $x86")),
+        false
+      ),
+      (
+        "single-line ARM64 block after a closing brace",
+        Seq(
+          tf(linux, x86),
+          "selftest/b.tf" -> "  } runtime_platform { cpu_architecture = \"ARM64\" }\n"
+        ),
+        false
+      ),
+      (
+        "ARM64 in an object literal after a string holding //",
+        Seq(
+          tf(linux, x86),
+          "selftest/b.tf" ->
+            "locals { p = { note = \"see // docs\", cpu_architecture = \"ARM64\" } }\n"
+        ),
+        false
+      ),
+      (
+        "ARM64 after a string holding #",
+        Seq(tf(linux, x86), "selftest/b.tf" -> "x = { a = \"#\", cpu_architecture = \"ARM64\" }\n"),
+        false
+      ),
+      (
+        "ARM64 after an interpolation holding #",
+        Seq(
+          tf(linux, x86),
+          "selftest/b.tf" -> "x = { a = \"${\"#\"}\", cpu_architecture = \"ARM64\" }\n"
+        ),
+        false
+      ),
+      (
+        "commented-out ARM64 lines",
+        Seq(
+          tf(linux, x86),
+          "selftest/b.tf" -> "# cpu_architecture = \"ARM64\"\n  // cpu_architecture = \"ARM64\"\n"
+        ),
+        true
+      ),
+      (
+        "trailing comment after the literal",
+        Seq(tf(linux, x86 + " # matches imagePlatform")),
+        true
+      ),
+      (
+        "a value expression starting with the literal",
+        Seq(tf(linux, x86 + " == var.a ? \"ARM64\" : " + x86)),
+        false
+      ),
+      (
+        "a quoted cpu_architecture key",
+        Seq(tf(linux, x86), "selftest/b.tf" -> "x = { \"cpu_architecture\" = \"ARM64\" }\n"),
+        false
+      ),
+      (
+        "a cpu_architecture variable declaration",
+        Seq(tf(linux, x86), "selftest/b.tf" -> "variable \"cpu_architecture\" {}\n"),
+        false
+      ),
+      (
+        "a dynamic runtime_platform block",
+        Seq(
+          tf(linux, x86),
+          "selftest/b.tf" ->
+            ("dynamic \"runtime_platform\" {\n  content {\n" +
+              s"    operating_system_family = $linux\n    cpu_architecture = $x86\n  }\n}\n")
+        ),
+        false
+      )
+    )
+    ecsCases.foreach { case (label, files, accept) =>
+      if (checkEcsPlatform(files).isEmpty != accept)
+        fail(s"checkEcsPlatform ${if (accept) "rejected" else "accepted"} '$label'")
+    }
+
     errors.result()
   }
 
@@ -723,7 +1281,7 @@ object DeployConfig {
   // ---------------------------------------------------------------------------------------------
 
   /**
-   * Runs rules 1 to 5 against the committed file and Dockerfile. `discoveredMainClasses` are the
+   * Runs rules 1 to 6 against the committed file and Dockerfile. `discoveredMainClasses` are the
    * main classes of storage and rag. Returns (errors, summary).
    */
   def check(
@@ -749,13 +1307,17 @@ object DeployConfig {
         findings.map(f => s"$sourcePath does not load: $f") ++
         checkDockerfile(dockerfilePath, dockerText) ++
         checkMainClasses(discoveredMainClasses) ++
+        checkEcsPlatform(terraformFiles(root)) ++
+        checkBuildCommand(dockerBuildCommand(root, scratch, "0" * 40, "scholarchain-services:x")) ++
         selfTest(text, dockerText, coreClasspath, sparkClasspath, scratch)
       val readers = (coreReaders ++ sparkReaders).map(shortName).mkString(", ")
       val summary =
         s"$sourcePath sha256=${sha256Hex(bytes)}, ${BuildPolicy.configPlaceholders(text).size} " +
           s"placeholders covered, loaded by ConfigLoader.load then $readers; $dockerfilePath " +
           s"copies it from build context $buildContextName to $imagePath (0444, root); " +
-          s"pipeline main classes ${pipelineMainClasses.map(shortName).mkString(", ")}; self-test"
+          s"pipeline main classes ${pipelineMainClasses.map(shortName).mkString(", ")}; " +
+          s"dockerLocal builds ${imageOutputArgs.mkString(" ")} for ECS " +
+          s"$ecsOperatingSystemFamily/$ecsCpuArchitecture in $terraformDir; self-test"
       (errors, summary)
     }
   }

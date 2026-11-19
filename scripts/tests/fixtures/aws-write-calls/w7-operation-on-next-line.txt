@@ -1,0 +1,2 @@
+sc_aws route53domains
+  update-domain-nameservers --domain-name example.org

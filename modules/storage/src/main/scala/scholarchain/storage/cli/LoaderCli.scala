@@ -244,11 +244,12 @@ trait LoaderCommand {
 
 /**
  * The storage loader dispatcher. One main class ([[scholarchain.storage.cli.StorageLoaderMain]])
- * with four subcommands, so one ECS task definition family on the services image runs every loader
+ * with five subcommands, so one ECS task definition family on the services image runs every loader
  * by changing only the command:
  *
  * {{{
  * java -cp <services assembly> scholarchain.storage.cli.StorageLoaderMain <command> --flag value...
+ *   record-run-manifest  committed Spark graph run's run-manifest.json -> RunLedger (runId, MANIFEST)
  *   neptune-load     Spark graph run -> Neptune bulk load (submit, then poll to a terminal state)
  *   metrics-load     Spark researcher-metrics -> DynamoDB ResearcherMetricCache
  *   name-index-load  entity-resolution run -> DynamoDB EntityLinkCache name index
@@ -265,7 +266,13 @@ trait LoaderCommand {
  */
 object LoaderCli {
   val commands: Vector[LoaderCommand] =
-    Vector(NeptuneLoadCommand, MetricsLoadCommand, NameIndexLoadCommand, VectorLoadCommand)
+    Vector(
+      RecordRunManifestCommand,
+      NeptuneLoadCommand,
+      MetricsLoadCommand,
+      NameIndexLoadCommand,
+      VectorLoadCommand
+    )
 
   def usage: String =
     (Vector(

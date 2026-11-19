@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "pre-deploy-state-v1",
+  "deploymentId": "20261115T194642Z-c5b5694d5024",
+  "account": "577638354140",
+  "region": "us-east-1",
+  "cluster": "",
+  "previousImageTag": "",
+  "rollbackStateMachineArn": "",
+  "services": {}
+}

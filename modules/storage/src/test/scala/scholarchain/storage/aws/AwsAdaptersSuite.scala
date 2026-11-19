@@ -276,6 +276,12 @@ class AwsAdaptersSuite extends munit.FunSuite {
     var headMeta: Option[Map[String, String]] = None
     var getResult: Option[(Array[Byte], Map[String, String], Long)] = None
     var aborted = false
+    var listed: Vector[s3m.S3Object] = Vector.empty
+    val lists = ArrayBuffer.empty[s3m.ListObjectsV2Request]
+    override def listObjectsV2(r: s3m.ListObjectsV2Request): s3m.ListObjectsV2Response = {
+      lists += r
+      s3m.ListObjectsV2Response.builder().contents(listed.asJava).build()
+    }
     def serviceName(): String = "s3"
     def close(): Unit = ()
     override def putObject(r: s3m.PutObjectRequest, body: RequestBody): s3m.PutObjectResponse = {
@@ -387,6 +393,50 @@ class AwsAdaptersSuite extends munit.FunSuite {
     stub.getResult = None
     assertEquals(store.get(loc), Right(None))
     assertEquals(store.head(loc), Right(None))
+  }
+
+  test("S3 listObjects keeps the ListObjectsV2 Size, so a zero-byte 'dir/' key is a marker") {
+    val stub = new StubS3
+    val store = new S3ObjectStore(stub, 16L)
+    def obj(k: String, size: java.lang.Long) = s3m.S3Object.builder().key(k).size(size).build()
+    stub.listed = Vector(
+      obj("run=x/researchers/", 0L),
+      obj("run=x/researchers/full/", 3L),
+      obj("run=x/researchers/part-00000.jsonl", 12L),
+      s3m.S3Object.builder().key("run=x/researchers/nosize/").build()
+    )
+    val listedObjects = store.listObjects("curated-bucket", "run=x/researchers/", 1000)
+      .fold(e => fail(e.toString), identity)
+    assertEquals(
+      listedObjects.map(o => o.location.key -> o.size),
+      Vector(
+        "run=x/researchers/" -> Some(0L),
+        "run=x/researchers/full/" -> Some(3L),
+        "run=x/researchers/part-00000.jsonl" -> Some(12L),
+        "run=x/researchers/nosize/" -> None
+      )
+    )
+    val req = stub.lists.head
+    assertEquals(
+      (req.bucket(), req.prefix(), req.maxKeys().intValue()),
+      (
+        "curated-bucket",
+        "run=x/researchers/",
+        1000
+      )
+    )
+    // Only the zero-byte key is a marker; a non-zero or missing size fails closed as data.
+    assertEquals(
+      listedObjects.filter(_.isDirectoryMarker).map(_.location.key),
+      Vector(
+        "run=x/researchers/"
+      )
+    )
+    assertEquals(
+      store.list("curated-bucket", "run=x/researchers/", 1000).map(_.map(_.key)),
+      Right(listedObjects.map(_.location.key))
+    )
+    assert(store.listObjects("curated-bucket", "p/", 0).isLeft)
   }
 
   // ---- S3 Vectors ------------------------------------------------------------------------------

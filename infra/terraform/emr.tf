@@ -7,10 +7,16 @@
 # the Step Functions state machine (workflow.tf) with the same settings, so enable_emr is only for
 # interactive debugging.
 
-# At-rest encryption with the data key (EMRFS S3 objects, local disks and EBS). In-transit
-# encryption between nodes is not enabled: EMR requires a TLS certificate bundle (with its private
-# key) in S3 for it, which would put key material in the repository's deploy path. Node-to-node
-# traffic stays inside the private app subnets; EMRFS-to-S3 traffic is HTTPS.
+# At-rest encryption with the data key: local disks and EBS (LocalDiskEncryptionConfiguration).
+# S3 objects: emr-spark-8.x has no EMRFS; `s3://` URIs go through the EMR S3A connector
+# (README "EMR release and applications"). S3EncryptionConfiguration below is the EMRFS setting,
+# which EMR may map to S3A (https://docs.aws.amazon.com/emr/latest/ReleaseGuide/emr-s3a-migrate.html),
+# but this stack does not rely on that: every data bucket encrypts with SSE-KMS and the data key
+# by bucket default (data_lake.tf), and the stage script uploads its records with explicit
+# SSE-KMS. In-transit encryption between nodes is not enabled: EMR requires a TLS certificate
+# bundle (with its private key) in S3 for it, which would put key material in the repository's
+# deploy path. Node-to-node traffic stays inside the private app subnets; S3 traffic is TLS (the
+# data bucket policies deny requests without aws:SecureTransport).
 resource "aws_emr_security_configuration" "this" {
   name = "${local.prefix}-emr"
 
@@ -103,12 +109,12 @@ resource "aws_s3_object" "pipeline_env" {
 # signing.
 # ---------------------------------------------------------------------------------------------
 resource "aws_emr_cluster" "standing" {
-  #checkov:skip=CKV2_AWS_7:EMR-managed security groups are used; their rules are written by EMR and limited to the cluster's own groups (network.tf).
+  #checkov:skip=CKV2_AWS_7:EMR-managed security groups are used; EMR writes their inbound rules (limited to the cluster's own groups and the VPC CIDR on the service-access group) and Terraform their outbound rules (network.tf aws_vpc_security_group_egress_rule.emr).
   count = var.enable_emr ? 1 : 0
 
   name                              = "${local.prefix}-standing"
   release_label                     = var.emr_release_label
-  applications                      = ["Hadoop", "Spark"]
+  applications                      = var.emr_applications
   service_role                      = aws_iam_role.emr_service.arn
   security_configuration            = aws_emr_security_configuration.this.name
   log_uri                           = "s3://${aws_s3_bucket.data["logs"].bucket}/logs/emr/"
@@ -163,13 +169,26 @@ resource "aws_emr_cluster" "standing" {
     ]
   }
 
-  tags = { Name = "${local.prefix}-standing" }
+  # for-use-with-amazon-emr-managed-policies = true: required by AmazonEMRServicePolicy_v2 to
+  # launch the instances and volumes (local.emr_tags in workflow.tf explains it).
+  tags = merge(local.emr_tag, { Name = "${local.prefix}-standing" })
 
   depends_on = [
     aws_iam_role_policy_attachment.emr_service_managed,
     aws_iam_role_policy.emr_service_inline,
     aws_iam_role_policy.emr_ec2,
   ]
+
+  lifecycle {
+    precondition {
+      condition     = local.emr_release_recorded && length(local.emr_application_violations) == 0
+      error_message = "EMR release guard: release label ${var.emr_release_label} must be recorded in local.emr_release_applications and offer every application in var.emr_applications; not selectable: ${jsonencode(local.emr_application_violations)}."
+    }
+    precondition {
+      condition     = length(local.emr_egress_violations) == 0
+      error_message = "EMR network guard: the EMR instance security groups lack required egress (group:rule): ${jsonencode(local.emr_egress_violations)}. aws_api_path needs enable_nat, or enable_interface_endpoints with interface endpoints for ${jsonencode(local.emr_node_endpoint_services)} (missing: ${jsonencode(local.emr_node_endpoints_missing)})."
+    }
+  }
 }
 
 resource "aws_emr_managed_scaling_policy" "standing" {

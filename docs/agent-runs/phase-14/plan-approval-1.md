@@ -1,0 +1,7 @@
+environment: course
+region: us-east-1
+account_id: 577638354140
+git_sha: c5b5694d50246826c98b703907bf625815adf936
+plan_sha256: f4519b73d15fce5124314d4437d01797a98c773a7b2532256639b366d732961f
+cost_bound_usd: 20
+approved_by: Daniel Castro

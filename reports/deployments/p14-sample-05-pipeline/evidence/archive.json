@@ -1,0 +1,21 @@
+{
+  "schemaVersion": "scholarchain-evidence-archive-v1",
+  "kind": "deployment",
+  "archiveId": "p14-sample-05-pipeline",
+  "experimentId": null,
+  "destination": "reports/deployments/p14-sample-05-pipeline/evidence",
+  "gitSha": "c05e7a77b17afeab24f286668df5463ea896db8c",
+  "treeDirty": true,
+  "createdAt": "2026-11-17T19:48:44Z",
+  "items": [
+    {
+      "source": "reports/deployments/pipeline-runs/20261117T194710Z-656bdb4b929b-p14-sample-05/run-manifest.json",
+      "archivedAs": "pipeline-runs/20261117T194710Z-656bdb4b929b-p14-sample-05/run-manifest.json",
+      "sha256": "38812e6b804f62ccc5b005625c3a8604642bf543a87db989af46a609285f521e",
+      "bytes": 5178
+    }
+  ],
+  "referencedFiles": [],
+  "metricsWindow": null,
+  "excluded": "plan.tfplan files, Terraform state, environment, key and credential files are never archived"
+}

@@ -6,13 +6,21 @@
 #
 # Usage:
 #   scripts/smoke-test.sh --env course --expect-sha SHA --outputs-file FILE [--evidence-dir DIR]
-#                         [--base-url https://host]
+#                         [--base-url https://host] [--scan-poll-seconds N] [--scan-wait-seconds N]
 #   scripts/smoke-test.sh --env course --expect-sha SHA --ecs-only --cluster NAME --services a,b
 #
 #   --outputs-file  `terraform output -json` of the deployment (written by deploy.sh)
+#   --scan-poll-seconds  R2:scan poll interval, an integer from 1 to 60 (default 10)
+#   --scan-wait-seconds  R2:scan maximum wait for a COMPLETE scan, an integer from 0 to 1800
+#                   (default 300). deploy.sh passes neither, so a deployment always uses the
+#                   defaults. Neither can make a check pass: only a COMPLETE scan with zero
+#                   CRITICAL findings passes; a shorter wait can only fail sooner. Both values are
+#                   recorded in smoke-test.json (imageScan).
 #   --base-url      HTTPS base URL of the APIs: the DNS name the ALB certificate is issued for.
-#                   Default: SCHOLARCHAIN_API_BASE_URL, else https://<alb_dns_name> from the outputs
-#                   (which fails TLS verification unless the certificate names that host).
+#                   Default: SCHOLARCHAIN_API_BASE_URL, else the outputs' api_base_url
+#                   (https://<api_domain_name>, the host of the Terraform-managed certificate). The
+#                   ALB's own DNS name is never used: the certificate does not name it. When API
+#                   services run behind the ALB and no base URL is known, check HTTP fails.
 #   --ecs-only      only the revision checks of the named services (used by rollback.sh)
 #
 # Inputs (environment, names only): SCHOLARCHAIN_SMOKE_API_KEY (a bearer API key whose SHA-256 is
@@ -22,7 +30,35 @@
 #
 # Revision and stack checks (read-only AWS calls, each with a timeout):
 #   R1 the outputs' image_tag equals --expect-sha;
-#   R2 the image tag exists in ECR, and its scan reports no CRITICAL finding;
+#   R2 the image tag exists in ECR (DescribeImages);
+#   R2:scan the scan of the image ECS runs reports no CRITICAL finding (Phase 14 repair 08):
+#      - the image: when the tag is an image manifest (OCI image manifest or Docker v2 manifest
+#        whose artifact type is an image config), that manifest's digest. When the tag is an
+#        image index or Docker manifest list (for example a BuildKit build with a provenance
+#        attestation), the index is read (BatchGetImage, index media types only) and the single
+#        child image manifest for linux/amd64 is chosen (the task definitions' runtime platform
+#        LINUX/X86_64, infra/terraform/compute.tf); attestation manifests
+#        (vnd.docker.reference.type=attestation-manifest) are ignored, and zero or several
+#        matching children fail; so do a failed BatchGetImage call and a non-empty failures[]
+#        (the message names each failure code and reason). ECR basic scanning scanned the child
+#        image and not the index in deploy 2 (observed by read-only inspection on 2026-11-15;
+#        infra/terraform/README.md, section "ECR image scanning"), so the tag's own digest is
+#        never queried for findings;
+#      - the wait: DescribeImageScanFindings for that digest, every --scan-poll-seconds (default
+#        10 s) for at most --scan-wait-seconds (default 300 s), that is at most
+#        1 + wait/poll calls (31 at the defaults; each call also has the SC_AWS_TIMEOUT limit,
+#        so a hanging API can stretch the wall time beyond the wait, never the number of calls).
+#        IN_PROGRESS, PENDING, ScanNotFoundException (the scan is not
+#        registered yet) and a failed call are polled again; COMPLETE stops the wait, and so do
+#        FAILED, UNSUPPORTED_IMAGE and every other status (each fails at once);
+#      - the verdict: PASS only on status COMPLETE with findingSeverityCounts.CRITICAL absent or
+#        0. A timeout (still IN_PROGRESS or PENDING), no scan after the wait, or a call that
+#        still fails at the end fails with a message naming the digest and the wait;
+#      - the record: smoke-test.json "imageScan" holds the tag, the tag's digest and media type,
+#        the scanned digest, how it was resolved, the platform, the status and description, the
+#        severity counts, the CRITICAL count, the completion time, the number of polls and the
+#        poll bounds used;
+#      only read-only ECR calls: describe-images, batch-get-image, describe-image-scan-findings;
 #   R3 every task definition (the six services and the three pipeline tasks: storage-loader,
 #      embed-enqueue, embed-work) references <repository>:<expect-sha>;
 #   R4 every service with desired > 0 runs desired tasks, all on that revision, rollout COMPLETED;
@@ -77,13 +113,54 @@
 #   I2  the same Idempotency-Key with a different body returns 409 IDEMPOTENCY_CONFLICT;
 #   ERR expected error path: a POST /v1/query with a blank question returns 400 error-v1
 #       INVALID_REQUEST, retryable false, with a detail for the field "question".
-# The query bound is explicit and recorded in smoke-test.json: the question names the window
-# (2015-2024) and the ranking size (5); constraints.timeoutMs is servicesRuntime.query
-# .defaultTimeoutMs of the committed configuration; the workflow's graphLimit, vectorLimit and
-# maxPathDepth come from its retrieval section (query-request-v1 refuses those as client
-# constraints with 422 UNSUPPORTED_CONSTRAINT), and X1 checks the executed plan against them.
+# The query bound is explicit and recorded in smoke-test.json: the question names the ranking size
+# ("top 5", the planner's TopN cue) and a window that is one of the configured analysis windows
+# (graph.windows of the deployment configuration; the latest one, 2015-2026 in the course file).
+# Exact metrics and rankings are stored only for those windows (metrics-load), and the workflow
+# abstains on any other window (modules/rag ResolverGraphSuite "a window without stored metrics
+# abstains"), so a window outside graph.windows could never pass Q1. constraints.timeoutMs is
+# servicesRuntime.query.defaultTimeoutMs of the committed configuration; the workflow's
+# graphLimit, vectorLimit and maxPathDepth come from its retrieval section (query-request-v1
+# refuses those as client constraints with 422 UNSUPPORTED_CONSTRAINT), and X1 checks the executed
+# plan against them.
+# Time limits (Phase 14 repair 36): both are read from the configuration, never written here. In the
+# course file constraints.timeoutMs is 25000 (was 20000), above operations.synchronousDeadlineMs
+# 21000 (was 15000), so the workflow has room for one synthesis retry after an invalid first reply
+# (deploys 3 and 4 abstained with the retry skipped) and still ends with its own audited result
+# rather than a 504. The Q1 and I1 curl --max-time is maxTimeoutMs / 1000 + 15 = 60 s (maxTimeoutMs
+# 45000 unchanged), above the 25 s client limit and below the ALB idle timeout (130 s,
+# infra/terraform/ingress.tf); scripts/tests/test-config-rag-runtime.sh checks these relations.
 # Cost: Q1 runs the workflow once (Bedrock, at most about USD 0.10 at the configured token
 # bounds); I1 replays the stored answer and I2 and ERR are refused before the workflow runs.
+#
+# Abstention diagnostics (Phase 14 repair 31): when Q1 or the I1 replay returns an abstained answer,
+# http.abstentions gets one entry for that check, so a failed Q1 names its cause (deploy 2 recorded
+# only "abstained true"). Each entry holds the check, the queryId (qry- grammar), the claim count,
+# the reason codes of the answer summary's "failed closed (CODE): CODE[: stop_reason]" texts
+# (summaryReasonCodes; summaryStopReasons only from the fixed Converse list end_turn, max_tokens,
+# stop_sequence, tool_use, guardrail_intervened, content_filtered), and, for Q1 when X1 got a 200
+# explain record of the same queryId, the explain record's stage issues as {stage, code} and its
+# model attempts as {attempt, outcome, outputTokens} (null when X1 was not read), the union of the
+# codes (reasonCodes), the configuration's ragRuntime.maxOutputTokens, and the code pattern. Only
+# values matching fixed grammars are kept (codes ^[A-Z][A-Z0-9_]{0,63}$, stages
+# ^[a-z][a-z0-9-]{0,63}$, integers): never the summary, a claim or issue message text, evidence
+# content, a model ID, the API key, the Authorization header or an IPv4 literal (an entry that
+# would contain the key or an IPv4 literal is replaced by a note; the grammars already exclude
+# both). The Q1 detail also names the summary's codes ("reasons CODE,CODE"). The diagnostics never
+# change a check's result: an abstained answer still fails Q1.
+#
+# Warm-up (Phase 14 repair 30): each service binds its HTTP port only after its startup warm-up
+# (at most 20 s for course), so a new task's ALB target turns healthy up to about 20 s later. No
+# wait is added here: deploy.sh runs this script only after `aws ecs wait services-stable` (at most
+# 40 polls of 15 s, bounded by SC_AWS_TIMEOUT 900 s per service), and with a load balancer a
+# rollout reaches a single deployment only after the new tasks pass the target group's health
+# check (interval 15 s, healthy threshold 2; infra/terraform/ingress.tf). ECS ignores failing ALB
+# checks for health_check_grace_period_seconds 90 after a task starts (compute.tf), which covers
+# JVM start, a 20 s warm-up and two passing checks (about 55 to 60 s).
+#
+# Evidence: --evidence-dir DIR receives smoke-test.json, schema smoke-test-v4 (v4 adds
+# http.abstentions, Phase 14 repair 31; v3 added the imageScan object of R2:scan, Phase 14 repair
+# 08; the other fields are those of v2).
 #
 # Self-tests: scripts/tests/test-smoke-test.sh runs this script offline against stub aws and curl.
 #
@@ -104,9 +181,14 @@ base_url=""
 ecs_only=false
 cluster=""
 services_csv=""
+# R2:scan bounds (header): poll interval and maximum wait, in seconds.
+scan_poll=10
+scan_wait=300
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --env) env_name="${2:-}"; shift 2 ;;
+    --scan-poll-seconds) scan_poll="${2:-}"; shift 2 ;;
+    --scan-wait-seconds) scan_wait="${2:-}"; shift 2 ;;
     --expect-sha) expect_sha="${2:-}"; shift 2 ;;
     --outputs-file) outputs="${2:-}"; shift 2 ;;
     --evidence-dir) evidence="${2:-}"; shift 2 ;;
@@ -121,6 +203,12 @@ done
 [[ -n "$env_name" ]] || sc_die 2 "--env is required"
 sc_validate_env_name "$env_name"
 [[ "$expect_sha" =~ ^[0-9a-f]{40}$ ]] || sc_die 2 "--expect-sha must be a 40-hex Git SHA"
+if ! [[ "$scan_poll" =~ ^[1-9][0-9]?$ ]] || ((scan_poll > 60)); then
+  sc_die 2 "--scan-poll-seconds must be an integer from 1 to 60"
+fi
+if ! [[ "$scan_wait" =~ ^(0|[1-9][0-9]{0,3})$ ]] || ((scan_wait > 1800)); then
+  sc_die 2 "--scan-wait-seconds must be an integer from 0 to 1800"
+fi
 sc_require_cmd aws jq timeout
 
 failures=0
@@ -170,7 +258,196 @@ http_seq=0
 HTTP_CODE="000"
 HTTP_BODY=""
 HTTP_HEADERS=""
-http_cleanup() { [[ -z "$work" ]] || rm -rf -- "$work"; }
+work_cleanup() { [[ -z "$work" ]] || rm -rf -- "$work"; }
+# ensure_work: a private temporary directory (R2:scan error text, HTTP bodies), removed on exit.
+ensure_work() {
+  [[ -z "$work" ]] || return 0
+  work="$(mktemp -d "${TMPDIR:-/tmp}/scholarchain-smoke.XXXXXX")"
+  chmod 700 "$work"
+  trap work_cleanup EXIT
+}
+
+# ---------------------------------------------------------------------------------------------
+# R2:scan helpers (header). Read-only ECR calls only.
+# ---------------------------------------------------------------------------------------------
+# The runtime platform of every task definition (infra/terraform/compute.tf runtime_platform
+# LINUX / X86_64), in OCI platform terms. Keep each a plain literal on one line: the self-test
+# (test-smoke-test.sh "platform") reads them and fails when any runtime_platform value in
+# infra/terraform/*.tf does not map to them (X86_64 -> amd64, LINUX -> linux).
+SCAN_OS="linux"
+SCAN_ARCH="amd64"
+INDEX_MEDIA_TYPES=("application/vnd.oci.image.index.v1+json" "application/vnd.docker.distribution.manifest.list.v2+json")
+image_scan='null'
+
+# is_image_manifest <manifest media type> <artifact media type>: true for an image manifest
+# whose artifact type (the config media type) is an image config or absent.
+is_image_manifest() {
+  case "$1" in
+    application/vnd.oci.image.manifest.v1+json | application/vnd.docker.distribution.manifest.v2+json) ;;
+    *) return 1 ;;
+  esac
+  case "$2" in
+    "" | application/vnd.oci.image.config.v1+json | application/vnd.docker.container.image.v1+json) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# resolve_scan_digest <repository> <tag digest> <tag media type> <tag artifact media type>: sets
+# SCAN_DIGEST and SCAN_RESOLVED (manifest | index), or SCAN_RESOLVE_ERROR.
+resolve_scan_digest() {
+  local repo="$1" digest="$2" media="$3" artifact="$4" idx manifest
+  SCAN_DIGEST=""
+  SCAN_RESOLVED=""
+  SCAN_RESOLVE_ERROR=""
+  if is_image_manifest "$media" "$artifact"; then
+    SCAN_DIGEST="$digest"
+    SCAN_RESOLVED="manifest"
+    return 0
+  fi
+  if [[ "$media" != "${INDEX_MEDIA_TYPES[0]}" && "$media" != "${INDEX_MEDIA_TYPES[1]}" ]]; then
+    SCAN_RESOLVE_ERROR="the tag is neither an image manifest nor an image index (media type ${media:-none}, artifact type ${artifact:-none})"
+    return 1
+  fi
+  if ! idx="$(sc_aws ecr batch-get-image --repository-name "$repo" --image-ids "imageDigest=${digest}" \
+    --accepted-media-types "${INDEX_MEDIA_TYPES[@]}" 2>/dev/null)"; then
+    SCAN_RESOLVE_ERROR="batch-get-image of the image index ${digest} failed"
+    return 1
+  fi
+  # A non-empty failures[] refuses the answer even when an image is returned (Phase 14 repair 10).
+  local failed_ids
+  failed_ids="$(jq -r '(.failures // []) | if type == "array" and length > 0
+      then map("\(.failureCode // "unknown"): \(.failureReason // "no reason")") | join("; ") else empty end' <<<"$idx" 2>/dev/null || true)"
+  if [[ -n "$failed_ids" ]]; then
+    SCAN_RESOLVE_ERROR="batch-get-image reported failures for the image index ${digest}: ${failed_ids:0:300}"
+    return 1
+  fi
+  if ! manifest="$(jq -er 'if (.failures // []) == [] then .images[0].imageManifest // empty else empty end' <<<"$idx")"; then
+    SCAN_RESOLVE_ERROR="batch-get-image returned no manifest for the image index ${digest}"
+    return 1
+  fi
+  local list
+  local -a picks=()
+  if ! list="$(jq -r --arg os "$SCAN_OS" --arg arch "$SCAN_ARCH" '
+      [.manifests[]?
+       | select(.mediaType == "application/vnd.oci.image.manifest.v1+json"
+                or .mediaType == "application/vnd.docker.distribution.manifest.v2+json")
+       | select((.annotations["vnd.docker.reference.type"] // "") != "attestation-manifest")
+       | select(.platform.os == $os and .platform.architecture == $arch)
+       | .digest] | .[]' <<<"$manifest" 2>/dev/null)"; then
+    SCAN_RESOLVE_ERROR="the image index ${digest} is not readable JSON"
+    return 1
+  fi
+  [[ -z "$list" ]] || mapfile -t picks <<<"$list"
+  if [[ ${#picks[@]} -ne 1 || ! "${picks[0]:-}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+    SCAN_RESOLVE_ERROR="the image index ${digest} holds ${#picks[@]} ${SCAN_OS}/${SCAN_ARCH} image manifests (exactly one expected; attestations ignored)"
+    return 1
+  fi
+  SCAN_DIGEST="${picks[0]}"
+  SCAN_RESOLVED="index"
+}
+
+# scan_wait_for <repository> <digest>: polls DescribeImageScanFindings every $scan_poll seconds,
+# at most 1 + scan_wait/scan_poll calls. Sets SCAN_STATUS (an ECR status, SCAN_NOT_FOUND or
+# CALL_FAILED), SCAN_DESC, SCAN_COUNTS (JSON object), SCAN_COMPLETED_AT, SCAN_POLLS and SCAN_WAITED.
+scan_wait_for() {
+  local repo="$1" digest="$2" out max_polls=$((scan_wait / scan_poll + 1)) n=0
+  ensure_work
+  SCAN_STATUS=""
+  SCAN_DESC=""
+  SCAN_COUNTS='{}'
+  SCAN_COMPLETED_AT=""
+  SCAN_WAITED=0
+  while :; do
+    n=$((n + 1))
+    if out="$(sc_aws ecr describe-image-scan-findings --repository-name "$repo" --image-id "imageDigest=${digest}" 2>"${work}/scan.err")" &&
+      jq -e 'type == "object"' <<<"$out" >/dev/null 2>&1; then
+      SCAN_STATUS="$(jq -r '.imageScanStatus.status // "NONE"' <<<"$out")"
+      SCAN_DESC="$(jq -r '.imageScanStatus.description // ""' <<<"$out")"
+      SCAN_DESC="${SCAN_DESC:0:300}"
+      case "$SCAN_STATUS" in
+        COMPLETE)
+          SCAN_COUNTS="$(jq -c '.imageScanFindings.findingSeverityCounts // {}' <<<"$out")"
+          SCAN_COMPLETED_AT="$(jq -r '.imageScanFindings.imageScanCompletedAt // "" | tostring' <<<"$out")"
+          break
+          ;;
+        IN_PROGRESS | PENDING) ;;
+        *) break ;;
+      esac
+    elif grep -q 'ScanNotFoundException' "${work}/scan.err" 2>/dev/null; then
+      SCAN_STATUS="SCAN_NOT_FOUND"
+      SCAN_DESC="no scan exists for the image"
+    else
+      SCAN_STATUS="CALL_FAILED"
+      SCAN_DESC="$(tr '\n\t' '  ' <"${work}/scan.err" 2>/dev/null || true)"
+      SCAN_DESC="${SCAN_DESC:0:300}"
+    fi
+    ((n < max_polls)) || break
+    sleep "$scan_poll"
+    SCAN_WAITED=$((SCAN_WAITED + scan_poll))
+  done
+  SCAN_POLLS="$n"
+}
+
+# check_image_scan <repository> <describe-images JSON of the tag>: R2:scan.
+check_image_scan() {
+  local repo="$1" images="$2" tag_digest tag_media tag_artifact critical ok=false detail
+  tag_digest="$(jq -r '.imageDetails[0].imageDigest // ""' <<<"$images")"
+  tag_media="$(jq -r '.imageDetails[0].imageManifestMediaType // ""' <<<"$images")"
+  tag_artifact="$(jq -r '.imageDetails[0].artifactMediaType // ""' <<<"$images")"
+  SCAN_STATUS="NOT_RUN"
+  SCAN_DESC=""
+  SCAN_COUNTS='{}'
+  SCAN_COMPLETED_AT=""
+  SCAN_POLLS=0
+  SCAN_WAITED=0
+  critical=""
+  if [[ ! "$tag_digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+    SCAN_DIGEST=""
+    SCAN_RESOLVED=""
+    detail="describe-images returned no digest for ${repo}:${expect_sha:0:12}"
+  elif ! resolve_scan_digest "$repo" "$tag_digest" "$tag_media" "$tag_artifact"; then
+    detail="${SCAN_RESOLVE_ERROR}"
+  else
+    scan_wait_for "$repo" "$SCAN_DIGEST"
+    local where
+    if [[ "$SCAN_RESOLVED" == "index" ]]; then
+      where="${SCAN_DIGEST} (${SCAN_OS}/${SCAN_ARCH} image of index ${tag_digest:0:19})"
+    else
+      where="${SCAN_DIGEST} (the tag's image manifest)"
+    fi
+    case "$SCAN_STATUS" in
+      COMPLETE)
+        critical="$(jq -r '.CRITICAL // 0' <<<"$SCAN_COUNTS")"
+        [[ "$critical" == "0" ]] && ok=true
+        detail="scan of ${where} COMPLETE: CRITICAL findings ${critical}; counts $(jq -c . <<<"$SCAN_COUNTS")"
+        ;;
+      IN_PROGRESS | PENDING)
+        detail="scan of ${where} still ${SCAN_STATUS} after ${SCAN_WAITED}s (${SCAN_POLLS} polls, every ${scan_poll}s, at most ${scan_wait}s): timed out"
+        ;;
+      SCAN_NOT_FOUND)
+        detail="no scan exists for ${where} after ${SCAN_WAITED}s (${SCAN_POLLS} polls, at most ${scan_wait}s): ScanNotFoundException; scan on push did not run for this image"
+        ;;
+      CALL_FAILED)
+        detail="describe-image-scan-findings for ${where} still failing after ${SCAN_WAITED}s (${SCAN_POLLS} polls): ${SCAN_DESC:-no error text}"
+        ;;
+      *)
+        detail="scan of ${where} ended with status ${SCAN_STATUS}: ${SCAN_DESC:-no description}"
+        ;;
+    esac
+  fi
+  check R2:scan "$ok" "$detail"
+  image_scan="$(jq -n --arg repo "$repo" --arg tag "$expect_sha" --arg td "$tag_digest" --arg tm "$tag_media" \
+    --arg ta "$tag_artifact" --arg sd "${SCAN_DIGEST:-}" --arg how "${SCAN_RESOLVED:-}" --arg platform "${SCAN_OS}/${SCAN_ARCH}" \
+    --arg status "$SCAN_STATUS" --arg desc "$SCAN_DESC" --argjson counts "$SCAN_COUNTS" --arg critical "$critical" \
+    --arg at "$SCAN_COMPLETED_AT" --argjson polls "$SCAN_POLLS" --argjson waited "$SCAN_WAITED" \
+    --argjson poll "$scan_poll" --argjson wait "$scan_wait" --arg ok "$ok" \
+    '{repository:$repo, tag:$tag, tagDigest:$td, tagMediaType:$tm, tagArtifactMediaType:$ta,
+      scannedDigest:(if $sd == "" then null else $sd end), resolvedFrom:(if $how == "" then null else $how end),
+      platform:$platform, status:$status, description:$desc, severityCounts:$counts,
+      critical:(if $critical == "" then null else ($critical | tonumber) end),
+      scanCompletedAt:(if $at == "" then null else $at end), polls:$polls, waitedSeconds:$waited,
+      pollIntervalSeconds:$poll, maxWaitSeconds:$wait, passed:($ok == "true")}')"
+}
 
 # http_call <METHOD> <path> <auth:yes|no> <body-file|-> <max-seconds> [extra header...]
 http_call() {
@@ -197,6 +474,57 @@ http_call() {
 
 # body <jq filter>: a value from the last response body ("" when the body is not JSON).
 body() { jq -r "$1" "$HTTP_BODY" 2>/dev/null || true; }
+
+# abstention_info <check id> <query response file> <explain response file or ""> <configured
+# maxOutputTokens>: prints one JSON object of abstention diagnostics (header, "Abstention
+# diagnostics"), or nothing when the response is not an abstained answer. Only values matching a
+# fixed grammar are kept: reason codes ^[A-Z][A-Z0-9_]{0,63}$, stage names ^[a-z][a-z0-9-]{0,63}$,
+# stop reasons from a fixed list, the qry- grammar, integers, and outcomes ^[A-Z][A-Z_]{0,31}$. No
+# summary text, claim text, evidence content, issue message or model ID is copied. Finally the
+# whole object is dropped (replaced by a stub naming why) if it would contain the API key or an
+# IPv4 literal; the grammars already exclude both, so this is a backstop.
+ABSTENTION_CODE_RE='^[A-Z][A-Z0-9_]{0,63}$'
+abstention_info() {
+  local check="$1" qfile="$2" xfile="$3" max_out="$4" rec
+  [[ -n "$xfile" ]] || xfile=/dev/null
+  jq -e 'type == "object"' "$xfile" >/dev/null 2>&1 || xfile=/dev/null
+  rec="$(jq -c --arg check "$check" --arg code_re "$ABSTENTION_CODE_RE" --arg max_out "$max_out" \
+    --slurpfile x "$xfile" '
+    def is_code: type == "string" and test($code_re);
+    def is_stage: type == "string" and test("^[a-z][a-z0-9-]{0,63}$");
+    def is_int: type == "number" and . == floor and . >= 0 and . < 100000000;
+    def distinct: reduce .[] as $c ([]; if any(.[]; . == $c) then . else . + [$c] end);
+    if (.answer.abstained // null) != true then empty else
+      ((.answer.summary // "") | if type == "string" then . else "" end) as $s
+      | [$s | scan("failed closed \\(([A-Z][A-Z0-9_]{0,63})\\)(?:: ([A-Z][A-Z0-9_]{0,63})(?:: (end_turn|max_tokens|stop_sequence|tool_use|guardrail_intervened|content_filtered)\\b)?)?")] as $m
+      | ([$m[] | .[0], .[1]] | map(select(is_code)) | distinct) as $sc
+      | ([$m[] | .[2]] | map(select(type == "string")) | distinct) as $sr
+      | (if ($x | length) == 0 then null else ($x[0].issues // [])
+           | if type == "array" then [.[] | select(type == "object" and (.stage | is_stage) and (.code | is_code))
+               | {stage, code}] | .[:20] else [] end end) as $xi
+      | (if ($x | length) == 0 then null else ($x[0].modelAttempts // [])
+           | if type == "array" then [.[] | select(type == "object" and (.attempt | is_int))
+               | {attempt,
+                  outcome: (.outcome | if type == "string" and test("^[A-Z][A-Z_]{0,31}$") then . else null end),
+                  outputTokens: (.outputTokens | if is_int then . else null end)}] | .[:10] else [] end end) as $xa
+      | {check: $check,
+         queryId: (.queryId | if type == "string" and test("^qry-[0-9A-Za-z][0-9A-Za-z-]{0,63}$") then . else null end),
+         claims: ((.answer.claims // []) | if type == "array" then length else 0 end),
+         reasonCodes: (($sc + [($xi // [])[] | .code]) | distinct),
+         summaryReasonCodes: $sc,
+         summaryStopReasons: $sr,
+         explainIssues: $xi,
+         explainModelAttempts: $xa,
+         configuredMaxOutputTokens: ($max_out | if test("^[0-9]{1,9}$") then tonumber else null end),
+         codePattern: $code_re}
+    end' "$qfile" 2>/dev/null)" || rec=""
+  [[ -n "$rec" ]] || return 0
+  if [[ -n "${SCHOLARCHAIN_SMOKE_API_KEY:-}" && "$rec" == *"${SCHOLARCHAIN_SMOKE_API_KEY}"* ]] ||
+    [[ "$rec" =~ [0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3} ]]; then
+    rec="$(jq -cn --arg check "$check" '{check:$check, dropped:"the diagnostics matched the API key or an IPv4 literal; nothing recorded"}')"
+  fi
+  printf '%s\n' "$rec"
+}
 replayed_header() { tr -d '\r' <"$HTTP_HEADERS" | grep -qi '^idempotent-replayed:[[:space:]]*true[[:space:]]*$'; }
 
 http_checks() {
@@ -212,13 +540,27 @@ http_checks() {
   for v in "$graph_limit" "$vector_limit" "$max_depth" "$timeout_ms" "$max_timeout_ms"; do
     [[ "$v" =~ ^[0-9]+$ ]] || sc_die 2 "cannot read the retrieval bounds and query time limits from ${cfg#"$SC_REPO_ROOT"/}"
   done
+  # Recorded with abstention diagnostics only (never a pass condition); empty when unreadable.
+  local max_out_tokens
+  max_out_tokens="$(sc_yaml_scalar "$cfg" ragRuntime.maxOutputTokens)"
+  [[ "$max_out_tokens" =~ ^[0-9]{1,9}$ ]] || max_out_tokens=""
   # The whole request is bounded by maxTimeoutMs on the server; 15 s of margin for TLS and the ALB.
   local query_max=$((max_timeout_ms / 1000 + 15))
+  # The query window: the latest configured analysis window (highest end year, then highest start
+  # year) of graph.windows, the only windows with stored exact metrics and rankings.
+  local windows w_start w_end
+  windows="$(sc_yaml_scalar "$cfg" graph.windows | tr -d '[] ' | tr ',' '\n')"
+  for v in $windows; do
+    [[ "$v" =~ ^[0-9]{4}-[0-9]{4}$ ]] || sc_die 2 "graph.windows of ${cfg#"$SC_REPO_ROOT"/} has a malformed window: ${v}"
+  done
+  w_start="$(sort -t- -k2,2n -k1,1n <<<"$windows" | tail -n 1)"
+  [[ -n "$w_start" ]] || sc_die 2 "cannot read graph.windows from ${cfg#"$SC_REPO_ROOT"/}"
+  w_end="${w_start#*-}"
+  w_start="${w_start%-*}"
+  ((w_start <= w_end)) || sc_die 2 "graph.windows of ${cfg#"$SC_REPO_ROOT"/} has a window whose start year is after its end year"
 
   sc_require_cmd curl
-  work="$(mktemp -d "${TMPDIR:-/tmp}/scholarchain-smoke.XXXXXX")"
-  chmod 700 "$work"
-  trap http_cleanup EXIT
+  ensure_work
 
   sc_step "H1 unauthenticated request"
   # The probe satisfies the JobId grammar job-[0-9A-Za-z][0-9A-Za-z-]{0,63} (StableIds.scala
@@ -240,7 +582,10 @@ http_checks() {
   check H2 "$([[ "$h2_code" == "404" ]] && echo true || echo false)" "authenticated GET /v1/jobs/{unknown} -> ${h2_code} (expected 404)"
 
   sc_step "Q1 bounded researcher query (POST /v1/query, SYNC, Idempotency-Key)"
-  local question="Which 5 researchers had the most distinct coauthors between 2015 and 2024?"
+  # Planner cues (modules/rag .../workflow/QueryPlanner.scala): "top 5" (TopN, ranking size 5),
+  # "distinct coauthors" (DISTINCT_COAUTHOR_COUNT), "between Y1 and Y2" (the plan window). No
+  # researcher is named, so no name resolution is needed: RESEARCHER_RANKING over the stored ranking.
+  local question="Who are the top 5 researchers with the most distinct coauthors between ${w_start} and ${w_end}?"
   local idem_key
   idem_key="smoke-${expect_sha:0:12}-$(date -u +%Y%m%dT%H%M%SZ)-$$"
   [[ "$idem_key" =~ ^[!-~]{1,128}$ ]] || sc_die 2 "internal error: Idempotency-Key ${idem_key} breaks its grammar"
@@ -259,7 +604,14 @@ http_checks() {
     "$query_id" =~ ^qry-[0-9A-Za-z][0-9A-Za-z-]{0,63}$ && "$abstained" == "false" ]]; then
     q_ok=true
   fi
-  check Q1 "$q_ok" "POST /v1/query -> ${q_code} queryId ${query_id:-none} abstained ${abstained:-n/a} (expected 200 query-response-v1 COMPLETED, abstained false)"
+  # Abstention diagnostics (header): the reason codes of the answer summary, in the detail too.
+  local q_reasons="" q_reasons_text=""
+  if [[ "$abstained" == "true" ]]; then
+    q_reasons="$(abstention_info Q1 "$q_body" "" "$max_out_tokens" | jq -r '(.reasonCodes // []) | join(",")' 2>/dev/null || true)"
+    [[ "$q_reasons" =~ ^[A-Z0-9_,]{0,600}$ ]] || q_reasons=""
+    q_reasons_text=" reasons ${q_reasons:-none}"
+  fi
+  check Q1 "$q_ok" "POST /v1/query -> ${q_code} queryId ${query_id:-none} abstained ${abstained:-n/a}${q_reasons_text} (expected 200 query-response-v1 COMPLETED, abstained false)"
 
   sc_step "Q2 claims cite evidence in the answer's evidence bundle"
   local claims cited missing evidence_id
@@ -286,10 +638,15 @@ http_checks() {
   fi
 
   sc_step "X1 explanation and executed query bounds"
-  local x1_code="n/a" plan='null'
+  local x1_code="n/a" plan='null' x1_body=""
   if [[ "$query_id" =~ ^qry-[0-9A-Za-z][0-9A-Za-z-]{0,63}$ ]]; then
     http_call GET "/v1/explain/${query_id}" yes - 15
     x1_code="$HTTP_CODE"
+    # Only a 200 explain record of this very query feeds the abstention diagnostics.
+    if [[ "$x1_code" == "200" && "$(body .queryId)" == "$query_id" ]]; then
+      x1_body="${work}/explain-response.json"
+      cp "$HTTP_BODY" "$x1_body"
+    fi
     plan="$(jq -c '.plan // null | if . == null then null else {graphLimit, vectorLimit, maxPathDepth, window} end' "$HTTP_BODY" 2>/dev/null || echo null)"
     check X1 "$([[ "$x1_code" == "200" && "$(body .schemaVersion)" == "explain-response-v1" && "$(body .queryId)" == "$query_id" && \
       "$(jq --argjson g "$graph_limit" --argjson v "$vector_limit" --argjson d "$max_depth" \
@@ -305,6 +662,8 @@ http_checks() {
   i1_query="$(body '.queryId // empty')"
   i1_hash="$(body '.answer.provenance.answerHash // empty')"
   replayed_header && i1_replayed=true
+  local i1_body="${work}/replay-response.json"
+  cp "$HTTP_BODY" "$i1_body"
   check I1 "$([[ "$i1_code" == "200" && "$i1_replayed" == "true" && -n "$query_id" && "$i1_query" == "$query_id" && -n "$answer_hash" && "$i1_hash" == "$answer_hash" ]] && echo true || echo false)" \
     "replay -> ${i1_code}, Idempotent-Replayed ${i1_replayed}, queryId ${i1_query:-none} (first ${query_id:-none}), same answer hash $([[ -n "$answer_hash" && "$i1_hash" == "$answer_hash" ]] && echo true || echo false) (a different queryId would be a duplicate query)"
 
@@ -327,17 +686,30 @@ http_checks() {
   check H4:evidence-api "$([[ "$e1_code" == "200" ]] && echo true || echo false)" "GET /v1/evidence/{id} served ${e1_code}"
   check H4:explain-api "$([[ "$x1_code" == "200" ]] && echo true || echo false)" "GET /v1/explain/{id} served ${x1_code}"
 
+  # Abstention diagnostics (header): one entry per query check (Q1, I1) whose answer abstained.
+  # Recorded only; no check passes or fails because of them.
+  local abstentions='[]' a_check a_rec
+  local -A a_query=([Q1]="$q_body" [I1]="$i1_body") a_explain=([Q1]="$x1_body" [I1]="")
+  for a_check in Q1 I1; do
+    a_rec="$(abstention_info "$a_check" "${a_query[$a_check]}" "${a_explain[$a_check]}" "$max_out_tokens")"
+    [[ -n "$a_rec" ]] || continue
+    abstentions="$(jq -c --argjson e "$a_rec" '. + [$e]' <<<"$abstentions")"
+    sc_info "${a_check} abstained: reason codes $(jq -r '(.reasonCodes // []) | if length == 0 then "none" else join(",") end' <<<"$a_rec"); explain issue codes $(jq -r 'if .explainIssues == null then "not read" else ([.explainIssues[] | .stage + ":" + .code] | if length == 0 then "none" else join(",") end) end' <<<"$a_rec")"
+  done
+
   http_record="$(jq -n --arg base "$base_url" --arg q "$question" --argjson t "$timeout_ms" \
+    --argjson ws "$w_start" --argjson we "$w_end" \
     --argjson g "$graph_limit" --argjson v "$vector_limit" --argjson d "$max_depth" --argjson maxt "$max_timeout_ms" \
     --arg cfg "${cfg#"$SC_REPO_ROOT"/}" --arg cfg_sha "$(sc_sha256 "$cfg")" --arg key "$idem_key" \
     --arg qid "$query_id" --arg bundle "$bundle" --arg ev "$evidence_id" --arg hash "$answer_hash" \
-    --argjson plan "$plan" --argjson claims "${claims:-0}" \
+    --argjson plan "$plan" --argjson claims "${claims:-0}" --argjson abst "$abstentions" \
     '{baseUrl:$base,
-      query:{question:$q, mode:"SYNC", requestedWindow:{startYear:2015, endYear:2024}, requestedRankingSize:5,
+      query:{question:$q, mode:"SYNC", requestedWindow:{startYear:$ws, endYear:$we}, requestedRankingSize:5,
              timeoutMs:$t, idempotencyKey:$key},
       configuredBounds:{file:$cfg, sha256:$cfg_sha, graphLimit:$g, vectorLimit:$v, maxPathDepth:$d, maxTimeoutMs:$maxt},
       executedPlan:$plan,
-      result:{queryId:$qid, answerHash:$hash, claims:$claims, evidenceBundleId:$bundle, fetchedEvidenceId:$ev}}')"
+      result:{queryId:$qid, answerHash:$hash, claims:$claims, evidenceBundleId:$bundle, fetchedEvidenceId:$ev},
+      abstentions:$abst}')"
 }
 
 if $ecs_only; then
@@ -360,11 +732,10 @@ else
   sc_step "R2 image in ECR"
   repo_url="$(o .ecr_repository_url.value)"
   repo_name="${repo_url#*/}"
-  if sc_aws ecr describe-images --repository-name "$repo_name" --image-ids "imageTag=${expect_sha}" >/dev/null 2>&1; then
+  if tag_images="$(sc_aws ecr describe-images --repository-name "$repo_name" --image-ids "imageTag=${expect_sha}" 2>/dev/null)"; then
     check R2 true "${repo_name}:${expect_sha:0:12} exists"
-    critical="$(sc_aws ecr describe-image-scan-findings --repository-name "$repo_name" --image-id "imageTag=${expect_sha}" \
-      --query 'imageScanFindings.findingSeverityCounts.CRITICAL' --output text 2>/dev/null || echo "unknown")"
-    check R2:scan "$([[ "$critical" == "None" || "$critical" == "0" ]] && echo true || echo false)" "CRITICAL findings: ${critical}"
+    sc_step "R2:scan image scan (wait at most ${scan_wait}s, poll every ${scan_poll}s)"
+    check_image_scan "$repo_name" "$tag_images"
   else
     check R2 false "${repo_name}:${expect_sha:0:12} not found"
   fi
@@ -453,10 +824,13 @@ else
 
   sc_step "HTTP checks (H1, H2, Q1, Q2, E1, X1, I1, I2, ERR, H4)"
   [[ -n "$base_url" ]] || base_url="${SCHOLARCHAIN_API_BASE_URL:-}"
-  [[ -n "$base_url" ]] || { alb="$(o '.alb_dns_name.value // empty')"; [[ -z "$alb" ]] || base_url="https://${alb}"; }
+  [[ -n "$base_url" ]] || base_url="$(o '.api_base_url.value // empty')"
   if [[ -n "$base_url" && "$api_running" -gt 0 ]]; then
     sc_https_base_url "$base_url"
     http_checks
+  elif [[ "$api_running" -gt 0 && -n "$(o '.alb_dns_name.value // empty')" ]]; then
+    # APIs run behind a load balancer, but no URL names the certificate's host: fail, never skip.
+    check HTTP false "API services run behind the ALB but no base URL is known (outputs api_base_url, SCHOLARCHAIN_API_BASE_URL or --base-url); the HTTP checks cannot run"
   else
     sc_info "HTTP checks skipped: no API task running or no base URL (enable_services and enable_ingress are off)"
   fi
@@ -465,8 +839,9 @@ fi
 if [[ -n "$evidence" ]]; then
   mkdir -p "$evidence"
   jq -n --arg sha "$expect_sha" --arg env "$env_name" --arg at "$(sc_utc_now)" --argjson r "$results" --argjson f "$failures" \
-    --argjson http "$http_record" \
-    '{schemaVersion:"smoke-test-v2", environment:$env, expectedSha:$sha, checkedAt:$at, failures:$f, results:$r, http:$http}' >"${evidence}/smoke-test.json"
+    --argjson http "$http_record" --argjson scan "$image_scan" \
+    '{schemaVersion:"smoke-test-v4", environment:$env, expectedSha:$sha, checkedAt:$at, failures:$f, results:$r,
+      imageScan:$scan, http:$http}' >"${evidence}/smoke-test.json"
 fi
 
 if [[ "$failures" -gt 0 ]]; then

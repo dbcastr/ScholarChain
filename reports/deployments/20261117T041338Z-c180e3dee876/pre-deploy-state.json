@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "pre-deploy-state-v1",
+  "deploymentId": "20261117T041338Z-c180e3dee876",
+  "account": "577638354140",
+  "region": "us-east-1",
+  "cluster": "scholarchain-course-cluster",
+  "previousImageTag": "1f535c00de43461b521edcb82ca83f0c6ce787f2",
+  "rollbackStateMachineArn": "arn:aws:states:us-east-1:577638354140:stateMachine:scholarchain-course-service-rollback",
+  "services": {}
+}

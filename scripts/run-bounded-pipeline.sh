@@ -119,8 +119,10 @@
 # SSE-KMS under the data key (idempotent: an existing object with the same checksum is kept,
 # another checksum is refused), start the execution run-<P12>-<run_id> of the pipeline state
 # machine with input {codeVersion, attempt, adjudicator, neptuneLoad} (transient EMR cluster,
-# terminated after Spark; then the metrics, name-index and embedding tasks; then, only with
-# neptuneLoad true, the Neptune load), poll it until it ends or --max-wait-minutes passes, and
+# terminated after Spark; then the record-run-manifest task, which records the Spark graph run's
+# MANIFEST item in the run ledger, and the metrics, name-index and embedding tasks; then, only
+# with neptuneLoad true, the Neptune load), poll it until it ends or --max-wait-minutes passes
+# (default 660, above the state machine's default pipeline_timeout_minutes of 640), and
 # write the run manifest (bounded-pipeline-run-v5: code version, run ID, record, outputs
 # checksum, configuration checksum and key, dataset snapshots (hadoop.snapshots of the committed
 # configuration), start and record times, per-stage run IDs and run directories (output
@@ -186,8 +188,9 @@ approval=""
 outputs=""
 attempt="1"
 adjudicator="none"
-# Above the state machine's default overall timeout (pipeline_timeout_minutes = 620).
-max_wait=640
+# Above the state machine's default overall timeout (pipeline_timeout_minutes = 640), which
+# covers the worst case of 629 minutes with Neptune (infra/terraform/README.md).
+max_wait=660
 dry_run=false
 while [[ $# -gt 0 ]]; do
   case "$1" in

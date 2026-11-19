@@ -1,0 +1,1 @@
+SC_AWS_TIMEOUT=60 sc_aws acm request-certificate --domain-name x.example.org

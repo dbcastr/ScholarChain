@@ -11,7 +11,7 @@ import scala.util.control.NonFatal
 import scholarchain.core.config.ServicesRuntimeConfig
 import scholarchain.core.model.{QueryJob, QueryJobError, QueryJobMessage, QueryJobState}
 import scholarchain.rag.workflow.{StageListener, WorkflowError}
-import scholarchain.services.app.{AnswerEngine, Stamps}
+import scholarchain.services.app.{AbstentionLog, AnswerEngine, Stamps}
 import scholarchain.services.http.LogSink
 import scholarchain.services.resilience.{Bulkhead, BulkheadFailure}
 import scholarchain.storage.common.{Clock, StorageError}
@@ -850,9 +850,13 @@ final class QueryWorker(
       if (budget <= 0L) Left(JobError.TimedOut)
       else
         workflow.run(budget)(
-          engine.answer(running.queryId, r.message.question, running.principalId, reporter)
+          engine.answerOutcome(running.queryId, r.message.question, running.principalId, reporter)
         ) match {
-          case Right(Right(_)) => Right(())
+          case Right(Right(done)) =>
+            done.abstention.foreach(a =>
+              log.info(AbstentionLog.line("query-worker", running.queryId, Some(running.jobId), a))
+            )
+            Right(())
           case Right(Left(e)) => Left(JobError.of(e))
           case Left(BulkheadFailure.TimedOut) => Left(JobError.TimedOut)
           case Left(_) => Left(JobError.WorkerFailed)

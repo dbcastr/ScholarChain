@@ -50,9 +50,11 @@
 # SUCCEEDED_EVIDENCE_INCOMPLETE and the script exits 40 (no rollback: verification passed).
 #
 # Smoke-test inputs: when the plan enables services and ingress, SCHOLARCHAIN_SMOKE_API_KEY (a
-# bearer API key whose digest is in the API-key secret; sent to curl on stdin, never printed) and
-# SCHOLARCHAIN_API_BASE_URL (https://<the DNS name of the ALB certificate>) are required; gate 5
-# refuses before any mutation when either is missing or malformed.
+# bearer API key whose digest is in the API-key secret; sent to curl on stdin, never printed) is
+# required, and the plan must carry the api_base_url output (https://<api_domain_name>, the host
+# of the Terraform-managed ALB certificate). SCHOLARCHAIN_API_BASE_URL is optional; when set it
+# must equal that output. Gate 5 refuses before any mutation when the key is missing or malformed,
+# the output is missing or malformed, or the two URLs differ.
 #
 # Evidence: reports/deployments/<UTC stamp>-<sha12>/ (deployment.json, pre-deploy-state.json,
 # outputs.json, deployed-images.json, smoke-test.json, apply.log). It is untracked when this script ends, so the tree
@@ -62,15 +64,31 @@
 # infra/terraform/README.md "Human approval flow for a bounded pipeline run").
 #
 # Inputs (names only): AWS_PROFILE (deployment principal), TF_VAR_budget_notification_email,
-# SCHOLARCHAIN_SMOKE_API_KEY and SCHOLARCHAIN_API_BASE_URL (only when services and ingress are on).
-# Exit codes: scripts/lib/common.sh (20 dirty tree, 21 approval mismatch, 22 account mismatch,
-# 23 plan metadata refused, 24 image missing, 30 terraform, 40 AWS, 50 smoke failed, 61 rollback
-# failed).
+# TF_VAR_ingress_allowed_cidrs (only when the approved plan's ingress_allowed_cidrs is not empty;
+# it must hold the same CIDRs), SCHOLARCHAIN_SMOKE_API_KEY (only when services and ingress are
+# on), SCHOLARCHAIN_API_BASE_URL (optional; must equal the plan's api_base_url when set).
+# Allowed client CIDRs (Phase 14 repair 27; scripts/lib/ingress.sh): gate 2 refuses a plan made
+# with the review placeholder (placeholder_ingress_cidrs, or metadata older than the flag); gate 5
+# (sc_ingress_plan_inputs) refuses a plan that enables ingress with no CIDR, and, when the plan
+# has CIDRs, an unset, malformed or different TF_VAR_ingress_allowed_cidrs. The apply output is
+# passed through sc_redact_ingress before it is printed or saved to apply.log (every IPv4 literal
+# on alb_https lines, such as `...alb_https["<old cidr>"]: Destroying...`, and the exact values);
+# then sc_ingress_scrub_file replaces every IPv4 literal of apply.log if the scan still finds a
+# trace there.
+# The first apply also waits for the ACM certificate of the API hostname to be issued
+# (infra/terraform/dns.tf, bounded at 30 minutes inside the SC_TF_TIMEOUT of 3600 s).
+# Exit codes: scripts/lib/common.sh (2 malformed input, 11 missing input, 20 dirty tree,
+# 21 approval mismatch, 22 account mismatch, 23 plan metadata refused, 24 image missing,
+# 30 terraform, 40 AWS, 50 smoke failed, 61 rollback failed).
 set -euo pipefail
 IFS=$'\n\t'
 SC_NAME="deploy"
 # shellcheck source=scripts/lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+# shellcheck source=scripts/lib/api-hostname.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/api-hostname.sh"
+# shellcheck source=scripts/lib/ingress.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/ingress.sh"
 
 usage() { sc_usage "${BASH_SOURCE[0]}"; }
 
@@ -109,6 +127,8 @@ m() { jq -r "$1" "$meta"; }
 [[ "$(m .variant)" == "defaults" ]] || sc_die 23 "the plan variant $(m .variant) is review-only"
 [[ "$(m .tree_dirty)" == "false" ]] || sc_die 23 "the plan was made from a dirty tree"
 [[ "$(m .placeholder_email)" == "false" ]] || sc_die 23 "the plan used the review placeholder address"
+[[ "$(m .placeholder_ingress_cidrs)" == "false" ]] ||
+  sc_die 23 "the plan used the review placeholder client CIDR, or predates the ingress CIDR check (placeholder_ingress_cidrs is $(m .placeholder_ingress_cidrs)); re-plan with TF_VAR_ingress_allowed_cidrs exported"
 git_sha="$(m .git_sha)"
 [[ "$git_sha" =~ ^[0-9a-f]{40}$ ]] || sc_die 23 "the plan metadata git_sha is not a 40-hex SHA"
 [[ "$(m .image_tag)" == "$git_sha" ]] || sc_die 23 "the plan's image tag $(m .image_tag) is not its own commit ${git_sha}"
@@ -145,14 +165,14 @@ allowed="$(jq -r '.variables.allowed_account_ids.value // [] | join(",")' <<<"$p
 [[ ",${allowed}," == *",${approved_account},"* ]] || sc_die 22 "the plan's allowed_account_ids (${allowed:-empty}) does not contain the approved account"
 # The smoke test's HTTP checks run when services and ingress are on; their inputs must exist now,
 # not after the apply (a missing key would otherwise fail verification and trigger a rollback).
-if [[ "$(jq -r '.variables.enable_services.value // false' <<<"$plan_json")" == "true" &&
-  "$(jq -r '.variables.enable_ingress.value // false' <<<"$plan_json")" == "true" ]]; then
-  sc_api_key_ok SCHOLARCHAIN_SMOKE_API_KEY ||
-    sc_die 11 "the plan enables services and ingress: SCHOLARCHAIN_SMOKE_API_KEY must hold a well-formed API key (32-512 b64token characters; value not printed)"
-  sc_require_env SCHOLARCHAIN_API_BASE_URL
-  sc_https_base_url "$SCHOLARCHAIN_API_BASE_URL"
-  sc_info "smoke-test inputs present (API key value not printed; base URL ${SCHOLARCHAIN_API_BASE_URL})"
-fi
+# The base URL is the approved plan's api_base_url output (https://<api_domain_name>, the host the
+# Terraform-managed certificate names); smoke-test.sh reads the same value from outputs.json.
+# scripts/lib/api-hostname.sh (exit 11 key missing or SCHOLARCHAIN_API_BASE_URL differs, 23
+# output missing, 2 malformed URL); its self-test is scripts/tests/test-api-hostname-lib.sh.
+sc_api_smoke_inputs "$plan_json"
+# The allowed client CIDRs of the approved plan (scripts/lib/ingress.sh; header). Before any
+# mutation; exits 2, 11 or 23, naming the variable only.
+sc_ingress_plan_inputs "$plan_json"
 
 evidence="${SC_REPO_ROOT}/reports/deployments/$(sc_utc_stamp)-${git_sha:0:12}"
 mkdir -p "$evidence"
@@ -294,11 +314,15 @@ else
   sc_info "no ECR repository yet (first deployment); the image is pushed after apply"
 fi
 
-sc_step "terraform apply of the approved plan file (full output follows)"
+sc_step "terraform apply of the approved plan file (full output follows, allowed client CIDR redacted)"
 set +e
-sc_tf apply -input=false -no-color "$plan_file" 2>&1 | tee "${evidence}/apply.log"
+sc_tf apply -input=false -no-color "$plan_file" 2>&1 | sc_redact_ingress | tee "${evidence}/apply.log"
 apply_status=${PIPESTATUS[0]}
 set -e
+# Backstop (scripts/lib/ingress.sh): if the scan still finds an allowed client CIDR trace in
+# apply.log, every IPv4 literal in the file is replaced. Never changes the apply's outcome.
+sc_ingress_scrub_file "${evidence}/apply.log" ||
+  sc_warn "apply.log may still hold an allowed client CIDR trace; inspect it locally before committing the evidence"
 if [[ "$apply_status" -ne 0 ]]; then
   write_record "APPLY_FAILED"
   sc_die 30 "terraform apply failed (exit ${apply_status}); see ${evidence#"$SC_REPO_ROOT"/}/apply.log"

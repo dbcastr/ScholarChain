@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "scholarchain-deployment-v1",
+  "deploymentId": "20261117T004237Z-1f535c00de43",
+  "environment": "course",
+  "gitSha": "1f535c00de43461b521edcb82ca83f0c6ce787f2",
+  "headSha": "9171a9cf23b1856a49be6f5914601999d8c4e883",
+  "planSha256": "4993d7141c57d71dfa1fa3bd2bb882c686798492d938f7d2540524cd997b2616",
+  "approvalRecord": "docs/agent-runs/phase-14/plan-approval-4.md",
+  "account": "577638354140",
+  "region": "us-east-1",
+  "imageDigest": "sha256:42b686292062d9df7e00d3a274a09d60e2677853e657a42b4547d67070072f52",
+  "result": "SUCCEEDED",
+  "recordedAt": "2026-11-17T00:44:09Z"
+}

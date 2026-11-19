@@ -6,12 +6,12 @@ import scholarchain.core.model.{
   QueryJob, QueryJobError, QueryJobMessage, QueryJobState
 }
 import scholarchain.rag.workflow.{
-  AuditPorts, CollaborationWorkflow, NotServable, StageListener, WorkflowError
+  Abstention, AuditPorts, CollaborationWorkflow, NotServable, StageListener, WorkflowError
 }
 import scholarchain.services.api.{
   JobLinks, JobReferenceResponse, QueryLinks, QueryMode, QueryRequest, QueryResponse
 }
-import scholarchain.services.http.{ApiError, ErrorCode, ErrorDetail}
+import scholarchain.services.http.{ApiError, ErrorCode, ErrorDetail, LogSink}
 import scholarchain.services.resilience.Downstream
 import scholarchain.storage.common.{Clock, StorageError}
 import scholarchain.storage.dynamodb.{
@@ -26,6 +26,9 @@ import scholarchain.storage.queue.QueryJobQueue
  * `CollaborationWorkflow.servableAnswer`, which serves a stored answer only together with its
  * consistent audit and only to the principal recorded on it. Services never reimplement any of
  * those stages; this seam only lets route tests substitute a deterministic engine.
+ *
+ * The query API and the worker call [[answerOutcome]], which also carries the run's abstention
+ * reason; an engine that does not override it reports none ([[answer]] alone).
  */
 trait AnswerEngine {
   def answer(
@@ -35,17 +38,62 @@ trait AnswerEngine {
       progress: StageListener
   ): Either[WorkflowError, AnswerResponse]
 
+  /** [[answer]] together with the run's abstention, if it abstained. */
+  def answerOutcome(
+      queryId: String,
+      question: String,
+      principalId: String,
+      progress: StageListener
+  ): Either[WorkflowError, EngineAnswer] =
+    answer(queryId, question, principalId, progress).map(a => EngineAnswer(a, None))
+
   def stored(queryId: String, principalId: String): Either[NotServable, AnswerResponse]
 }
+
+/**
+ * One workflow run as the services see it: the client-facing answer and, when it abstained, rag's
+ * machine-readable [[Abstention]] (reason code, stage, model attempt counters; no text). The
+ * abstention is only logged ([[AbstentionLog]]); the HTTP response is the answer alone.
+ */
+final case class EngineAnswer(answer: AnswerResponse, abstention: Option[Abstention] = None)
 
 object AnswerEngine {
   def workflow(w: CollaborationWorkflow, ports: AuditPorts): AnswerEngine = new AnswerEngine {
     def answer(queryId: String, question: String, principalId: String, progress: StageListener)
         : Either[WorkflowError, AnswerResponse] =
-      w.run(queryId, question, principalId, progress).map(_.answer)
+      answerOutcome(queryId, question, principalId, progress).map(_.answer)
+    override def answerOutcome(
+        queryId: String,
+        question: String,
+        principalId: String,
+        progress: StageListener
+    ): Either[WorkflowError, EngineAnswer] =
+      w.run(queryId, question, principalId, progress).map(r => EngineAnswer(r.answer, r.abstention))
     def stored(queryId: String, principalId: String): Either[NotServable, AnswerResponse] =
       CollaborationWorkflow.servableAnswer(ports, queryId, principalId)
   }
+}
+
+/**
+ * The one structured line logged when a workflow run abstained (query-api's synchronous answer and
+ * the query worker's job): event `query_abstained`, the service, the query ID, the job ID (worker
+ * only), then exactly rag's [[Abstention.logFields]] in their fixed order (abstentionReason,
+ * abstentionStage, modelAttempts, modelStopReason, outputTokens, maxOutputTokens,
+ * retriesStoppedByDeadline). It never holds the question, evidence, the answer summary, researcher
+ * names, the principal, or any key.
+ */
+object AbstentionLog {
+  val Event = "query_abstained"
+
+  def line(service: String, queryId: String, jobId: Option[String], a: Abstention): String =
+    ujson.write(ujson.Obj.from(
+      Vector[(String, ujson.Value)](
+        "event" -> ujson.Str(Event),
+        "service" -> ujson.Str(service),
+        "queryId" -> ujson.Str(queryId)
+      ) ++ jobId.map(j => "jobId" -> ujson.Str(j)).toVector ++
+        a.logFields.map { case (k, v) => k -> (ujson.Str(v): ujson.Value) }
+    ))
 }
 
 /**
@@ -161,7 +209,8 @@ final class QueryService(
     clock: Clock,
     newQueryId: () => String,
     newJobId: () => String,
-    nanoTime: () => Long = () => System.nanoTime()
+    nanoTime: () => Long = () => System.nanoTime(),
+    log: LogSink = LogSink.slf4j("query-api")
 ) {
 
   /**
@@ -248,11 +297,12 @@ final class QueryService(
       _ <- ids(queryId, None)
       limit <- req.budget.limit(timeoutMs)
       a <- workflow.call(limit)(
-        engine.answer(queryId, req.body.question, req.principalId, StageListener.NoOp)
+        engine.answerOutcome(queryId, req.body.question, req.principalId, StageListener.NoOp)
       )(_.left.map(Faults.workflow))
     } yield {
+      a.abstention.foreach(ab => log.info(AbstentionLog.line("query-api", queryId, None, ab)))
       record.foreach(complete(req, _, None))
-      QueryOutcome.Answered(QueryService.response(queryId, a), replayed)
+      QueryOutcome.Answered(QueryService.response(queryId, a.answer), replayed)
     }
 
   private def storedAnswer(req: Req, queryId: String): Either[ApiError, Option[AnswerResponse]] =

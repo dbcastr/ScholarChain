@@ -1,0 +1,1 @@
+timeout 60 aws --no-cli-pager --region us-east-1 route53 create-hosted-zone --name x --caller-reference y

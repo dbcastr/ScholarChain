@@ -1,0 +1,179 @@
+{
+  "schemaVersion": "bounded-pipeline-run-v5",
+  "mode": "cloud",
+  "codeVersion": "6214a85bbb8446d3b31a7c40256e61e8ea58ded8",
+  "headSha": "a9d9e9c48ad8249bce53c85e7f0dc3c070d2d59f",
+  "runId": "p14-sample-06",
+  "executionArn": "arn:aws:states:us-east-1:577638354140:execution:scholarchain-course-pipeline:run-6214a85bbb84-p14-sample-06",
+  "status": "FAILED",
+  "input": {
+    "codeVersion": "6214a85bbb8446d3b31a7c40256e61e8ea58ded8",
+    "attempt": "1",
+    "adjudicator": "none",
+    "neptuneLoad": false
+  },
+  "startedAt": "2026-11-18T00:34:50Z",
+  "datasetSnapshots": {
+    "dblp": "2026-10-03",
+    "openalex": "2026-10-14",
+    "orcid": "2025-10-20",
+    "crossref": "2026-10-21",
+    "opencitations": "2026-09-08"
+  },
+  "stageRunIds": {
+    "hadoop": "run-da3e89fa99f90e83d1793205256eb57ebd7dc031c943c3bcbe8b1a6150bf43c2",
+    "entity-resolution": ""
+  },
+  "outputLocations": {
+    "stages": {
+      "hadoop": "s3://scholarchain-course-curated-577638354140/curated/hadoop/run=run-da3e89fa99f90e83d1793205256eb57ebd7dc031c943c3bcbe8b1a6150bf43c2/snapshot=crossref-2026-10-21_dblp-2026-10-03_openalex-2026-10-14_opencitations-2026-09-08_orcid-2025-10-20",
+      "entity-resolution": ""
+    },
+    "stageRecords": "s3://scholarchain-course-reports-577638354140/reports/pipeline/run-6214a85bbb84-p14-sample-06/",
+    "emrLogs": "s3://scholarchain-course-logs-577638354140/logs/emr/",
+    "releaseArtifacts": "releases/6214a85bbb8446d3b31a7c40256e61e8ea58ded8/"
+  },
+  "config": {
+    "file": "infra/config/scholarchain-config-course.yaml",
+    "sha256": "afacc65229bf84ad0489d6f4eb78dc03bfb939400614956f75a12880a28f8cd0",
+    "key": "config/course/afacc65229bf84ad0489d6f4eb78dc03bfb939400614956f75a12880a28f8cd0/scholarchain-config.yaml"
+  },
+  "configSha256": "afacc65229bf84ad0489d6f4eb78dc03bfb939400614956f75a12880a28f8cd0",
+  "approvalRecord": "docs/agent-runs/phase-14/pipeline-approval-p14-sample-06.md",
+  "approvalExpiresUtc": "2026-11-20T18:00:00Z",
+  "outputsFile": "reports/deployments/20261118T000226Z-310bf6624737/outputs.json",
+  "outputsSha256": "d12c86c35ae100a7d3cd9844a66a32c5740dc41a4f2871efd0503393044554e5",
+  "deployedImageTag": "310bf6624737c42fc2a0fb201c38d8588ab91aee",
+  "deployedCommitDiff": [
+    "docs/agent-runs/phase-14/plan-approval-8.md",
+    "reports/deployments/20261118T000226Z-310bf6624737/apply.log",
+    "reports/deployments/20261118T000226Z-310bf6624737/deployed-images.json",
+    "reports/deployments/20261118T000226Z-310bf6624737/deployment-report.md",
+    "reports/deployments/20261118T000226Z-310bf6624737/deployment.json",
+    "reports/deployments/20261118T000226Z-310bf6624737/outputs.json",
+    "reports/deployments/20261118T000226Z-310bf6624737/pre-deploy-state.json",
+    "reports/deployments/20261118T000226Z-310bf6624737/prior-outputs.err",
+    "reports/deployments/20261118T000226Z-310bf6624737/smoke-test.json",
+    "reports/releases/20261118T000226Z-310bf6624737.md"
+  ],
+  "pipelineTaskDefinitions": {
+    "embed-enqueue": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:7",
+    "embed-work": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:7",
+    "storage-loader": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:7"
+  },
+  "neptuneLoad": false,
+  "neptuneGraphLock": {
+    "checkedBeforeStart": false
+  },
+  "jarProvenance": {
+    "approvedCommitEpoch": 1794961632,
+    "buildInputsNewestEpoch": 1794888262,
+    "jars": [
+      {
+        "job": "hadoop",
+        "path": "modules/hadoop/target/scala-3.3.8/scholarchain-hadoop-0.1.0.jar",
+        "sha256": "85e7b935d383f7fe5ba9a2eb8d44684ad3b68c7bca2a5f45bdcb0d17a1790f61",
+        "manifestGitSha": "6214a85bbb8446d3b31a7c40256e61e8ea58ded8",
+        "manifestGitDirty": false,
+        "mtimeEpoch": 1794961690
+      },
+      {
+        "job": "entityResolution",
+        "path": "modules/entity-resolution/target/scala-3.3.8/scholarchain-entityResolution-0.1.0.jar",
+        "sha256": "03508a0aeccfe8d84b037314bf7ff7406cfdadae35d33ccb02aad204967ac211",
+        "manifestGitSha": "6214a85bbb8446d3b31a7c40256e61e8ea58ded8",
+        "manifestGitDirty": false,
+        "mtimeEpoch": 1794961699
+      },
+      {
+        "job": "sparkAnalytics",
+        "path": "modules/spark/target/scala-2.13/scholarchain-sparkAnalytics-0.1.0.jar",
+        "sha256": "071d1801b555d1ae4e8026b3515b7710b825d12a6e3553a16b9dbd81ff553273",
+        "manifestGitSha": "6214a85bbb8446d3b31a7c40256e61e8ea58ded8",
+        "manifestGitDirty": false,
+        "mtimeEpoch": 1794961745
+      }
+    ]
+  },
+  "jarSha256Sums": "85e7b935d383f7fe5ba9a2eb8d44684ad3b68c7bca2a5f45bdcb0d17a1790f61  hadoop.jar\n03508a0aeccfe8d84b037314bf7ff7406cfdadae35d33ccb02aad204967ac211  entity-resolution.jar\n071d1801b555d1ae4e8026b3515b7710b825d12a6e3553a16b9dbd81ff553273  spark-analytics.jar",
+  "stages": [
+    {
+      "schemaVersion": "pipeline-stage-record-v2",
+      "execution": "run-6214a85bbb84-p14-sample-06",
+      "stage": "hadoop",
+      "codeVersion": "6214a85bbb8446d3b31a7c40256e61e8ea58ded8",
+      "configSha256": "afacc65229bf84ad0489d6f4eb78dc03bfb939400614956f75a12880a28f8cd0",
+      "attempt": 1,
+      "runId": "run-da3e89fa99f90e83d1793205256eb57ebd7dc031c943c3bcbe8b1a6150bf43c2",
+      "runDirectory": "s3://scholarchain-course-curated-577638354140/curated/hadoop/run=run-da3e89fa99f90e83d1793205256eb57ebd7dc031c943c3bcbe8b1a6150bf43c2/snapshot=crossref-2026-10-21_dblp-2026-10-03_openalex-2026-10-14_opencitations-2026-09-08_orcid-2025-10-20",
+      "status": "SUCCEEDED",
+      "startedAt": "2026-11-18T00:39:56Z",
+      "endedAt": "2026-11-18T00:46:05Z",
+      "mapreduceFramework": "yarn",
+      "yarnApplicationIds": [
+        "application_1794962334013_0001",
+        "application_1794962334013_0002",
+        "application_1794962334013_0003",
+        "application_1794962334013_0004",
+        "application_1794962334013_0005"
+      ],
+      "yarnVerificationMarker": "s3://scholarchain-course-reports-577638354140/reports/pipeline/hadoop-runs/run-da3e89fa99f90e83d1793205256eb57ebd7dc031c943c3bcbe8b1a6150bf43c2.json",
+      "verifiedSubStages": [
+        {
+          "stage": "normalize",
+          "outcome": "RAN",
+          "yarnApplicationIds": [
+            "application_1794962334013_0001"
+          ],
+          "verifiedByExecution": "run-6214a85bbb84-p14-sample-06"
+        },
+        {
+          "stage": "identifiers",
+          "outcome": "RAN",
+          "yarnApplicationIds": [
+            "application_1794962334013_0002"
+          ],
+          "verifiedByExecution": "run-6214a85bbb84-p14-sample-06"
+        },
+        {
+          "stage": "blocking",
+          "outcome": "RAN",
+          "yarnApplicationIds": [
+            "application_1794962334013_0003"
+          ],
+          "verifiedByExecution": "run-6214a85bbb84-p14-sample-06"
+        },
+        {
+          "stage": "candidates",
+          "outcome": "RAN",
+          "yarnApplicationIds": [
+            "application_1794962334013_0004"
+          ],
+          "verifiedByExecution": "run-6214a85bbb84-p14-sample-06"
+        },
+        {
+          "stage": "teams",
+          "outcome": "RAN",
+          "yarnApplicationIds": [
+            "application_1794962334013_0005"
+          ],
+          "verifiedByExecution": "run-6214a85bbb84-p14-sample-06"
+        }
+      ]
+    },
+    {
+      "schemaVersion": "pipeline-stage-record-v2",
+      "execution": "run-6214a85bbb84-p14-sample-06",
+      "stage": "entity-resolution",
+      "codeVersion": "6214a85bbb8446d3b31a7c40256e61e8ea58ded8",
+      "configSha256": "afacc65229bf84ad0489d6f4eb78dc03bfb939400614956f75a12880a28f8cd0",
+      "attempt": 1,
+      "runId": "",
+      "runDirectory": "",
+      "status": "FAILED",
+      "startedAt": "2026-11-18T00:46:45Z",
+      "endedAt": "2026-11-18T00:47:07Z"
+    }
+  ],
+  "recordedAt": "2026-11-18T00:50:06Z"
+}

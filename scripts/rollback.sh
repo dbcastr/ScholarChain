@@ -13,6 +13,11 @@
 # Rollback gate (all must hold, else exit 60 with no mutation):
 #   - the state file is a pre-deploy-state-v1 record with a cluster, at least one service and the
 #     service-rollback state machine ARN;
+#   - (exit 62, before any AWS call and also for --dry-run; Phase 14 repair 33) the cluster is
+#     named <prefix>-cluster, the state machine <prefix>-service-rollback, and every service's
+#     target is a task definition revision ARN of the record's account and Region whose family is
+#     <prefix>-<service>, never another service's family (scripts/lib/rollback-target.sh; the
+#     service-rollback role enforces the same binding, iam.tf service_rollback_states);
 #   - authorization, exactly one of:
 #     a) --from-deploy <id>: the deployment.json next to the state file is a
 #        scholarchain-deployment-v1 record with deploymentId <id> (= the state file's), result
@@ -37,11 +42,11 @@
 # Not a security boundary: path a) trusts deployment.json and the state file, which are local,
 # self-attested files (--state-file may be any path). Anyone who can write two JSON files can
 # claim VERIFICATION_FAILED with the live gitSha and roll services back to any ACTIVE revision of
-# this stack's task definition families; capacity cannot change (the state machine passes no
+# each service's own task definition family; capacity cannot change (the state machine passes no
 # DesiredCount). The controls are outside this script: the `ask` permission prompt on every run,
 # the guard's binding of this script to deploy-engineer and incident-responder, and the
-# service-rollback role's scope (this cluster, this stack's families). Path b) binds a committed
-# human record, read from its HEAD blob, to the state file's checksum.
+# service-rollback role's scope (this cluster, each service only its own family). Path b) binds a
+# committed human record, read from its HEAD blob, to the state file's checksum.
 #
 # What it does: for each service not already on its target, one execution of the
 # service-rollback state machine (Terraform workflow.tf), whose only task calls
@@ -52,12 +57,16 @@
 #
 # Exit codes: 0 rolled back and verified (or dry run); 2 usage; 21 approval record not a
 # committed regular file identical to its HEAD blob (sc_require_tracked_file); 22 account mismatch;
-# 40 AWS call failed; 60 gate refused; 61 rollback or its verification failed.
+# 40 AWS call failed; 60 gate refused; 61 rollback or its verification failed; 62 rollback target
+# refused (a target task definition outside its service's own family, or a record whose cluster
+# and state machine do not name one stack prefix).
 set -euo pipefail
 IFS=$'\n\t'
 SC_NAME="rollback"
 # shellcheck source=scripts/lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+# shellcheck source=scripts/lib/rollback-target.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/rollback-target.sh"
 
 usage() { sc_usage "${BASH_SOURCE[0]}"; }
 
@@ -94,6 +103,13 @@ previous_tag="$(s '.previousImageTag // empty')"
 rollback_sm="$(s '.rollbackStateMachineArn // empty')"
 [[ -n "$cluster" && "$(s '.services | length')" -gt 0 ]] || sc_die 60 "the record holds no services to roll back"
 [[ "$rollback_sm" == arn:*:states:*:stateMachine:* ]] || sc_die 60 "the record names no service-rollback state machine (rollbackStateMachineArn)"
+
+sc_step "gate: target families"
+prefix="$(sc_rollback_prefix "$cluster" "$rollback_sm")" || exit $?
+for svc in $(s '.services | keys[]'); do
+  sc_rollback_target_check "$prefix" "$svc" "$(s ".services[\"${svc}\"]")" "$(s .region)" "$(s .account)"
+done
+sc_info "every target is a revision of its own service's family (${prefix}-<service>)"
 
 sc_step "gate: authorization"
 failed_sha=""

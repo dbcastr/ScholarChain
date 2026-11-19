@@ -715,6 +715,49 @@ class LoaderCliSuite extends munit.FunSuite {
     assertEquals(rt.dynamo.writeCount, writes)
   }
 
+  test("name-index-load and metrics-load accept run directories with S3A directory markers") {
+    // p14-sample-07: `hadoop fs -copyFromLocal` over S3A left zero-byte `.../` keys in the ER run
+    // and the Spark run; name-index-load refused LOAD_EXPORT_UNLISTED_FILE researchers/ (exit 4).
+    val rt = new Rt
+    val m = erManifest(erPolicy)
+    val (rs, ds) = erRows(m.runId, 3)
+    val uri = writeErRun(rt, m, rs, ds)
+    val erKey = uri.stripPrefix("s3://curated-bucket/")
+    Vector(
+      "",
+      "adjudication",
+      "assignments",
+      "decisions",
+      "pair-decisions",
+      "rejects",
+      "reports",
+      "researchers"
+    ).foreach(d =>
+      rt.objects.putDirectoryMarkerForTest("curated-bucket", (erKey + d).stripSuffix("/"))
+    )
+    val names = run(rt, nameArgs(m, uri, 0): _*)
+    assertEquals(names.code, ExitCodes.Ok, names.err.toString + names.out.toString)
+    assertEquals(names.details("candidatesCreated").num.toInt, 3)
+
+    writeExport(rt, LoadExportFixture.build().all)
+    Vector("", "load-manifests", "reports", "load-exports", "load-exports/researcher-metrics")
+      .foreach(d =>
+        rt.objects.putDirectoryMarkerForTest("graph-bucket", (sparkDir.key + d).stripSuffix("/"))
+      )
+    val metrics = run(
+      rt,
+      "metrics-load",
+      "--graph-run-id",
+      GraphRun,
+      "--graph-run-dir",
+      sparkUri,
+      "--max-rejects",
+      "0"
+    )
+    assertEquals(metrics.code, ExitCodes.Ok, metrics.err.toString)
+    assertEquals(metrics.details("metricItemsCreated").num.toInt, 5)
+  }
+
   test("name-index-load: wrong policy, wrong run and stray files refuse the run (exit 4)") {
     val rt = new Rt
     val other = erManifest("er-policy-v1")

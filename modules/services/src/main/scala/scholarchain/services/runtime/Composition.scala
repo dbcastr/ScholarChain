@@ -12,29 +12,44 @@ import scholarchain.rag.workflow.{
   WorkflowClock, WorkflowConfig, WorkflowError
 }
 import scholarchain.services.app.{
-  AnswerEngine, EvidenceService, EvidenceSettings, ExplainService, GraphService, GraphSettings,
-  JobService, QueryService, QuerySettings
+  AnswerEngine, EvidenceService, EvidenceSettings, ExplainService, GraphService,
+  GraphSettings, JobService, QueryService, QuerySettings
 }
 import scholarchain.services.auth.{ApiKeyAuthenticator, ApiKeyDocument, Authenticator}
 import scholarchain.services.http.{HttpPipeline, LogSink, RequestIdSource, ServerLimits}
-import scholarchain.services.ops.{Health, Metrics, ReadinessCheck}
+import scholarchain.services.ops.{
+  Health, Metrics, ReadinessCheck, WarmUp, WarmUpPolicy, WarmUpReport, WarmUpStep
+}
 import scholarchain.services.resilience.{BreakerPolicy, Bulkhead, CircuitBreaker, Downstream}
 import scholarchain.services.worker.{QueryWorker, WorkerSettings}
 import scholarchain.storage.{StorageComponents, StoragePorts}
-import scholarchain.storage.common.{Clock, RejectSink, RejectedRecord, Sleeper}
+import scholarchain.storage.common.{Clock, RejectSink, RejectedRecord, Sleeper, StorageError}
 import scholarchain.storage.dynamodb.{IdempotencyRepository, QueryJobLedgerRepository}
 import scholarchain.storage.embedding.EmbedFailure
-import scholarchain.storage.neptune.CypherExecutor
+import scholarchain.storage.neptune.{CypherExecutor, GraphReader}
 import scholarchain.storage.queue.QueryJobQueue
 
-/** One assembled HTTP service: its pipeline, health, listener bounds, and what to close. */
+/**
+ * One assembled HTTP service: its pipeline, health, listener bounds, startup warm-up calls, and
+ * what to close.
+ */
 final class Assembled(
     val kind: ServiceKind,
     val pipeline: HttpPipeline,
     val health: Health,
     val limits: ServerLimits,
+    val warmUpSteps: Vector[WarmUpStep],
     closers: Vector[() => Unit]
 ) {
+
+  /**
+   * Runs the startup warm-up within `policy` and then opens the readiness warm-up gate, whatever
+   * the outcome (see [[Health]] and [[WarmUp]]). Never throws.
+   */
+  def warmUp(policy: WarmUpPolicy, log: LogSink): WarmUpReport =
+    try WarmUp.run(kind.id, warmUpSteps, policy, log)
+    finally health.warmUpFinished()
+
   def close(): Unit = (closers :+ (() => health.close())).foreach(c =>
     try c()
     catch { case NonFatal(_) => () }
@@ -152,6 +167,7 @@ object Composition {
       kind: ServiceKind,
       backend: ApiBackend,
       checks: Vector[ReadinessCheck],
+      warmUp: Vector[WarmUpStep],
       metrics: Metrics,
       deps: Vector[Downstream]
   ): Assembled = {
@@ -160,7 +176,8 @@ object Composition {
       kind.id,
       checks,
       i.readinessProbeTimeoutMs.toLong,
-      i.readinessCacheMs.toLong
+      i.readinessCacheMs.toLong,
+      warmUpGated = true
     )
     val pipeline = ApiAssembly.pipeline(
       backend,
@@ -172,7 +189,7 @@ object Composition {
       c.ids,
       c.config.servicesRuntime.metricsEnabled
     )
-    new Assembled(kind, pipeline, health, limits(c.config, kind), Vector.empty)
+    new Assembled(kind, pipeline, health, limits(c.config, kind), warmUp, Vector.empty)
   }
 
   private def check(name: String)(probe: => Either[?, ?]): ReadinessCheck =
@@ -181,6 +198,67 @@ object Composition {
   private def auditCheck(c: Common) =
     check("query-audit-store")(c.storage.queryAudits.get(ProbeQueryId))
   private def ledgerCheck(c: Common) = check("job-ledger")(c.ledger.get(ProbeJobId))
+
+  // ---- startup warm-up -------------------------------------------------------------------------
+
+  /**
+   * One warm-up step over a storage port: Right once the port answered (a probe ID is never stored,
+   * so the answer is "absent"), otherwise the storage error's fixed code.
+   */
+  private def warm(name: String)(call: => Either[StorageError, ?]): WarmUpStep =
+    WarmUpStep(name, () => call.map(_ => ()).left.map(_.code))
+
+  private def warmAudit(c: Common) =
+    warm("query-audit-store")(c.storage.queryAudits.get(ProbeQueryId))
+  private def warmLedger(c: Common) = warm("job-ledger")(c.ledger.get(ProbeJobId))
+  private def warmAnswer(c: Common) =
+    warm("query-session-store")(c.storage.querySessions.getAnswer(ProbeQueryId))
+  private def warmBundle(c: Common) =
+    warm("evidence-store")(c.storage.evidenceBundles.get(ProbeBundleId))
+
+  /**
+   * The startup warm-up of each process: one read of a never-stored probe key on every store its
+   * request path reads under a dependency time limit, each an operation the service already
+   * performs (its readiness probes, or the reads its routes make: DynamoDB GetItem and SQS
+   * GetQueueAttributes), so no new permission is needed. The stores of one process share one SDK
+   * client per service, so these calls pay the credentials fetch, DNS, TLS, and pool creation of
+   * the very clients requests use. query-api's workflow dependencies (Neptune, S3 Vectors, S3,
+   * Bedrock) are not warmed: the workflow runs under the client's query deadline (seconds, not one
+   * store-call limit), and a model call at every start would be billable.
+   */
+  def warmUpSteps(c: Common, kind: ServiceKind): Vector[WarmUpStep] = kind match {
+    case ServiceKind.QueryApi =>
+      Vector(
+        warmAudit(c),
+        warmAnswer(c),
+        warmLedger(c),
+        warm("idempotency-store")(c.idempotency.get(ProbeIdempotencyId))
+      )
+    case ServiceKind.JobsApi => Vector(warmLedger(c), warmAudit(c), warmAnswer(c))
+    case ServiceKind.EvidenceApi => Vector(warmBundle(c), warmAudit(c))
+    case ServiceKind.ExplainApi =>
+      Vector(
+        warmAudit(c),
+        warm("query-session-store")(c.storage.querySessions.getPlan(ProbeQueryId)),
+        warmBundle(c)
+      )
+    case ServiceKind.GraphApi => Vector.empty
+  }
+
+  /** graph-api's warm-up: the graph-store read of the readiness probe's node. */
+  def graphWarmUp(reader: GraphReader): Vector[WarmUpStep] =
+    ProbeNodeId.toVector.map(id => warm("graph-store")(reader.node(id)))
+
+  /** query-api's warm-up: [[warmUpSteps]] plus the job queue verification its readiness runs. */
+  def queryWarmUp(c: Common, queue: QueryJobQueue): Vector[WarmUpStep] =
+    warmUpSteps(c, ServiceKind.QueryApi) :+ warm("job-queue")(queue.verify())
+
+  /**
+   * The query worker's warm-up: the ledger, audit and answer reads it makes before and after each
+   * workflow (the job queue was already verified while composing the worker).
+   */
+  def workerWarmUp(c: Common): Vector[WarmUpStep] =
+    Vector(warmLedger(c), warmAudit(c), warmAnswer(c))
 
   def querySettings(config: ServicesConfig): QuerySettings = {
     val q = config.servicesRuntime.query
@@ -218,7 +296,8 @@ object Composition {
       querySettings(c.config),
       c.clock,
       newQueryId,
-      newJobId
+      newJobId,
+      log = c.log(ServiceKind.QueryApi.id)
     )
     assemble(
       c,
@@ -230,6 +309,7 @@ object Composition {
         check("idempotency-store")(c.idempotency.get(ProbeIdempotencyId)),
         check("job-queue")(queue.verify())
       ),
+      queryWarmUp(c, queue),
       metrics,
       Vector(workflow, store)
     )
@@ -247,6 +327,7 @@ object Composition {
       ServiceKind.JobsApi,
       ApiBackend.Jobs(service),
       Vector(ledgerCheck(c), auditCheck(c)),
+      warmUpSteps(c, ServiceKind.JobsApi),
       metrics,
       Vector(store)
     )
@@ -267,6 +348,7 @@ object Composition {
       ServiceKind.EvidenceApi,
       ApiBackend.Evidence(service),
       Vector(check("evidence-store")(c.storage.evidenceBundles.get(ProbeBundleId))),
+      warmUpSteps(c, ServiceKind.EvidenceApi),
       metrics,
       Vector(store)
     )
@@ -289,6 +371,7 @@ object Composition {
       ServiceKind.GraphApi,
       ApiBackend.Graph(new GraphService(reader, store, settings)),
       ProbeNodeId.toVector.map(id => check("graph-store")(reader.node(id))),
+      graphWarmUp(reader),
       metrics,
       Vector(store)
     )
@@ -310,6 +393,7 @@ object Composition {
       ServiceKind.ExplainApi,
       ApiBackend.Explain(service),
       Vector(auditCheck(c)),
+      warmUpSteps(c, ServiceKind.ExplainApi),
       metrics,
       Vector(store)
     )

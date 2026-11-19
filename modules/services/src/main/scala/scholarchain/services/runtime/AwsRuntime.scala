@@ -97,6 +97,7 @@ object AwsRuntime {
             a.pipeline,
             a.health,
             a.limits,
+            a.warmUpSteps,
             (extra :+ clients).map(x => () => x.close())
           ))
       }
@@ -117,7 +118,8 @@ object AwsRuntime {
       } yield new WorkerRunner(
         w,
         config.servicesRuntime.http.drainSeconds,
-        () => (queueClients +: engineClients :+ clients).foreach(_.close())
+        () => (queueClients +: engineClients :+ clients).foreach(_.close()),
+        Composition.workerWarmUp(c)
       )
       built.left.foreach(_ => clients.close())
       built

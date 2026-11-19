@@ -68,6 +68,173 @@ data "aws_iam_policy_document" "kms_data" {
     }
   }
 
+  # Step Functions log delivery (Phase 14 repair 14). With a customer managed key on a state
+  # machine and CloudWatch Logs integration, "you must allow delivery.logs.amazonaws.com to do
+  # kms:Decrypt action from your AWS KMS key policy"
+  # (https://docs.aws.amazon.com/step-functions/latest/dg/encryption-at-rest.html). The documented
+  # statement has no condition; this one is limited to data keys whose encryption context names a
+  # CloudWatch Logs ARN of this account and Region (the context the execution roles' documented
+  # StateMachineLogDeliveryEncryption statements generate them under, iam.tf; KMS decrypts only
+  # with the same context), so the service cannot use the key for anything else.
+  statement {
+    sid       = "StepFunctionsLogDelivery"
+    actions   = ["kms:Decrypt"]
+    resources = ["*"]
+    principals {
+      type        = "Service"
+      identifiers = ["delivery.logs.amazonaws.com"]
+    }
+    condition {
+      test     = "StringLike"
+      variable = "kms:EncryptionContext:SourceArn"
+      values   = [local.state_machine_log_source_arn_pattern]
+    }
+  }
+
+  # EMR log encryption (Phase 14 repairs 17 and 18). Both pipeline clusters (workflow.tf
+  # CreateCluster) and the optional standing cluster (emr.tf) set the log-encryption key to this
+  # key. The EMR Management Guide lists as a prerequisite: "You must also configure the KMS key to
+  # allow the persistentappui.elasticmapreduce.amazonaws.com and elasticmapreduce.amazonaws.com
+  # Service Principals to kms:GenerateDataKey, kms:GenerateDataKeyWithoutPlaintext and kms:Decrypt",
+  # with two service-principal statements conditioned on aws:SourceArn = the account's EMR
+  # clusters, kms:EncryptionContext:aws:elasticmapreduce:clusterId = j-* and (read/write) kms:ViaService
+  # = S3, and calls these conditions a recommended "security best practice"
+  # (https://docs.aws.amazon.com/emr/latest/ManagementGuide/emr-plan-debugging.html, "To encrypt
+  # log files stored in Amazon S3 with an AWS KMS customer managed key"). Service principals are
+  # not covered by the account-root delegation, so these must be in the key policy.
+  #
+  # Repair 18 (code review of repair 17): what EMR's service principals send is UNVERIFIED. No
+  # EMR service-principal KMS call on this account is in CloudTrail (LookupEvents
+  # GenerateDataKeyWithoutPlaintext, GenerateDataKey and Decrypt, 2026-11-10 to 2026-11-17: none
+  # from elasticmapreduce.amazonaws.com or persistentappui; p14-sample-03 stopped at the role's
+  # denied call first). The IAM reference gives aws:SourceArn and aws:SourceAccount the same
+  # availability ("only when the call to your resource is being made directly by an AWS service
+  # principal on behalf of a resource for which the configuration triggered the service-to-service
+  # request") and notes "not all service integrations require the use of this global condition key"
+  # (https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html), so
+  # neither is documented as always sent. Each documented statement is therefore a pair that differs
+  # only in which source key is mandatory: ...BySourceArn (ArnLike aws:SourceArn) and
+  # ...BySourceAccount (StringEquals aws:SourceAccount). Every other key, including the other
+  # source key, is checked with an ...IfExists operator: it must match when present and does not
+  # fail when absent.
+  # Trade-off: a call is allowed when at least one of aws:SourceArn / aws:SourceAccount is present
+  # and names this account (and Region, for SourceArn), and every documented key that is present
+  # matches. It is denied when EMR sends neither source key; the guide's own statements need
+  # aws:SourceArn (plain StringLike), so that case would break the documented configuration too.
+  # Accepted widening against the guide: a call without the cluster-ID context, or (read/write
+  # statement) a direct call that does not come through S3, is no longer denied by those keys;
+  # the cross-account confused-deputy scope (source account or this account's clusters) stays
+  # mandatory. No other principal, action or key is added.
+  statement {
+    sid       = "EmrValidateLogEncryptionKeyBySourceArn"
+    actions   = ["kms:GenerateDataKeyWithoutPlaintext"]
+    resources = ["*"]
+    principals {
+      type        = "Service"
+      identifiers = ["elasticmapreduce.amazonaws.com"]
+    }
+    condition {
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values   = [local.emr_cluster_arn_pattern]
+    }
+    condition {
+      test     = "StringEqualsIfExists"
+      variable = "aws:SourceAccount"
+      values   = [local.account_id]
+    }
+    condition {
+      test     = "StringLikeIfExists"
+      variable = "kms:EncryptionContext:aws:elasticmapreduce:clusterId"
+      values   = ["j-*"]
+    }
+  }
+
+  statement {
+    sid       = "EmrValidateLogEncryptionKeyBySourceAccount"
+    actions   = ["kms:GenerateDataKeyWithoutPlaintext"]
+    resources = ["*"]
+    principals {
+      type        = "Service"
+      identifiers = ["elasticmapreduce.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [local.account_id]
+    }
+    condition {
+      test     = "ArnLikeIfExists"
+      variable = "aws:SourceArn"
+      values   = [local.emr_cluster_arn_pattern]
+    }
+    condition {
+      test     = "StringLikeIfExists"
+      variable = "kms:EncryptionContext:aws:elasticmapreduce:clusterId"
+      values   = ["j-*"]
+    }
+  }
+
+  statement {
+    sid       = "EmrPersistentAppUiLogsBySourceArn"
+    actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
+    resources = ["*"]
+    principals {
+      type        = "Service"
+      identifiers = ["elasticmapreduce.amazonaws.com", "persistentappui.elasticmapreduce.amazonaws.com"]
+    }
+    condition {
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values   = [local.emr_cluster_arn_pattern]
+    }
+    condition {
+      test     = "StringEqualsIfExists"
+      variable = "aws:SourceAccount"
+      values   = [local.account_id]
+    }
+    condition {
+      test     = "StringLikeIfExists"
+      variable = "kms:EncryptionContext:aws:elasticmapreduce:clusterId"
+      values   = ["j-*"]
+    }
+    condition {
+      test     = "StringEqualsIfExists"
+      variable = "kms:ViaService"
+      values   = ["s3.${local.region}.amazonaws.com"]
+    }
+  }
+
+  statement {
+    sid       = "EmrPersistentAppUiLogsBySourceAccount"
+    actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
+    resources = ["*"]
+    principals {
+      type        = "Service"
+      identifiers = ["elasticmapreduce.amazonaws.com", "persistentappui.elasticmapreduce.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [local.account_id]
+    }
+    condition {
+      test     = "ArnLikeIfExists"
+      variable = "aws:SourceArn"
+      values   = [local.emr_cluster_arn_pattern]
+    }
+    condition {
+      test     = "StringLikeIfExists"
+      variable = "kms:EncryptionContext:aws:elasticmapreduce:clusterId"
+      values   = ["j-*"]
+    }
+    condition {
+      test     = "StringEqualsIfExists"
+      variable = "kms:ViaService"
+      values   = ["s3.${local.region}.amazonaws.com"]
+    }
+  }
+
   # CloudWatch alarms and EventBridge rules publish to the KMS-encrypted alert topic.
   statement {
     sid       = "AlertPublishers"

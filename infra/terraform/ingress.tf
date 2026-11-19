@@ -4,6 +4,9 @@
 # default 404 for every other path. Client sources are var.ingress_allowed_cidrs (network.tf).
 # Authentication is the services' bearer API key (modules/services/.../auth/ApiKeys.scala).
 #
+# The certificate is the DNS-validated ACM certificate of var.api_domain_name (dns.tf), and the
+# alias record of that hostname points at this ALB.
+#
 # TLS terminates at the ALB; the tasks serve HTTP (the JDK HTTP server of the services) on their
 # private subnet addresses, reachable only from the ALB security group.
 
@@ -58,7 +61,8 @@ resource "aws_lb_listener" "https" {
   port              = 443
   protocol          = "HTTPS"
   ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-Res-2021-06"
-  certificate_arn   = var.ingress_certificate_arn
+  # Only the Terraform-managed certificate, and only once ACM reports it ISSUED (dns.tf).
+  certificate_arn = one(aws_acm_certificate_validation.api[*].certificate_arn)
 
   default_action {
     type = "fixed-response"
@@ -66,6 +70,13 @@ resource "aws_lb_listener" "https" {
       content_type = "application/json"
       message_body = "{\"error\":{\"code\":\"NOT_FOUND\"}}"
       status_code  = "404"
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = length(aws_acm_certificate_validation.api) == 1
+      error_message = "The HTTPS listener needs the issued Terraform-managed certificate: set api_domain_name and api_hosted_zone_name."
     }
   }
 }

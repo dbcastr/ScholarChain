@@ -1,0 +1,7 @@
+environment: course
+region: us-east-1
+account_id: 577638354140
+git_sha: 77bd7d22837614845f4d8f7df1d598ab68584bc6
+plan_sha256: 3cba909f72ca3f5b9f9a426c2c68130237e1d0405e899c2a2328088d98b3ba07
+cost_bound_usd: 20
+approved_by: Daniel

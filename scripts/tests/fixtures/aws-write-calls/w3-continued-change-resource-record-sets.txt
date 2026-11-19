@@ -1,0 +1,2 @@
+sc_aws route53 \
+  change-resource-record-sets --hosted-zone-id Z1 --change-batch file://batch.json

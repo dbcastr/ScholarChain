@@ -2,10 +2,17 @@
 # work order requires. Use only together with course.tfvars, and only with
 # `scripts/plan.sh --local-backend` (deploy.sh refuses local-backend plans).
 #
-# The run IDs, certificate ARN and standing-cluster release below are syntactically valid
-# PLACEHOLDERS for the plan, not decisions: the run IDs come from a completed bounded pipeline
-# run, and the certificate from ACM for a domain the human owns. The models are the D3 defaults
-# of variables.tf (Claude Haiku 4.5 through the US inference profile; Titan Text Embeddings V2).
+# The run IDs and standing-cluster release below are syntactically valid PLACEHOLDERS for the
+# plan, not decisions: the run IDs come from a completed bounded pipeline run. The API hostname
+# and hosted zone mirror course.tfvars (human decisions 2026-11-14), so this plan reads the real
+# human-owned zone and shows the certificate, its validation record and the alias record exactly
+# as deploy 2 would create them. The models are the D3 defaults of variables.tf (Claude Haiku 4.5
+# through the US inference profile; Titan Text Embeddings V2).
+#
+# The allowed client CIDRs are not set here (Phase 14 repair 27; personal data, public
+# repository): they come from TF_VAR_ingress_allowed_cidrs. For a review plan without it,
+# `scripts/plan.sh --review-placeholders` supplies the documentation range TEST-NET-1
+# (RFC 5737; scripts/lib/ingress.sh) and records placeholder_ingress_cidrs in the metadata (deploy.sh refuses that plan).
 
 enable_nat                 = true
 enable_interface_endpoints = true
@@ -27,8 +34,8 @@ service_desired_counts = {
 services_graph_run_id = "run-1111111111111111111111111111111111111111111111111111111111111111"
 services_er_run_id    = "run-2222222222222222222222222222222222222222222222222222222222222222"
 
-ingress_allowed_cidrs   = ["203.0.113.0/24"]
-ingress_certificate_arn = "arn:aws:acm:us-east-1:000000000000:certificate/00000000-0000-0000-0000-000000000000"
+api_hosted_zone_name = "scholarchaindcast24.click"
+api_domain_name      = "api.scholarchaindcast24.click"
 
 emr_allow_spot_task_capacity = true
 

@@ -1,0 +1,36 @@
+==> [run-bounded-pipeline] STEP gate: clean source tree
+==> [run-bounded-pipeline] STEP gate: approval record and commit binding
+    [run-bounded-pipeline] HEAD 63e7ef84110b8b73e3f7601970775e409f2e29df = approved commit 17b1a376b4979cd7ee135f4ee404a15d791d69dc plus only the approval record docs/agent-runs/phase-14/pipeline-approval-p14-sample-03.md
+    [run-bounded-pipeline] run p14-sample-03 approved by Daniel until 2026-11-19T12:00:00Z; cost bound USD 10
+==> [run-bounded-pipeline] STEP gate: committed deployment outputs bound to the record
+==> [run-bounded-pipeline] STEP gate: run_id p14-sample-03 not used by an earlier run manifest
+==> [run-bounded-pipeline] STEP gate: deployed configuration equals the committed infra/config/scholarchain-config-course.yaml
+==> [run-bounded-pipeline] STEP gate: P 17b1a376b4979cd7ee135f4ee404a15d791d69dc differs from the deployed commit C c180e3dee876331cc6e7444f23e3868a7b38f0a0 only in reports/** and docs/agent-runs/**
+    [run-bounded-pipeline] C..P changes 10 path(s), all under reports/ or docs/agent-runs/
+==> [run-bounded-pipeline] STEP gate: egress for the transient EMR cluster and the loader tasks
+==> [run-bounded-pipeline] STEP gate: Neptune opt-in (neptune_load: false) agrees with the deployment
+==> [run-bounded-pipeline] STEP gate: account
+==> [run-bounded-pipeline] STEP gate: no execution named run-17b1a376b497-p14-sample-03 exists
+==> [run-bounded-pipeline] STEP gate: job jar provenance (built at 17b1a376b4979cd7ee135f4ee404a15d791d69dc, clean, newer than the commit and its build inputs)
+    hadoop: modules/hadoop/target/scala-3.3.8/scholarchain-hadoop-0.1.0.jar sha256=9e4ec903952cbdff2d35ccbc43a4c382a719bf118c4a30845a2428025f2216a1 built at 17b1a376b4979cd7ee135f4ee404a15d791d69dc
+    entityResolution: modules/entity-resolution/target/scala-3.3.8/scholarchain-entityResolution-0.1.0.jar sha256=45406eb47c409d081d15f10dccea142e45069089625fe8d2217e122076af720f built at 17b1a376b4979cd7ee135f4ee404a15d791d69dc
+    sparkAnalytics: modules/spark/target/scala-2.13/scholarchain-sparkAnalytics-0.1.0.jar sha256=ed59876503bb09b9495bcba691fbe695ceb2db82d6666af0984557e4d7762bdc built at 17b1a376b4979cd7ee135f4ee404a15d791d69dc
+9e4ec903952cbdff2d35ccbc43a4c382a719bf118c4a30845a2428025f2216a1  hadoop.jar
+45406eb47c409d081d15f10dccea142e45069089625fe8d2217e122076af720f  entity-resolution.jar
+ed59876503bb09b9495bcba691fbe695ceb2db82d6666af0984557e4d7762bdc  spark-analytics.jar
+==> [run-bounded-pipeline] STEP upload release artifacts
+    [run-bounded-pipeline] uploaded s3://scholarchain-course-artifacts-577638354140/releases/17b1a376b4979cd7ee135f4ee404a15d791d69dc/hadoop.jar
+    [run-bounded-pipeline] uploaded s3://scholarchain-course-artifacts-577638354140/releases/17b1a376b4979cd7ee135f4ee404a15d791d69dc/entity-resolution.jar
+    [run-bounded-pipeline] uploaded s3://scholarchain-course-artifacts-577638354140/releases/17b1a376b4979cd7ee135f4ee404a15d791d69dc/spark-analytics.jar
+    [run-bounded-pipeline] uploaded s3://scholarchain-course-artifacts-577638354140/releases/17b1a376b4979cd7ee135f4ee404a15d791d69dc/SHA256SUMS
+==> [run-bounded-pipeline] STEP start the pipeline execution run-17b1a376b497-p14-sample-03
+    [run-bounded-pipeline] execution arn:aws:states:us-east-1:577638354140:execution:scholarchain-course-pipeline:run-17b1a376b497-p14-sample-03
+==> [run-bounded-pipeline] STEP wait for the execution (at most 660 minutes; the state machine has its own timeout)
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status FAILED
+    [run-bounded-pipeline] manifest reports/deployments/pipeline-runs/20261117T043331Z-17b1a376b497-p14-sample-03/run-manifest.json (commit it before the next run)
+ERROR [run-bounded-pipeline] execution run-17b1a376b497-p14-sample-03 ended FAILED; see the execution history and the EMR step logs in the logs bucket
+==> [run-bounded-pipeline] RESULT FAIL exit=70 execution run-17b1a376b497-p14-sample-03 ended FAILED; see the execution history and the EMR step logs in the logs bucket
+
+[exited with code 70]

@@ -21,12 +21,24 @@
 #      force-destroy of a versioned bucket also deletes) with their bytes, and delete markers
 #   T5 the T2 resources grouped by the cleanup categories of the course specification, each with
 #      what cleanup does to it (local text processing of the T2 list; no further AWS call)
+#   T6 the API certificate and the DNS records Terraform created for it (infra/terraform/dns.tf):
+#      ACM certificates for api_domain_name, and the records of that hostname (the alias A record
+#      and the ACM validation CNAME) in the human-owned zone api_hosted_zone_name. Both names are
+#      read from environments/<env>.tfvars and the --var-file files (the last value wins)
+#      (scripts/lib/api-hostname.sh sc_tfvar_dns_name and sc_api_dns_inventory).
+#   T7 the VPC endpoints in the stack VPC, each marked terraform or NOT-TERRAFORM, the EMR-created
+#      one (Name = emr-service-vpce, created by EMR for emr-spark-8.x private-subnet clusters)
+#      marked EMR-CREATED (scripts/lib/vpc-endpoints.sh sc_vpce_inventory). The destroy (X3) does
+#      not remove a NOT-TERRAFORM endpoint, and while one exists the subnets, security groups and
+#      VPC it uses may fail to delete (DependencyViolation). This script LISTS it only; whether
+#      --execute should remove it is a pending human decision (Phase 14 repair 15).
 # --dry-run stops after the inventory and exits 0. It performs only read calls (sts
 # get-caller-identity, terraform init and state list when a backend file exists, tagging
 # get-resources, emr list-clusters, stepfunctions list-executions, ecs list-tasks, s3api
-# head-bucket and list-object-versions, s3vectors list-indexes) and writes only the local
-# inventory file. With nothing deployed every section reports "absent" or an empty list, which is
-# the "before" baseline the specification asks for.
+# head-bucket and list-object-versions, s3vectors list-indexes, acm list-certificates, route53
+# list-hosted-zones-by-name and list-resource-record-sets, ec2 describe-vpcs and
+# describe-vpc-endpoints) and writes only the local inventory file. With nothing deployed every section reports "absent" or an empty list, which is the
+# "before" baseline the specification asks for.
 #
 # Cleanup policy (what is preserved; infra/terraform/README.md "Cleanup policy"):
 #   - Evidence required for grading lives in Git (reports/, experiments/, docs/agent-runs/), not
@@ -40,6 +52,10 @@
 #     retained by X4. The API-key secret is deleted without a recovery window in cleanup mode
 #     (foundation.tf recovery_window_in_days = 0): it holds only key digests, re-created on the
 #     next deployment.
+#   - The domain registration and its public hosted zone are human-owned and outside Terraform
+#     (the stack reads the zone with a data source). Nothing here changes them: the destroy (X3)
+#     deletes only the records Terraform created in the zone (the API alias record and the ACM
+#     validation record) and the certificate, and this script makes no Route 53 or ACM write call.
 #
 # --execute additionally requires: an interactive terminal on stdin (explicit human invocation;
 # no prompt is shown, the check only refuses non-interactive callers), --confirm equal to
@@ -55,7 +71,22 @@
 #      them with --var-file. Only then is the X2 plan applied;
 #   X3 plans and applies a destroy with cleanup_mode=true (full plan printed);
 #   X4 lists what remains (after inventory), including what cleanup deliberately keeps:
-#      the remote-state bucket (bootstrap module) and the KMS key during its 7-day deletion window.
+#      the remote-state bucket (bootstrap module), the KMS key during its 7-day deletion window,
+#      and the human-owned hosted zone and domain registration. A NOT-TERRAFORM VPC endpoint (T7)
+#      is not removed by any step; if X3 fails on DependencyViolation, the T7 list names the cause.
+#
+# Allowed client CIDRs (Phase 14 repairs 27 and 28; scripts/lib/ingress.sh): the ALB client rule's
+# state address carries the operator's CIDR, so the T1 state list, the X2 refusal list and the
+# X2/X3 plan and apply output pass through sc_redact_ingress before they are printed or written to
+# the evidence files (both modes; the dry run needs no input for it). The filter hides every IPv4
+# literal on alb_https lines, on `# (because key [...]` reason lines and inside alb_https plan
+# blocks, so the deployed value is hidden even when the variable is unset or different. On every
+# exit, an EXIT trap passes each evidence .log and .txt file to sc_ingress_scrub_file, which
+# replaces every IPv4 literal of a file in which sc_ingress_leak_scan still finds a trace.
+# --execute refuses the same variable file assignments and empty values as scripts/plan.sh
+# (sc_ingress_preflight), and, before any mutation, needs TF_VAR_ingress_allowed_cidrs to equal
+# the CIDRs of the ALB client rule in the state whenever the state holds it
+# (sc_ingress_state_match, exit 11 when unset or different).
 #
 # Evidence: reports/deployments/cleanup/<stamp>/ (inventory-before.txt, inventory-after.txt, logs).
 # Exit codes: 0 done (or dry run); 2 usage; 11 input missing; 22 account mismatch; 30 terraform;
@@ -65,6 +96,12 @@ IFS=$'\n\t'
 SC_NAME="cleanup"
 # shellcheck source=scripts/lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+# shellcheck source=scripts/lib/api-hostname.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/api-hostname.sh"
+# shellcheck source=scripts/lib/vpc-endpoints.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/vpc-endpoints.sh"
+# shellcheck source=scripts/lib/ingress.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/ingress.sh"
 
 usage() { sc_usage "${BASH_SOURCE[0]}"; }
 
@@ -97,6 +134,11 @@ region="$(sed -n 's/^region[[:space:]]*=[[:space:]]*"\([a-z0-9-]*\)".*/\1/p' "$e
 export AWS_REGION="${region:-us-east-1}"
 project="scholarchain"
 prefix="${project}-${env_name}"
+
+# T6 names: environments/<env>.tfvars, then the --var-file files in order; the last value wins
+# (scripts/lib/api-hostname.sh).
+api_host="$(sc_tfvar_dns_name api_domain_name "$env_tfvars" "${extra_var_files[@]}")"
+api_zone="$(sc_tfvar_dns_name api_hosted_zone_name "$env_tfvars" "${extra_var_files[@]}")"
 account="$(sc_caller_account)" || sc_die 40 "sts get-caller-identity failed"
 sc_info "account ${account}, Region ${AWS_REGION}, environment ${env_name}"
 
@@ -111,6 +153,19 @@ fi
 
 evidence="${SC_REPO_ROOT}/reports/deployments/cleanup/$(sc_utc_stamp)"
 mkdir -p "$evidence"
+# Allowed client CIDRs (header): on every exit, a refusal included, each evidence log or text file
+# in which sc_ingress_leak_scan still finds a trace has every IPv4 literal replaced
+# (sc_ingress_scrub_file). Local files only; the exit status is kept.
+scrub_evidence() {
+  local f
+  for f in "$evidence"/*.log "$evidence"/*.txt; do
+    if [[ -f "$f" ]]; then
+      sc_ingress_scrub_file "$f" || sc_warn "${f#"$SC_REPO_ROOT"/} may still hold an allowed client CIDR trace; inspect it locally before committing"
+    fi
+  done
+  return 0
+}
+trap scrub_evidence EXIT
 
 backend_file="${SC_TF_DIR}/backends/${env_name}.s3.hcl"
 state_available=false
@@ -133,7 +188,7 @@ inventory() {
     echo "# ScholarChain cleanup inventory: ${env_name} ${account} ${AWS_REGION} $(sc_utc_now)"
     echo "## T1 Terraform state"
     if $state_available; then
-      sc_tf state list -no-color 2>&1 || echo "(state list failed)"
+      sc_tf state list -no-color 2>&1 | sc_redact_ingress || echo "(state list failed)"
     else
       echo "(no state available)"
     fi
@@ -169,6 +224,10 @@ inventory() {
       tr '\t' '\n' || echo "${prefix}-vectors-${account} (absent)"
     echo "## T5 tagged resources by cleanup category (what cleanup does)"
     categorize <"$t2"
+    echo "## T6 API certificate and DNS records (destroyed by X3; the hosted zone and the domain are human-owned and kept)"
+    sc_api_dns_inventory "$api_host" "$api_zone"
+    echo "## T7 VPC endpoints in the stack VPC (NOT-TERRAFORM ones, such as EMR's emr-service-vpce, are not removed by X3; listed only)"
+    sc_vpce_inventory "$project" "$env_name"
   } | tee "$out"
   rm -f -- "$t2"
 }
@@ -178,7 +237,7 @@ inventory() {
 categorize() {
   awk -F: '
     BEGIN {
-      n = split("emr ecs network neptune dynamodb vectors opensearch ecr s3 state kms other", order, " ")
+      n = split("emr ecs network neptune dynamodb vectors opensearch ecr s3 state kms dns zone other", order, " ")
       label["emr"] = "Ephemeral EMR resources: transient clusters terminated (X1); EMR configuration destroyed (X3)"
       label["ecs"] = "ECS services and tasks: pipeline tasks stopped (X1); services, task definitions, cluster destroyed (X3)"
       label["network"] = "Load balancers and networking: ALB, target groups, VPC, subnets, NAT, endpoints destroyed (X3)"
@@ -190,6 +249,8 @@ categorize() {
       label["s3"] = "S3 buckets: emptied (all versions) and destroyed (X3) after the evidence is committed to Git"
       label["state"] = "Terraform state: kept (bootstrap module; never touched by cleanup)"
       label["kms"] = "KMS and Secrets Manager: key scheduled for deletion (7-day window, retained meanwhile); API-key secret deleted without recovery window (X3)"
+      label["dns"] = "ACM certificate of the API hostname: destroyed (X3) with its validation and alias records (listed in T6)"
+      label["zone"] = "Route 53 hosted zone or domain: human-owned, outside Terraform, never touched by cleanup (kept)"
       label["other"] = "Other tagged resources (IAM, logs, alarms, queues, state machines, ...): destroyed (X3)"
     }
     /^arn:/ {
@@ -204,6 +265,8 @@ categorize() {
       else if (svc == "ecr") c = "ecr"
       else if (svc == "s3") c = (res ~ /tfstate|terraform-state/) ? "state" : "s3"
       else if (svc == "kms" || svc == "secretsmanager") c = "kms"
+      else if (svc == "acm") c = "dns"
+      else if (svc == "route53" || svc == "route53domains") c = "zone"
       items[c] = items[c] "  - " $0 "\n"; count[c]++
     }
     END {
@@ -225,6 +288,12 @@ fi
 
 $state_available || sc_die 80 "no Terraform state available; cleanup of untracked resources is a manual, human-reviewed action"
 sc_require_env TF_VAR_budget_notification_email
+# Allowed client CIDRs (header), before any mutation: the variable files and the value
+# (sc_ingress_preflight), then the value against the ALB client rule's CIDRs in the state list,
+# which is captured and never printed (sc_ingress_state_match; exit 11 when unset or different).
+sc_ingress_preflight false "$env_tfvars" "${extra_var_files[@]}"
+state_addrs="$(sc_tf state list -no-color 2>/dev/null || true)"
+sc_ingress_state_match "$state_addrs"
 image_tag="$(sc_tf output -raw image_tag 2>/dev/null || true)"
 [[ "$image_tag" =~ ^[0-9a-f]{40}$ ]] || image_tag="$(sc_git_sha)"
 export TF_VAR_image_tag="$image_tag" TF_IN_AUTOMATION=1 TF_INPUT=0
@@ -260,27 +329,27 @@ for f in "${extra_var_files[@]}"; do
 done
 sc_info "variable files: ${env_tfvars#"$SC_REPO_ROOT"/} ${extra_var_files[*]:-}"
 
-sc_step "X2 lift deletion protection (cleanup_mode=true); full plan follows"
+sc_step "X2 lift deletion protection (cleanup_mode=true); full plan follows (allowed client CIDR redacted)"
 sc_tf plan -input=false -no-color "${var_args[@]}" -var cleanup_mode=true -out="$evidence/cleanup-mode.tfplan" 2>&1 |
-  tee "$evidence/cleanup-mode-plan.log" || sc_die 30 "cleanup-mode plan failed"
+  sc_redact_ingress | tee "$evidence/cleanup-mode-plan.log" || sc_die 30 "cleanup-mode plan failed"
 sc_step "X2 gate: the cleanup-mode plan may only lift protections (no delete, no replace)"
 x2_deletes="$(sc_tf show -json "$evidence/cleanup-mode.tfplan" |
   jq -r '.resource_changes[]? | select(.change.actions | index("delete")) | "\(.address) \(.change.actions | join("/"))"')" ||
   sc_die 30 "could not read the cleanup-mode plan"
 if [[ -n "$x2_deletes" ]]; then
-  printf '%s\n' "$x2_deletes" | tee "$evidence/cleanup-mode-refused.txt" >&2
+  printf '%s\n' "$x2_deletes" | sc_redact_ingress | tee "$evidence/cleanup-mode-refused.txt" >&2
   sc_die 80 "the cleanup-mode plan would delete or replace the resources above, so the variable files differ from the deployed ones; nothing was applied. Re-run with the deployment's --var-file(s), or review the destroy separately"
 fi
-sc_tf apply -input=false -no-color "$evidence/cleanup-mode.tfplan" 2>&1 | tee "$evidence/cleanup-mode-apply.log" ||
-  sc_die 30 "cleanup-mode apply failed"
+sc_tf apply -input=false -no-color "$evidence/cleanup-mode.tfplan" 2>&1 | sc_redact_ingress |
+  tee "$evidence/cleanup-mode-apply.log" || sc_die 30 "cleanup-mode apply failed"
 
-sc_step "X3 destroy (cleanup_mode=true); full plan follows"
+sc_step "X3 destroy (cleanup_mode=true); full plan follows (allowed client CIDR redacted)"
 sc_tf plan -destroy -input=false -no-color "${var_args[@]}" -var cleanup_mode=true -out="$evidence/destroy.tfplan" 2>&1 |
-  tee "$evidence/destroy-plan.log" || sc_die 30 "destroy plan failed"
-sc_tf apply -input=false -no-color "$evidence/destroy.tfplan" 2>&1 | tee "$evidence/destroy-apply.log" ||
-  sc_die 30 "destroy apply failed; re-run --dry-run to see what remains"
+  sc_redact_ingress | tee "$evidence/destroy-plan.log" || sc_die 30 "destroy plan failed"
+sc_tf apply -input=false -no-color "$evidence/destroy.tfplan" 2>&1 | sc_redact_ingress | tee "$evidence/destroy-apply.log" ||
+  sc_die 30 "destroy apply failed; re-run --dry-run to see what remains (a DependencyViolation on a subnet, security group or the VPC can mean a NOT-TERRAFORM VPC endpoint listed in T7)"
 
 sc_step "X4 inventory after cleanup"
 inventory "$evidence/inventory-after.txt"
-sc_info "kept on purpose: the remote-state bucket (bootstrap module) and the KMS key in its 7-day deletion window"
+sc_info "kept on purpose: the remote-state bucket (bootstrap module), the KMS key in its 7-day deletion window, and the human-owned hosted zone and domain registration (outside Terraform)"
 sc_result "PASS cleanup of ${env_name} in ${account}; evidence ${evidence#"$SC_REPO_ROOT"/}"

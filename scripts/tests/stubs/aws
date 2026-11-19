@@ -9,6 +9,44 @@
 # (datapoints per query in a cloudwatch get-metric-data answer, default 10; the answer is printed
 # indented like the AWS CLI, so a large value gives a response of hundreds of kilobytes),
 # STUB_CW_FAIL (when 1, get-metric-data fails with exit 255).
+# The read calls of the API hostname inventory (scripts/lib/api-hostname.sh) answer with the JSON
+# fixture files STUB_FIXTURES/<service>-<operation>.json (acm-list-certificates.json,
+# route53-list-hosted-zones-by-name.json, route53-list-resource-record-sets.json), written by the
+# test; STUB_FAIL_OP=<service> <operation> makes that call fail with exit 255. A missing fixture
+# is exit 252. The same holds for the VPC endpoint inventory (scripts/lib/vpc-endpoints.sh):
+# ec2-describe-vpcs.json and ec2-describe-vpc-endpoints.json. `s3 cp <file> s3://<bucket>/<key>`
+# (the EMR stage record and YARN verification marker) copies the file to
+# $STUB_S3_DIR/<bucket>/<key>, and `s3 cp s3://<bucket>/<key> <file>` copies it back (see the
+# "s3 cp" case below).
+#
+# ECR image and scan calls (smoke-test.sh R2 and R2:scan; Phase 14 repair 08) answer with raw API
+# JSON (no --query) per STUB_ECR (default "manifest"). The digests are fixed, not inputs: D_IDX
+# sha256:1..1 (an image index), D_IMG sha256:2..2 (the linux/amd64 image manifest), D_ATT
+# sha256:3..3 (a BuildKit attestation manifest), D_ARM sha256:4..4 (a linux/arm64 image
+# manifest). describe-image-scan-findings must name
+# the image by --image-id imageDigest=... (imageTag is refused with exit 252); the index digest
+# always answers ScanNotFoundException and the attestation digest FAILED, as ECR did in deploy 2.
+# describe-image-scan-findings polls are counted in $STUB_STATE/ecr-scan-polls.
+#   manifest            the tag is a plain OCI image manifest; scan COMPLETE, no CRITICAL
+#   index               the tag is an OCI index (amd64 image + attestation); child COMPLETE, no CRITICAL
+#   index-docker        the tag is a Docker manifest list with a Docker v2 amd64 manifest
+#   index-att-amd64     index whose attestation also claims linux/amd64 (must still be ignored)
+#   index-critical      index; child COMPLETE with CRITICAL 2
+#   index-no-amd64      index with only a linux/arm64 image and the attestation
+#   index-two-amd64     index with two linux/amd64 image manifests
+#   index-bgi-error     index; batch-get-image fails (exit 254, AccessDeniedException)
+#   index-bgi-failures  index; batch-get-image returns the index AND a non-empty failures[]
+#   no-digest           describe-images returns the tag without an imageDigest
+#   other-artifact      the tag is a manifest whose artifact type is not an image config
+#   critical            plain manifest; COMPLETE with CRITICAL 1
+#   critical-zero       plain manifest; COMPLETE with an explicit "CRITICAL": 0
+#   progress            plain manifest; IN_PROGRESS for 2 polls, then COMPLETE
+#   in-progress         plain manifest; always IN_PROGRESS
+#   pending-then-complete  plain manifest; PENDING on the first poll, then COMPLETE
+#   not-found           plain manifest; always ScanNotFoundException
+#   not-found-then-complete  ScanNotFoundException on the first poll, then COMPLETE
+#   failed | unsupported plain manifest; status FAILED / UNSUPPORTED_IMAGE
+#   call-error          plain manifest; describe-image-scan-findings always AccessDeniedException
 set -euo pipefail
 
 log="${STUB_LOG:-/dev/null}"
@@ -45,10 +83,144 @@ ARGS=("$@")
 sha="${STUB_SHA:-}"
 repo="${STUB_REPO:-}"
 
+# ---- ECR (R2, R2:scan) ----------------------------------------------------------------------
+ecr="${STUB_ECR:-manifest}"
+D_IDX="sha256:$(printf '1%.0s' {1..64})"
+D_IMG="sha256:$(printf '2%.0s' {1..64})"
+D_ATT="sha256:$(printf '3%.0s' {1..64})"
+D_ARM="sha256:$(printf '4%.0s' {1..64})"
+OCI_INDEX="application/vnd.oci.image.index.v1+json"
+OCI_MANIFEST="application/vnd.oci.image.manifest.v1+json"
+OCI_CONFIG="application/vnd.oci.image.config.v1+json"
+DOCKER_LIST="application/vnd.docker.distribution.manifest.list.v2+json"
+DOCKER_MANIFEST="application/vnd.docker.distribution.manifest.v2+json"
+ATTESTATION="application/vnd.docker.attestation.manifest.v1+json"
+
+ecr_is_index() { [[ "$ecr" == index* ]]; }
+
+# ecr_index_json: the index manifest of the scenario (a JSON document, as BatchGetImage returns it
+# in imageManifest).
+ecr_index_json() {
+  local list_type="$OCI_INDEX" child_type="$OCI_MANIFEST" att_os="unknown" att_arch="unknown" extra='[]'
+  local img_digest="$D_IMG" img_arch="amd64"
+  case "$ecr" in
+    index-docker) list_type="$DOCKER_LIST" child_type="$DOCKER_MANIFEST" ;;
+    index-att-amd64) att_os="linux" att_arch="amd64" ;;
+    index-no-amd64) img_digest="$D_ARM" img_arch="arm64" ;;
+    index-two-amd64) extra="$(jq -nc --arg t "$OCI_MANIFEST" --arg d "$D_ARM" '[{mediaType:$t, digest:$d, size:999, platform:{architecture:"amd64", os:"linux"}}]')" ;;
+  esac
+  jq -nc --arg lt "$list_type" --arg ct "$child_type" --arg img "$img_digest" --arg arch "$img_arch" \
+    --arg att "$D_ATT" --arg aos "$att_os" --arg aarch "$att_arch" --argjson extra "$extra" '
+    {schemaVersion:2, mediaType:$lt,
+     manifests:([{mediaType:$ct, digest:$img, size:1234, platform:{architecture:$arch, os:"linux"}},
+                 {mediaType:"application/vnd.oci.image.manifest.v1+json", digest:$att, size:566,
+                  annotations:{"vnd.docker.reference.digest":$img, "vnd.docker.reference.type":"attestation-manifest"},
+                  platform:{architecture:$aarch, os:$aos}}] + $extra)}'
+}
+
+ecr_describe_images() {
+  local media="$OCI_MANIFEST" artifact="$OCI_CONFIG" digest="$D_IMG"
+  if ecr_is_index; then
+    digest="$D_IDX"
+    media="$OCI_INDEX"
+    artifact=""
+    [[ "$ecr" != "index-docker" ]] || media="$DOCKER_LIST"
+  elif [[ "$ecr" == "other-artifact" ]]; then
+    artifact="$ATTESTATION"
+  fi
+  [[ "$ecr" != "no-digest" ]] || digest=""
+  jq -nc --arg d "$digest" --arg t "$sha" --arg m "$media" --arg a "$artifact" --arg r "${repo#*/}" '
+    {imageDetails:[{registryId:"111111111111", repositoryName:$r, imageTags:[$t],
+      imageManifestMediaType:$m} + (if $d == "" then {} else {imageDigest:$d} end)
+      + (if $a == "" then {} else {artifactMediaType:$a} end)]}'
+}
+
+ecr_batch_get_image() {
+  local ids
+  ids="$(arg --image-ids)" || { echo "stub aws: batch-get-image needs --image-ids" >&2; exit 252; }
+  [[ "$ids" == "imageDigest=${D_IDX}" ]] || { echo "stub aws: batch-get-image expected imageDigest=<index digest>, got ${ids}" >&2; exit 252; }
+  # Every value after --accepted-media-types (up to the next option) must be an index media type.
+  local a in_list=false n=0
+  for a in "${ARGS[@]}"; do
+    if [[ "$a" == "--accepted-media-types" ]]; then in_list=true; continue; fi
+    [[ "$a" != --* ]] || in_list=false
+    if $in_list; then
+      n=$((n + 1))
+      [[ "$a" == "$OCI_INDEX" || "$a" == "$DOCKER_LIST" ]] ||
+        { echo "stub aws: batch-get-image must accept index media types only, got ${a}" >&2; exit 252; }
+    fi
+  done
+  ((n > 0)) || { echo "stub aws: batch-get-image needs --accepted-media-types" >&2; exit 252; }
+  if [[ "$ecr" == "index-bgi-error" ]]; then
+    printf '\nAn error occurred (AccessDeniedException) when calling the BatchGetImage operation: not authorized\n' >&2
+    exit 254
+  fi
+  # index-bgi-failures: the index manifest IS returned, but failures[] is not empty, so the answer
+  # must be refused on the failures alone.
+  local failures='[]'
+  [[ "$ecr" != "index-bgi-failures" ]] ||
+    failures="$(jq -nc --arg d "$D_IDX" '[{imageId:{imageDigest:$d}, failureCode:"ImageNotFound", failureReason:"Requested image not found"}]')"
+  jq -nc --arg m "$(ecr_index_json)" --arg d "$D_IDX" --arg r "${repo#*/}" --argjson f "$failures" '
+    {images:[{registryId:"111111111111", repositoryName:$r, imageId:{imageDigest:$d},
+              imageManifest:$m, imageManifestMediaType:($m | fromjson | .mediaType)}], failures:$f}'
+}
+
+# ecr_findings <status> <description> <counts JSON> <digest>: a DescribeImageScanFindings answer.
+ecr_findings() {
+  jq -nc --arg s "$1" --arg desc "$2" --argjson c "$3" --arg d "$4" '
+    {imageId:{imageDigest:$d}, imageScanStatus:{status:$s, description:$desc},
+     imageScanFindings:(if $s == "COMPLETE" then {findingSeverityCounts:$c, findings:[],
+       imageScanCompletedAt:"2026-11-15T23:32:51+00:00", vulnerabilitySourceUpdatedAt:"2026-11-15T23:32:51+00:00"} else {} end)}'
+}
+
+ecr_not_found() {
+  printf '\nAn error occurred (ScanNotFoundException) when calling the DescribeImageScanFindings operation: Image scan does not exist for the image with %s\n' "$1" >&2
+  exit 254
+}
+
+ecr_scan_findings() {
+  local id digest polls=0 counter="${STUB_STATE:-/nonexistent}/ecr-scan-polls"
+  id="$(arg --image-id)" || { echo "stub aws: describe-image-scan-findings needs --image-id" >&2; exit 252; }
+  [[ "$id" == imageDigest=sha256:* ]] || { echo "stub aws: describe-image-scan-findings must name the image by digest, got ${id}" >&2; exit 252; }
+  digest="${id#imageDigest=}"
+  if [[ -d "${STUB_STATE:-/nonexistent}" ]]; then
+    [[ ! -f "$counter" ]] || polls="$(cat "$counter")"
+    polls=$((polls + 1))
+    printf '%s\n' "$polls" >"$counter"
+  fi
+  case "$digest" in
+    "$D_IDX") ecr_not_found "$digest" ;;
+    "$D_ATT") ecr_findings FAILED "UnsupportedImageError: The image media type ${ATTESTATION} is not supported." '{}' "$digest"; return ;;
+    "$D_IMG" | "$D_ARM") ;;
+    *) echo "stub aws: unknown digest ${digest}" >&2; exit 252 ;;
+  esac
+  case "$ecr" in
+    manifest | index | index-docker | index-att-amd64 | index-no-amd64 | index-two-amd64 | other-artifact)
+      ecr_findings COMPLETE "The scan was completed successfully." '{"HIGH":3,"MEDIUM":1}' "$digest" ;;
+    index-critical) ecr_findings COMPLETE "The scan was completed successfully." '{"CRITICAL":2,"HIGH":16,"MEDIUM":16,"LOW":8,"UNDEFINED":4}' "$digest" ;;
+    critical) ecr_findings COMPLETE "The scan was completed successfully." '{"CRITICAL":1}' "$digest" ;;
+    critical-zero) ecr_findings COMPLETE "The scan was completed successfully." '{"CRITICAL":0,"HIGH":2}' "$digest" ;;
+    pending-then-complete)
+      if ((polls <= 1)); then ecr_findings PENDING "" '{}' "$digest"; else ecr_findings COMPLETE "The scan was completed successfully." '{"MEDIUM":1}' "$digest"; fi ;;
+    progress)
+      if ((polls <= 2)); then ecr_findings IN_PROGRESS "" '{}' "$digest"; else ecr_findings COMPLETE "The scan was completed successfully." '{}' "$digest"; fi ;;
+    in-progress) ecr_findings IN_PROGRESS "" '{}' "$digest" ;;
+    not-found) ecr_not_found "$digest" ;;
+    not-found-then-complete)
+      if ((polls <= 1)); then ecr_not_found "$digest"; else ecr_findings COMPLETE "The scan was completed successfully." '{"LOW":2}' "$digest"; fi ;;
+    failed) ecr_findings FAILED "The scan failed." '{}' "$digest" ;;
+    unsupported) ecr_findings UNSUPPORTED_IMAGE "UnsupportedImageError: The operating system is not supported." '{}' "$digest" ;;
+    call-error)
+      printf '\nAn error occurred (AccessDeniedException) when calling the DescribeImageScanFindings operation: not authorized\n' >&2
+      exit 254 ;;
+    *) echo "stub aws: unknown STUB_ECR ${ecr}" >&2; exit 252 ;;
+  esac
+}
+
 case "${service} ${op}" in
-  "ecr describe-images")
-    printf '{"imageDetails":[{"imageDigest":"sha256:%064d","imageTags":["%s"]}]}\n' 0 "$sha" ;;
-  "ecr describe-image-scan-findings") echo "None" ;;
+  "ecr describe-images") ecr_describe_images ;;
+  "ecr batch-get-image") ecr_batch_get_image ;;
+  "ecr describe-image-scan-findings") ecr_scan_findings ;;
   "ecs describe-task-definition") printf '%s:%s\n' "$repo" "$sha" ;;
   "ecs describe-services")
     svc="$(arg --services)"
@@ -81,6 +253,42 @@ case "${service} ${op}" in
          Timestamps:[range(0; $n) | ($s | sub("Z$"; "") + "+00:00")],
          Values:[range(0; $n) | (. * 1.5)]}],
        Messages: []}' "$qfile" ;;
+  "s3 cp")
+    # Upload of a local file to s3://<bucket>/<key> (the EMR stage record and the Hadoop YARN
+    # verification marker of infra/emr/steps/scholarchain-stage.sh; test-emr-stage-script.sh):
+    # the object is written to $STUB_S3_DIR/<bucket>/<key>. Download of s3://<bucket>/<key> to a
+    # local file (the marker, Phase 14 repair 16): copied from $STUB_S3_DIR/<bucket>/<key>, or
+    # exit 1 with the CLI's 404 message when that object does not exist. Nothing else is supported
+    # (exit 252). STUB_S3_FAIL_MATCH=<text> makes a cp whose source or destination contains <text>
+    # fail with exit 255.
+    [[ "${STUB_FAIL_OP:-}" != "${service} ${op}" ]] || { echo "stub aws: ${service} ${op} failure requested" >&2; exit 255; }
+    [[ -n "${STUB_S3_DIR:-}" && -d "${STUB_S3_DIR}" ]] || { echo "stub aws: s3 cp needs STUB_S3_DIR" >&2; exit 252; }
+    ((${#ARGS[@]} >= 2)) || { echo "stub aws: s3 cp needs a source and a destination" >&2; exit 252; }
+    src="${ARGS[${#ARGS[@]} - 2]}"
+    dst="${ARGS[${#ARGS[@]} - 1]}"
+    if [[ -n "${STUB_S3_FAIL_MATCH:-}" && ("$src" == *"${STUB_S3_FAIL_MATCH}"* || "$dst" == *"${STUB_S3_FAIL_MATCH}"*) ]]; then
+      echo "stub aws: s3 cp failure requested for ${STUB_S3_FAIL_MATCH}" >&2
+      exit 255
+    fi
+    s3_key_re='^s3://[a-z0-9.-]+/[A-Za-z0-9._/=-]+$'
+    if [[ "$src" =~ $s3_key_re && "$dst" != s3://* ]]; then
+      obj="${STUB_S3_DIR}/${src#s3://}"
+      if [[ ! -f "$obj" ]]; then
+        printf 'fatal error: An error occurred (404) when calling the HeadObject operation: Key "%s" does not exist\n' "${src#s3://*/}" >&2
+        exit 1
+      fi
+      cp -- "$obj" "$dst"
+    else
+      [[ -f "$src" && "$dst" =~ $s3_key_re ]] || { echo "stub aws: s3 cp supports only <local file> s3://<bucket>/<key> and s3://<bucket>/<key> <local file>, got ${src} ${dst}" >&2; exit 252; }
+      mkdir -p "$(dirname "${STUB_S3_DIR}/${dst#s3://}")"
+      cp -- "$src" "${STUB_S3_DIR}/${dst#s3://}"
+    fi ;;
+  "acm list-certificates" | "route53 list-hosted-zones-by-name" | "route53 list-resource-record-sets" | \
+    "ec2 describe-vpcs" | "ec2 describe-vpc-endpoints")
+    [[ "${STUB_FAIL_OP:-}" != "${service} ${op}" ]] || { echo "stub aws: ${service} ${op} failure requested" >&2; exit 255; }
+    fixture="${STUB_FIXTURES:-/nonexistent}/${service}-${op}.json"
+    [[ -f "$fixture" ]] || { echo "stub aws: fixture ${fixture##*/} not found" >&2; exit 252; }
+    cat "$fixture" ;;
   *)
     printf 'stub aws: unexpected call: %s %s\n' "$service" "$op" >&2
     exit 254

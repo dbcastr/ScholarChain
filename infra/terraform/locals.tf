@@ -20,6 +20,38 @@ locals {
   # Persistent-resource protection is on unless the human has entered cleanup mode.
   protect = !var.cleanup_mode
 
+  # Step Functions state machines (workflow.tf). The names and ARNs are built here from the prefix,
+  # account, Region and partition, not read from the aws_sfn_state_machine resources, so that a
+  # state machine's own role (trust policy and the KMS encryption-context condition in iam.tf) can
+  # name it without depending on it. The state machine depends on its role; a role policy that
+  # referenced the state machine would be created only after the state machine (whose creation
+  # checks the role's logging permissions), and a later depends_on from the state machine on its
+  # role policy would become a cycle (Phase 14 repair 12). tests/state_machine_kms.tftest.hcl
+  # asserts that the resources use these names.
+  state_machine_names = {
+    pipeline         = "${local.prefix}-pipeline"
+    service_rollback = "${local.prefix}-service-rollback"
+  }
+  state_machine_arns = {
+    for k, n in local.state_machine_names : k => "arn:${local.partition}:states:${local.region}:${local.account_id}:stateMachine:${n}"
+  }
+
+  # Log delivery of the KMS-encrypted state machines (Phase 14 repair 14). With a customer managed
+  # key and CloudWatch Logs integration, the execution role calls kms:GenerateDataKey with the
+  # encryption context SourceArn = a CloudWatch Logs ARN of this account and Region, and
+  # delivery.logs.amazonaws.com decrypts that data key (KMS decrypts only with the same encryption
+  # context). The documentation's execution-role example is StringEquals
+  # kms:EncryptionContext:SourceArn = "arn:aws:logs:<region>:<account>:*"; iam.tf and foundation.tf
+  # use StringLike with that same value, which matches it whether Step Functions sends the literal
+  # value or a log-group ARN of this account and Region, and nothing outside them.
+  # https://docs.aws.amazon.com/step-functions/latest/dg/encryption-at-rest.html
+  state_machine_log_source_arn_pattern = "arn:${local.partition}:logs:${local.region}:${local.account_id}:*"
+
+  # EMR clusters of this account and Region (cluster IDs are j-<id>): the aws:SourceArn scope of the
+  # data key policy's EMR log-encryption statements (foundation.tf, Phase 14 repair 17).
+  # https://docs.aws.amazon.com/emr/latest/ManagementGuide/emr-plan-debugging.html
+  emr_cluster_arn_pattern = "arn:${local.partition}:elasticmapreduce:${local.region}:${local.account_id}:cluster/j-*"
+
   # -------------------------------------------------------------------------------------------
   # Data lake. One bucket per zone (modules/storage/src/main/scala/scholarchain/storage/s3/
   # S3Layout.scala S3Zone: raw, curated, graph, semantic-context -> ragBucket, reports, logs),
@@ -30,15 +62,19 @@ locals {
   # raw objects live at the bucket root in the dataset manifest layout
   # `<dataset_id>/snapshot_date=YYYY-MM-DD/` (decision D2; S3Layout.rawObject, Hadoop
   # raw-layout-v1), so the raw zone prefix is empty.
+  #
+  # `purpose` is the bucket's Purpose tag value, so it may hold only letters, digits, spaces and
+  # `+ - = . _ : /` (at most 256 characters). Deploy 1 failed on CreateBucket InvalidTag because
+  # these values held `(`, `)`, `,`, `<` and `>` (Phase 14 repair 05); tags.tf refuses such a plan.
   # -------------------------------------------------------------------------------------------
   data_buckets = {
-    raw       = { zone_prefix = "", purpose = "raw source snapshots (S3Zone.Raw, <dataset_id>/snapshot_date=YYYY-MM-DD/)" }
-    curated   = { zone_prefix = "curated/", purpose = "Hadoop and entity-resolution outputs (S3Zone.Curated)" }
-    graph     = { zone_prefix = "graph/", purpose = "Spark graph outputs and Neptune bulk-load files (S3Zone.Graph)" }
-    rag       = { zone_prefix = "semantic-context/", purpose = "semantic text documents (S3Zone.SemanticContext)" }
-    reports   = { zone_prefix = "reports/", purpose = "run reports and rejected records (S3Zone.Reports)" }
-    logs      = { zone_prefix = "logs/", purpose = "application and EMR logs (S3Zone.Logs)" }
-    artifacts = { zone_prefix = "", purpose = "job jars, EMR bootstrap and step scripts, pipeline environment" }
+    raw       = { zone_prefix = "", purpose = "raw source snapshots S3Zone.Raw dataset_id/snapshot_date=YYYY-MM-DD/" }
+    curated   = { zone_prefix = "curated/", purpose = "Hadoop and entity-resolution outputs S3Zone.Curated" }
+    graph     = { zone_prefix = "graph/", purpose = "Spark graph outputs and Neptune bulk-load files S3Zone.Graph" }
+    rag       = { zone_prefix = "semantic-context/", purpose = "semantic text documents S3Zone.SemanticContext" }
+    reports   = { zone_prefix = "reports/", purpose = "run reports and rejected records S3Zone.Reports" }
+    logs      = { zone_prefix = "logs/", purpose = "application and EMR logs S3Zone.Logs" }
+    artifacts = { zone_prefix = "", purpose = "job jars / EMR bootstrap and step scripts / pipeline environment" }
   }
   bucket_names = merge(
     { for k, _ in local.data_buckets : k => "${local.prefix}-${k}-${local.account_id}" },
@@ -298,8 +334,19 @@ resource "terraform_data" "toggle_guards" {
       error_message = "enable_emr requires emr_standing_code_version (the 40-hex release the standing cluster installs; changing it replaces the cluster)."
     }
     precondition {
-      condition     = !var.enable_ingress || (var.enable_services && var.ingress_certificate_arn != "")
-      error_message = "enable_ingress requires enable_services and ingress_certificate_arn."
+      condition     = !var.enable_ingress || (var.enable_services && local.api_dns_enabled)
+      error_message = "enable_ingress requires enable_services, api_domain_name and api_hosted_zone_name (the HTTPS listener uses only the Terraform-managed, DNS-validated certificate; dns.tf)."
+    }
+    # Phase 14 repair 27: the client CIDRs come only from TF_VAR_ingress_allowed_cidrs; an ALB
+    # with no client rule would serve nobody, so an unset or empty value refuses the plan here as
+    # well as in scripts/plan.sh. Only the count is read (the message names no value).
+    precondition {
+      condition     = !var.enable_ingress || length(var.ingress_allowed_cidrs) > 0
+      error_message = "enable_ingress requires ingress_allowed_cidrs: export TF_VAR_ingress_allowed_cidrs with the allowed client CIDR list (it is never set in a committed file)."
+    }
+    precondition {
+      condition     = (var.api_domain_name == "") == (var.api_hosted_zone_name == "")
+      error_message = "Set both api_domain_name and api_hosted_zone_name, or neither."
     }
     precondition {
       condition     = !var.enable_services || (var.services_graph_run_id != "" && var.services_er_run_id != "")

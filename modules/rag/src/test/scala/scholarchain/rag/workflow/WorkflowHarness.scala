@@ -28,10 +28,14 @@ final class ManualWorkflowClock(
  * relevant fact, with typed assertions and the fact's evidence ID (a joint count also cites the
  * evidence that shows it exact, see [[EchoModel.edgeCompleteness]]), exactly as the prompt asks.
  * Because it is deterministic, the benchmark's claim support rate measures the verifier and the
- * evidence, not model variance. `extraClaims` lets tests add hostile or wrong claims.
+ * evidence, not model variance. `extraClaims` lets tests add hostile or wrong claims. With
+ * `compact`, it writes the compact answer-synthesis-output-v2 form answer-synthesis-v3 asks for
+ * ([[EchoModel.compactForm]]): unused assertion fields left out, and a ranked value as one
+ * METRIC_VALUE that carries its rank.
  */
 final class EchoModel(
-    extraClaims: (ujson.Obj, ujson.Obj, String) => Vector[ujson.Obj] = (_, _, _) => Vector.empty
+    extraClaims: (ujson.Obj, ujson.Obj, String) => Vector[ujson.Obj] = (_, _, _) => Vector.empty,
+    compact: Boolean = false
 ) extends ModelClient {
   val requests = scala.collection.mutable.ArrayBuffer.empty[ModelRequest]
 
@@ -53,7 +57,7 @@ final class EchoModel(
     val claims =
       EchoModel.claims(plan, evidence) ++ descriptive ++ extraClaims(plan, evidence, request.user)
     val out = ujson.Obj(
-      "schemaVersion" -> "answer-synthesis-output-v1",
+      "schemaVersion" -> Prompts.AnswerSynthesisOutputSchemaVersion,
       "abstain" -> claims.isEmpty,
       "summary" -> "Collaboration analysis from the cited graph evidence.",
       "claims" -> ujson.Arr.from(claims.zipWithIndex.map { case (c, i) =>
@@ -61,12 +65,43 @@ final class EchoModel(
       }),
       "missingEvidence" -> ujson.Arr()
     )
-    val text = ujson.write(out)
+    val text = ujson.write(if (compact) EchoModel.compactForm(out) else out)
     Right(ModelReply(text, Some(request.user.length / 4), Some(text.length / 4), Some("end_turn")))
   }
 }
 
 object EchoModel {
+
+  /**
+   * The compact answer-synthesis-output-v2 form of a full-form output: in every claim whose
+   * assertions are exactly one RANK_POSITION and the METRIC_VALUE of the same researcher, metric
+   * and window, the rank moves into the METRIC_VALUE and the RANK_POSITION is dropped; then every
+   * null assertion field and every empty researcherIds is left out.
+   */
+  def compactForm(out: ujson.Obj): ujson.Obj = {
+    val o = ujson.read(ujson.write(out)).obj
+    o("claims").arr.foreach { c =>
+      val as = c("assertions").arr.toVector.map(_.obj)
+      def key(a: upickle.core.LinkedHashMap[String, ujson.Value]) =
+        (a("researcherIds"), a("metric"), a("window"))
+      val merged = as.map(_("kind").str).sorted match {
+        case Vector("METRIC_VALUE", "RANK_POSITION") =>
+          val rp = as.find(_("kind").str == "RANK_POSITION").get
+          val mv = as.find(_("kind").str == "METRIC_VALUE").get
+          if (key(rp) == key(mv)) { mv("rank") = rp("rank"); Vector(mv) }
+          else as
+        case _ => as
+      }
+      val cleaned = merged.map { a =>
+        val kept = a.filter { case (k, v) =>
+          !v.isNull && !(k == "researcherIds" && v.arr.isEmpty)
+        }
+        ujson.Obj.from(kept)
+      }
+      c("assertions") = ujson.Arr.from(cleaned)
+    }
+    o
+  }
 
   def block(user: String, open: String, close: String): Option[ujson.Obj] = {
     val i = user.indexOf(open)

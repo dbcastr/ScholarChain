@@ -1452,8 +1452,10 @@ class QueryWorkerSuite extends munit.FunSuite {
         entered.countDown()
         val _ = release.await(Wait, TimeUnit.SECONDS)
       }
-    val runner = new WorkerRunner(w.worker, Wait.toInt, () => ())
-    val thread = new Thread(() => runner.run())
+    val runner = new WorkerRunner(w.worker, Wait.toInt, () => (), Vector.empty)
+    val thread = new Thread(() =>
+      runner.run(scholarchain.services.ops.WarmUpPolicy(1000L), new CapturingLog)
+    )
     thread.setDaemon(true)
     thread.start()
     try {

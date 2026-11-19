@@ -1,0 +1,1 @@
+'sc_aws' route53 change-tags-for-resource --resource-type hostedzone --resource-id Z1

@@ -19,7 +19,7 @@ Each script's header comment is its full reference (`scripts/<name>.sh --help` p
 | `package.sh` | anyone | none (local Docker) | `./scripts/package.sh` |
 | `plan.sh` | infra-engineer, human | reads only (plan) | `scripts/plan.sh --env course --local-backend --readonly-profile --review-placeholders [--all-toggles]` (review); `scripts/plan.sh --env course` (deploy path, S3 backend) |
 | `deploy.sh` | deploy-engineer | writes (apply, push) | `scripts/deploy.sh --env course --plan-dir <plan dir> --approval-record docs/agent-runs/phase-NN/plan-approval.md` |
-| `smoke-test.sh` | deploy.sh, rollback.sh, operators | reads + API calls | `scripts/smoke-test.sh --env course --expect-sha <sha> --outputs-file reports/deployments/<D>/outputs.json [--evidence-dir DIR]` |
+| `smoke-test.sh` | deploy.sh, rollback.sh, operators | reads + API calls | `scripts/smoke-test.sh --env course --expect-sha <sha> --outputs-file reports/deployments/<D>/outputs.json [--evidence-dir DIR] [--scan-poll-seconds N] [--scan-wait-seconds N]` |
 | `rollback.sh` | deploy-engineer (own failed deployment), incident-responder | writes (state machine) | `scripts/rollback.sh --env course --state-file reports/deployments/<D>/pre-deploy-state.json --reason "<text>" --approval-record <file>` (or `--dry-run`) |
 | `run-bounded-pipeline.sh` | deploy-engineer (cloud); module and test agents (`--local`) | writes (cloud mode) | `scripts/run-bounded-pipeline.sh --local`; `scripts/run-bounded-pipeline.sh --env course --approval-record <file> --outputs-file reports/deployments/<D>/outputs.json` |
 | `run-experiment.sh` | experiment-engineer | reads + API calls | `scripts/run-experiment.sh --validate-manifest experiments/<id>/manifest.json`; `scripts/run-experiment.sh --manifest experiments/<id>/manifest.json --approval-record <file> --outputs-file <file> [--pipeline-run-manifest <file>] [--dry-run]` |
@@ -37,9 +37,10 @@ run-bounded-pipeline, run-experiment, archive-evidence) to their operators
 | `SCHOLARCHAIN_AWS_READONLY_PROFILE` | `plan.sh --readonly-profile` | AWS profile of the read-only principal for review plans (value never printed) |
 | `AWS_PROFILE` | deploy, rollback, cloud pipeline, run-experiment, archive-evidence (metrics), cleanup, smoke-test | the operator's principal (deployment or pipeline-operator role for writes) |
 | `TF_VAR_budget_notification_email` | `plan.sh`, `deploy.sh`, `cleanup.sh --execute` | budget alert address (sensitive; redacted in plans) |
+| `TF_VAR_ingress_allowed_cidrs` | `plan.sh` (required when `enable_ingress` is true in the variable files), `deploy.sh` (required, and equal to the plan's value, when the approved plan has client CIDRs), `cleanup.sh --execute` (required, and equal to the CIDRs of the ALB client rule in the state, while the state holds that rule; exit 11 otherwise) | the allowed client CIDRs of the ALB, an HCL list such as `'["<address>/32"]'` (Phase 14 repairs 27 and 28). Personal data: never in a committed file (`plan.sh` refuses a variable file that assigns `ingress_allowed_cidrs`), never printed. Terraform marks the variable sensitive, but the rule's instance address still carries the value, so the scripts filter Terraform's output before printing or writing `plan.log`, `plan.txt`, `apply.log` and the cleanup logs and inventory (`scripts/lib/ingress.sh` `sc_redact_ingress`): the exact values on every line, and every IPv4 literal on `alb_https` lines, on `# (because key [...])` reason lines, inside `alb_https` plan blocks and in diagnostics about `alb_https`, whatever the environment holds (so an old or deployed value is hidden there too). A value that is not in the environment and appears in any other place is not recognised by the filter. The leak scan (`sc_ingress_leak_scan`) looks for the exact values and for IPv4 literals in a wider `alb_https` scope written independently of the filter: on a trace `plan.sh` fails (exit 31), and `deploy.sh` and `cleanup.sh` replace every IPv4 literal of the evidence file. An old value outside every `alb_https` context is found by neither. The terminal copy is filtered only. Export it only in the session that plans and deploys (see `infra/terraform/README.md`). `plan.sh --review-placeholders` supplies the documentation range TEST-NET-1 when it is unset (flagged `placeholder_ingress_cidrs`; `deploy.sh` refuses that plan) |
 | `TF_PLUGIN_CACHE_DIR` | `plan.sh`, `check.sh` (optional) | provider cache |
 | `SCHOLARCHAIN_SMOKE_API_KEY` | `smoke-test.sh` (and `deploy.sh` when services and ingress are on) | bearer API key of the smoke-test principal; sent to curl on stdin |
-| `SCHOLARCHAIN_API_BASE_URL` | `smoke-test.sh`, `deploy.sh` (services and ingress on), `run-experiment.sh` (query-load) | `https://<host>` that the ALB certificate names |
+| `SCHOLARCHAIN_API_BASE_URL` | `smoke-test.sh` and `deploy.sh` (optional), `run-experiment.sh` (query-load, required) | `https://<host>` that the ALB certificate names. Optional for `deploy.sh` and `smoke-test.sh`, which default to the Terraform output `api_base_url` (`https://<api_domain_name>`); `deploy.sh` refuses a value that differs from the plan's `api_base_url` |
 | `SCHOLARCHAIN_EXPERIMENT_API_KEY` | `run-experiment.sh` (query-load) | bearer API key of the experiment principal; sent to curl on stdin |
 | `SC_AWS_TIMEOUT`, `SC_TF_TIMEOUT` | all (optional) | per-call AWS CLI timeout (default 120 s) and Terraform timeout (default 3600 s) |
 
@@ -50,7 +51,10 @@ run-bounded-pipeline, run-experiment, archive-evidence) to their operators
    creations) and signs the plan checksum in `docs/agent-runs/phase-NN/plan-approval.md`
    (committed alone). `deploy.sh` refuses without it.
 2. **Deployment** (`deploy.sh`): clean tree, S3-backend plan from a clean tree, checksum, record,
-   account and Region gates. Cost bound in the record.
+   account and Region gates. Cost bound in the record. The first apply of a plan with
+   `api_domain_name` set also waits (at most 30 minutes, inside the 3600 s Terraform timeout) for
+   ACM to issue the API certificate; the domain and its hosted zone are human prerequisites
+   (`infra/terraform/README.md` "Domain and hosted zone").
 3. **Pipeline run**: one committed record per run (`run_id`, expiry, outputs checksum, Neptune
    opt-in); `infra/terraform/README.md`.
 4. **Experiment run** (`run-experiment.sh`): one committed record per run binding the manifest's
@@ -61,7 +65,14 @@ run-bounded-pipeline, run-experiment, archive-evidence) to their operators
    window (recorded as `runIds.failureTrigger`, never executed; refused for other kinds).
 5. **Rollback** of an accepted release: a committed record bound to the state file's checksum.
 6. **Cleanup** `--execute`: the human runs it in an interactive terminal with
-   `--confirm <env>/<account>`, from a clean tree (evidence committed).
+   `--confirm <env>/<account>`, from a clean tree (evidence committed). The inventory's T6 section
+   lists the API certificate and the records Terraform created in the hosted zone; the destroy
+   removes them and never touches the human-owned hosted zone or domain registration. The T7
+   section (Phase 14 repair 15) lists the VPC endpoints in the stack VPC. It marks each
+   `NOT-TERRAFORM` endpoint that the destroy leaves behind, such as EMR's `emr-service-vpce`
+   (`EMR-CREATED`), which can make the destroy fail with DependencyViolation. Cleanup removes no
+   endpoint. Whether `--execute` should remove these endpoints is a pending human decision
+   (`infra/terraform/README.md` "Cleanup policy").
 
 ## Generated evidence
 
@@ -76,6 +87,82 @@ run-bounded-pipeline, run-experiment, archive-evidence) to their operators
 | `experiments/<id>/raw/<run_id>/` | `run-experiment.sh` | committed before the next run (immutable) |
 | `reports/deployments/<id>/evidence/`, `experiments/<id>/evidence/<archive>/` | `archive-evidence.sh` | committed by the operator's phase |
 | `reports/deployments/cleanup/<stamp>/` | `cleanup.sh` | committed by the human |
+
+## Image scan check R2:scan (Phase 14 repair 08)
+
+`smoke-test.sh` checks the scan of the image that ECS runs, not of whatever object the tag
+names. Deploy 2 failed this check with "CRITICAL findings: unknown". The tag named an OCI image
+index (a BuildKit build with a provenance attestation), and ECR basic scanning had scanned the
+index's image manifest, not the index. The old check queried the tag and mapped the resulting
+`ScanNotFoundException` to `unknown`.
+
+- **Which image.** When the tag is an image manifest, the check uses that digest. When the tag
+  is an OCI image index or a Docker manifest list, it reads the index with `batch-get-image`
+  (index media types only) and picks the single linux/amd64 image manifest. That is the task
+  definitions' runtime platform. Attestation manifests are ignored. Zero or several matches fail,
+  and so do a failed `batch-get-image` call and a non-empty `failures[]` in its answer.
+- **Bounded wait.** The check calls `describe-image-scan-findings` for that digest every
+  `--scan-poll-seconds` (default 10, range 1 to 60) for at most `--scan-wait-seconds` (default
+  300, range 0 to 1800), so it makes at most 1 + wait/poll calls. `IN_PROGRESS`, `PENDING`,
+  `ScanNotFoundException` and a failed call are polled again. `FAILED`, `UNSUPPORTED_IMAGE` and
+  any other status fail at once.
+- **Verdict.** The check passes only on `COMPLETE` with no CRITICAL finding. A timeout, no scan
+  after the wait, or a call that still fails at the end fails with a message that names the
+  digest and the wait.
+- **Evidence.** `smoke-test.json` (schema `smoke-test-v3`, now `smoke-test-v4`; see "Abstention
+  diagnostics" below) gains an `imageScan` object: the tag,
+  its digest and media type, the scanned digest, how it was resolved, the platform, the status,
+  the severity counts, the CRITICAL count, the completion time, the polls and the bounds used.
+- **ECR calls.** Only read-only calls: `describe-images`, `batch-get-image` and
+  `describe-image-scan-findings`. A self-test checks this list.
+- **Poll options.** `deploy.sh` passes no poll option, so a deployment always uses the defaults.
+  The options cannot make a check pass. A shorter wait can only fail sooner.
+
+Why Terraform adds no registry scanning rule (the registry's effective setting for the repository
+is already scan on push), and that rule's account-wide blast radius: `infra/terraform/README.md`
+"ECR image scanning".
+
+## Abstention diagnostics in the smoke test (Phase 14 repair 31)
+
+Deploy 2's smoke test failed Q1 with only "abstained true" in `smoke-test.json`, so the cause
+(answer synthesis truncated at `maxOutputTokens`) had to be inferred from Bedrock metrics.
+
+- **Record.** When Q1 or the I1 replay returns an abstained answer, `http.abstentions` (schema
+  `smoke-test-v4`) gets one entry for that check: the queryId, the claim count, the reason codes
+  of the summary's `failed closed (CODE): CODE[: stop_reason]` texts, and, for Q1 when X1 read a
+  200 explain record of the same queryId, its stage issues as `{stage, code}` and its model
+  attempts as `{attempt, outcome, outputTokens}`, plus the configured
+  `ragRuntime.maxOutputTokens`. The Q1 detail and a log line also name the codes.
+- **What is never recorded.** Only values that match fixed grammars are kept (codes
+  `^[A-Z][A-Z0-9_]{0,63}$`, stage names, stop reasons from a fixed list, integers). The summary,
+  claim and issue message texts, evidence content, model IDs, the API key, the Authorization
+  header and IPv4 literals are never recorded.
+- **Pass and fail are unchanged.** An abstained answer still fails Q1.
+- **Warm-up (repair 30).** No extra wait was needed. `deploy.sh` starts the smoke test only after
+  `aws ecs wait services-stable`, which with a load balancer completes only after the new tasks
+  pass the target group's health check. The ECS grace period of 90 s covers the warm-up of at
+  most 20 s (header of `smoke-test.sh`).
+
+## Query time limits (Phase 14 repair 36)
+
+Deploys 3 and 4 abstained because the first synthesis reply was invalid and the retry was skipped:
+rag starts a retry only while the time left before `operations.synchronousDeadlineMs` is at least
+the last attempt's latency. Deploy 4 spent about 1761 ms before synthesis and 7153 ms on the first
+attempt, leaving 6086 ms of the 15000 ms deadline; one retry needs at least 16067 ms.
+
+| Value (course file) | Before | Now | Constraint it meets |
+|---|---|---|---|
+| `operations.synchronousDeadlineMs` | 15000 | 21000 | >= 16067 (one retry); about 20.3 s with 9 s attempts, verification and audit |
+| `servicesRuntime.query.minTimeoutMs` | 16000 | 23000 | > the deadline, so every accepted client limit lets the workflow reach its own deadline |
+| `servicesRuntime.query.defaultTimeoutMs` | 20000 | 25000 | > the deadline (core); the smoke test's and `run-experiment.sh`'s `constraints.timeoutMs` |
+| `servicesRuntime.query.maxTimeoutMs` | 45000 | 45000 | `maxTimeoutMs - 2 * query.timeoutMs` (39000) > the deadline; < `maxRequestSeconds` and `drainSeconds` * 1000 |
+| smoke query curl `--max-time` | 60 s | 60 s | `maxTimeoutMs / 1000 + 15`; above the 25 s client limit, below the ALB idle timeout |
+| ALB `idle_timeout` (`infra/terraform/ingress.tf`) | 130 s | 130 s | > `maxTimeoutMs` and the smoke curl limit |
+| Bedrock per attempt (`storageRuntime.http.apiCallAttemptTimeoutMs`) | 20000 | 20000 | unchanged; `<= apiCallTimeoutMs` (60000) |
+
+`smoke-test.sh` and `run-experiment.sh` read these values from the configuration; neither holds a
+literal. A client that sends `constraints.timeoutMs` below 23000 now gets 400 INVALID_REQUEST
+(outside `minTimeoutMs..maxTimeoutMs`). `test-config-rag-runtime.sh` checks every relation in the table.
 
 ## Known limitation: readiness through the ALB is inferred (accepted)
 
@@ -99,15 +186,31 @@ target-group health check would be a reviewed network-exposure change.
   through the service-rollback state machine (desired counts unchanged) and re-verifies the
   previous image tag. A first deployment has no previous revision; it ends
   `VERIFICATION_FAILED_NO_ROLLBACK_TARGET` (exit 50) for a human decision.
+- Before any AWS call (also with `--dry-run`), `rollback.sh` refuses with exit 62 a target task
+  definition that is not a revision of its own service's family `<prefix>-<service>` (for
+  example query-worker to a query-api revision), a target in another account or Region, and a
+  record whose cluster (`<prefix>-cluster`) and state machine (`<prefix>-service-rollback`) do not
+  name the same prefix (`scripts/lib/rollback-target.sh`, Phase 14 repair 33). The
+  service-rollback role enforces the same binding (one UpdateService statement per service).
 - Terraform state still names the newer revisions after a rollback: the follow-up is a reviewed
   plan of the previous or a fixed commit.
 - A rollback of an accepted release needs a committed human record (incident-responder).
 - The pipeline, experiments and archives change no deployed service; a failed run is recorded
   (status FAILED), never deleted.
 
-## Offline self-tests
+## Self-tests (no AWS call; offline except the pinned Terraform provider)
 
-`scripts/tests/run-script-tests.sh` (gate G9 of `check.sh`) runs `scripts/tests/test-*.sh`. The
+`scripts/tests/run-script-tests.sh` (gate G9 of `check.sh`) runs `scripts/tests/test-*.sh`. No
+test makes an AWS call, and every test is offline except `test-terraform-tags.sh`,
+`test-terraform-state-machine-kms.sh`, `test-terraform-emr-release.sh`,
+`test-terraform-emr-network.sh`, `test-terraform-ingress.sh` and
+`test-terraform-service-rollback-passrole.sh` (shared helpers in
+`scripts/tests/lib/terraform-copy.sh` and, for policy-document mutations,
+`scripts/tests/lib/tf-mutate.sh`):
+they need the pinned Terraform provider, and when neither `TF_PLUGIN_CACHE_DIR` nor an
+`infra/terraform/.terraform/plugin-cache` that already holds it (checked against the lock file's
+`h1:` hash) provides it, `terraform init` downloads it from the Terraform registry into a private
+temporary cache. G9 never writes the repository cache. The
 harness (`scripts/tests/lib/harness.sh`) puts stub `aws` and `curl` (`scripts/tests/stubs/`)
 first on PATH, removes AWS credentials and the git repository-selection variables (`GIT_DIR`,
 `GIT_WORK_TREE`, `GIT_INDEX_FILE`, ...), and refuses to run if a real `aws` or `curl` would
@@ -118,7 +221,38 @@ resolve. The tests cover:
   with the header but a new queryId, and with the header but another answer hash; a key reuse
   with another body that is accepted or gets the wrong error code; an executed plan beyond the
   configured bounds or without a plan; a wrong status on the error path; a missing API key;
-  services off; an unhealthy target; the key never printed; every HTTP call with a timeout.
+  services off; an unhealthy target; the key never printed; every HTTP call with a timeout; the
+  base URL taken from the outputs' `api_base_url` when `SCHOLARCHAIN_API_BASE_URL` is unset (never
+  the ALB's DNS name), running APIs with no known base URL failing check `HTTP` instead of
+  skipping, and the query naming "top 5" and a window of the configuration's `graph.windows`.
+  `R2:scan` (Phase 14 repair 08; stub scenarios `STUB_ECR` in `scripts/tests/stubs/aws`) is
+  covered by: a plain manifest tag; an OCI index and a Docker manifest list resolved to their
+  linux/amd64 image, with attestations ignored even when one claims linux/amd64; an index with
+  zero or two such images; a tag that is another artifact; CRITICAL > 0 on a manifest and on an
+  index's image; IN_PROGRESS then COMPLETE; a timeout; `ScanNotFoundException` until the end, and
+  then COMPLETE; FAILED and UNSUPPORTED_IMAGE without waiting; a failing call; the poll-bound
+  validation; the `imageScan` record; and the read-only ECR call list. Phase 14 repair 10 adds:
+  an explicit `"CRITICAL": 0` (passes); PENDING then COMPLETE (polled again, then passes);
+  `--scan-wait-seconds 0` (exactly one findings call; COMPLETE passes, IN_PROGRESS fails); a
+  failing `batch-get-image` and a non-empty `failures[]` (both fail and name the cause); a
+  `describe-images` answer without a digest (fails); and a check that `SCAN_OS`/`SCAN_ARCH` in
+  `smoke-test.sh` match every `operating_system_family` and `cpu_architecture` value in
+  `infra/terraform/*.tf` (read only), so a switch to ARM64 fails the self-test. The wait cases use
+  `--scan-poll-seconds 1` with a wait of 1 to 5 s; the `--scan-wait-seconds 0` cases keep the
+  default poll interval and never sleep. Phase 14 repair 31 adds: an abstained answer whose
+  synthesis was truncated at `max_tokens` (Q1 still fails; `http.abstentions` holds the queryId,
+  the claim count, the summary and explain reason codes and the model attempt numbers, with
+  malformed codes dropped and no summary text, issue message, model ID, question text, IPv4
+  literal or key recorded), and the same answer when the explain record cannot be read.
+- `infra/config/scholarchain-config-course.yaml` (`test-config-rag-runtime.sh`, Phase 14 repair
+  31): `ragRuntime.maxClaims` is within core's range and at most the answer-synthesis claim budget
+  `(maxOutputTokens - OutputEnvelopeTokens) / ClaimTokenBound`, with the range and constants read
+  from the Scala sources; scratch copies with 12, 0 and 51 must fail. Phase 14 repair 36 adds the
+  query time limits (see "Query time limits" above): the pinned values, core's relations, the
+  one-retry floor, `minTimeoutMs > synchronousDeadlineMs`, the ALB idle timeout read from
+  `infra/terraform/ingress.tf` and the smoke test's curl margin read from `smoke-test.sh`; scratch
+  copies with a 15000 deadline, a minimum equal to the deadline, a default below the minimum, a
+  deadline equal to the default and a 119000 maximum must fail.
 - `scripts/lib/experiment.sh` (`test-experiment-lib.sh`): the manifest contract, the optional
   `failure_trigger` key, the raw-result secret scan, and the run guard (a FAILED
   `run-record.json` with reason and times after a `set -e` failure, an `sc_die`, a failed
@@ -134,8 +268,268 @@ resolve. The tests cover:
   a nested `SHA256SUMS` and never lists itself, also when written a second time.
 - `scripts/lib/metrics.sh` (`test-metrics-lib.sh`): query numbering and the GetMetricData export
   of a response larger than 131072 bytes (the single-argument limit), and a failed call.
+- `scripts/lib/api-hostname.sh` (`test-api-hostname-lib.sh`), the code of `deploy.sh` gate 5 and
+  `cleanup.sh` inventory T6: the base URL taken from the plan's `api_base_url`, exit 23 when that
+  output is missing, exit 11 when `SCHOLARCHAIN_API_BASE_URL` differs or the key is missing, exit
+  2 for a malformed URL, nothing required with services or ingress off; the variable-file names
+  (last assignment wins, an explicit `""` clears, unsafe values ignored); and the certificate,
+  zone and record filters on stub JSON (the public zone over a private one, the bare zone ID,
+  failed calls reported without stopping, no call when the names are unset).
+- `scripts/lib/ingress.sh` (`test-ingress-cidrs.sh`, Phase 14 repair 27), the allowed client
+  CIDR handling of `plan.sh`, `deploy.sh` gate 5 and `cleanup.sh`, with RFC 5737 documentation
+  addresses only: no tracked environment file holds an IPv4 literal or assigns
+  `ingress_allowed_cidrs`, and no tracked file under `infra/` or `scripts/` holds a /32 outside the
+  documentation ranges; enable_ingress with the variable unset, empty, an empty list (exit 11) or
+  malformed (exit 2), and a variable file that assigns it (exit 2), each refused with a message
+  that names the variable and never the value; the TEST-NET-1 review placeholder and its flag;
+  the deploy gate (a plan with ingress and no CIDR, exit 23; the variable unset or different from
+  the plan's value, exit 11; equal in another order, pass); the redaction filter (exact values,
+  bare addresses, every IPv4 literal on `alb_https` lines, on `# (because key [...])` reason lines,
+  inside `alb_https` plan blocks including the reason line under the header and `-/+` openers, and
+  in diagnostics whose `with` line names `alb_https`; other addresses kept); Terraform 1.17's real
+  reason-line form in three scenarios, (a) a changed CIDR where the old value is not in the
+  environment, (b) the teardown plan with the variable unset, (c) a cleanup-mode plan, refusal
+  list and apply stream (`Destroying...` lines) with a mismatched variable; a mutation test showing
+  that the repair-27 block reset on reason lines leaks the old CIDR, and that the scan catches the
+  mutant's output; the leak scan (fails closed; finds IPv4 literals in `alb_https` contexts
+  whatever the environment holds, with no false failure on VPC ranges, `0.0.0.0/0`, prefix lists,
+  an engine version or outputs); the scrub backstop; the cleanup state check (exit 11 when the
+  variable is unset or differs from the state's rule); and the wiring of the three scripts
+  (static).
+- `test-terraform-ingress.sh` (Phase 14 repair 27): the variable is sensitive, the ALB rule's
+  `for_each` is `nonsensitive(toset(var.ingress_allowed_cidrs))` with `cidr_ipv4 = each.value`,
+  no other file reads the variable and no committed environment file assigns it (static); then
+  `infra/terraform/tests/ingress_cidrs.tftest.hcl` (mocked provider, `course.tfvars`): the rule
+  stays keyed by the CIDR string with an unmarked `cidr_ipv4` (so a plan with the same value plans
+  no change to the deployed rule), one rule per CIDR, the toggle guard refuses `enable_ingress`
+  with an empty list, ingress off accepts it, and the validation still refuses `0.0.0.0/0`; a
+  mutation (a sensitive `cidr_ipv4`) must fail the test.
+- `test-terraform-service-rollback-passrole.sh` (Phase 14 repair 32): the service-rollback role
+  policy takes the checked document and the state machine runs as that role (static); then
+  `infra/terraform/tests/service_rollback_passrole.tftest.hcl` (mocked provider, `course.tfvars`
+  and `course.tfvars` plus `course-all-toggles.tfvars`): exactly one `iam:PassRole` statement,
+  exactly the execution role and the six service task roles, StringEquals `iam:PassedToService` =
+  `ecs-tasks.amazonaws.com`, no wildcard; and (repair 33) one UpdateService statement per service,
+  on exactly that service's ARN, allowing exactly that service's family (`<prefix>-<service>:*`)
+  with the `ecs:cluster` condition; twelve mutations (statement removed, as in deploy 3; condition
+  removed; condition naming `ecs.amazonaws.com`; resource `*`; execution role only; loader role
+  added; UpdateService without its `ecs:task-definition` condition; resource `service/<cluster>/*`;
+  family `<prefix>-*:*`; query-worker bound to query-api's family; the single pre-repair-33
+  statement restored; an extra statement giving query-worker query-api's family) must each fail
+  the test on the named assertion.
+- `scripts/lib/rollback-target.sh` (`test-rollback-target-lib.sh`, Phase 14 repair 33), the
+  target-family gate of `rollback.sh`: the prefix taken from `<prefix>-cluster` and checked against
+  `<prefix>-service-rollback`; a target of the service's own family accepted silently for every
+  service; exit 62, with a message naming the service, the target and the expected family, for
+  another service's family (query-worker to query-api, the review 35 case), a pipeline family,
+  another stack's family, another account or Region, a short `family:revision` form, a revision 0,
+  a malformed service name, and a mismatched cluster or state machine name; and the wiring in
+  `rollback.sh`, read only (the library is sourced, the gate runs in preflight before the
+  account check, every AWS call and the first `start-execution`, and exit 62 is documented). The
+  test never executes `rollback.sh`.
+- `scripts/lib/vpc-endpoints.sh` (`test-vpc-endpoints-lib.sh`, Phase 14 repair 15), the code of
+  `cleanup.sh` inventory T7. The test covers:
+  - the stack VPC located by its Name, Project and Environment tags, and its endpoints read with
+    the `vpc-id` filter, in exactly two read calls;
+  - an endpoint with this stack's `ManagedBy = terraform`, `Project` and `Environment` tags and a
+    `com.amazonaws.` service marked `terraform`, and the EMR endpoint marked
+    `NOT-TERRAFORM EMR-CREATED`; so is an endpoint of another environment, one without
+    `ManagedBy`, and one with the stack tags but a service outside `com.amazonaws.`;
+  - (Phase 14 repair 16) `EMR-CREATED` forcing `NOT-TERRAFORM` whatever the tags: an EMR service
+    endpoint (`aws.api.<region>.emr-service-cell01`) and an endpoint named `emr-service-vpce`,
+    both carrying copied stack tags, are `NOT-TERRAFORM EMR-CREATED` and counted as foreign;
+    `network.tf` creates only `com.amazonaws.<region>.*` endpoints (tripwire for the prefix rule);
+  - the counts, and the DependencyViolation note shown only when a foreign endpoint exists;
+  - no VPC, failed and unreadable calls, and malformed names, all reported without stopping;
+  - the wiring in `cleanup.sh`, read only: the source line, the T7 call inside the inventory, the
+    header, the unchanged dry-run grammar, and every `ec2` call of `cleanup.sh` and its libraries
+    being `describe-vpcs` or `describe-vpc-endpoints`;
+  - three mutations (the `ManagedBy` check removed, the `EMR-CREATED` override removed, the
+    `com.amazonaws.` prefix rule removed), each of which makes the test fail.
+- `test-emr-stage-script.sh` (Phase 14 repairs 15 and 16): the Hadoop stage of
+  `infra/emr/steps/scholarchain-stage.sh` runs in a private copy whose absolute paths are
+  rewritten to a temporary root, against stub `hadoop` (driver and `fs -cat`) and `yarn`
+  commands. The stage record and verification marker go through the stub `aws` `s3 cp` (upload
+  and download) into a temporary directory. The test covers:
+  - the driver invoked as `hadoop <class> -D mapreduce.framework.name=yarn --config ...`;
+  - success when every `stage <name>: RAN` line has a new SUCCEEDED YARN MAPREDUCE application
+    named `scholarchain-<name>`, with `mapreduceFramework` `yarn`, exactly the new
+    `yarnApplicationIds`, `yarnVerificationMarker` and `verifiedSubStages` in the record (an
+    earlier application of the same name is excluded), and the marker
+    `reports/pipeline/hadoop-runs/<runId>.json` uploaded with SSE-KMS before the record;
+  - the listing after the job repeated when FINISHED is reported late or one listing fails, at
+    most 12 times (the copy's poll interval is 0, so no case sleeps);
+  - exit 4 with a `FAILED` record (carrying `runId`, `runDirectory` and a `failure` code), a
+    message that advises a new `--attempt`, and no marker, for each of these: no new application
+    (LocalJobRunner), fewer applications than `RAN` lines, applications under another
+    sub-stage's name, a new application that did not succeed, only a pre-existing application, an
+    unrecognised, repeated or missing stage line, every listing after the job failing, a malformed
+    run directory, and the driver failing;
+  - reruns of one run ID: a rerun after an unverified run (every sub-stage skipped, no marker)
+    fails closed; a rerun after a verified run succeeds as `no-job-submitted` and records the
+    marker's application IDs; a partial skip (covered skips plus a `RAN` on YARN) succeeds and
+    extends the marker; an uncovered skipped sub-stage, and markers for another run ID, attempt,
+    run directory or code version, a `RAN` entry without an application ID, another outcome or
+    unreadable JSON, all fail closed and leave the marker unchanged; a marker that cannot be
+    published exits 5 with no handover;
+  - job counters: empty, zero or another stage's `INPUT_RECORDS` counters for a `RAN` sub-stage
+    in `pipeline-report.json`, an unreadable report, a status that differs from stdout, and a
+    report of another run all fail closed;
+  - exit 3, with the driver never started, when the listing before the job fails or `python3` is
+    missing; `--execution hadoop-runs` refused (exit 2); no `yarn` call from the entity-resolution
+    stage;
+  - the marker uploaded in exactly one place, after the last fail-closed call; and in
+    `infra/terraform/iam.tf`, exactly one marker read statement for the EMR instance role and no
+    other read of the reports bucket (a text check with three reported mutations);
+  - mutations, each of which makes the test fail: the `-D` removed, the comparison disabled, the
+    before/after exclusion removed, a single listing, the marker check (with the marker-build
+    guard) disabled, the RAN-needs-an-ID rule removed, the marker's run-ID binding removed, and
+    the counter rule removed; with only the marker check disabled, the build guard still fails
+    closed.
+- `test-emr-stage-classpath.sh` (Phase 14 repairs 22 to 24): the EMR-provided S3 classpath of the
+  step script against a modelled emr-spark-8.1.0 node (`lib/emr-node.sh`): the client and
+  container classpaths, the preflight failures (exit 3, `s3-classpath`), the entity-resolution
+  `hadoop fs` calls, the Spark launch arguments (repair 25 adds `--master yarn`), the classpath
+  line over 131072 bytes, and mutations that each make the test fail.
+- `test-emr-stage-jvm.sh` (Phase 14 repair 25): the Java runtime, the failure codes, the
+  entity-resolution publication and the Spark launch of the step script. `lib/emr-node.sh` models
+  stub JVMs for Java 8, 17 and 21 that refuse a main class newer than their class file version
+  exactly like the JVM of p14-sample-06, job jars with real class file headers, `spark-env.sh`, and
+  a stub `spark-submit` that models `bin/spark-class`. `java` on `PATH` is the Java 8 stub. The
+  test covers:
+  - `ResolveCli` running on the Hadoop JVM from `hadoop envvars`, never on the `java` on `PATH`,
+    and the step-environment fallback;
+  - exit 3 `java-runtime` before the job for Java 8 configured, no `JAVA_HOME`, a missing home, a
+    JVM that cannot report its version, and a `scholarchain/` class newer than the main class;
+    `jar-invalid` for an unreadable header or a missing main class;
+  - every entity-resolution and Spark failure code, `exitStatus`, and the sanitized
+    `failureExcerpt` (no quoted value, e-mail address or token value in the record);
+  - the entity-resolution run published at `curated/entity-resolution/run=<id>/` with its
+    `run-manifest.json`;
+  - `spark-submit --master yarn` with `JAVA_HOME` = the Hadoop JVM, the `spark-env.sh` variants
+    (Java 17, none, absent, Java 21 accepted; Java 8 refused before submit), and the container
+    `JAVA_HOME` keys;
+  - the records parsed by the `run-bounded-pipeline.sh` manifest expressions, and no bare `java`
+    command in the step script;
+  - ten mutations, each observed to make the test fail. One of them runs `ResolveCli` on the bare
+    `java` again, which reproduces p14-sample-06.
+- `test-terraform-tags.sh` (Phase 14 repairs 05 and 06): every resource `tags` in
+  `infra/terraform/*.tf` is audited by `infra/terraform/tags.tf`, also checked on a synthetic
+  uncovered resource and a removed audit entry; `infra/terraform/tests/tags.tftest.hcl` (a plan
+  with a mocked AWS provider, no credentials) passes with `course.tfvars` and with the
+  all-toggles file, including runs that break each key rule (character, length, `aws:` prefix)
+  and each count limit (10 tags on an S3 object, 50 otherwise) through the test-only input
+  `tag_guard_probes`; and a parenthesis put back into the raw bucket's Purpose value (the
+  deploy 1 defect) fails the tag guard. Terraform runs in a private copy of an allowlist of
+  `infra/` files with a private `TF_DATA_DIR`; the copy refuses, and the test asserts the
+  absence of, any `*.tfstate*`, `*.tfplan` or `backends/*.s3.hcl` file. A synthetic cache whose
+  provider does not match the lock hash is shown not to be used.
+- `test-terraform-state-machine-kms.sh` (Phase 14 repairs 12, 13 and 14): every
+  `resource "aws_sfn_state_machine"` in `infra/terraform/*.tf`, whatever its encryption type, is
+  covered by the seven assertions of `infra/terraform/tests/state_machine_kms.tftest.hcl` marked
+  `kms[<name>] <kind>:` (name, binding, count, shape, grant, viaservice, logdelivery), each referring to that
+  state machine, its role, and the policy document its role policy takes (read from
+  `infra/terraform/*.tf`); a mere mention of the address is not coverage. The scan is checked on
+  synthetic uncovered state machines (literal and non-literal encryption type, one named only in
+  a name assertion), a removed grant assertion, and a role policy pointed at another document.
+  That test (a mocked-provider plan, no credentials) passes with `course.tfvars` and with the
+  all-toggles file. It asserts that, for Step Functions' own use of the data key, each state
+  machine's role grants `kms:Decrypt` and `kms:GenerateDataKey` only with
+  `kms:EncryptionContext:aws:states:stateMachineArn` = that state machine's ARN, never with a
+  `kms:ViaService` condition naming Step Functions (the p14-sample-01
+  `KmsAccessDeniedException`), and that every other grant of those actions on the key carries
+  that condition or a `kms:ViaService` condition naming another service (the pipeline role's
+  `DecryptStageRecords`, through S3) or is exactly the log-delivery statement (repair 14:
+  `kms:GenerateDataKey` only, StringLike `kms:EncryptionContext:SourceArn` = this account's and
+  Region's CloudWatch Logs ARNs, the documented execution-role statement for an encrypted state
+  machine with CloudWatch Logs; the logdelivery assertion requires exactly one), and that the key
+  policy's only `delivery.logs.amazonaws.com` statement is `kms:Decrypt` with that same
+  encryption-context condition. Seven mutations (the old ViaService condition, the other
+  state machine's ARN, a renamed state machine, a second unconditioned data-key statement, an
+  unconditioned `kms:*` on `*`, a log-delivery statement for any SourceArn, and the key policy's
+  delivery.logs statement scoped by `aws:SourceAccount` instead) each fail it on the named
+  assertion; the unconditioned data-key statement fails on the grant assertion alone, and the
+  key policy mutation on the key policy assertion alone. Same private-copy rules as above.
+- `test-terraform-emr-release.sh` (Phase 14 repair 14): every EMR applications assignment in
+  `infra/terraform/*.tf` (the standing cluster and the RunJobFlow parameters) takes its names
+  from `var.emr_applications` (checked on a synthetic literal list), and the pipeline state
+  machine's definition is `jsonencode(local.pipeline_definition)`;
+  `infra/terraform/tests/emr_release.tftest.hcl` (mocked-provider plan) passes with
+  `course.tfvars` and with the all-toggles file: the requested applications are all selectable
+  on the release label as recorded from `emr DescribeReleaseLabel` (no Hadoop on
+  emr-spark-8.1.0, the p14-sample-02 `ValidationException`), and the cluster tags, the VPC, the
+  app subnets and the EMR security groups carry `for-use-with-amazon-emr-managed-policies =
+  true` (AmazonEMRServicePolicy_v2 launch and VPC endpoint permissions). Since Phase 14 repair 15
+  it also checks that the RunJobFlow `Configurations` and the standing cluster carry exactly one
+  `mapred-site` classification with `mapreduce.framework.name = yarn`, and that no `yarn-site`
+  classification appears.
+  `infra/terraform/tests/emr_release_guard.tftest.hcl` passes with `course.tfvars`, refusing
+  `[Hadoop, Spark]`, an unrecorded release label and a list without Spark. Four mutations each
+  fail it: the `[Hadoop, Spark]` default put back, the VPC tag removed, `mapreduce.framework.name =
+  local`, and the standing cluster without `mapred-site` (run with the all-toggles file). Same
+  private-copy rules as above.
+- `test-terraform-emr-network.sh` (Phase 14 repairs 19 to 21; pipeline run p14-sample-04,
+  whose cluster EMR terminated after 31 min in bootstrap with "The security group ... for the
+  master instance ... does not have any egress rule"). Static (N1, a text scan of
+  `infra/terraform/*.tf`, best-effort): the three EMR-managed security groups keep
+  `ignore_changes = [ingress, egress]`; no `aws_security_group` or `aws_default_security_group`
+  block declares an inline `ingress` or `egress` block, attribute or `dynamic` block, and no
+  `aws_security_group_rule` exists; every `aws_vpc_security_group_ingress_rule` and
+  `aws_vpc_security_group_egress_rule` resource (any name Terraform accepts, hyphens and
+  uppercase included) is listed in the rule-coverage block of the test file; since repair 21 the
+  scan also fails closed on what it does not parse (any `*.tf.json` file, any `module` block, any
+  `resource` or `data` header not in the `terraform fmt` form) and refuses any literal `sg-` ID in
+  a `.tf` or environment file and any `aws_security_group(s)` data source or reference;
+  `aws_vpc_security_group_egress_rule.emr` takes its rules from
+  `local.emr_egress_rules`; and the pipeline state machine and the standing cluster carry the
+  "EMR network guard" precondition. Rules (N2): `infra/terraform/tests/emr_network.tftest.hcl`
+  (mocked-provider plan) passes with `course.tfvars`, with the all-toggles file, and with the
+  all-toggles file plus `enable_nat = false` (a private variable file in the copy): primary and
+  core each have all-traffic egress to both EMR instance groups, TCP 443 to the service-access
+  group (EMR's service VPC endpoint), TCP 80 to 443 at least to the S3 prefix list, TCP 443 to
+  the interface endpoints' group, and TCP 443 to 0.0.0.0/0 exactly when the NAT gateway exists;
+  the rules that name an EMR group are exactly the expected set; and its runs without the NAT
+  gateway refuse a plan with no interface endpoints or without the `kms` endpoint and accept one
+  with the default endpoints. With `enable_nat = false` and `enable_interface_endpoints = false`
+  the test must fail on `aws_api_path` of both groups. Mutations (N3) each fail it: no EMR egress
+  at all, the core S3 rule removed, the service-access rules moved to 9443 (precondition); inline
+  rule blocks (static); all TCP to the DynamoDB prefix list, a new TCP 0-65535 rule from the
+  primary group to Neptune (static when not listed in the coverage block, `exact` when listed),
+  and Neptune 8182 ingress from the EMR core group put back (`exact`). Repair 21 mutations: rule
+  resources named `emr-to-neptune` and `EmrFromNeptune` (UNCOVERED), a header with bare labels
+  (NONCANONICAL), `dynamic` ingress and egress blocks (INLINE), a `rules.tf.json` file (TFJSON), a
+  `module` block (MODULE), and a rule on the literal ID `sg-0bc31bc2d137b5071` or on a
+  `data "aws_security_group"` ID (LITERAL and DATASOURCE statically; listed in the coverage
+  block, `exact` fails, because since repair 21 `exact` leaves out only rules whose group and
+  referenced group are both known non-EMR mock IDs). Residuals, covered by code review only: the
+  scan reads text, not HCL; it does not look for rules created by other means (a provisioner,
+  another resource type that writes rules); and `exact` compares only the rule instances of the
+  mocked plan with the tested variable files. Same private-copy rules as above.
 - `test-script-docs.sh`: the documentation claims that the code must keep true (the plugin
   cache path of `check.sh` and its Git-ignore entry, the readiness limitation, the
-  `failure_trigger` key in the three documents that describe the record).
+  `failure_trigger` key in the three documents that describe the record), the API hostname
+  ownership boundary (no Terraform file creates a hosted zone or a domain registration, the zone
+  is a data source, the HTTPS listener takes only the validated certificate, `cleanup.sh` keeps
+  its dry-run grammar), the read-only check (every Route 53, Route 53 Domains and ACM call of
+  `cleanup.sh` and the libraries it sources, raw `aws` or `sc_aws`, quoted or not, with
+  continuation lines joined, is a `list-`, `get-` or `describe-` operation; scanner in
+  `scripts/tests/lib/aws-calls.sh`), the scanner's refusals (each synthetic fixture under
+  `scripts/tests/fixtures/aws-write-calls/` holds one write call; scanned together with the real
+  `cleanup.sh` and its libraries it is refused, and a read call in
+  `scripts/tests/fixtures/aws-read-calls/` is accepted; no test copies `cleanup.sh`), the wiring of
+  gate 5 and T6 to the tested library functions, the pipeline's `RecordRunManifest` stage and
+  timing figures, and the override guard below.
 
-They never execute a gated script.
+They never execute a gated script. The fixtures are `.txt` files, never executable, and are only
+read by the scanner.
+
+`SC_T_API_HOSTNAME_LIB` and `SC_T_AWS_CALLS_LIB` are test-only overrides: each may name another
+copy of the library under test, so a deliberately broken copy in a scratch directory can show that
+the tests fail (mutation checks); the stub isolation still applies. An override is never
+repository evidence:
+- a test that uses one prints `!!! OVERRIDE ACTIVE` when it starts and in its summary line;
+- `scripts/tests/run-script-tests.sh` refuses to run (exit 2) while either is set, even empty;
+- `scripts/check.sh` unsets both, with a warning, before gate G9;
+- `test-script-docs.sh` checks that `check.sh`'s list equals the harness's list
+  (`SC_T_OVERRIDE_VARS` in `scripts/tests/lib/harness.sh`), that the unset runs before G9, and
+  the runner's refusal.

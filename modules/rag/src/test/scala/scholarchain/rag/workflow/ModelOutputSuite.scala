@@ -51,7 +51,11 @@ class ModelOutputSuite extends munit.FunSuite {
 
     val alice = "How many distinct coauthors does Alice Marlowe have?"
 
-    /** The honest output with a rank on its first lone METRIC_VALUE, or two counts in one claim. */
+    /**
+     * The honest output with a path on its first lone METRIC_VALUE, or two counts in one claim. (A
+     * rank on a METRIC_VALUE is the compact form of its RANK_POSITION in
+     * answer-synthesis-output-v2, see OutputSizeSuite.)
+     */
     def corrupted(how: String): ModelRequest => Either[ModelFailure, ModelReply] = r =>
       new EchoModel().complete(r).map { reply =>
         val o = ujson.read(reply.text).obj
@@ -62,7 +66,8 @@ class ModelOutputSuite extends munit.FunSuite {
         assert(i >= 0, "precondition: a claim with one METRIC_VALUE")
         val mv = claims(i)("assertions")(0).obj
         how match {
-          case "rank" => mv("rank") = 7
+          case "path" =>
+            mv("path") = ujson.Arr("orcid:0000-0002-1825-0097", "orcid:0000-0001-5109-3700")
           case _ =>
             val second = ujson.read(ujson.write(mv)).obj
             second("metric") = "PUBLICATION_COUNT"
@@ -71,7 +76,7 @@ class ModelOutputSuite extends munit.FunSuite {
         reply.copy(text = ujson.write(o))
       }
     Vector(
-      "rank" -> "METRIC_VALUE does not use rank (it must be null)",
+      "path" -> "METRIC_VALUE does not use path (it must be null)",
       "two counts" -> "a claim may state at most one count"
     ).foreach { case (how, why) =>
       // Once malformed, then valid: the retry carries the violation and the answer is used.
@@ -136,8 +141,10 @@ class ModelOutputSuite extends munit.FunSuite {
       "WorkflowConfig re-checks the core range"
     )
 
-    // Each attempt takes 6 s of monotonic time; the 15 s deadline passes after the third, so the
-    // configured four attempts (maxWorkflowRetries = 3) are never all made.
+    // Each attempt takes 6 s of monotonic time. After the second (12 s), 3 s are left before the
+    // 15 s deadline, less than an attempt takes, so no third attempt is started (it would end after
+    // the deadline, where its output is discarded): the configured four attempts
+    // (maxWorkflowRetries = 3) are never all made.
     val three = WorkflowHarness.config("maxWorkflowRetries" -> "3")
     assertEquals(three.deadlineMs, 15000L)
     val clock = new ManualWorkflowClock(0)
@@ -146,10 +153,12 @@ class ModelOutputSuite extends munit.FunSuite {
       _ => { clock.advance(6000); Right(ModelReply("{}", None, None, Some("end_turn"))) }
     )
     val r = run(WorkflowHarness.build(slow, three, clock = clock))
-    assertEquals(slow.requests.size, 3)
+    assertEquals(slow.requests.size, 2)
     assert(r.answer.abstained && r.answer.summary.contains("DEADLINE_EXCEEDED"), r.answer.summary)
-    assertEquals(r.audit.modelAttempts.size, 3)
-    assertEquals(r.audit.modelAttempts.map(_.latencyMs), Vector.fill(3)(6000L))
+    assertEquals(r.audit.modelAttempts.size, 2)
+    assertEquals(r.audit.modelAttempts.map(_.latencyMs), Vector.fill(2)(6000L))
+    assert(r.answer.summary.contains("3000 ms left"), r.answer.summary)
+    assert(r.abstention.exists(_.retriesStoppedByDeadline), r.abstention.toString)
   }
 
   test("ragRuntime bounds come from configuration and are re-checked") {
@@ -167,7 +176,7 @@ class ModelOutputSuite extends munit.FunSuite {
     assert(NameIndexDirectory.of(WorkflowWorld.nameIndex, cfg2).isLeft, "index of another policy")
   }
 
-  test("a reasoning field, code fences, truncation and budget overruns are rejected") {
+  test("a reasoning field, prose around a fence, truncation and budget overruns are rejected") {
     val echo = new EchoModel()
     val r0 = run(WorkflowHarness.build(echo))
     val valid = ujson.read(echo.complete(echo.requests.head).toOption.get.text).obj
@@ -175,10 +184,11 @@ class ModelOutputSuite extends munit.FunSuite {
       val o = ujson.read(ujson.write(valid)).obj; o("reasoning") = "step 1: think hard";
       ujson.write(o)
     }
-    val fenced = "```json\n" + ujson.write(valid) + "\n```"
+    // One bare json fence is allowed by reply-format-v1 (ReplyShapeSuite); prose around it is not.
+    val fenced = "Here is the JSON:\n```json\n" + ujson.write(valid) + "\n```"
     val cases = Vector[(String, ModelRequest => Either[ModelFailure, ModelReply])](
       "SCHEMA: $: unexpected field reasoning" -> text(withReasoning),
-      "NOT_A_JSON_OBJECT" -> text(fenced),
+      "NOT_A_JSON_OBJECT (REPLY_FENCED_WITH_PROSE)" -> text(fenced),
       "OUTPUT_TRUNCATED" ->
         (_ => Right(ModelReply(ujson.write(valid), None, Some(10), Some("max_tokens")))),
       "OUTPUT_BUDGET_EXCEEDED" ->
@@ -336,7 +346,7 @@ class ModelOutputSuite extends munit.FunSuite {
     val noSummary = bad(o => { o.value.remove("summary"); () })
     assert(noSummary.exists(_.contains("missing summary")), noSummary.toString)
     assert(bad(_("abstain") = "yes").exists(_.contains("wrong type")))
-    assert(bad(_("schemaVersion") = "v2").exists(_.contains("constant")))
+    assert(bad(_("schemaVersion") = "v2").exists(_.contains("not an allowed value")))
     assert(bad(_("claims") =
       ujson.Arr(ujson.Obj(
         "claimId" -> "bad id",
@@ -367,7 +377,11 @@ class ModelOutputSuite extends munit.FunSuite {
     }
     val out = Prompts.AnswerSynthesisOutputSchema
     assertEquals(
-      out("properties")("schemaVersion")("const").str,
+      out("properties")("schemaVersion")("enum").arr.map(_.str).toVector,
+      Prompts.AcceptedOutputSchemaLabels
+    )
+    assertEquals(
+      Prompts.AcceptedOutputSchemaLabels.head,
       Prompts.AnswerSynthesisOutputSchemaVersion
     )
     val kinds = out("$defs")("assertion")("properties")("kind")("enum").arr.map(_.str).toSet

@@ -4,7 +4,7 @@ import java.util.regex.Pattern
 
 import scholarchain.core.ids.{IdOrdering, ResearcherId, WorkId}
 import scholarchain.core.model.{
-  CollaborationMetric, EvidenceBundle, ModelAttempt, StageIssue, TimeWindow
+  CollaborationMetric, EvidenceBundle, ModelAttempt, QueryOperation, StageIssue, TimeWindow
 }
 import scholarchain.rag.context.{
   PromptFragments, SemanticContext, SemanticContextBlock, TokenEstimate
@@ -44,14 +44,30 @@ final case class SynthesisRun(
     attempts: Vector[ModelAttempt],
     promptVersions: Vector[String],
     inputTokenEstimate: Int,
-    semanticIncluded: Boolean
+    semanticIncluded: Boolean,
+    replyShapes: Vector[(Int, String)] = Vector.empty,
+    aliasRewrites: Vector[(Int, Int)] = Vector.empty,
+    rejections: Vector[(Int, Vector[String])] = Vector.empty
 )
 
+/**
+ * A failed synthesis (fail closed): `code` is SYNTHESIS_FAILED or CONTEXT_BUDGET_EXCEEDED,
+ * `message` the reason text; `abstention` is the machine-readable reason ([[AbstentionReason]]
+ * code, model attempts, last stop reason and output tokens, the output cap, the last reply's shape
+ * class when its shape was rejected, and its schema and decoder violation codes); `replyShapes` are
+ * the [[ReplyShape]] codes of every checked reply by attempt number (codes only); `aliasRewrites`
+ * and `rejections` are as in [[Structured]] (counts, codes and JSON paths only).
+ */
 final case class SynthesisFailure(
     code: String,
     message: String,
     attempts: Vector[ModelAttempt],
-    promptVersions: Vector[String]
+    promptVersions: Vector[String],
+    abstention: Abstention =
+      Abstention.withoutModel(AbstentionReason.OutputInvalid, AnswerSynthesisAgent.Stage),
+    replyShapes: Vector[(Int, String)] = Vector.empty,
+    aliasRewrites: Vector[(Int, Int)] = Vector.empty,
+    rejections: Vector[(Int, Vector[String])] = Vector.empty
 )
 
 object AssertionKinds {
@@ -94,13 +110,16 @@ object AssertionKinds {
 }
 
 /**
- * AnswerSynthesisAgent (`answer-synthesis-v2`). Builds the prompt from versioned parts only: the
- * system prompt `prompts/answer-synthesis/answer-synthesis-v2.txt`, and a user message of escaped
- * data blocks (question, plan summary, graph-evidence-v2 block, the semantic-context-v1 block with
- * its preamble, and the known gaps). The prompt must fit `maxInputTokens` (`token-estimate-v1`);
- * otherwise the semantic block is dropped, and if it still does not fit no model is called. The
- * reply must satisfy `answer-synthesis-output-v1` and [[AnswerSynthesisAgent.decode]], within the
- * bounded retry policy of [[StructuredCaller]]; otherwise the synthesis fails closed.
+ * AnswerSynthesisAgent (`answer-synthesis-v6`). Builds the prompt from versioned parts only: the
+ * system prompt `prompts/answer-synthesis/answer-synthesis-v6.txt` with its reply contract
+ * (`reply-format-v1` and the `output-alias-v1` researcherId alias,
+ * [[AnswerSynthesisAgent.modelRequest]]), and a user message of escaped data blocks (question, plan
+ * summary with its `answerShape` and `claimBudget` (`output-size-v1`), graph-evidence-v2 block, the
+ * semantic-context-v1 block with its preamble, and the known gaps). The prompt must fit
+ * `maxInputTokens` (`token-estimate-v1`); otherwise the semantic block is dropped, and if it still
+ * does not fit no model is called. The reply must satisfy `answer-synthesis-output-v2` and
+ * [[AnswerSynthesisAgent.decode]], within the bounded retry policy of [[StructuredCaller]];
+ * otherwise the synthesis fails closed with an [[Abstention]] reason.
  */
 final class AnswerSynthesisAgent(caller: StructuredCaller, cfg: WorkflowConfig) {
   import AnswerSynthesisAgent.*
@@ -122,6 +141,9 @@ final class AnswerSynthesisAgent(caller: StructuredCaller, cfg: WorkflowConfig) 
         plan.window.map(w => ujson.Obj("startYear" -> w.startYear, "endYear" -> w.endYear))
           .getOrElse(ujson.Null),
       "rankingSize" -> pq.rankingSize,
+      "answerShape" -> answerShape(pq, resolved),
+      "claimBudget" ->
+        claimBudget(pq, resolved, cfg.settings.maxClaims, cfg.settings.maxOutputTokens),
       "resolvedResearchers" -> ujson.Arr.from(resolved.map(id =>
         ujson.Obj(
           "researcherId" -> id,
@@ -146,6 +168,10 @@ final class AnswerSynthesisAgent(caller: StructuredCaller, cfg: WorkflowConfig) 
     )).:+("<known_gaps>" + esc(ujson.write(gaps)) + "</known_gaps>").mkString("\n")
   }
 
+  /**
+   * One bounded synthesis. `deadlinePassed` and `remainingMs` (the time left before the workflow
+   * deadline, when known) stop retries as [[StructuredCaller.call]] describes.
+   */
   def synthesize(
       question: String,
       pq: PlannedQuery,
@@ -153,7 +179,8 @@ final class AnswerSynthesisAgent(caller: StructuredCaller, cfg: WorkflowConfig) 
       resolved: Vector[String],
       built: BuiltEvidence,
       issues: Vector[StageIssue],
-      deadlinePassed: () => Boolean
+      deadlinePassed: () => Boolean,
+      remainingMs: () => Option[Long] = () => None
   ): Either[SynthesisFailure, SynthesisRun] = {
     val system = Prompts.AnswerSynthesis.text
     def estimate(u: String): Int = TokenEstimate.of(system) + TokenEstimate.of(u)
@@ -171,27 +198,57 @@ final class AnswerSynthesisAgent(caller: StructuredCaller, cfg: WorkflowConfig) 
         "CONTEXT_BUDGET_EXCEEDED",
         s"the prompt needs ${estimate(user)} tokens; the budget is ${cfg.settings.maxInputTokens}",
         Vector.empty,
-        versions
+        versions,
+        Abstention.withoutModel(AbstentionReason.ContextBudgetExceeded, Stage)
       ))
     else {
-      val request = ModelRequest(
-        cfg.synthesisModelId,
-        Prompts.AnswerSynthesis.id,
-        system,
-        user,
-        cfg.settings.maxOutputTokens,
-        cfg.settings.temperature
-      )
+      val request =
+        modelRequest(
+          cfg.synthesisModelId,
+          user,
+          cfg.settings.maxOutputTokens,
+          cfg.settings.temperature
+        )
       caller.call(
         request,
         Prompts.AnswerSynthesisOutputSchema,
         cfg.maxModelAttempts,
         v => decode(v, cfg.settings.maxClaims),
-        deadlinePassed
+        deadlinePassed,
+        remainingMs
       ) match {
-        case Left(f) => Left(SynthesisFailure("SYNTHESIS_FAILED", f.reason, f.attempts, versions))
+        case Left(f) =>
+          Left(SynthesisFailure(
+            "SYNTHESIS_FAILED",
+            f.reason,
+            f.attempts,
+            versions,
+            Abstention(
+              f.code,
+              Stage,
+              f.attempts.size,
+              f.stopReason,
+              f.outputTokens,
+              Some(cfg.settings.maxOutputTokens),
+              f.retriesStoppedByDeadline,
+              f.replyShape,
+              f.violationCodes
+            ),
+            f.replyShapes,
+            f.aliasRewrites,
+            f.rejections
+          ))
         case Right(s) =>
-          Right(SynthesisRun(s.value, s.attempts, versions, estimate(user), semanticIncluded))
+          Right(SynthesisRun(
+            s.value,
+            s.attempts,
+            versions,
+            estimate(user),
+            semanticIncluded,
+            s.replyShapes,
+            s.aliasRewrites,
+            s.rejections
+          ))
       }
     }
   }
@@ -199,33 +256,152 @@ final class AnswerSynthesisAgent(caller: StructuredCaller, cfg: WorkflowConfig) 
 
 object AnswerSynthesisAgent {
 
-  private def opt[A](v: ujson.Value)(f: ujson.Value => A): Option[A] =
-    if (v.isNull) None else Some(f(v))
+  /** The workflow stage name of answer synthesis (stage timings, issues and abstentions). */
+  val Stage = "answer-synthesis"
+
+  /**
+   * The synthesis model request for a user message: the current system prompt and its version
+   * ([[Prompts.AnswerSynthesis]]) with its reply contract ([[Prompts.ReplyFormatVersion]]: the `{`
+   * assistant prefill, one json fence allowed; and the `researcherId` alias of [[OutputAliases]]),
+   * the configured model and output bounds.
+   */
+  def modelRequest(
+      modelId: String,
+      user: String,
+      maxOutputTokens: Int,
+      temperature: Double
+  ): ModelRequest =
+    ModelRequest(
+      modelId,
+      Prompts.AnswerSynthesis.id,
+      Prompts.AnswerSynthesis.text,
+      user,
+      maxOutputTokens,
+      temperature,
+      prefillObjectBrace = Prompts.AnswerSynthesisPrefillsObjectBrace,
+      acceptFencedJson = Prompts.AnswerSynthesisAcceptsFencedJson,
+      acceptResearcherIdAlias = Prompts.AnswerSynthesisAcceptsResearcherIdAlias
+    )
+
+  /** The output-size policy of answer-synthesis-v3 and v4 (claim budget and answer shape). */
+  val OutputSizeVersion = "output-size-v1"
+
+  /**
+   * Output tokens reserved for everything but the claims (schemaVersion, abstain, a one-sentence
+   * summary, at most 3 missingEvidence items, punctuation), in compact answer-synthesis-output-v2.
+   */
+  val OutputEnvelopeTokens = 200
+
+  /**
+   * An upper estimate of the output tokens of one compact claim: a claim ID, a sentence of at most
+   * 30 words, one or two `ev-<hex64>` evidence IDs and one or two assertions of which each repeats
+   * a researcher ID that can be `sc-researcher:<hex64>` (hexadecimal text costs about one token per
+   * two characters).
+   */
+  val ClaimTokenBound = 200
+
+  /** `answerShape` in the plan block: RANKING (one claim per ranked researcher) or GENERAL. */
+  val RankingShape = "RANKING"
+  val GeneralShape = "GENERAL"
+
+  /**
+   * RANKING when the plan ranks one measure and asks nothing else of the graph: the operations
+   * contain RESEARCHER_RANKING, every other operation is TEMPORAL_COMPARISON, and no researcher was
+   * resolved (a named researcher brings value and relation claims of its own). GENERAL otherwise.
+   */
+  def answerShape(pq: PlannedQuery, resolved: Vector[String]): String = {
+    val ops = pq.plan.operations.toSet
+    val rankingOnly = ops.contains(QueryOperation.ResearcherRanking) &&
+      ops.subsetOf(Set[QueryOperation](
+        QueryOperation.ResearcherRanking,
+        QueryOperation.TemporalComparison
+      ))
+    if (rankingOnly && resolved.isEmpty) RankingShape else GeneralShape
+  }
+
+  /**
+   * The number of claims the model is asked for (`claimBudget` in the plan block, at least 1): the
+   * smallest of `maxClaims`, what the output cap holds (`(maxOutputTokens - OutputEnvelopeTokens) /
+   * ClaimTokenBound`), and, for a RANKING answer, what the plan needs (one claim per rank of
+   * `rankingSize` in each ranked window). It bounds the request, not the check: decoding still
+   * rejects more than `maxClaims` claims, and a reply cut off at `maxOutputTokens` still fails
+   * closed.
+   */
+  def claimBudget(
+      pq: PlannedQuery,
+      resolved: Vector[String],
+      maxClaims: Int,
+      maxOutputTokens: Int
+  ): Int = {
+    val byOutput = (maxOutputTokens - OutputEnvelopeTokens) / ClaimTokenBound
+    val byPlan =
+      if (answerShape(pq, resolved) != RankingShape) maxClaims.toLong
+      else {
+        val windows =
+          if (pq.plan.operations.contains(QueryOperation.TemporalComparison))
+            math.max(1, pq.comparisonWindows.size)
+          else 1
+        pq.rankingSize.toLong * windows
+      }
+    math.max(1L, math.min(math.min(maxClaims.toLong, byOutput.toLong), byPlan.toLong)).toInt
+  }
+
+  /** An absent field and an explicit null both mean "not stated" (answer-synthesis-output-v2). */
+  private def opt[A](a: ujson.Value, field: String)(f: ujson.Value => A): Option[A] =
+    a.obj.get(field).filterNot(_.isNull).map(f)
+
+  /**
+   * The wire assertion as the typed assertions it states. A METRIC_VALUE that carries `rank`
+   * (answer-synthesis-output-v2 compact form) states two facts and becomes the METRIC_VALUE without
+   * rank plus the RANK_POSITION of the same researcher, metric and window, so [[requirements]],
+   * [[claimShape]] and the verifier see exactly the assertions the v1 form had. Every other
+   * assertion is one typed assertion as written (a stray rank stays and is rejected by
+   * [[requirements]]).
+   */
+  def expand(a: SynthAssertion): Vector[SynthAssertion] =
+    if (a.kind == AssertionKinds.MetricValue && a.rank.isDefined)
+      Vector(
+        a.copy(rank = None),
+        SynthAssertion(
+          AssertionKinds.RankPosition,
+          a.researcherIds,
+          a.metric,
+          a.window,
+          None,
+          a.rank,
+          None,
+          None,
+          None
+        )
+      )
+    else Vector(a)
 
   /**
    * Typed decoding of a schema-valid output plus the checks the schema cannot express: distinct
    * claim IDs, at most `maxClaims` claims, non-blank texts, a non-abstaining answer with a claim,
    * windows with start <= end, the fields each assertion kind requires and the fields it must leave
-   * null ([[requirements]]), and the claim shape ([[claimShape]]). An output that breaks any of
-   * them is rejected, so it is retried within the bounded policy and then fails closed.
+   * null ([[requirements]]), and the claim shape ([[claimShape]]). Absent assertion fields are null
+   * and a METRIC_VALUE rank is expanded first ([[expand]]). An output that breaks any of them is
+   * rejected, so it is retried within the bounded policy and then fails closed.
    */
   def decode(v: ujson.Value, maxClaims: Int): Either[Vector[String], SynthesisOutput] = {
     val errs = Vector.newBuilder[String]
     val claims = v("claims").arr.toVector.zipWithIndex.map { case (c, i) =>
-      val as = c("assertions").arr.toVector.zipWithIndex.map { case (a, j) =>
-        val sa = SynthAssertion(
+      val as = c("assertions").arr.toVector.zipWithIndex.flatMap { case (a, j) =>
+        val wire = SynthAssertion(
           a("kind").str,
-          a("researcherIds").arr.toVector.map(_.str),
-          opt(a("metric"))(m => CollaborationMetric.fromWire(m.str).get),
-          opt(a("window"))(w => TimeWindow(w("startYear").num.toInt, w("endYear").num.toInt)),
-          opt(a("value"))(_.num),
-          opt(a("rank"))(_.num.toInt),
-          opt(a("path"))(_.arr.toVector.map(_.str)),
-          opt(a("workId"))(_.str),
-          opt(a("title"))(_.str)
+          opt(a, "researcherIds")(_.arr.toVector.map(_.str)).getOrElse(Vector.empty),
+          opt(a, "metric")(m => CollaborationMetric.fromWire(m.str).get),
+          opt(a, "window")(w => TimeWindow(w("startYear").num.toInt, w("endYear").num.toInt)),
+          opt(a, "value")(_.num),
+          opt(a, "rank")(_.num.toInt),
+          opt(a, "path")(_.arr.toVector.map(_.str)),
+          opt(a, "workId")(_.str),
+          opt(a, "title")(_.str)
         )
-        requirements(sa).foreach(e => errs += s"claims[$i].assertions[$j]: $e")
-        sa
+        val typed = expand(wire)
+        typed.flatMap(requirements).foreach(e => errs += s"claims[$i].assertions[$j]: $e")
+        typed
       }
       claimShape(as).foreach(e => errs += s"claims[$i]: $e")
       val text = c("text").str
@@ -249,9 +425,11 @@ object AnswerSynthesisAgent {
   }
 
   /**
-   * The fields of each assertion kind (answer-synthesis-output-v1): R = required, O = optional, and
-   * every other field must be null (researcherIds empty). A field a kind's check does not read can
-   * therefore never carry a number, window or researcher into the claim.
+   * The fields of each assertion kind (as decoded from answer-synthesis-output-v2, after
+   * [[expand]], so a wire METRIC_VALUE rank is already a RANK_POSITION here): R = required, O =
+   * optional, and every other field must be null or absent (researcherIds empty or absent). A field
+   * a kind's check does not read can therefore never carry a number, window or researcher into the
+   * claim.
    * {{{
    * kind                         researcherIds  metric  window  value  rank  path  workId  title
    * METRIC_VALUE                 1              R       R       R      -     -     -       -
@@ -298,11 +476,11 @@ object AnswerSynthesisAgent {
     shape.foreach { sh =>
       sh.ids match {
         case 0 => need(a.researcherIds.isEmpty, "takes no researcherIds (they must be empty)")
-        case 1 => need(a.researcherIds.size == 1, "needs one researcherId")
+        case 1 => need(a.researcherIds.size == 1, "needs researcherIds with one ID")
         case _ =>
           need(
             a.researcherIds.size == 2 && a.researcherIds.distinct.size == 2,
-            "needs two researcherIds"
+            "needs researcherIds with two distinct IDs"
           )
       }
       def field(name: String, mode: Char, present: Boolean): Unit = mode match {
@@ -1529,20 +1707,126 @@ object ClaimVerifier {
 
 /**
  * Versioned runtime prompts and schemas of the workflow (runtime copies of `prompts/` files). The
- * current versions are used; superseded versions (`...V1`) are kept, registered and checked against
- * their files, but never sent or shown.
+ * current versions are used; superseded versions (`...V1`, `...V2`) are kept, registered and
+ * checked against their files, but never sent or shown.
+ *   - answer-synthesis-v6 (was v5, Phase 14 repair 37): the v5 rules, with the RANKING claim text
+ *     naming its researcher by the record's researcherId (metric records carry no names, so the v5
+ *     example's full name could never be filled from a RANKING bundle and VERIFIED), the
+ *     lower-bound wording of an incomplete record ("at least", and the pair-expansion omission),
+ *     and the example rewritten to that form ([[RankingClaimExampleV6]],
+ *     [[RankingClaimIncompleteTextV6]]); a copied placeholder claim is now dropped
+ *     ([[CopiedExample]]);
+ *   - answer-synthesis-v5 (was v4, Phase 14 repair 35): the v4 rules, with researcherIds named as
+ *     an array for every kind ("researcherIds with one ID" where v4 said "one researcherId"), the
+ *     fields of a RANKING claim spelled out, a field-name paragraph (the exact output field names,
+ *     and how the evidence's own names map to them: a record's `researcherId` goes into
+ *     `researcherIds`, `evidenceId` into `evidenceIds`, measure fields into metric plus value) and
+ *     one literal RANKING claim example with placeholder IDs ([[RankingClaimExampleV5]]). Its
+ *     requests also accept the `researcherId` alias ([[AnswerSynthesisAcceptsResearcherIdAlias]]);
+ *   - answer-synthesis-v4 (was v3, Phase 14 repair 34, `reply-format-v1`): the v3 rules, plus a
+ *     closing reply-format paragraph (the reply is the bare object: first character `{`, last
+ *     character `}`, no code fence, no text before or after it, no second object). Its requests
+ *     carry the `{` assistant prefill and allow exactly one json fence
+ *     ([[AnswerSynthesisPrefillsObjectBrace]], [[AnswerSynthesisAcceptsFencedJson]]);
+ *   - answer-synthesis-v3 (was v2, Phase 14 repair 29, `output-size-v1`): the v2 rules, plus a
+ *     bounded output: compact one-line JSON, at most `query_plan.claimBudget` claims, one claim per
+ *     ranked researcher for a ranking, short claim texts that never echo evidence content, a
+ *     one-sentence summary and at most 3 missingEvidence items; assertions leave out unused fields
+ *     and a METRIC_VALUE may carry its rank (answer-synthesis-output-v2);
  *   - answer-synthesis-v2 (was v1): tells the model which measures are lower bounds or inexact
  *     (`metric-completeness-v1`) and how to state them;
  *   - metric-glossary-v2 (was v1): says that coauthor-graph measures leave out works above the
  *     pair-expansion limit;
- *   - graph-evidence-v2 (was v1): metric-record-v2, graph-path-v2 and community-view-v2 facts.
- * The output format (answer-synthesis-output-v1) is unchanged: completeness is decided by the
- * verifier from the evidence, never by the model.
+ *   - graph-evidence-v2 (was v1): metric-record-v2, graph-path-v2 and community-view-v2 facts;
+ *   - answer-synthesis-output-v2 (was v1): the compact wire form above, with tighter text bounds.
+ *     Decoding turns it into exactly the assertions v1 had, so completeness and every claim check
+ *     are still decided by the verifier from the evidence, never by the model.
  */
 object Prompts {
   import scholarchain.rag.context.PromptFragment
 
   val AnswerSynthesis: PromptFragment = PromptFragment(
+    "answer-synthesis-v6",
+    "prompts/answer-synthesis/answer-synthesis-v6.txt",
+    PromptTexts.AnswerSynthesisV6
+  )
+
+  /**
+   * The reply contract of answer-synthesis-v4, v5 and v6 ([[ReplyFormatVersion]]), sent with every
+   * synthesis request: the assistant turn is prefilled with the object's opening brace, so the
+   * model's text continues the object (the caller puts the brace back before parsing,
+   * [[ReplyShape.reassemble]]), and exactly one json (or bare) code fence around exactly one object
+   * is unwrapped ([[ReplyShape.FencedJson]]). Every other text before or after the object is still
+   * rejected.
+   */
+  val AnswerSynthesisPrefillsObjectBrace: Boolean = true
+  val AnswerSynthesisAcceptsFencedJson: Boolean = true
+  val ReplyFormatVersion = "reply-format-v1"
+
+  /**
+   * Whether synthesis requests accept the `researcherId` alias (`output-alias-v1`,
+   * [[OutputAliases]]): an assertion with a single valid researcher ID under `researcherId` and no
+   * `researcherIds` is rewritten to `researcherIds` with that one ID before schema validation, and
+   * each rewrite is audited (ALIAS_RESEARCHER_ID). Every other form still fails the schema.
+   */
+  val AnswerSynthesisAcceptsResearcherIdAlias: Boolean = true
+
+  /**
+   * The literal RANKING claim example of answer-synthesis-v5 (shape only; superseded). It is
+   * schema-valid answer-synthesis-output-v2, but its evidence ID (`ev-` and 64 zeros) is in no
+   * bundle, its researcher ID `sc-researcher:EXAMPLE` fails the researcher ID grammar, and its name
+   * is no researcher's, so a copied example is never VERIFIED (FieldNameSuite checks it). Its text
+   * names the researcher by a full name, which a RANKING bundle never holds (metric records carry
+   * no names), so the template it shows cannot be VERIFIED either; answer-synthesis-v6 replaced it.
+   */
+  val RankingClaimExampleV5: String =
+    """{"claimId":"claim-1","text":"Example Researcher ranks 1 with 42 distinct coauthors in """ +
+      """2001-2002.","evidenceIds":["ev-""" + ("0" * 64) + """"],"assertions":[{"kind":""" +
+      """"METRIC_VALUE","researcherIds":["sc-researcher:EXAMPLE"],"metric":""" +
+      """"DISTINCT_COAUTHOR_COUNT","window":{"startYear":2001,"endYear":2002},"value":42,""" +
+      """"rank":1}]}"""
+
+  /**
+   * The literal RANKING claim example of answer-synthesis-v6 (shape only). As in v5, its evidence
+   * ID, researcher ID, window and numbers are placeholders, but its text names the researcher by
+   * the researcher ID: filled from a real metric record (ID, rank, value, window, evidence ID) it
+   * is VERIFIED under claim-text-v1 (FieldNameSuite fills it from every record of a top-5 bundle).
+   * A claim that copies a placeholder is dropped before verification ([[CopiedExample]]).
+   */
+  val RankingClaimExampleV6: String =
+    """{"claimId":"claim-1","text":"sc-researcher:EXAMPLE ranks 1 with 42 distinct coauthors """ +
+      """in 2001-2002.","evidenceIds":["ev-""" + ("0" * 64) + """"],"assertions":[{"kind":""" +
+      """"METRIC_VALUE","researcherIds":["sc-researcher:EXAMPLE"],"metric":""" +
+      """"DISTINCT_COAUTHOR_COUNT","window":{"startYear":2001,"endYear":2002},"value":42,""" +
+      """"rank":1}]}"""
+
+  /**
+   * The claim text answer-synthesis-v6 shows for the same example when the record's degree measures
+   * are incomplete: the lower bound stated with "at least" and the omission named. Filled from an
+   * incomplete record it is PARTIALLY_SUPPORTED (a lower bound is never VERIFIED as exact).
+   */
+  val RankingClaimIncompleteTextV6: String =
+    "sc-researcher:EXAMPLE ranks 1 with at least 42 distinct coauthors in 2001-2002; works above " +
+      "the pair-expansion limit are left out."
+
+  val AnswerSynthesisV5: PromptFragment = PromptFragment(
+    "answer-synthesis-v5",
+    "prompts/answer-synthesis/answer-synthesis-v5.txt",
+    PromptTexts.AnswerSynthesisV5
+  )
+
+  val AnswerSynthesisV4: PromptFragment = PromptFragment(
+    "answer-synthesis-v4",
+    "prompts/answer-synthesis/answer-synthesis-v4.txt",
+    PromptTexts.AnswerSynthesisV4
+  )
+
+  val AnswerSynthesisV3: PromptFragment = PromptFragment(
+    "answer-synthesis-v3",
+    "prompts/answer-synthesis/answer-synthesis-v3.txt",
+    PromptTexts.AnswerSynthesisV3
+  )
+  val AnswerSynthesisV2: PromptFragment = PromptFragment(
     "answer-synthesis-v2",
     "prompts/answer-synthesis/answer-synthesis-v2.txt",
     PromptTexts.AnswerSynthesisV2
@@ -1569,23 +1853,85 @@ object Prompts {
   )
 
   val AnswerSynthesisOutputSchemaPath =
+    "prompts/answer-synthesis/answer-synthesis-output-v2.schema.json"
+  val AnswerSynthesisOutputSchemaV1Path =
     "prompts/answer-synthesis/answer-synthesis-output-v1.schema.json"
   val GraphEvidenceSchemaPath = "prompts/answer-synthesis/graph-evidence-v2.schema.json"
   val GraphEvidenceSchemaV1Path = "prompts/answer-synthesis/graph-evidence-v1.schema.json"
-  val AnswerSynthesisOutputSchemaVersion = "answer-synthesis-output-v1"
+  val AnswerSynthesisOutputSchemaVersion = "answer-synthesis-output-v2"
+
+  /**
+   * The output labels answer-synthesis-output-v2 accepts: its own and, for the transition, the v1
+   * label of fixtures written before v2. Both decode identically; the prompt asks for the v2 label.
+   */
+  val AcceptedOutputSchemaLabels: Vector[String] =
+    Vector(AnswerSynthesisOutputSchemaVersion, "answer-synthesis-output-v1")
 
   lazy val AnswerSynthesisOutputSchema: ujson.Value =
-    ujson.read(PromptTexts.AnswerSynthesisOutputSchemaV1)
+    ujson.read(PromptTexts.AnswerSynthesisOutputSchemaV2)
   lazy val GraphEvidenceSchema: ujson.Value = ujson.read(PromptTexts.GraphEvidenceSchemaV2)
 
   /** Text artifacts (each byte-identical to its file without the final newline). */
   val Texts: Vector[PromptFragment] =
-    Vector(AnswerSynthesis, MetricGlossary, Abstention, AnswerSynthesisV1, MetricGlossaryV1)
+    Vector(
+      AnswerSynthesis,
+      MetricGlossary,
+      Abstention,
+      AnswerSynthesisV5,
+      AnswerSynthesisV4,
+      AnswerSynthesisV3,
+      AnswerSynthesisV2,
+      AnswerSynthesisV1,
+      MetricGlossaryV1
+    )
 
   /** Schema artifacts: (path, runtime text). */
   val Schemas: Vector[(String, String)] = Vector(
-    AnswerSynthesisOutputSchemaPath -> PromptTexts.AnswerSynthesisOutputSchemaV1,
+    AnswerSynthesisOutputSchemaPath -> PromptTexts.AnswerSynthesisOutputSchemaV2,
+    AnswerSynthesisOutputSchemaV1Path -> PromptTexts.AnswerSynthesisOutputSchemaV1,
     GraphEvidenceSchemaPath -> PromptTexts.GraphEvidenceSchemaV2,
     GraphEvidenceSchemaV1Path -> PromptTexts.GraphEvidenceSchemaV1
   )
+}
+
+/**
+ * The copied-example guard (`example-guard-v1`). The synthesis prompts (answer-synthesis-v5 and v6)
+ * show one literal RANKING claim with placeholders. A claim that copies the example is dropped
+ * before verification, so it is never shown to users, not even as a labelled UNSUPPORTED statement:
+ * a claim that cites the placeholder evidence ID (`ev-` and 64 zeros), names the placeholder
+ * researcher ID `sc-researcher:EXAMPLE` in an assertion or in its text, or has exactly the text of
+ * a registered example. The workflow records the count in one code-only audit issue ([[Issue]]);
+ * the claim text is never recorded. When every claim was a copy, nothing is verified and the answer
+ * abstains (NO_VERIFIED_CLAIM).
+ */
+object CopiedExample {
+  val Version = "example-guard-v1"
+
+  /** The audit issue code of a reply with copied example claims. */
+  val Issue = "EXAMPLE_COPIED"
+
+  val PlaceholderEvidenceId: String = "ev-" + ("0" * 64)
+  val PlaceholderResearcherId = "sc-researcher:EXAMPLE"
+
+  /** The exact claim texts of every registered example, trimmed. */
+  val PlaceholderTexts: Set[String] =
+    (Vector(Prompts.RankingClaimExampleV5, Prompts.RankingClaimExampleV6).map(e =>
+      ujson.read(e)("text").str
+    ) :+ Prompts.RankingClaimIncompleteTextV6).map(_.trim).toSet
+
+  /** True when `c` copies the example (see the object description). */
+  def isCopy(c: SynthClaim): Boolean =
+    c.evidenceIds.contains(PlaceholderEvidenceId) ||
+      c.assertions.exists(a =>
+        a.researcherIds.contains(PlaceholderResearcherId) ||
+          a.path.exists(_.contains(PlaceholderResearcherId))
+      ) ||
+      PlaceholderTexts.contains(c.text.trim) ||
+      c.text.contains(PlaceholderResearcherId)
+
+  /** The output without its copied example claims, and how many were dropped. */
+  def drop(output: SynthesisOutput): (SynthesisOutput, Int) = {
+    val (copies, kept) = output.claims.partition(isCopy)
+    (output.copy(claims = kept), copies.size)
+  }
 }

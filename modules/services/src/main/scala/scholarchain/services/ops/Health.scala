@@ -67,19 +67,29 @@ object ReadinessResponse {
  *     previous result, is waited for);
  *   - draining bypasses the cache: once [[startDraining]] is called, `/readyz` answers DRAINING at
  *     once, with the last known check results, without probing.
- * `nanoTime` is the monotonic clock of the cache (injectable for tests).
+ *
+ * Warm-up gate (`warmUpGated`, set by `Composition` for every deployed service): until
+ * [[warmUpFinished]] is called, `/readyz` answers NOT_READY with the single check
+ * [[Health.WarmUpCheck]] DOWN, without probing, so readiness can never report READY before the
+ * startup warm-up (`WarmUp`) has run. Once warm-up has finished, successfully or not, the gate is
+ * open for good and readiness is decided by the probes alone, exactly as without a gate: a
+ * dependency that is really down keeps its probe DOWN (NOT_READY), while one that was only slow to
+ * answer its first call is READY at the next probe round. Liveness is never gated. `nanoTime` is
+ * the monotonic clock of the cache (injectable for tests).
  */
 final class Health(
     val service: String,
     checks: Vector[ReadinessCheck],
     probeTimeoutMs: Long,
     cacheMs: Long,
-    nanoTime: () => Long = () => System.nanoTime()
+    nanoTime: () => Long = () => System.nanoTime(),
+    warmUpGated: Boolean = false
 ) {
   require(checks.map(_.name).distinct.size == checks.size, "readiness check names are distinct")
   require(probeTimeoutMs >= 1L, "probeTimeoutMs >= 1")
   require(cacheMs >= 0L, "cacheMs >= 0")
   private val draining = new AtomicBoolean(false)
+  private val warmedUp = new AtomicBoolean(!warmUpGated)
   private val refresh = new ReentrantLock()
   @volatile private var cached: Option[(Long, Vector[CheckStatus])] = None
   private val counter = new AtomicInteger(0)
@@ -105,6 +115,8 @@ final class Health(
 
   def readiness: ReadinessResponse =
     if (draining.get()) response("DRAINING", cached.map(_._2).getOrElse(Vector.empty))
+    else if (!warmedUp.get())
+      response("NOT_READY", Vector(CheckStatus(Health.WarmUpCheck, "DOWN")))
     else {
       val results = current()
       val status =
@@ -168,8 +180,20 @@ final class Health(
     results
   }
 
+  /** Opens the warm-up gate for good (called once startup warm-up has ended, in any way). */
+  def warmUpFinished(): Unit = warmedUp.set(true)
+
+  /** True once the warm-up gate is open (always true for an ungated instance). */
+  def isWarmedUp: Boolean = warmedUp.get()
+
   /** Stops admitting new traffic: readiness fails from now on (graceful shutdown). */
   def startDraining(): Unit = draining.set(true)
 
   def close(): Unit = { probes.shutdownNow(); () }
+}
+
+object Health {
+
+  /** The check `/readyz` shows DOWN while the startup warm-up has not finished. */
+  val WarmUpCheck = "warm-up"
 }

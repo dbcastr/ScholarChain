@@ -12,7 +12,7 @@ import scholarchain.storage.common.{RejectCode, RejectedRecord, StorageError}
 import scholarchain.storage.embedding.TextUnit
 import scholarchain.storage.rows.{ExportProblem, SparkLoadExport}
 import scholarchain.storage.s3.{
-  ObjectMetadata, ObjectStore, PutOutcome, S3Layout, S3Location, S3Zone
+  DataListing, ObjectMetadata, ObjectStore, PutOutcome, S3Layout, S3Location, S3Zone
 }
 import upickle.default.{macroRW, read => readJson, write => writeJson, ReadWriter}
 import upickle.implicits.allowUnknownKeys
@@ -144,7 +144,9 @@ final case class EmbeddedUnitWrite(prefix: S3Location, filesCreated: Int, filesA
  * A reader refuses the whole directory (before any unit reaches a store) when the manifest is
  * missing, malformed or names another run, when a declared file is missing, unlisted, or differs
  * from the manifest in length, hash or record count, or when the declared totals exceed the
- * caller's bounds. The problem codes are those of the Spark load export ([[ExportProblem]]).
+ * caller's bounds. The problem codes are those of the Spark load export ([[ExportProblem]]). S3
+ * directory markers (zero-byte keys ending in `/`) in the directory are not data and are ignored;
+ * they count toward the 1000-object listing bound ([[scholarchain.storage.s3.DataListing]]).
  */
 object EmbeddedUnitFile {
   val Stage = "embedded-units"
@@ -362,13 +364,16 @@ object EmbeddedUnitFile {
     if (early.nonEmpty) Left(early)
     else {
       val problems = Vector.newBuilder[ExportProblem]
-      objects.list(dir.bucket, base, MaxListing) match {
+      DataListing.list(objects, dir.bucket, base, MaxListing) match {
         case Left(e) => problems += p(ExportProblem.ReadFailed, s"listing: $e")
-        case Right(listed) =>
-          if (listed.size >= MaxListing)
+        case Right(listing) =>
+          if (listing.truncated)
             problems += p(ExportProblem.ListingTruncated, s"$MaxListing or more objects")
           val declared = m.files.map(_.path).toSet + ManifestFile
-          listed.map(_.key.stripPrefix(base)).filterNot(declared.contains).foreach(k =>
+          // Directory markers (zero-byte `.../` keys) are not data and are not files to declare.
+          listing.objects.map(
+            _.location.key.stripPrefix(base)
+          ).filterNot(declared.contains).foreach(k =>
             problems += p(ExportProblem.UnlistedFile, k)
           )
       }

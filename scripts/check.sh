@@ -23,7 +23,19 @@
 #   G7  shell syntax                bash -n on scripts/**/*.sh, the test stubs, infra/emr/**/*.sh
 #   G8  shellcheck                  shellcheck -x -P SCRIPTDIR -S style on the same files
 #   G9  script self-tests           scripts/tests/run-script-tests.sh (stub aws and curl; never
-#                                   executes a gated operational script)
+#                                   executes a gated operational script; the test-only override
+#                                   variables SC_T_*_LIB are unset first, with a warning; the
+#                                   warning goes to stderr only, before check.log exists, so it
+#                                   is not recorded in check.log or summary.json). No AWS call.
+#                                   Not fully offline: test-terraform-tags.sh,
+#                                   test-terraform-state-machine-kms.sh,
+#                                   test-terraform-emr-release.sh and
+#                                   test-terraform-emr-network.sh need the pinned
+#                                   Terraform provider and download it from the registry, into a
+#                                   private temporary cache, when neither TF_PLUGIN_CACHE_DIR nor
+#                                   an infra/terraform/.terraform/plugin-cache that already holds
+#                                   it (hash-checked against the lock file) provides it; G9
+#                                   never writes that repository cache
 #   G10 terraform fmt               terraform fmt -recursive -check infra/terraform
 #   G11 terraform validate          terraform init -backend=false and validate of infra/terraform
 #                                   and infra/terraform/bootstrap/state-backend, each in a private,
@@ -33,7 +45,10 @@
 #                                   TF_PLUGIN_CACHE_DIR, defaults to
 #                                   infra/terraform/.terraform/plugin-cache/ and is created there
 #                                   (Git-ignored by the .terraform/ entry of .gitignore; set
-#                                   TF_PLUGIN_CACHE_DIR to use another directory)
+#                                   TF_PLUGIN_CACHE_DIR to use another directory). G9 runs
+#                                   first and only reads that cache (see G9), so on a clean
+#                                   checkout the provider is downloaded once by G9 (private
+#                                   cache) and once by G11
 #
 # Prerequisites (install before a clean checkout): bash 4.4+, git, jq, coreutils (timeout,
 # sha256sum), a JDK 17+ and sbt (versions from project/build.properties and project/Versions.scala),
@@ -75,6 +90,16 @@ unset AWS_PROFILE AWS_DEFAULT_PROFILE AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AW
   AWS_CONTAINER_CREDENTIALS_FULL_URI AWS_WEB_IDENTITY_TOKEN_FILE AWS_ROLE_ARN \
   SCHOLARCHAIN_STORAGE_IT SCHOLARCHAIN_RAG_IT SCHOLARCHAIN_SMOKE_API_KEY SCHOLARCHAIN_EXPERIMENT_API_KEY
 export AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_EC2_METADATA_DISABLED=true
+# G9 tests the repository files: the test-only override variables (SC_T_OVERRIDE_VARS in
+# scripts/tests/lib/harness.sh; test-script-docs.sh checks that this list equals that one) are
+# removed, with a warning, so a scratch copy left over from a mutation session is never what
+# passes (review-report-03 finding 1).
+for v in SC_T_API_HOSTNAME_LIB SC_T_AWS_CALLS_LIB; do
+  if [[ -n "${!v+x}" ]]; then
+    sc_warn "test-only override ${v} is set; unset for this run so G9 tests the repository files"
+    unset "$v"
+  fi
+done
 
 git_sha="$(sc_git_sha)"
 dirty=false
@@ -187,7 +212,7 @@ gate G5 "sbt check (format, build policy, compile, tests, contract tests, markTe
 gate G6 "dataset validation (offline)" datasets/scripts/validate-datasets.sh
 gate G7 "shell syntax (bash -n) of scripts/, stubs and infra/emr/" shell_syntax
 gate G8 "shellcheck -x -P SCRIPTDIR -S style" shell_lint
-gate G9 "script self-tests (stub aws and curl)" scripts/tests/run-script-tests.sh
+gate G9 "script self-tests (stub aws and curl; registry access only for an uncached pinned provider)" scripts/tests/run-script-tests.sh
 gate G10 "terraform fmt -recursive -check" terraform fmt -recursive -check -no-color infra/terraform
 gate G11 "terraform init -backend=false and validate" tf_validate
 

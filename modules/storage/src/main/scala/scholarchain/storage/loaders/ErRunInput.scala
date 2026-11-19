@@ -7,7 +7,7 @@ import java.util.zip.GZIPInputStream
 import scholarchain.core.json.CoreJson
 import scholarchain.core.model.RunManifest
 import scholarchain.storage.rows.{ExportProblem, RowError, RowSource, SourceRow}
-import scholarchain.storage.s3.{ObjectStore, S3Location}
+import scholarchain.storage.s3.{DataListing, ObjectStore, S3Location}
 
 /**
  * The name-index inputs of one entity-resolution run directory, read from S3: the run's manifest
@@ -36,9 +36,13 @@ final case class ErRunInput(
  * or does not validate as a `core` RunManifest (the `core` validator recomputes the run ID from the
  * content), names another run, or was produced under another ER policy than `expectedPolicy`
  * (configuration `entityResolution.policyVersion`); when a directory is empty, holds anything but
- * part files, or lists 1000 or more objects; or when the part files together exceed `maxBytes`.
- * Row-level checks (provenance, run, policy) stay with the name-index builder, which rejects rows
- * and never defaults.
+ * part files, or lists 1000 or more objects; or when the part files together exceed `maxBytes`. S3
+ * directory markers (zero-byte keys ending in `/`, which S3A and `hadoop fs` create) are not data
+ * and are ignored ([[scholarchain.storage.s3.DataListing]]): a directory holding only a marker is
+ * still empty, and a non-zero-byte key ending in `/` is still an unexpected file. Markers count
+ * toward the 1000-object listing bound, so a full listing page is refused (fail closed). Row-level
+ * checks (provenance, run, policy) stay with the name-index builder, which rejects rows and never
+ * defaults.
  */
 object ErRunReader {
   val RunManifestFile = "run-manifest.json"
@@ -105,12 +109,14 @@ object ErRunReader {
         var total = 0L
         def dataset(dir: String): Vector[(String, Array[Byte])] = {
           val prefix = base + dir + "/"
-          objects.list(runDir.bucket, prefix, MaxListing) match {
+          DataListing.list(objects, runDir.bucket, prefix, MaxListing) match {
             case Left(e) => problems += p(ExportProblem.ReadFailed, s"$dir: $e"); Vector.empty
-            case Right(listed) =>
-              if (listed.size >= MaxListing)
-                problems += p(ExportProblem.ListingTruncated, s"$dir: $MaxListing or more files")
-              val names = listed.map(_.key.stripPrefix(prefix))
+            case Right(listing) =>
+              if (listing.truncated)
+                problems += p(ExportProblem.ListingTruncated, s"$dir: $MaxListing or more objects")
+              // Directory markers (zero-byte `.../` keys from S3A) are not data: dropped here,
+              // they are never a part file, never satisfy the dataset, never count toward bytes.
+              val names = listing.objects.map(_.location.key.stripPrefix(prefix))
               names.filterNot(n => PartFile.pattern.matcher(n).matches()).foreach(n =>
                 problems += p(ExportProblem.UnlistedFile, s"$dir/$n")
               )

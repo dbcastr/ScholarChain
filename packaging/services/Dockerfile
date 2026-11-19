@@ -5,7 +5,7 @@
 # Requires BuildKit (the default `docker build` builder since Docker Engine 23): the deployment
 # configuration comes from the named build context `deploy-config`, which `sbt dockerLocal` maps to
 # infra/config (project/DeployConfig.scala, buildContextArgs).
-FROM eclipse-temurin:17.0.20.1_1-jre-noble@sha256:07fa0356cf354c5252947575f42ed42aa6fd921f36438b7bc77ad81c31c537dd
+FROM eclipse-temurin:17.0.21_9-jre-noble@sha256:042c05a77eb915684fc8c92cfbbef4fd6f8c24ca7d934d1a7db3543453aaa077
 
 ARG GIT_SHA=unknown
 LABEL org.opencontainers.image.title="scholarchain-services" \

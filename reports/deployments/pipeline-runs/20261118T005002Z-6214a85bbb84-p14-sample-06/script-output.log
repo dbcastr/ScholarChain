@@ -1,0 +1,64 @@
+==> [run-bounded-pipeline] STEP gate: clean source tree
+==> [run-bounded-pipeline] STEP gate: approval record and commit binding
+    [run-bounded-pipeline] HEAD a9d9e9c48ad8249bce53c85e7f0dc3c070d2d59f = approved commit 6214a85bbb8446d3b31a7c40256e61e8ea58ded8 plus only the approval record docs/agent-runs/phase-14/pipeline-approval-p14-sample-06.md
+    [run-bounded-pipeline] run p14-sample-06 approved by Daniel until 2026-11-20T18:00:00Z; cost bound USD 10
+==> [run-bounded-pipeline] STEP gate: committed deployment outputs bound to the record
+==> [run-bounded-pipeline] STEP gate: run_id p14-sample-06 not used by an earlier run manifest
+==> [run-bounded-pipeline] STEP gate: deployed configuration equals the committed infra/config/scholarchain-config-course.yaml
+==> [run-bounded-pipeline] STEP gate: P 6214a85bbb8446d3b31a7c40256e61e8ea58ded8 differs from the deployed commit C 310bf6624737c42fc2a0fb201c38d8588ab91aee only in reports/** and docs/agent-runs/**
+    [run-bounded-pipeline] C..P changes 10 path(s), all under reports/ or docs/agent-runs/
+==> [run-bounded-pipeline] STEP gate: egress for the transient EMR cluster and the loader tasks
+==> [run-bounded-pipeline] STEP gate: Neptune opt-in (neptune_load: false) agrees with the deployment
+==> [run-bounded-pipeline] STEP gate: account
+==> [run-bounded-pipeline] STEP gate: no execution named run-6214a85bbb84-p14-sample-06 exists
+==> [run-bounded-pipeline] STEP gate: job jar provenance (built at 6214a85bbb8446d3b31a7c40256e61e8ea58ded8, clean, newer than the commit and its build inputs)
+    hadoop: modules/hadoop/target/scala-3.3.8/scholarchain-hadoop-0.1.0.jar sha256=85e7b935d383f7fe5ba9a2eb8d44684ad3b68c7bca2a5f45bdcb0d17a1790f61 built at 6214a85bbb8446d3b31a7c40256e61e8ea58ded8
+    entityResolution: modules/entity-resolution/target/scala-3.3.8/scholarchain-entityResolution-0.1.0.jar sha256=03508a0aeccfe8d84b037314bf7ff7406cfdadae35d33ccb02aad204967ac211 built at 6214a85bbb8446d3b31a7c40256e61e8ea58ded8
+    sparkAnalytics: modules/spark/target/scala-2.13/scholarchain-sparkAnalytics-0.1.0.jar sha256=071d1801b555d1ae4e8026b3515b7710b825d12a6e3553a16b9dbd81ff553273 built at 6214a85bbb8446d3b31a7c40256e61e8ea58ded8
+85e7b935d383f7fe5ba9a2eb8d44684ad3b68c7bca2a5f45bdcb0d17a1790f61  hadoop.jar
+03508a0aeccfe8d84b037314bf7ff7406cfdadae35d33ccb02aad204967ac211  entity-resolution.jar
+071d1801b555d1ae4e8026b3515b7710b825d12a6e3553a16b9dbd81ff553273  spark-analytics.jar
+==> [run-bounded-pipeline] STEP upload release artifacts
+    [run-bounded-pipeline] uploaded s3://scholarchain-course-artifacts-577638354140/releases/6214a85bbb8446d3b31a7c40256e61e8ea58ded8/hadoop.jar
+    [run-bounded-pipeline] uploaded s3://scholarchain-course-artifacts-577638354140/releases/6214a85bbb8446d3b31a7c40256e61e8ea58ded8/entity-resolution.jar
+    [run-bounded-pipeline] uploaded s3://scholarchain-course-artifacts-577638354140/releases/6214a85bbb8446d3b31a7c40256e61e8ea58ded8/spark-analytics.jar
+    [run-bounded-pipeline] uploaded s3://scholarchain-course-artifacts-577638354140/releases/6214a85bbb8446d3b31a7c40256e61e8ea58ded8/SHA256SUMS
+==> [run-bounded-pipeline] STEP start the pipeline execution run-6214a85bbb84-p14-sample-06
+    [run-bounded-pipeline] execution arn:aws:states:us-east-1:577638354140:execution:scholarchain-course-pipeline:run-6214a85bbb84-p14-sample-06
+==> [run-bounded-pipeline] STEP wait for the execution (at most 660 minutes; the state machine has its own timeout)
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status FAILED
+    [run-bounded-pipeline] manifest reports/deployments/pipeline-runs/20261118T005002Z-6214a85bbb84-p14-sample-06/run-manifest.json (commit it before the next run)
+ERROR [run-bounded-pipeline] execution run-6214a85bbb84-p14-sample-06 ended FAILED; see the execution history and the EMR step logs in the logs bucket
+==> [run-bounded-pipeline] RESULT FAIL exit=70 execution run-6214a85bbb84-p14-sample-06 ended FAILED; see the execution history and the EMR step logs in the logs bucket
+
+[exited with code 70]
+
+[exited with code 70]

@@ -144,6 +144,7 @@ resource "aws_sqs_queue_policy" "tls_only" {
 #   -> CreateCluster -> HadoopStage -> EntityResolutionStage -> SparkStage  (transient EMR cluster)
 #   -> TerminateCluster                                                     (EMR billing ends here)
 #   -> ReadEntityResolutionRecord -> ReadSparkRecord -> CheckStageRecords   (run IDs and run dirs)
+#   -> RecordRunManifest                    (RunLedger MANIFEST item of the Spark graph run)
 #   -> MetricsLoad -> NameIndexLoad -> EmbedEnqueue
 #   -> EmbedWork (rerun while it exits 9, at most embed_work_max_iterations)
 #   [-> NeptuneLoadOptedIn -> NeptuneLoad, only when enable_neptune; NeptuneLoad runs only when
@@ -186,6 +187,15 @@ resource "aws_sqs_queue_policy" "tls_only" {
 # (toggle guard in locals.tf), so messages a session left in flight are visible again when the
 # next session starts.
 #
+# RecordRunManifest (Phase 14 work order 03; storage interface in docs/agent-runs/phase-14/
+# agent-report-02.md, ITEM 5): storage-loader `record-run-manifest` reads the Spark run's
+# run-manifest.json, requires its commit marker (load-exports/_manifest.json anchored by
+# graph-analytics-manifest.json) and its provenance, and writes the RunLedger MANIFEST item
+# put-if-absent (an identical replay is UNCHANGED, exit 0). query-api and query-worker bind only to
+# a graph run with that item, so it runs first among the Fargate stages: an uncommitted or
+# provenance-less run is refused (exit 4) before any loader writes, and a different item already
+# stored for the run is CONFLICT (exit 8, operator action). It has no --max-rejects flag.
+#
 # Execution input (built by scripts/run-bounded-pipeline.sh):
 #   { "codeVersion": "<40-hex Git SHA of the job jars>", "attempt": "1", "adjudicator": "none",
 #     "neptuneLoad": true|false }
@@ -225,6 +235,24 @@ locals {
     }
   )
 
+  # Used by the pipeline's RunJobFlow (CreateCluster Configurations) and the standing cluster
+  # (configurations_json).
+  #
+  # mapred-site (Phase 14 repair 15): mapreduce.framework.name = yarn, so the HadoopStage MapReduce
+  # jobs are submitted to YARN and cannot fall back to Hadoop's built-in default "local"
+  # (LocalJobRunner on the primary node) on emr-spark-8.1.0, where Hadoop is not a selected
+  # application. mapred-site is a classification of this release ("Change values in the MapReduce
+  # application's mapred-site.xml file",
+  # https://docs.aws.amazon.com/emr/latest/ReleaseGuide/emr-spark810-release.html, table
+  # "emr-spark-8.1.0 classifications", read 2026-11-17). infra/emr/steps/scholarchain-stage.sh
+  # also passes -D mapreduce.framework.name=yarn and fails the stage unless YARN lists the jobs.
+  # yarn-site is deliberately not set: no AWS page documents the default
+  # yarn.nodemanager.aux-services of a Spark-only emr-spark-8 cluster, and overriding that list
+  # could remove Spark's own shuffle service (README "EMR release and applications", risk).
+  # No classpath property and no *-env classification (Phase 14 repair 22): a classification
+  # replaces EMR's default classpath, which holds the S3A connector's AWS SDK v2 jars; the step
+  # script appends those jars per job instead (README "EMR S3 classpath",
+  # tests/emr_release.tftest.hcl).
   emr_configurations = [
     {
       Classification = "spark-defaults"
@@ -233,9 +261,40 @@ locals {
         "spark.dynamicAllocation.maxExecutors" = tostring(var.emr_max_capacity_instances * 2)
       }
     },
+    {
+      Classification = "mapred-site"
+      Properties = {
+        "mapreduce.framework.name" = "yarn"
+      }
+    },
   ]
 
-  emr_tags = [for k, v in local.required_tags : { Key = k, Value = v }]
+  # The cluster tags include for-use-with-amazon-emr-managed-policies = true (local.emr_tag,
+  # network.tf): the EMR service role's AmazonEMRServicePolicy_v2 allows ec2:RunInstances and
+  # ec2:CreateFleet for the cluster's instances and volumes only with that request tag
+  # (statement CreateEMRTaggedInstancesAndVolumes, policy version v6 read 2026-11-17), and EMR
+  # propagates the cluster tags to them. "You must pass the predefined user tag
+  # for-use-with-amazon-emr-managed-policies = true when you provision the cluster"
+  # (https://docs.aws.amazon.com/emr/latest/ManagementGuide/emr-managed-iam-policies.html).
+  emr_tags = [for k, v in merge(local.required_tags, local.emr_tag) : { Key = k, Value = v }]
+
+  # EMR release guard (Phase 14 repair 14). Pipeline run p14-sample-02 failed at CreateCluster:
+  # RunJobFlow refused Applications [Hadoop, Spark] with "ValidationException: Specified
+  # application: Hadoop is invalid." because emr-spark-8.1.0 is an application-specific release
+  # ("AWS runtime for Apache Spark") whose selectable applications do not include Hadoop.
+  # Selectable applications per release label, recorded from emr DescribeReleaseLabel in us-east-1
+  # on 2026-11-17 (the documentation's application table also lists Delta, Hudi and Iceberg, which
+  # DescribeReleaseLabel does not return, so they are not recorded here). A new release label needs a
+  # new dated entry from DescribeReleaseLabel in the same reviewed change.
+  emr_release_applications = {
+    "emr-spark-8.1.0" = ["AmazonCloudWatchAgent", "JupyterEnterpriseGateway", "Livy", "Spark"]
+  }
+  emr_release_recorded = contains(keys(local.emr_release_applications), var.emr_release_label)
+  # Requested applications that the configured release does not offer (empty when valid).
+  emr_application_violations = sort(tolist(setsubtract(
+    toset(var.emr_applications),
+    toset(try(local.emr_release_applications[var.emr_release_label], []))
+  )))
 
   stage_script = "/opt/scholarchain/bin/scholarchain-stage.sh"
 
@@ -245,11 +304,12 @@ locals {
   record_read_timeout       = 60
   # In-container wall-clock bound per stage (seconds), from the entry-point interface tables.
   task_bound = {
-    metrics    = var.loader_task_timeout_seconds
-    name_index = var.loader_task_timeout_seconds
-    neptune    = var.neptune_load_max_wait_seconds + 900
-    enqueue    = var.embed_enqueue_timeout_seconds
-    work       = var.embed_work_max_duration_seconds + var.embedding_queue_visibility_seconds + 60
+    record_manifest = var.record_manifest_task_timeout_seconds
+    metrics         = var.loader_task_timeout_seconds
+    name_index      = var.loader_task_timeout_seconds
+    neptune         = var.neptune_load_max_wait_seconds + 900
+    enqueue         = var.embed_enqueue_timeout_seconds
+    work            = var.embed_work_max_duration_seconds + var.embedding_queue_visibility_seconds + 60
   }
   # Longest an execution can take when every stage runs to its own bound: 1800 s each for cluster
   # creation and termination (neither has a state timeout; termination must keep trying), the
@@ -261,12 +321,13 @@ locals {
     for i in range(local.ecs_retry[0].MaxAttempts) :
     local.ecs_retry[0].IntervalSeconds * pow(local.ecs_retry[0].BackoffRate, i)
   ])
-  # ECS launches: metrics-load, name-index-load, embed-enqueue, neptune-load (only with
-  # enable_neptune), and every embed-work session.
-  ecs_launches_worst_case = 3 + (var.enable_neptune ? 1 : 0) + var.embed_work_max_iterations
+  # ECS launches: record-run-manifest, metrics-load, name-index-load, embed-enqueue, neptune-load
+  # (only with enable_neptune), and every embed-work session.
+  ecs_launches_worst_case = 4 + (var.enable_neptune ? 1 : 0) + var.embed_work_max_iterations
   pipeline_worst_case_seconds = (
     1800 + 3 * local.emr_stage_timeout_seconds + 1800 +
     2 * (3 * local.record_read_timeout + 30) +
+    (local.task_bound.record_manifest + local.ecs_start_margin_seconds) +
     (local.task_bound.metrics + local.ecs_start_margin_seconds) +
     (local.task_bound.name_index + local.ecs_start_margin_seconds) +
     (var.enable_neptune ? local.task_bound.neptune + local.ecs_start_margin_seconds : 0) +
@@ -305,6 +366,11 @@ locals {
   storage_loader = "'scholarchain.storage.cli.StorageLoaderMain'"
   rag_embedding  = "'scholarchain.rag.cli.RagEmbeddingMain'"
 
+  # No --max-rejects: record-run-manifest does not take it (an unknown flag is exit 2).
+  cmd_record_manifest = join(", ", [
+    "'${local.task_bound.record_manifest}'", local.java_prefix, local.storage_loader, "'record-run-manifest'",
+    "'--graph-run-id'", local.spark_run_id, "'--graph-run-dir'", local.spark_run_dir,
+  ])
   cmd_metrics = join(", ", [
     "'${local.task_bound.metrics}'", local.java_prefix, local.storage_loader, "'metrics-load'",
     "'--graph-run-id'", local.spark_run_id, "'--graph-run-dir'", local.spark_run_dir,
@@ -341,16 +407,19 @@ locals {
     "'--max-dead-letters'", "'${var.embed_work_max_dead_letters}'",
   ])
 
-  # Stage order (review-report-05 F1): MetricsLoad -> NameIndexLoad -> EmbedEnqueue -> EmbedWork
-  # loop [-> NeptuneLoadOptedIn -> NeptuneLoad] -> PipelineSucceeded. Each ECS state is followed
-  # by its exit-code check "<state>Exit" (below), which goes to `next` only on exit 0.
+  # Stage order (review-report-05 F1; Phase 14 work order 03): RecordRunManifest -> MetricsLoad ->
+  # NameIndexLoad -> EmbedEnqueue -> EmbedWork loop [-> NeptuneLoadOptedIn -> NeptuneLoad] ->
+  # PipelineSucceeded. Each ECS state is followed by its exit-code check "<state>Exit" (below),
+  # which goes to `next` only on exit 0. record-run-manifest's other codes (1 internal, 2 usage,
+  # 3 config, 4 manifest refused, 5 store failure, 8 conflict) all go to LoadStageFailed.
   after_embed_work = var.enable_neptune ? "NeptuneLoadOptedIn" : "PipelineSucceeded"
 
   run_task = {
-    MetricsLoad   = { task = "storage-loader", cmd = local.cmd_metrics, bound = local.task_bound.metrics, next = "NameIndexLoad" }
-    NameIndexLoad = { task = "storage-loader", cmd = local.cmd_name_index, bound = local.task_bound.name_index, next = "EmbedEnqueue" }
-    EmbedEnqueue  = { task = "embed-enqueue", cmd = local.cmd_enqueue, bound = local.task_bound.enqueue, next = "EmbedWorkInit" }
-    NeptuneLoad   = { task = "storage-loader", cmd = local.cmd_neptune, bound = local.task_bound.neptune, next = "PipelineSucceeded" }
+    RecordRunManifest = { task = "storage-loader", cmd = local.cmd_record_manifest, bound = local.task_bound.record_manifest, next = "MetricsLoad" }
+    MetricsLoad       = { task = "storage-loader", cmd = local.cmd_metrics, bound = local.task_bound.metrics, next = "NameIndexLoad" }
+    NameIndexLoad     = { task = "storage-loader", cmd = local.cmd_name_index, bound = local.task_bound.name_index, next = "EmbedEnqueue" }
+    EmbedEnqueue      = { task = "embed-enqueue", cmd = local.cmd_enqueue, bound = local.task_bound.enqueue, next = "EmbedWorkInit" }
+    NeptuneLoad       = { task = "storage-loader", cmd = local.cmd_neptune, bound = local.task_bound.neptune, next = "PipelineSucceeded" }
   }
   run_task_enabled = { for name, s in local.run_task : name => s if name != "NeptuneLoad" || var.enable_neptune }
 
@@ -467,10 +536,14 @@ locals {
     CreateCluster = {
       Type     = "Task"
       Resource = "arn:${local.partition}:states:::elasticmapreduce:createCluster.sync"
+      # Applications: Spark only on emr-spark-8.1.0 (var.emr_applications). The HadoopStage
+      # MapReduce job runs on the Hadoop 3.4.2 components (hadoop CLI, hadoop-mapred, YARN, HDFS)
+      # that the release installs; Hadoop is not a selectable application there (README "EMR
+      # release and applications"). The state machine's precondition checks the names.
       Parameters = {
         "Name.$"              = "States.Format('${local.prefix}-pipeline-{}', $$.Execution.Name)"
         ReleaseLabel          = var.emr_release_label
-        Applications          = [{ Name = "Hadoop" }, { Name = "Spark" }]
+        Applications          = [for a in var.emr_applications : { Name = a }]
         ServiceRole           = aws_iam_role.emr_service.arn
         JobFlowRole           = aws_iam_instance_profile.emr_ec2.name
         LogUri                = "s3://${aws_s3_bucket.data["logs"].bucket}/logs/emr/"
@@ -603,7 +676,7 @@ locals {
           { Variable = local.spark_run_id, StringMatches = "run-*" },
           { Variable = local.spark_run_dir, StringMatches = "s3://${aws_s3_bucket.data["graph"].bucket}/graph/spark-graph-analytics/run=*/" },
         ]
-        Next = "MetricsLoad"
+        Next = "RecordRunManifest"
       }]
       Default = "StageRecordsInvalid"
     }
@@ -683,7 +756,7 @@ locals {
     LoadStageFailed = {
       Type  = "Fail"
       Error = "ScholarChain.LoadStageFailed"
-      Cause = "A loader or embedding task failed (non-zero exit, timeout or start failure). The EMR cluster was already terminated. See the task's log group under /scholarchain/<env>/ecs/pipeline-* and the execution history; every loader is idempotent, so a new approved run resumes."
+      Cause = "A loader or embedding task failed (non-zero exit, timeout or start failure). The EMR cluster was already terminated. See the task's log group under /scholarchain/<env>/ecs/pipeline-* and the execution history; every loader is idempotent, so a new approved run resumes. record-run-manifest exit 4: the Spark run is uncommitted or lacks provenance (nothing written); exit 8: the run ledger already holds a different manifest for the run (operator action; never overwritten)."
     }
     EmbeddingIncomplete = {
       Type  = "Fail"
@@ -720,7 +793,7 @@ resource "aws_cloudwatch_log_group" "pipeline" {
 }
 
 resource "aws_sfn_state_machine" "pipeline" {
-  name       = "${local.prefix}-pipeline"
+  name       = local.state_machine_names["pipeline"]
   role_arn   = aws_iam_role.pipeline_states.arn
   type       = "STANDARD"
   definition = jsonencode(local.pipeline_definition)
@@ -743,6 +816,20 @@ resource "aws_sfn_state_machine" "pipeline" {
     kms_key_id                        = aws_kms_key.data.arn
     kms_data_key_reuse_period_seconds = 300
   }
+
+  # Phase 14 repair 14: refuse at plan time what RunJobFlow would refuse at run time.
+  lifecycle {
+    precondition {
+      condition     = local.emr_release_recorded && length(local.emr_application_violations) == 0
+      error_message = "EMR release guard: release label ${var.emr_release_label} is ${local.emr_release_recorded ? "recorded" : "NOT recorded in local.emr_release_applications (record its DescribeReleaseLabel applications first)"}; applications not selectable on it: ${jsonencode(local.emr_application_violations)}."
+    }
+    # Phase 14 repair 19 (network.tf local.emr_egress_required): run p14-sample-04's cluster was
+    # terminated after 31 min in bootstrap because its security groups had no egress.
+    precondition {
+      condition     = length(local.emr_egress_violations) == 0
+      error_message = "EMR network guard: the EMR instance security groups lack required egress (group:rule): ${jsonencode(local.emr_egress_violations)}. aws_api_path needs enable_nat, or enable_interface_endpoints with interface endpoints for ${jsonencode(local.emr_node_endpoint_services)} (missing: ${jsonencode(local.emr_node_endpoints_missing)})."
+    }
+  }
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -752,8 +839,9 @@ resource "aws_sfn_state_machine" "pipeline" {
 # fixed to this stack's cluster, Service and TaskDefinition come from the input
 # ({"service": "<name>", "taskDefinition": "<task definition ARN>"}), and no other field
 # (DesiredCount, NetworkConfiguration, CapacityProviderStrategy, ...) can be set, so the desired
-# count stays what Terraform declared. The role (iam.tf service_rollback_states) only accepts task
-# definitions of this stack's families. Idle cost: none (Standard workflow, per transition).
+# count stays what Terraform declared. The role (iam.tf service_rollback_states) accepts, for each
+# service, only task definitions of that service's own family (Phase 14 repair 33). Idle cost:
+# none (Standard workflow, per transition).
 # ---------------------------------------------------------------------------------------------
 resource "aws_cloudwatch_log_group" "service_rollback" {
   name              = "/aws/vendedlogs/states/${local.prefix}-service-rollback"
@@ -762,7 +850,7 @@ resource "aws_cloudwatch_log_group" "service_rollback" {
 }
 
 resource "aws_sfn_state_machine" "service_rollback" {
-  name     = "${local.prefix}-service-rollback"
+  name     = local.state_machine_names["service_rollback"]
   role_arn = aws_iam_role.service_rollback_states.arn
   type     = "STANDARD"
   definition = jsonencode({

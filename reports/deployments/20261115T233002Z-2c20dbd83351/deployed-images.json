@@ -1,0 +1,85 @@
+{
+  "schemaVersion": "deployed-images-v1",
+  "deploymentId": "20261115T233002Z-2c20dbd83351",
+  "imageTag": "2c20dbd8335191f45b2bab41834b529021f8aafa",
+  "repository": "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services",
+  "imageDigest": "sha256:34d7ea50a14256cadc697db9249998612160f5d3f567dfbbdd5eaa2321cfa001",
+  "imageReference": "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services@sha256:34d7ea50a14256cadc697db9249998612160f5d3f567dfbbdd5eaa2321cfa001",
+  "taskDefinitions": [
+    {
+      "name": "evidence-api",
+      "arn": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:1",
+      "family": "scholarchain-course-evidence-api",
+      "revision": 1,
+      "status": "ACTIVE",
+      "image": "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services:2c20dbd8335191f45b2bab41834b529021f8aafa"
+    },
+    {
+      "name": "explain-api",
+      "arn": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:1",
+      "family": "scholarchain-course-explain-api",
+      "revision": 1,
+      "status": "ACTIVE",
+      "image": "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services:2c20dbd8335191f45b2bab41834b529021f8aafa"
+    },
+    {
+      "name": "graph-api",
+      "arn": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:1",
+      "family": "scholarchain-course-graph-api",
+      "revision": 1,
+      "status": "ACTIVE",
+      "image": "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services:2c20dbd8335191f45b2bab41834b529021f8aafa"
+    },
+    {
+      "name": "jobs-api",
+      "arn": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:1",
+      "family": "scholarchain-course-jobs-api",
+      "revision": 1,
+      "status": "ACTIVE",
+      "image": "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services:2c20dbd8335191f45b2bab41834b529021f8aafa"
+    },
+    {
+      "name": "query-api",
+      "arn": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:1",
+      "family": "scholarchain-course-query-api",
+      "revision": 1,
+      "status": "ACTIVE",
+      "image": "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services:2c20dbd8335191f45b2bab41834b529021f8aafa"
+    },
+    {
+      "name": "query-worker",
+      "arn": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:1",
+      "family": "scholarchain-course-query-worker",
+      "revision": 1,
+      "status": "ACTIVE",
+      "image": "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services:2c20dbd8335191f45b2bab41834b529021f8aafa"
+    },
+    {
+      "name": "pipeline-embed-enqueue",
+      "arn": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:1",
+      "family": "scholarchain-course-pipeline-embed-enqueue",
+      "revision": 1,
+      "status": "ACTIVE",
+      "image": "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services:2c20dbd8335191f45b2bab41834b529021f8aafa"
+    },
+    {
+      "name": "pipeline-embed-work",
+      "arn": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:1",
+      "family": "scholarchain-course-pipeline-embed-work",
+      "revision": 1,
+      "status": "ACTIVE",
+      "image": "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services:2c20dbd8335191f45b2bab41834b529021f8aafa"
+    },
+    {
+      "name": "pipeline-storage-loader",
+      "arn": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:1",
+      "family": "scholarchain-course-pipeline-storage-loader",
+      "revision": 1,
+      "status": "ACTIVE",
+      "image": "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services:2c20dbd8335191f45b2bab41834b529021f8aafa"
+    }
+  ],
+  "services": [],
+  "errors": [],
+  "recordedAt": "2026-11-15T23:34:00Z"
+}

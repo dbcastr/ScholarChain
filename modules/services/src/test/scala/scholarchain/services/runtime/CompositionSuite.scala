@@ -11,6 +11,7 @@ import scholarchain.services.{GraphFixture, ServiceFixtures}
 import scholarchain.services.ServiceFixtures.{AllKey, CapturingLog, FakeEngine, json}
 import scholarchain.services.auth.ApiKeys
 import scholarchain.services.http.{ApiRequest, ServerLimits}
+import scholarchain.services.ops.WarmUpPolicy
 import scholarchain.services.worker.WorkerSettings
 import scholarchain.storage.{ServicesStorageFixtures, StorageFixtures, StoragePorts}
 import scholarchain.storage.common.{Clock, CollectingRejectSink, Sleeper}
@@ -97,7 +98,13 @@ class CompositionSuite extends munit.FunSuite {
       Composition.evidenceApi(common),
       Composition.graphApi(common, GraphFixture.graph()),
       Composition.explainApi(common)
-    )
+    ).map(warmed)
+
+    /** As the runner does before it listens: warm-up, which opens the readiness gate. */
+    def warmed(a: Assembled): Assembled = {
+      val _ = a.warmUp(WarmUpPolicy(5000L), new CapturingLog)
+      a
+    }
   }
 
   private def call(a: Assembled, method: String, target: String, body: String = "") =
@@ -166,9 +173,28 @@ class CompositionSuite extends munit.FunSuite {
     assertEquals(json(call(jobs, "GET", s"/v1/jobs/$jobId"))("state").str, "QUEUED")
   }
 
+  test("the composed query-api logs a workflow abstention to the query-api service log") {
+    val w = new World
+    w.engine.abstention = Some(scholarchain.rag.workflow.Abstention.withoutModel(
+      scholarchain.rag.workflow.AbstentionReason.NoEvidence,
+      "evidence-builder"
+    ))
+    val q = Composition.queryApi(w.common, w.engine, w.queue)
+    val r = call(q, "POST", "/v1/query", """{"question":"Who coauthored with Zebulon?"}""")
+    assertEquals(r.status, 200, r.body)
+    val queryId = json(r)("queryId").str
+    val lines = w.logs.synchronized(w.logs.get("query-api")).map(_.all).getOrElse(Vector.empty)
+    val abstained = lines.map(ujson.read(_)).filter(_("event").str == "query_abstained")
+    assertEquals(
+      abstained.map(l => (l("queryId").str, l("abstentionReason").str)),
+      Vector(queryId -> "NO_EVIDENCE")
+    )
+    assert(!lines.exists(_.contains("Zebulon")), lines.mkString("\n"))
+  }
+
   test("readiness fails while liveness passes when a required port is unavailable") {
     val w = new World(redrive = false)
-    val q = Composition.queryApi(w.common, w.engine, w.queue)
+    val q = w.warmed(Composition.queryApi(w.common, w.engine, w.queue))
     val ready = call(q, "GET", "/readyz")
     assertEquals(ready.status, 503)
     assertEquals(
@@ -189,7 +215,7 @@ class CompositionSuite extends munit.FunSuite {
   ) {
     assertEquals(cfg.servicesRuntime.explain.readinessCacheMs, 5000)
     val w = new World
-    val explain = Composition.explainApi(w.common)
+    val explain = w.warmed(Composition.explainApi(w.common))
     val before = w.dynamo.reads.get()
     (1 to 20).foreach(_ => assertEquals(call(explain, "GET", "/readyz").status, 200))
     // One probe round: the query-audit read of the probe query ID (before: 20 rounds).
@@ -307,9 +333,10 @@ class CompositionSuite extends munit.FunSuite {
       q.pipeline,
       q.health,
       q.limits.copy(host = "127.0.0.1", port = 0, drainSeconds = 20),
+      q.warmUpSteps,
       Vector(() => closed.set(true))
     )
-    val runner = new ServiceRunner(assembled)
+    val runner = new ServiceRunner(assembled, WarmUpPolicy(5000L), new CapturingLog)
     val port = runner.start()
     // The request is held in its workflow until the drain has begun (before: an 800 ms sleep raced
     // against a 5 s drain).

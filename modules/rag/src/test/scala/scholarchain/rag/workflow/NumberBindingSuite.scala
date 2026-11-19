@@ -101,8 +101,19 @@ class NumberBindingSuite extends munit.FunSuite {
       Vector(brunoMetric),
       brunoOne.copy(rank = Some(7))
     )
-    val errs = decodeErrors(rankAsValue)
-    assert(errs.exists(_.contains("METRIC_VALUE does not use rank")), errs.toString)
+    // In answer-synthesis-output-v2 a METRIC_VALUE rank is the compact form of the RANK_POSITION
+    // of the same researcher, metric and window, so decode expands it instead of rejecting it. The
+    // rank is then checked like any RANK_POSITION (Bruno holds no rank 7), and 7 never becomes a
+    // count: the decoded claim is not VERIFIED or PARTIALLY_SUPPORTED.
+    assertEquals(decodeErrors(rankAsValue), Vector.empty)
+    val decoded = AnswerSynthesisAgent.decode(output(rankAsValue), 20)
+      .fold(e => fail(e.toString), _.claims.head)
+    assertEquals(decoded.assertions.map(_.kind), Vector("METRIC_VALUE", "RANK_POSITION"))
+    assertEquals(decoded.assertions.map(_.rank), Vector(None, Some(7)))
+    assertEquals(decoded.assertions.map(_.value), Vector(Some(1.0), None))
+    val dv = verify(decoded)
+    assert(dv.status != Verified && dv.status != PartiallySupported, dv.reasons.toString)
+    // A hand-built claim that keeps the rank on the METRIC_VALUE is refused by the verifier itself.
     val v = verify(rankAsValue)
     assertEquals(v.status, Unsupported, v.reasons.toString)
     assert(!v.allowedNumbers.contains(7.0), v.allowedNumbers.toString)

@@ -5,6 +5,7 @@ import scala.jdk.CollectionConverters.*
 import scholarchain.storage.aws.AwsErrors.CallKind
 import scholarchain.storage.common.StorageError
 import scholarchain.storage.s3.{
+  ListedObject,
   ObjectMetadata,
   ObjectStore,
   PutOutcome,
@@ -31,7 +32,8 @@ import software.amazon.awssdk.services.s3.model.{
  *     AlreadyPresent, different is a Conflict. An existing object is never overwritten.
  *   - `get` and `getBytes` refuse objects larger than `maxObjectBytes` before reading the body;
  *     `get` refuses an object without `sc-*` provenance metadata (CORRUPT).
- *   - `list` is one bounded ListObjectsV2 page (at most 1000 keys).
+ *   - `list` and `listObjects` are one bounded ListObjectsV2 page (at most 1000 keys);
+ *     `listObjects` keeps each key's `Size`, so readers can tell directory markers from data.
  * The adapter does not retry; wrap it with [[ObjectStore.retrying]].
  */
 final class S3ObjectStore(client: S3Client, maxObjectBytes: Long) extends ObjectStore {
@@ -162,13 +164,25 @@ final class S3ObjectStore(client: S3Client, maxObjectBytes: Long) extends Object
     fetch("s3:GetObject", location, math.min(maxBytes, maxObjectBytes)).map(_.map(_._1))
 
   def list(bucket: String, prefix: String, maxKeys: Int): Either[StorageError, Vector[S3Location]] =
+    listObjects(bucket, prefix, maxKeys).map(_.map(_.location))
+
+  /** One ListObjectsV2 page, with the `Size` S3 returns for each key (None if S3 sent none). */
+  override def listObjects(
+      bucket: String,
+      prefix: String,
+      maxKeys: Int
+  ): Either[StorageError, Vector[ListedObject]] =
     if (maxKeys < 1 || maxKeys > 1000) Left(StorageError.Invalid("maxKeys must be within 1..1000"))
     else
       AwsErrors.call("s3:ListObjectsV2", CallKind.Read, AwsErrors.s3)(
         client.listObjectsV2(
           ListObjectsV2Request.builder().bucket(bucket).prefix(prefix).maxKeys(maxKeys).build()
         )
-      ).map(r => r.contents().asScala.toVector.map(o => S3Location(bucket, o.key())).take(maxKeys))
+      ).map(r =>
+        r.contents().asScala.toVector.map(o =>
+          ListedObject(S3Location(bucket, o.key()), Option(o.size()).map(_.longValue()))
+        ).take(maxKeys)
+      )
 }
 
 object S3ObjectStore {

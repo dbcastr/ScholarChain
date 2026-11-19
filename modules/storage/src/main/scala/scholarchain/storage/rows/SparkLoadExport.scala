@@ -10,7 +10,7 @@ import scala.util.control.NonFatal
 
 import scholarchain.core.ids.{ContentHash, Hashing, RunId}
 import scholarchain.storage.common.StorageError
-import scholarchain.storage.s3.{ObjectStore, S3Layout, S3Location}
+import scholarchain.storage.s3.{DataListing, ObjectStore, S3Layout, S3Location}
 
 /** One part file of a load-export dataset, as declared by the manifest. */
 final case class ExportFile(path: String, recordCount: Long, bytes: Long, sha256: String)
@@ -67,22 +67,38 @@ trait ExportSource {
   /** The bytes of one file, or None when absent; LIMIT_EXCEEDED when larger than `maxBytes`. */
   def read(relativePath: String, maxBytes: Long): Either[StorageError, Option[Array[Byte]]]
 
-  /** Relative paths of every file below `relativeDir`, at most `maxEntries`. */
+  /**
+   * Relative paths of every file below `relativeDir`, at most `maxEntries`. Directories are not
+   * files: a local source lists regular files only, and an S3 source drops directory markers
+   * (zero-byte keys ending in `/`). A source that cannot list everything below `relativeDir` within
+   * `maxEntries` either returns `maxEntries` paths or LIMIT_EXCEEDED; both are a truncated listing.
+   */
   def list(relativeDir: String, maxEntries: Int): Either[StorageError, Vector[String]]
 }
 
 object ExportSource {
 
-  /** A run directory in S3 (`s3://<graphBucket>/.../run=<runId>/`), read through the port. */
+  /**
+   * A run directory in S3 (`s3://<graphBucket>/.../run=<runId>/`), read through the port. `list`
+   * drops S3 directory markers ([[DataListing]]); markers count toward `maxEntries`, and a listing
+   * that returns `maxEntries` objects (markers included) is LIMIT_EXCEEDED, so a full page whose
+   * markers were dropped can never pass for a complete directory (fail closed).
+   */
   def objectStore(store: ObjectStore, runDirectory: S3Location): ExportSource = new ExportSource {
     private val base = runDirectory.key.stripSuffix("/") + "/"
     val describe: String = s"s3://${runDirectory.bucket}/$base"
     def read(relativePath: String, maxBytes: Long): Either[StorageError, Option[Array[Byte]]] =
       store.getBytes(S3Location(runDirectory.bucket, base + relativePath), maxBytes)
-    def list(relativeDir: String, maxEntries: Int): Either[StorageError, Vector[String]] =
-      store
-        .list(runDirectory.bucket, base + relativeDir.stripSuffix("/") + "/", maxEntries)
-        .map(_.map(_.key.stripPrefix(base)))
+    def list(relativeDir: String, maxEntries: Int): Either[StorageError, Vector[String]] = {
+      val prefix = base + relativeDir.stripSuffix("/") + "/"
+      DataListing.list(store, runDirectory.bucket, prefix, maxEntries).flatMap { l =>
+        if (l.truncated)
+          Left(StorageError.LimitExceeded(
+            s"$describe$relativeDir: listing returned $maxEntries objects (directory markers included)"
+          ))
+        else Right(l.objects.map(_.location.key.stripPrefix(base)))
+      }
+    }
   }
 
   /** A run directory on a local file system (local bounded runs and tests). */
@@ -435,47 +451,60 @@ object SparkLoadExport {
           ExportProblem.MissingAnalyticsManifest,
           s"${source.describe}$AnalyticsManifestPath"
         )))
-      case Right(Some(bytes)) =>
-        val bad = (d: String) =>
-          Left(Vector(p(ExportProblem.MalformedManifest, s"$AnalyticsManifestPath: $d")))
-        val parsed =
-          try Right(ujson.read(new String(bytes, StandardCharsets.UTF_8)))
-          catch { case NonFatal(_) => Left(()) }
-        parsed match {
-          case Left(()) => bad("not JSON")
-          case Right(root) =>
-            val o = root.objOpt.getOrElse(
-              scala.collection.mutable.LinkedHashMap.empty[String, ujson.Value]
-            )
-            def str(v: Option[ujson.Value]): Option[String] = v.flatMap(_.strOpt)
-            val le = o.get("loadExport").flatMap(_.objOpt)
-            val recorded = str(le.flatMap(_.get("manifestSha256")))
-            if (!str(o.get("schemaVersion")).contains(AnalyticsManifestSchema))
-              Left(Vector(p(
-                ExportProblem.UnsupportedSchema,
-                s"$AnalyticsManifestPath: schemaVersion must be $AnalyticsManifestSchema"
-              )))
-            else if (le.isEmpty || recorded.forall(h => !ContentHash.isValid(h)))
-              bad("loadExport.manifestSha256 missing or malformed")
-            else if (
-              !str(le.flatMap(_.get("manifest"))).contains(ManifestPath) ||
-              !str(le.flatMap(_.get("schemaVersion"))).contains(SchemaVersion)
-            ) bad(s"loadExport must name $ManifestPath with schema $SchemaVersion")
-            else if (!str(o.get("runId")).contains(m.runId))
-              Left(Vector(p(
-                ExportProblem.RunMismatch,
-                s"$AnalyticsManifestPath names run ${str(o.get("runId")).getOrElse("none")}, " +
-                  s"$ManifestPath names ${m.runId}"
-              )))
-            else if (!recorded.contains(ContentHash.ofBytes(manifestBytes)))
-              Left(Vector(p(
-                ExportProblem.ManifestHashMismatch,
-                s"$ManifestPath is ${ContentHash.ofBytes(manifestBytes)}; " +
-                  s"$AnalyticsManifestPath records ${recorded.getOrElse("")}"
-              )))
-            else Right(())
-        }
+      case Right(Some(bytes)) => checkAnchorBytes(m, manifestBytes, bytes)
     }
+
+  /**
+   * The content checks of [[checkAnchor]] on `anchorBytes`, the bytes of
+   * `graph-analytics-manifest.json` already read by the caller (within [[MaxManifestBytes]]): its
+   * schema, its `loadExport` reference, its run ID, and `loadExport.manifestSha256` against
+   * `manifestBytes`. Pure: no store call. For callers that map the anchor's read errors themselves.
+   */
+  def checkAnchorBytes(
+      m: LoadExportManifest,
+      manifestBytes: Array[Byte],
+      anchorBytes: Array[Byte]
+  ): Either[Vector[ExportProblem], Unit] = {
+    val bad = (d: String) =>
+      Left(Vector(p(ExportProblem.MalformedManifest, s"$AnalyticsManifestPath: $d")))
+    val parsed =
+      try Right(ujson.read(new String(anchorBytes, StandardCharsets.UTF_8)))
+      catch { case NonFatal(_) => Left(()) }
+    parsed match {
+      case Left(()) => bad("not JSON")
+      case Right(root) =>
+        val o = root.objOpt.getOrElse(
+          scala.collection.mutable.LinkedHashMap.empty[String, ujson.Value]
+        )
+        def str(v: Option[ujson.Value]): Option[String] = v.flatMap(_.strOpt)
+        val le = o.get("loadExport").flatMap(_.objOpt)
+        val recorded = str(le.flatMap(_.get("manifestSha256")))
+        if (!str(o.get("schemaVersion")).contains(AnalyticsManifestSchema))
+          Left(Vector(p(
+            ExportProblem.UnsupportedSchema,
+            s"$AnalyticsManifestPath: schemaVersion must be $AnalyticsManifestSchema"
+          )))
+        else if (le.isEmpty || recorded.forall(h => !ContentHash.isValid(h)))
+          bad("loadExport.manifestSha256 missing or malformed")
+        else if (
+          !str(le.flatMap(_.get("manifest"))).contains(ManifestPath) ||
+          !str(le.flatMap(_.get("schemaVersion"))).contains(SchemaVersion)
+        ) bad(s"loadExport must name $ManifestPath with schema $SchemaVersion")
+        else if (!str(o.get("runId")).contains(m.runId))
+          Left(Vector(p(
+            ExportProblem.RunMismatch,
+            s"$AnalyticsManifestPath names run ${str(o.get("runId")).getOrElse("none")}, " +
+              s"$ManifestPath names ${m.runId}"
+          )))
+        else if (!recorded.contains(ContentHash.ofBytes(manifestBytes)))
+          Left(Vector(p(
+            ExportProblem.ManifestHashMismatch,
+            s"$ManifestPath is ${ContentHash.ofBytes(manifestBytes)}; " +
+              s"$AnalyticsManifestPath records ${recorded.getOrElse("")}"
+          )))
+        else Right(())
+    }
+  }
 
   private def verify(
       source: ExportSource,
@@ -503,6 +532,8 @@ object SparkLoadExport {
       val problems = Vector.newBuilder[ExportProblem]
       val verified = wanted.map { d =>
         source.list(d.path, MaxListing) match {
+          case Left(StorageError.LimitExceeded(m)) =>
+            problems += p(ExportProblem.ListingTruncated, s"${d.path}: $m")
           case Left(e) => problems += p(ExportProblem.ReadFailed, s"${d.path}: $e")
           case Right(listed) =>
             if (listed.size >= MaxListing)

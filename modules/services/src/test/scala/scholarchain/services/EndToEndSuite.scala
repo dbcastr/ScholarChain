@@ -13,7 +13,8 @@ import scholarchain.rag.workflow.{
   WorkflowWorld
 }
 import scholarchain.services.ServiceFixtures.{AllKey, CapturingLog}
-import scholarchain.services.app.AnswerEngine
+import scholarchain.services.app.{AnswerEngine, EngineAnswer}
+import scholarchain.services.ops.WarmUpPolicy
 import scholarchain.services.runtime.{Assembled, Common, Composition, ServiceRunner}
 import scholarchain.services.worker.JobOutcome
 import scholarchain.storage.{ServicesStorageFixtures, StoragePorts}
@@ -61,9 +62,16 @@ class EndToEndSuite extends munit.FunSuite {
           text: String,
           principal: String,
           p: StageListener
-      ): Either[WorkflowError, AnswerResponse] = {
+      ): Either[WorkflowError, AnswerResponse] =
+        answerOutcome(q, text, principal, p).map(_.answer)
+      override def answerOutcome(
+          q: String,
+          text: String,
+          principal: String,
+          p: StageListener
+      ): Either[WorkflowError, EngineAnswer] = {
         runs.incrementAndGet()
-        real.answer(q, text, principal, p)
+        real.answerOutcome(q, text, principal, p)
       }
       def stored(q: String, principal: String): Either[NotServable, AnswerResponse] =
         real.stored(q, principal)
@@ -118,13 +126,18 @@ class EndToEndSuite extends munit.FunSuite {
   private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
 
   private def local(a: Assembled): ServiceRunner =
-    new ServiceRunner(new Assembled(
-      a.kind,
-      a.pipeline,
-      a.health,
-      a.limits.copy(host = "127.0.0.1", port = 0, drainSeconds = 1),
-      Vector.empty
-    ))
+    new ServiceRunner(
+      new Assembled(
+        a.kind,
+        a.pipeline,
+        a.health,
+        a.limits.copy(host = "127.0.0.1", port = 0, drainSeconds = 1),
+        a.warmUpSteps,
+        Vector.empty
+      ),
+      WarmUpPolicy(5000L),
+      new CapturingLog
+    )
 
   private def send(
       method: String,

@@ -26,6 +26,13 @@
 #   explain-wrong-schema the explain response carries another schemaVersion (explain-response-v0)
 #   explain-wrong-status the explain route answers 202 with an otherwise valid explain body
 #   wrong-error-status   a blank question is answered 200 instead of 400
+#   abstained-truncated  the query answers 200 COMPLETED with an abstained answer (no claims) whose
+#                        summary holds prose, the question, an IPv4 literal, the API key and
+#                        "failed closed (SYNTHESIS_FAILED): OUTPUT_TRUNCATED: max_tokens" plus
+#                        malformed codes; the explain record has one valid stage issue, malformed
+#                        ones and an INVALID_OUTPUT model attempt of 2048 output tokens (Phase 14
+#                        repair 31; the deploy 2 failure)
+#   abstained-explain-404 the same abstained answer, but the explain route answers 404
 set -euo pipefail
 
 log="${STUB_LOG:-/dev/null}"
@@ -116,6 +123,18 @@ answer() { # answer <queryId> [answerHash]
        evidenceBundleId:$b, evidenceIds:[$ev1, $ev2],
        provenance:{graphRunId:("run-" + ("d" * 64)), plannerVersion:"planner-v1", promptVersions:["p-v1"], modelIds:["m"], answerHash:$h}},
      links:{explain:("/v1/explain/" + $q), evidence:[("/v1/evidence/" + $ev1 + "?bundleId=" + $b)]}}' >"$out"
+  if [[ "$scenario" == abstained-* ]]; then
+    # The summary carries text that must never be recorded (prose, the question, an IPv4 literal,
+    # the key) next to the codes that must be (repair 31), plus a lower-case and a 70-character
+    # "code" that the smoke test must drop.
+    local long_code
+    long_code="$(printf 'A%.0s' {1..70})"
+    jq --arg key "${STUB_KEY:-}" --arg long "$long_code" '.answer |= (.abstained = true | .claims = [] |
+      .summary = ("STUB-SUMMARY-PROSE I cannot answer: who are the top 5 researchers, asked from 10.20.30.40 with " + $key +
+        " - Answer synthesis failed closed (SYNTHESIS_FAILED): OUTPUT_TRUNCATED: max_tokens" +
+        " - Claim verification failed closed (lower_case): x - Other failed closed (" + $long + "): y"))' "$out" >"${out}.tmp"
+    mv "${out}.tmp" "$out"
+  fi
   code=200
 }
 
@@ -178,6 +197,19 @@ case "${method} ${path}" in
     q="${path#/v1/explain/}"
     if ! $authed; then
       err 401 UNAUTHENTICATED
+    elif [[ "$scenario" == "abstained-explain-404" ]]; then
+      err 404 NOT_FOUND
+    elif [[ "$scenario" == "abstained-truncated" ]]; then
+      jq -n --arg q "$q" --arg key "${STUB_KEY:-}" '{schemaVersion:"explain-response-v1", queryId:$q,
+        plan:{graphLimit:100, vectorLimit:50, maxPathDepth:6, window:{startYear:2015, endYear:2026}},
+        modelAttempts:[{modelId:"stub-model-STUBMODELID", attempt:1, outcome:"INVALID_OUTPUT", inputTokens:900, outputTokens:2048, latencyMs:14600},
+                       {modelId:"m", attempt:"2", outcome:"bad outcome", outputTokens:"x"}],
+        issues:[{stage:"answer-synthesis", code:"OUTPUT_TRUNCATED",
+                 message:("abstained (OUTPUT_TRUNCATED): STUB-ISSUE-MESSAGE from 10.20.30.40 " + $key)},
+                {stage:"Bad Stage", code:"NO_EVIDENCE", message:"m"},
+                {stage:"answer-synthesis", code:"10.1.2.3", message:"m"},
+                {stage:"answer-synthesis", code:"lower_case", message:"m"}]}' >"$out"
+      code=200
     else
       g=100
       vec=50

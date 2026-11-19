@@ -16,6 +16,10 @@ resource "aws_ecr_repository" "services" {
   image_tag_mutability = "IMMUTABLE"
   force_delete         = var.cleanup_mode
 
+  # ECR basic scanning on push (no charge; no Inspector enhanced scanning). The registry scanning
+  # configuration has no rules, so this repository setting is the effective one (verified
+  # 2026-11-15: scanFrequency SCAN_ON_PUSH). No account-wide registry rule is managed here; see
+  # README "ECR image scanning" for when one would be needed and its blast radius.
   image_scanning_configuration {
     scan_on_push = true
   }
@@ -160,8 +164,9 @@ resource "aws_ecs_task_definition" "service" {
 # idle cost is zero. All three run under the loader role (iam.tf) with the pipeline environment
 # (services-binding sentinel; locals.tf) and no secret.
 #
-#   storage-loader : scholarchain.storage.cli.StorageLoaderMain <neptune-load|metrics-load|
-#                    name-index-load|vector-load> (one family; the subcommand is in the command)
+#   storage-loader : scholarchain.storage.cli.StorageLoaderMain <record-run-manifest|neptune-load|
+#                    metrics-load|name-index-load|vector-load> (one family; the subcommand is in
+#                    the command)
 #   embed-enqueue  : scholarchain.rag.cli.RagEmbeddingMain embed-enqueue
 #   embed-work     : scholarchain.rag.cli.RagEmbeddingMain embed-work (smaller task)
 #

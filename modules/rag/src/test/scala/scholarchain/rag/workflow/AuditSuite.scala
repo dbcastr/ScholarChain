@@ -80,12 +80,12 @@ class AuditSuite extends munit.FunSuite {
     assertEquals(a.metricVersions, Vector("researcher-metrics-v1"))
     assertEquals(a.graphRunId, WorkflowHarness.binding.graphRunId)
     assertEquals(a.graphPolicyVersion, WorkflowHarness.binding.graphPolicyVersion)
-    assertEquals(a.promptVersions, Vector("answer-synthesis-v2", "semantic-context-preamble-v1"))
+    assertEquals(a.promptVersions, Vector("answer-synthesis-v6", "semantic-context-preamble-v1"))
     val synth = WorkflowHarness.config().synthesisModelId
     assertEquals(a.modelIds, Vector(synth))
     assert(a.stageVersions.contains("claim-verification-v2") &&
       a.stageVersions.contains("query-planner-v1") && a.stageVersions.contains("name-key-v1"))
-    assert(a.schemaVersions.contains("answer-synthesis-output-v1") &&
+    assert(a.schemaVersions.contains("answer-synthesis-output-v2") &&
       a.schemaVersions.contains("query-audit-v2") && !a.schemaVersions.contains("query-audit-v1"))
     assertEquals(
       a.modelAttempts.map(m => (m.modelId, m.attempt, m.outcome, m.latencyMs)),

@@ -3,16 +3,18 @@ package scholarchain.rag.integration
 import scholarchain.core.config.{ConfigLoader, ScholarChainConfig}
 import scholarchain.rag.embedding.BedrockInvokePort
 import scholarchain.rag.workflow.{
-  AnswerSynthesisAgent, BedrockConverseModel, BedrockConversePort, ModelRequest, Prompts,
-  StructuredCaller, WorkflowClock
+  AnswerSynthesisAgent, BedrockConverseModel, BedrockConversePort, Prompts, StructuredCaller,
+  WorkflowClock
 }
 import scholarchain.storage.aws.{AwsClientSpec, HttpClientBounds}
 
 /**
  * Real-Bedrock answer-synthesis smoke test (opt-in, see [[RagIntegrationProfile]]; `sbt check`
- * never runs it, and it is not run in Phase 9). One Converse call with the versioned
- * `answer-synthesis-v1` system prompt and a tiny graph-evidence block; the reply must pass the
- * `answer-synthesis-output-v1` schema and the typed decoder within the bounded retry policy of the
+ * never runs it, and it is not run in Phase 9). One Converse call with the current versioned
+ * answer-synthesis system prompt (`Prompts.AnswerSynthesis`) and its reply contract (the `{`
+ * assistant prefill of `AnswerSynthesisAgent.modelRequest`, so a run also shows whether the
+ * configured model accepts a prefilled assistant turn) and a tiny graph-evidence block; the reply
+ * must pass the current output schema and the typed decoder within the bounded retry policy of the
  * configured `operations.maxWorkflowRetries` (and the workflow deadline) and
  * `ragRuntime.maxClaims`. Model ID: `models.synthesisModel` of the configuration file named by
  * `SCHOLARCHAIN_CONFIG_FILE`; Region and profile: `SCHOLARCHAIN_RAG_IT_REGION`,
@@ -41,14 +43,14 @@ class SynthesisSmokeSuite extends munit.FunSuite {
           "\"researcherId\":\"orcid:0000-0002-1825-0097\",\"window\":{\"startYear\":2015," +
           "\"endYear\":2026},\"distinctCoauthorCount\":3,\"degreeMeasuresComplete\":true," +
           "\"structuralMeasuresComplete\":true}}]}\n</graph_evidence>"
-      val request = ModelRequest(
+      // The deployed request shape: system prompt, `{` assistant prefill and reply contract.
+      val request = AnswerSynthesisAgent.modelRequest(
         config.models.synthesisModel,
-        Prompts.AnswerSynthesis.id,
-        Prompts.AnswerSynthesis.text,
         user,
         math.min(600, config.ragRuntime.maxOutputTokens),
         config.ragRuntime.temperature
       )
+      assert(request.prefillObjectBrace && Prompts.AnswerSynthesisPrefillsObjectBrace)
       val deadline = System.nanoTime() + config.operations.synchronousDeadlineMs * 1000000L
       val out = new StructuredCaller(model, WorkflowClock.system).call(
         request,
@@ -57,7 +59,9 @@ class SynthesisSmokeSuite extends munit.FunSuite {
         v => AnswerSynthesisAgent.decode(v, config.ragRuntime.maxClaims),
         () => System.nanoTime() > deadline
       ).fold(f => fail(s"${f.reason} after ${f.attempts.size} attempts"), identity)
-      println(s"SYNTHESIS SMOKE ${config.models.synthesisModel}: ${out.attempts}")
+      println(
+        s"SYNTHESIS SMOKE ${config.models.synthesisModel}: ${out.attempts} shapes ${out.replyShapes}"
+      )
       assert(out.value.claims.forall(_.evidenceIds.forall(_ == ev)), "only the given evidence ID")
     } finally client.close()
   }

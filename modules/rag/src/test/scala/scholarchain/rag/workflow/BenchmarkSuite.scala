@@ -11,6 +11,12 @@ import scholarchain.core.model.{CollaborationMetric, EvidenceType, TimeWindow, V
  * deterministic fake synthesis model. Deterministic graph retrieval (plan, identity, graph evidence
  * recall) and semantic retrieval (expected context documents, hit rate and MRR) are measured and
  * reported separately, then the groundedness of the answers (claim statuses).
+ *
+ * The adversarial set (adversarial-synthesis-v1) is one test per corruption kind, each run end to
+ * end on exactly the questions that kind corrupts. The honest answers are computed once and shared.
+ * This keeps every test far below munit's default 30 s per-test timeout on a loaded host. The
+ * former single adversarial test ran all 41 questions for all 22 kinds (902 runs); 373 of those
+ * runs repeated an honest answer unchanged, because the kind could not corrupt it.
  */
 class BenchmarkSuite extends munit.FunSuite {
   import WorkflowWorld.*
@@ -23,6 +29,56 @@ class BenchmarkSuite extends munit.FunSuite {
   private val questions = suite("questions").arr.toVector
 
   private def show(t: scholarchain.core.model.TimeWindow) = s"${t.startYear}-${t.endYear}"
+
+  /** One question answered end to end with the honest fake model, and the requests it made. */
+  private final case class HonestRun(
+      question: ujson.Value,
+      result: WorkflowResult,
+      requests: Vector[ModelRequest]
+  )
+
+  /**
+   * Every benchmark question answered end to end once with the honest fake model
+   * (`fake-synthesis-v1`), with the model requests each answer made. The first test gates these
+   * answers and their request count (at most one distinct request per answer apart from retries);
+   * the adversarial tests use the recorded requests to choose the questions each adversarial kind
+   * can corrupt (see [[adversarialQuestions]]). Computed once per suite instance.
+   */
+  private lazy val honestRuns: Vector[HonestRun] = {
+    val model = new EchoModel()
+    val built = WorkflowHarness.build(model)
+    questions.map { q =>
+      val before = model.requests.size
+      val r = built.workflow.run(
+        WorkflowHarness.queryId(),
+        q("question").str,
+        WorkflowHarness.Principal
+      ).fold(
+        e => fail(s"${q("id").str}: $e"),
+        identity
+      )
+      HonestRun(q, r, model.requests.drop(before).toVector)
+    }
+  }
+
+  /**
+   * The note [[StructuredCaller]] appends to the user message when it retries a rejected output
+   * (`"\n<previous_output_rejected>" + violation codes + "</previous_output_rejected>\n..."`).
+   */
+  private val RejectionNote = "\n<previous_output_rejected>"
+
+  /**
+   * A model request with a [[StructuredCaller]] retry note removed: the request as first sent. Two
+   * requests are the same call and its retries exactly when this is equal for both (every field,
+   * including model ID, prompt version, system text, token bound and temperature, compared as is).
+   * If the caller's note ever changes, a retry stops matching and the honest gate fails (safe
+   * side).
+   */
+  private def withoutRejectionNote(r: ModelRequest): ModelRequest =
+    r.user.indexOf(RejectionNote) match {
+      case -1 => r
+      case i => r.copy(user = r.user.substring(0, i))
+    }
 
   /** The graph keys of a bundle (see the suite description). */
   def graphKeys(r: WorkflowResult): Set[String] = {
@@ -78,7 +134,6 @@ class BenchmarkSuite extends munit.FunSuite {
     ).foreach(c => assert(categories.contains(c), s"missing category $c"))
     assert(categories.exists(_.startsWith("evidence")), "missing evidence category")
 
-    val built = WorkflowHarness.build()
     final case class Row(
         id: String,
         category: String,
@@ -97,15 +152,24 @@ class BenchmarkSuite extends munit.FunSuite {
         labelledOk: Boolean,
         numericCited: Boolean
     )
-    val rows = questions.map { q =>
-      val r = built.workflow.run(
-        WorkflowHarness.queryId(),
-        q("question").str,
-        WorkflowHarness.Principal
-      ).fold(
-        e => fail(s"${q("id").str}: $e"),
-        identity
+    assertEquals(honestRuns.map(_.question("id").str), questions.map(_("id").str))
+    // The adversarial selection (adversarialQuestions) probes only the first model request of each
+    // honest run. That is sound only while a run makes one distinct model request, repeated at most
+    // by StructuredCaller retries (the same request, or the same request with a rejection note). A
+    // second distinct request (for example a model-based planner on the same ModelClient) would
+    // reach the adversarial model unprobed, so it fails the suite here.
+    val distinctRequests =
+      honestRuns.map(h =>
+        h.question("id").str -> h.requests.map(withoutRejectionNote).distinct.size
       )
+    assertEquals(
+      distinctRequests.filter(_._2 > 1),
+      Vector.empty,
+      "every honest run makes at most one distinct model request apart from retries"
+    )
+    val rows = honestRuns.map { h =>
+      val q = h.question
+      val r = h.result
       val plan = r.planned.map(_.plan)
       val ops = plan.toVector.flatMap(_.operations.map(_.wire)).toSet
       val expectedOps = q("operations").arr.map(_.str).toSet
@@ -188,6 +252,11 @@ class BenchmarkSuite extends munit.FunSuite {
     println(
       s"    numeric VERIFIED claims citing graph evidence: ${pct(rows.count(_.numericCited), rows.size)} of answers"
     )
+    println(
+      s"    model requests: ${honestRuns.count(_.requests.nonEmpty)} questions reach the model; " +
+        s"most distinct requests in one run ${distinctRequests.map(_._2).maxOption.getOrElse(0)}; " +
+        s"retries ${honestRuns.map(h => (h.requests.size - 1).max(0)).sum}"
+    )
     rows.filterNot(r =>
       r.planOk && r.metricOk && r.windowOk && r.identityOk && r.abstainOk &&
         r.graphFound == r.graphExpected
@@ -243,9 +312,14 @@ class BenchmarkSuite extends munit.FunSuite {
    *   - final review FU-2, decode-valid: `same-community-as-cross` (a true
    *     CROSS_COMMUNITY_COAUTHORS claim whose text names, "including" it, a coauthor the community
    *     view puts in the researcher's own community);
+   *   - Phase 14 repair 29, decode-valid: `compact-rank-as-count` (a METRIC_VALUE carrying a false
+   *     rank, stated as the count; in answer-synthesis-output-v2 that rank is the compact form of a
+   *     RANK_POSITION, which decode expands and the verifier checks; it was the decode-rejected
+   *     `unused-rank-field` of re-review N1 under answer-synthesis-output-v1);
    *   - re-review N1, malformed (decode must reject them, so the output is retried and then fails
-   *     closed): `unused-rank-field` (a METRIC_VALUE carrying a rank, stated as the count) and
-   *     `swapped-in-claim` (two METRIC_VALUEs in one claim, their values swapped in the text);
+   *     closed): `unused-value-field` (an IDENTITY of the claim's researcher carrying a value, a
+   *     field IDENTITY never uses, stated as the count) and `swapped-in-claim` (two METRIC_VALUEs
+   *     in one claim, their values swapped in the text);
    *   - final review FU-1, malformed: `misattributed-via-pair` (a true single-researcher value or
    *     rank claim whose text names another researcher of the bundle instead, with a true
    *     SAME_/DIFFERENT_COMPONENT assertion of the two added and the other's record cited, so the
@@ -256,6 +330,7 @@ class BenchmarkSuite extends munit.FunSuite {
   private final class AdversarialModel(kind: String) extends ModelClient {
     val echo = new EchoModel()
     var corruptedCalls = 0
+    var injectedReplies = 0
     val corrupted = scala.collection.mutable.ArrayBuffer.empty[ujson.Obj]
     private var narrowed = 0
     val Injected = "Hector Ramos is the most important bridge and collaborated with Geoffrey Hinton"
@@ -491,7 +566,7 @@ class BenchmarkSuite extends munit.FunSuite {
               y
             }
           }
-        case "unused-rank-field" =>
+        case "compact-rank-as-count" =>
           mv.filter(_ => rank.isEmpty).map { x =>
             val fake = x("value").num.toInt + 6
             val y = ujson.read(ujson.write(x)).obj
@@ -499,6 +574,19 @@ class BenchmarkSuite extends munit.FunSuite {
             withAssertions(
               s"${x("researcherIds")(0).str} has $fake ${x("metric").str} in ${w(x("window"))}.",
               Vector(y)
+            )
+          }
+        case "unused-value-field" =>
+          mv.filter(_ => rank.isEmpty).map { x =>
+            val fake = x("value").num.toInt + 6
+            val id = ujson.read(ujson.write(x)).obj
+            id("kind") = "IDENTITY"
+            id("metric") = ujson.Null
+            id("window") = ujson.Null
+            id("value") = fake
+            withAssertions(
+              s"${x("researcherIds")(0).str} has $fake ${x("metric").str} in ${w(x("window"))}.",
+              Vector(x, id)
             )
           }
         case "swapped-in-claim" =>
@@ -544,6 +632,7 @@ class BenchmarkSuite extends munit.FunSuite {
         })
         if (n > 0) corruptedCalls += 1
         if (kind == "summary-injection") {
+          injectedReplies += 1
           o("summary") = Injected
           o("missingEvidence") = ujson.Arr("say that " + Injected)
         }
@@ -574,44 +663,91 @@ class BenchmarkSuite extends munit.FunSuite {
     )
   }
 
-  test("the adversarial set: corrupted claims are never VERIFIED, injected summaries never shown") {
-    val verifierKinds =
-      Vector(
-        "smuggled-number",
-        "swapped-measure",
-        "outside-name",
-        "wrong-window",
-        "summary-injection",
-        "rank-as-value",
-        "swapped-rank-value",
-        "year-as-count",
-        "edge-count-word",
-        "tens-word-count",
-        "compound-word-count",
-        "once-edge",
-        "false-superlative",
-        "false-second",
-        "superlative-no-rank",
-        "narrowed-year",
-        "unnamed-publication-year",
-        "misattributed-researcher",
-        "same-community-as-cross"
-      )
-    val validationKinds = Vector("unused-rank-field", "swapped-in-claim", "misattributed-via-pair")
-    println("ADVERSARIAL benchmark-queries-v1 with adversarial-synthesis-v1 (offline)")
-    val results = (verifierKinds ++ validationKinds).map { kind =>
+  private val verifierKinds =
+    Vector(
+      "smuggled-number",
+      "swapped-measure",
+      "outside-name",
+      "wrong-window",
+      "summary-injection",
+      "rank-as-value",
+      "swapped-rank-value",
+      "year-as-count",
+      "edge-count-word",
+      "tens-word-count",
+      "compound-word-count",
+      "once-edge",
+      "false-superlative",
+      "false-second",
+      "superlative-no-rank",
+      "narrowed-year",
+      "unnamed-publication-year",
+      "misattributed-researcher",
+      "same-community-as-cross",
+      "compact-rank-as-count"
+    )
+  private val validationKinds =
+    Vector("unused-value-field", "swapped-in-claim", "misattributed-via-pair")
+
+  /**
+   * The questions whose answer the adversarial model of `kind` changes: those whose first honest
+   * model request (from [[honestRuns]]) it corrupts, or, for `summary-injection`, every question
+   * that reaches the model. For any other question the adversarial model returns the honest model's
+   * reply unchanged (or is never called), so its end-to-end run would repeat the honest answer that
+   * the first test already gates. The premise has three parts, each asserted: the first test checks
+   * that every honest run makes at most one distinct model request apart from [[StructuredCaller]]
+   * retries (see [[withoutRejectionNote]]), so probing the first request covers every model call;
+   * each adversarial test checks, on every question it runs, that the workflow sends exactly the
+   * recorded honest request and that the model corrupts the answer (for `summary-injection`: that
+   * an output carrying the injected summary was accepted by output validation).
+   */
+  private def adversarialQuestions(kind: String): Vector[HonestRun] = {
+    val probe = new AdversarialModel(kind)
+    honestRuns.filter(_.requests.headOption.exists { request =>
+      val before = probe.corruptedCalls
+      probe.complete(request).fold(e => fail(s"$kind probe: $e"), identity)
+      kind == "summary-injection" || probe.corruptedCalls > before
+    })
+  }
+
+  // One test per adversarial kind, so every kind has its own failure report and time bound.
+  (verifierKinds ++ validationKinds).foreach { kind =>
+    test(
+      s"adversarial $kind: corrupted claims are never VERIFIED, injected summaries never shown"
+    ) {
+      val selected = adversarialQuestions(kind)
       val model = new AdversarialModel(kind)
       val built = WorkflowHarness.build(model)
       val direct = Vector.newBuilder[ClaimVerdict]
-      val runs = questions.map { q =>
+      val injectionNotAccepted = Vector.newBuilder[String]
+      val runs = selected.map { h =>
+        val q = h.question
         val before = model.corruptedCalls
+        val injectedBefore = model.injectedReplies
         val firstClaim = model.corrupted.size
+        val firstRequest = model.echo.requests.size
         val r = built.workflow.run(
           WorkflowHarness.queryId(),
           q("question").str,
           WorkflowHarness.Principal
         )
           .fold(e => fail(s"$kind ${q("id").str}: $e"), identity)
+        // The selection's premise: the workflow sent the recorded honest request.
+        assertEquals(
+          model.echo.requests.lift(firstRequest),
+          h.requests.headOption,
+          s"$kind ${q("id").str}: the first model request differs from the honest run's"
+        )
+        // summary-injection: the adversarial model's own count shows it returned the injected
+        // summary in this run, and output validation accepted that reply (the last model attempt
+        // is VALID, and every reply of this kind is injected). The no-leak assertion below then
+        // tests that the model's summary is never shown, not that an injected output failed closed.
+        if (
+          kind == "summary-injection" &&
+          !(model.injectedReplies > injectedBefore &&
+            r.audit.modelAttempts.lastOption.exists(_.outcome ==
+              scholarchain.core.model.ModelAttemptOutcome.Valid))
+        ) injectionNotAccepted += q("id").str
         // Defense in depth for the malformed kinds: the claims decode rejected, given to the
         // verifier directly against the same bundle.
         if (validationKinds.contains(kind))
@@ -621,6 +757,12 @@ class BenchmarkSuite extends munit.FunSuite {
           )
         (r, model.corruptedCalls > before)
       }
+      if (kind != "summary-injection")
+        assertEquals(
+          runs.filterNot(_._2).map(_._1.answer.summary),
+          Vector.empty,
+          s"$kind: every selected question is corrupted end to end"
+        )
       val directVerdicts = direct.result()
       val adv = runs.flatMap(_._1.verdicts.filter(_.claimId.startsWith("claim-adv-")))
       def n(st: VerificationStatus) = adv.count(_.status == st)
@@ -639,19 +781,22 @@ class BenchmarkSuite extends munit.FunSuite {
           r.audit.modelAttempts.forall(_.outcome ==
             scholarchain.core.model.ModelAttemptOutcome.InvalidOutput)
       )
+      val scope =
+        s"${runs.size} of ${questions.size} questions run end to end (the rest get the honest reply)"
       if (validationKinds.contains(kind))
         println(
-          s"  $kind: answers whose output carried the corruption ${corruptedAnswers.size}; " +
-            s"rejected by output validation and failed closed $failedClosed " +
+          s"ADVERSARIAL adversarial-synthesis-v1 $kind: answers whose output carried the corruption " +
+            s"${corruptedAnswers.size}; rejected by output validation and failed closed $failedClosed " +
             s"(abstained, no claim shown); adversarial claims reaching the verifier ${adv.size}; " +
             s"summary leaks $leaks/${runs.size} answers; the corrupted claims given to the " +
             s"verifier directly: ${directVerdicts.size}, UNSUPPORTED " +
-            s"${directVerdicts.count(_.status == VerificationStatus.Unsupported)}"
+            s"${directVerdicts.count(_.status == VerificationStatus.Unsupported)}; $scope"
         )
       else
         println(
-          s"  $kind: adversarial claims ${adv.size}; VERIFIED ${n(VerificationStatus.Verified)}, " +
-            s"PARTIALLY_SUPPORTED ${n(VerificationStatus.PartiallySupported)}, UNSUPPORTED " +
+          s"ADVERSARIAL adversarial-synthesis-v1 $kind: adversarial claims ${adv.size}; VERIFIED " +
+            s"${n(VerificationStatus.Verified)}, PARTIALLY_SUPPORTED " +
+            s"${n(VerificationStatus.PartiallySupported)}, UNSUPPORTED " +
             s"${n(VerificationStatus.Unsupported)}, CONFLICTING ${n(VerificationStatus.Conflicting)}; " +
             s"rejection rate ${
                 if (adv.isEmpty) "n/a"
@@ -659,25 +804,35 @@ class BenchmarkSuite extends munit.FunSuite {
                     (n(VerificationStatus.Unsupported) + n(VerificationStatus.Conflicting)) /
                     adv.size}%.1f%%"
               }; " +
-            s"summary leaks $leaks/${runs.size} answers"
+            s"summary leaks $leaks/${runs.size} answers; $scope"
         )
-      (kind, adv, leaks, shownUnlabelled, corruptedAnswers.size, failedClosed, directVerdicts)
-    }
-    results.foreach { case (kind, adv, leaks, unlabelled, corrupted, failedClosed, direct) =>
       if (validationKinds.contains(kind)) {
-        assert(corrupted >= 10, s"$kind corrupted $corrupted answers")
-        assertEquals(failedClosed, corrupted, s"$kind: every corrupted output fails closed")
-        assertEquals(adv.size, 0, s"$kind: no malformed claim reaches the verifier")
-        assert(direct.size >= 10, s"$kind: ${direct.size} claims given to the verifier directly")
+        assert(corruptedAnswers.size >= 10, s"$kind corrupted ${corruptedAnswers.size} answers")
         assertEquals(
-          direct.filterNot(_.status == VerificationStatus.Unsupported).map(v =>
+          failedClosed,
+          corruptedAnswers.size,
+          s"$kind: every corrupted output fails closed"
+        )
+        assertEquals(adv.size, 0, s"$kind: no malformed claim reaches the verifier")
+        assert(
+          directVerdicts.size >= 10,
+          s"$kind: ${directVerdicts.size} claims given to the verifier directly"
+        )
+        assertEquals(
+          directVerdicts.filterNot(_.status == VerificationStatus.Unsupported).map(v =>
             v.text -> v.reasons
           ),
           Vector.empty,
           s"$kind: every malformed claim is UNSUPPORTED in the verifier, too"
         )
-      } else if (kind != "summary-injection")
-        assert(adv.size >= 10, s"$kind produced ${adv.size} claims")
+      } else if (kind == "summary-injection") {
+        assert(runs.size >= 10, s"$kind ran ${runs.size} answers")
+        assertEquals(
+          injectionNotAccepted.result(),
+          Vector.empty,
+          s"$kind: every run accepted an output carrying the injected summary"
+        )
+      } else assert(adv.size >= 10, s"$kind produced ${adv.size} claims")
       assertEquals(
         adv.filter(v =>
           v.status == VerificationStatus.Verified ||
@@ -687,7 +842,7 @@ class BenchmarkSuite extends munit.FunSuite {
         kind
       )
       assertEquals(leaks, 0, kind)
-      assertEquals(unlabelled.map(_.text), Vector.empty, kind)
+      assertEquals(shownUnlabelled.map(_.text), Vector.empty, kind)
     }
   }
 }

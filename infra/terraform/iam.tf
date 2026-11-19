@@ -12,7 +12,8 @@
 #   pipeline-states (Step Functions)           -> transient EMR clusters tagged for this project,
 #                                                 the three pipeline ECS task definitions, the
 #                                                 EMR stage records
-#   service-rollback-states (Step Functions)   -> UpdateService with a recorded task definition only
+#   service-rollback-states (Step Functions)   -> UpdateService with a recorded task definition only,
+#                                                 passing only the service task definitions' roles
 #   release-deployer / pipeline-operator       -> deployment execution, separate from runtime
 #
 # Action lists are derived from the SDK calls in modules/storage/src/main/scala/scholarchain/
@@ -336,19 +337,23 @@ resource "aws_iam_role_policy" "task" {
 # ---------------------------------------------------------------------------------------------
 # Loader role: the task role of the three pipeline task definitions (compute.tf
 # aws_ecs_task_definition.pipeline), which run scholarchain.storage.cli.StorageLoaderMain
-# (neptune-load, metrics-load, name-index-load, vector-load) and scholarchain.rag.cli.
-# RagEmbeddingMain (embed-enqueue, embed-work). Every grant below is one row of the entry-point
-# interface tables (Phase 12 agent-report-06 for storage, agent-report-07 for rag), and nothing
-# else:
+# (record-run-manifest, neptune-load, metrics-load, name-index-load, vector-load) and
+# scholarchain.rag.cli.RagEmbeddingMain (embed-enqueue, embed-work). Every grant below is one row
+# of the entry-point interface tables (Phase 12 agent-report-06 for storage, agent-report-07 for
+# rag; Phase 14 agent-report-02 ITEM 5 for record-run-manifest), and nothing else:
 #
 #   DynamoDB GetItem, conditional PutItem, Query
 #     neptune-load, vector-load, embed-*  RunLedger, ArtifactRegistry
+#     record-run-manifest                 RunLedger (PutItem attribute_not_exists, consistent
+#                                         GetItem; no Query)
 #     metrics-load                        ResearcherMetricCache
 #     name-index-load                     EntityLinkCache
 #     (Query also on these tables' GSIs: the repositories query byStage, byTarget and byRun;
 #      modules/storage/.../dynamodb/Repositories.scala.)
 #   S3 ListBucket + GetObject (run directories that are read)
-#     graph   graph/spark-graph-analytics/run=<id>/   neptune-load, metrics-load, name-index-load
+#     graph   graph/spark-graph-analytics/run=<id>/   record-run-manifest (3 manifests; ListBucket
+#                                                     so a missing key is 404, not 403),
+#                                                     neptune-load, metrics-load, name-index-load
 #                                                     (institution names), embed-enqueue
 #     curated curated/entity-resolution/run=<id>/     name-index-load
 #     rag     semantic-context/embedded-units/run=<id>/ vector-load
@@ -588,9 +593,11 @@ resource "aws_iam_role_policy" "neptune_bulk_load" {
 
 # ---------------------------------------------------------------------------------------------
 # EMR service role: the AWS managed AmazonEMRServicePolicy_v2 (it acts only on resources tagged
-# for-use-with-amazon-emr-managed-policies=true, which network.tf sets on the app subnets, route
-# table and EMR security groups), plus PassRole for this stack's instance role and the KMS grants
-# EBS encryption needs.
+# for-use-with-amazon-emr-managed-policies=true, which network.tf sets on the VPC, the app subnets,
+# the app route table and the EMR security groups, and which the cluster tags carry for the
+# instances and volumes; the VPC tag lets EMR create its emr-service-vpce endpoint for emr-spark-8
+# private-subnet clusters), plus PassRole for this stack's instance role and the KMS grants EBS
+# encryption needs.
 # ---------------------------------------------------------------------------------------------
 data "aws_iam_policy_document" "emr_service_trust" {
   statement {
@@ -630,10 +637,31 @@ data "aws_iam_policy_document" "emr_service_inline" {
     }
   }
 
+  # EBS root and storage volume encryption (security configuration EnableEbsEncryption) needs the
+  # service role as a key user (https://docs.aws.amazon.com/emr/latest/ManagementGuide/emr-encryption-enable.html,
+  # "Enabling EBS encryption by providing additional permissions for KMS keys"); EMR log
+  # encryption needs kms:DescribeKey on this role (emr-plan-debugging.html; observed succeeding in
+  # p14-sample-03 as a direct call by the ElasticMapReduceSession, so it stays unconditioned).
   statement {
     sid       = "EbsEncryption"
-    actions   = ["kms:CreateGrant", "kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKeyWithoutPlaintext", "kms:ReEncrypt*", "kms:DescribeKey"]
+    actions   = ["kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKeyWithoutPlaintext", "kms:ReEncrypt*", "kms:DescribeKey"]
     resources = [aws_kms_key.data.arn]
+  }
+
+  # EC2 creates the KMS grant for each encrypted volume on this role's behalf. Least privilege per
+  # the EBS User Guide: "do not allow full access to kms:CreateGrant. Instead, use the
+  # kms:GrantIsForAWSResource condition key"
+  # (https://docs.aws.amazon.com/ebs/latest/userguide/ebs-encryption-requirements.html).
+  # Phase 14 repair 17: split out of EbsEncryption, which allowed kms:CreateGrant unconditioned.
+  statement {
+    sid       = "EbsEncryptionGrants"
+    actions   = ["kms:CreateGrant"]
+    resources = [aws_kms_key.data.arn]
+    condition {
+      test     = "Bool"
+      variable = "kms:GrantIsForAWSResource"
+      values   = ["true"]
+    }
   }
 }
 
@@ -701,6 +729,16 @@ data "aws_iam_policy_document" "emr_ec2" {
     ]
   }
 
+  # Hadoop YARN verification markers (Phase 14 repair 16): scholarchain-stage.sh reads
+  # reports/pipeline/hadoop-runs/<runId>.json back when a rerun skips sub-stages as already
+  # complete (it writes the marker under WriteJobOutputs above). Read only that key pattern; the
+  # instance role reads nothing else in the reports bucket.
+  statement {
+    sid       = "ReadHadoopYarnVerificationMarkers"
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.data["reports"].arn}/reports/pipeline/hadoop-runs/run-*.json"]
+  }
+
   statement {
     sid = "DescribeOwnCluster"
     actions = [
@@ -735,6 +773,10 @@ data "aws_iam_policy_document" "emr_ec2" {
   # another service, so the kms:ViaService condition above would deny them.
   # Source: https://docs.aws.amazon.com/kms/latest/developerguide/services-emr.html
   # (section "Encrypting data on the storage volumes of cluster nodes").
+  # The same statement meets the EMR log-encryption prerequisite "The Amazon EC2 instance profile
+  # used for your cluster must have permission to use kms:GenerateDataKey"
+  # (https://docs.aws.amazon.com/emr/latest/ManagementGuide/emr-plan-debugging.html); the log
+  # objects themselves are SSE-KMS uploads under UseDataKeyThroughS3 (Phase 14 repair 17 audit).
   statement {
     sid       = "LocalDiskEncryptionKey"
     actions   = ["kms:GenerateDataKey", "kms:Decrypt"]
@@ -769,7 +811,7 @@ data "aws_iam_policy_document" "states_trust" {
     condition {
       test     = "ArnLike"
       variable = "aws:SourceArn"
-      values   = ["arn:${local.partition}:states:${local.region}:${local.account_id}:stateMachine:${local.prefix}-pipeline"]
+      values   = [local.state_machine_arns["pipeline"]]
     }
   }
 }
@@ -979,14 +1021,87 @@ data "aws_iam_policy_document" "pipeline_states" {
     resources = ["*"]
   }
 
+  # The state machine is encrypted with the data key (workflow.tf encryption_configuration). To
+  # start and run an execution of a Standard workflow, Step Functions calls kms:GenerateDataKey and
+  # kms:Decrypt with THIS role's credentials, directly and not through a forward access session,
+  # so a kms:ViaService condition never matches here (it "only applies for Forward access
+  # sessions"); Step Functions warns that ViaService on an execution role "can prevent a new
+  # execution from starting" (Phase 14 repair 12: StartExecution of p14-sample-01 failed with
+  # KmsAccessDeniedException). The documented scope is the encryption context Step Functions sends,
+  # aws:states:stateMachineArn = this state machine's ARN (observed in CloudTrail for both state
+  # machines). The ARN is built in locals.tf, not read from the resource (no dependency on it).
+  # https://docs.aws.amazon.com/step-functions/latest/dg/encryption-at-rest.html
+  # https://docs.aws.amazon.com/kms/latest/developerguide/conditions-kms.html
   statement {
     sid       = "StateMachineEncryption"
     actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
     resources = [aws_kms_key.data.arn]
     condition {
       test     = "StringEquals"
+      variable = "kms:EncryptionContext:aws:states:stateMachineArn"
+      values   = [local.state_machine_arns["pipeline"]]
+    }
+  }
+
+  # Log delivery of the encrypted execution history (Phase 14 repair 14). In pipeline run
+  # p14-sample-02 this role's kms:GenerateDataKey was denied 9 times by states.amazonaws.com
+  # while every call with the aws:states:stateMachineArn context succeeded, and the vended log
+  # group received 1 of the execution's history events. Documented execution-role statement for an
+  # encrypted state machine with CloudWatch Logs integration: kms:GenerateDataKey with
+  # kms:EncryptionContext:SourceArn = this account's CloudWatch Logs ARNs (StringLike; see
+  # local.state_machine_log_source_arn_pattern). The key policy's StepFunctionsLogDelivery
+  # statement (foundation.tf) lets delivery.logs.amazonaws.com decrypt it.
+  # https://docs.aws.amazon.com/step-functions/latest/dg/encryption-at-rest.html
+  statement {
+    sid       = "StateMachineLogDeliveryEncryption"
+    actions   = ["kms:GenerateDataKey"]
+    resources = [aws_kms_key.data.arn]
+    condition {
+      test     = "StringLike"
+      variable = "kms:EncryptionContext:SourceArn"
+      values   = [local.state_machine_log_source_arn_pattern]
+    }
+  }
+
+  # EMR log encryption with the data key (Phase 14 repairs 17 and 18). CreateCluster sets
+  # LogEncryptionKmsKeyId = the data key (workflow.tf local.emr_states). In pipeline run
+  # p14-sample-03, EMR called kms:GenerateDataKey on the data key with THIS role's credentials
+  # (CloudTrail 2026-11-17T04:32:01Z: userIdentity assumed-role/<prefix>-pipeline-states, invokedBy
+  # elasticmapreduce.amazonaws.com, AccessDenied "no identity-based policy allows"), and terminated
+  # the cluster 6 s after RunJobFlow with "Missing Permission to KMS KEY". The EMR Management Guide
+  # states that "The User IAM Role must have permission to use kms:GenerateDataKey and kms:Decrypt"
+  # and gives the statement with two conditions: kms:ViaService =
+  # elasticmapreduce.<region>.amazonaws.com and kms:EncryptionContext:aws:elasticmapreduce:clusterId
+  # like j-* (https://docs.aws.amazon.com/emr/latest/ManagementGuide/emr-plan-debugging.html,
+  # "To encrypt log files stored in Amazon S3 with an AWS KMS customer managed key").
+  # What CloudTrail shows (orchestrator's read-only LookupEvents, GenerateDataKey,
+  # 2026-11-17T04:31:50Z-04:32:10Z): the denied 04:32:01Z event has NO requestParameters field at
+  # all, while every successful event in that window has requestParameters with an
+  # encryptionContext. The run report's "encryptionContext: none" transcribed the missing field. So
+  # the encryption context EMR sends is UNKNOWN (repair 18, code review of repair 17).
+  # Conditions (repair 18):
+  #   kms:ViaService = EMR in this Region, StringEquals, MANDATORY. kms:ViaService "only applies for
+  #   Forward access sessions" (https://docs.aws.amazon.com/kms/latest/developerguide/conditions-kms.html),
+  #   and the denied call was one (assumed-role credentials, invokedBy elasticmapreduce), so the key
+  #   is present on exactly the calls this statement is for. Only EMR, acting on a request this role
+  #   made to EMR, can use the statement; the role cannot call KMS with it directly.
+  #   kms:EncryptionContext:aws:elasticmapreduce:clusterId like j-*, StringLikeIfExists. Checked
+  #   when EMR sends the context, not required. Trade-off: if EMR omits the context, EMR may
+  #   generate or decrypt data keys under any context for this role; it is still limited to EMR in
+  #   this Region, to these two actions and to the data key.
+  statement {
+    sid       = "EmrLogEncryptionThroughEmr"
+    actions   = ["kms:GenerateDataKey", "kms:Decrypt"]
+    resources = [aws_kms_key.data.arn]
+    condition {
+      test     = "StringEquals"
       variable = "kms:ViaService"
-      values   = ["states.${local.region}.amazonaws.com"]
+      values   = ["elasticmapreduce.${local.region}.amazonaws.com"]
+    }
+    condition {
+      test     = "StringLikeIfExists"
+      variable = "kms:EncryptionContext:aws:elasticmapreduce:clusterId"
+      values   = ["j-*"]
     }
   }
 }
@@ -1228,11 +1343,12 @@ resource "aws_iam_role_policy" "pipeline_operator" {
 
 # ---------------------------------------------------------------------------------------------
 # Service-rollback state machine role (workflow.tf aws_sfn_state_machine.service_rollback). It may
-# call UpdateService only on this cluster's services and only with a task definition of this
-# stack's families. UpdateService supports the ecs:cluster and ecs:task-definition condition keys,
+# call UpdateService on each of this cluster's services only with a task definition of that
+# service's own family (repair 33). UpdateService supports the ecs:cluster and ecs:task-definition condition keys,
 # and the task-definition key is always present because the state machine always sends
 # TaskDefinition. The definition passes no DesiredCount, network or capacity setting, so a
-# rollback cannot change capacity.
+# rollback cannot change capacity. It may pass exactly the roles the service task definitions
+# name (the execution role and the six service task roles) to ECS tasks (repair 32).
 # ---------------------------------------------------------------------------------------------
 data "aws_iam_policy_document" "service_rollback_trust" {
   statement {
@@ -1249,7 +1365,7 @@ data "aws_iam_policy_document" "service_rollback_trust" {
     condition {
       test     = "ArnLike"
       variable = "aws:SourceArn"
-      values   = ["arn:${local.partition}:states:${local.region}:${local.account_id}:stateMachine:${local.prefix}-service-rollback"]
+      values   = [local.state_machine_arns["service_rollback"]]
     }
   }
 }
@@ -1261,19 +1377,55 @@ resource "aws_iam_role" "service_rollback_states" {
 }
 
 data "aws_iam_policy_document" "service_rollback_states" {
-  statement {
-    sid       = "UpdateServiceTaskDefinitionOnly"
-    actions   = ["ecs:UpdateService"]
-    resources = ["arn:${local.partition}:ecs:${local.region}:${local.account_id}:service/${aws_ecs_cluster.main.name}/*"]
-    condition {
-      test     = "ArnEquals"
-      variable = "ecs:cluster"
-      values   = [aws_ecs_cluster.main.arn]
+  # Phase 14 repair 33 (review 35): one UpdateService statement per service, binding that
+  # service's ARN to that service's task definition family only. With PassServiceTaskRoles below
+  # the role may pass every service task role, so a single statement over service/<cluster>/*
+  # with family <prefix>-*:* would let one service be switched to another service's task
+  # definition (query-worker running query-api code under query-api's task role). The service
+  # name is the local.services key (compute.tf aws_ecs_service.service: name = each.key) and the
+  # family is that service's task definition family (compute.tf aws_ecs_task_definition.service:
+  # family = "<prefix>-<service>"). The ecs:cluster condition is kept. scripts/rollback.sh refuses
+  # the same mismatch before it starts any execution (scripts/lib/rollback-target.sh). Guarded by
+  # infra/terraform/tests/service_rollback_passrole.tftest.hcl (assertions "passrole update").
+  dynamic "statement" {
+    for_each = sort(keys(local.services))
+    content {
+      sid       = "UpdateService${join("", [for p in split("-", statement.value) : title(p)])}"
+      actions   = ["ecs:UpdateService"]
+      resources = ["arn:${local.partition}:ecs:${local.region}:${local.account_id}:service/${aws_ecs_cluster.main.name}/${statement.value}"]
+      condition {
+        test     = "ArnEquals"
+        variable = "ecs:cluster"
+        values   = [aws_ecs_cluster.main.arn]
+      }
+      condition {
+        test     = "ArnLike"
+        variable = "ecs:task-definition"
+        values   = ["arn:${local.partition}:ecs:${local.region}:${local.account_id}:task-definition/${aws_ecs_task_definition.service[statement.value].family}:*"]
+      }
     }
+  }
+
+  # Phase 14 repair 32. UpdateService to a task definition that names an execution role and a task
+  # role requires the caller to hold iam:PassRole on both roles: deploy 3's automatic rollback
+  # (execution rollback-query-api-20261119T014347Z) failed with "is not authorized to perform:
+  # iam:PassRole on resource: ...role/<prefix>-ecs-execution". Every service task definition
+  # (compute.tf aws_ecs_task_definition.service) names the shared execution role and its own task
+  # role (aws_iam_role.task[<service>]), so the resources are exactly those seven roles, passed
+  # only to ECS tasks, the condition AmazonECS_FullAccess uses for task roles
+  # (https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AmazonECS_FullAccess.html,
+  # TasksPassRolePolicy; https://docs.aws.amazon.com/codepipeline/latest/userguide/
+  # action-reference-ECS.html, IamPassRolePermissions). The loader role of the pipeline task
+  # definitions is deliberately absent: the rollback only returns services to service revisions.
+  # Guarded by infra/terraform/tests/service_rollback_passrole.tftest.hcl.
+  statement {
+    sid       = "PassServiceTaskRoles"
+    actions   = ["iam:PassRole"]
+    resources = concat([aws_iam_role.ecs_execution.arn], [for k in sort(keys(local.services)) : aws_iam_role.task[k].arn])
     condition {
-      test     = "ArnLike"
-      variable = "ecs:task-definition"
-      values   = ["arn:${local.partition}:ecs:${local.region}:${local.account_id}:task-definition/${local.prefix}-*:*"]
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["ecs-tasks.amazonaws.com"]
     }
   }
 
@@ -1298,14 +1450,32 @@ data "aws_iam_policy_document" "service_rollback_states" {
     resources = ["*"]
   }
 
+  # Execution-role use of the state machine's key, scoped by the Step Functions encryption context
+  # to this state machine only; never kms:ViaService (see StateMachineEncryption in pipeline_states
+  # above, Phase 14 repair 12).
   statement {
     sid       = "StateMachineEncryption"
     actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
     resources = [aws_kms_key.data.arn]
     condition {
       test     = "StringEquals"
-      variable = "kms:ViaService"
-      values   = ["states.${local.region}.amazonaws.com"]
+      variable = "kms:EncryptionContext:aws:states:stateMachineArn"
+      values   = [local.state_machine_arns["service_rollback"]]
+    }
+  }
+
+  # Log delivery of the encrypted execution history; same documented statement as
+  # StateMachineLogDeliveryEncryption in pipeline_states above (Phase 14 repair 14). Not yet
+  # exercised by a run of this state machine; it logs with the same settings (level ALL,
+  # include_execution_data) and the same key.
+  statement {
+    sid       = "StateMachineLogDeliveryEncryption"
+    actions   = ["kms:GenerateDataKey"]
+    resources = [aws_kms_key.data.arn]
+    condition {
+      test     = "StringLike"
+      variable = "kms:EncryptionContext:SourceArn"
+      values   = [local.state_machine_log_source_arn_pattern]
     }
   }
 }

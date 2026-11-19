@@ -60,6 +60,47 @@ final case class StoredObject(location: S3Location, bytes: Array[Byte], metadata
   def text: String = new String(bytes, StandardCharsets.UTF_8)
 }
 
+/**
+ * One entry of a bounded listing: the key and the size in bytes that S3 ListObjectsV2 reports for
+ * it (`None` when the store behind the port does not report sizes).
+ */
+final case class ListedObject(location: S3Location, size: Option[Long]) {
+
+  /**
+   * An S3 directory marker: a zero-byte object whose key ends with `/`, as Hadoop's S3A connector,
+   * Spark and `hadoop fs` create for directories (Hadoop 3.4 keeps them by default). A marker holds
+   * no data. A key ending in `/` with a non-zero or unknown size is not a marker (fail closed).
+   */
+  def isDirectoryMarker: Boolean = location.key.endsWith("/") && size.contains(0L)
+}
+
+/**
+ * The data objects of one bounded listing, with directory markers set aside.
+ *
+ * `objects` are the listed entries that are not directory markers, in key order. `markers` is the
+ * number of directory markers dropped: entries at or below the listed prefix that satisfy
+ * [[ListedObject.isDirectoryMarker]]. `truncated` is true when the raw listing returned `maxKeys`
+ * entries, **counting markers**: a full page means more keys may exist, whatever their kind, so a
+ * reader must refuse the directory rather than judge it from a partial view (fail closed).
+ */
+final case class DataListing(objects: Vector[ListedObject], markers: Int, truncated: Boolean)
+
+object DataListing {
+
+  /** One bounded sized listing of `prefix`, with its directory markers set aside. */
+  def list(
+      store: ObjectStore,
+      bucket: String,
+      prefix: String,
+      maxKeys: Int
+  ): Either[StorageError, DataListing] =
+    store.listObjects(bucket, prefix, maxKeys).map { raw =>
+      val (markers, data) =
+        raw.partition(o => o.location.key.startsWith(prefix) && o.isDirectoryMarker)
+      DataListing(data, markers.size, raw.size >= maxKeys)
+    }
+}
+
 /** Result of an idempotent put. */
 sealed abstract class PutOutcome extends Product with Serializable
 object PutOutcome {
@@ -87,8 +128,24 @@ trait ObjectStore {
 
   def head(location: S3Location): Either[StorageError, Option[ObjectMetadata]]
 
-  /** Keys under a prefix, in key order, at most `maxKeys` (bounded listing). */
+  /**
+   * Keys under a prefix, in key order, at most `maxKeys` (bounded listing). Directory markers (see
+   * [[ListedObject.isDirectoryMarker]]) are listed like any other key.
+   */
   def list(bucket: String, prefix: String, maxKeys: Int): Either[StorageError, Vector[S3Location]]
+
+  /**
+   * As [[list]], with each object's size as ListObjectsV2 reports it, so a reader can tell a
+   * directory marker from data. The default (for wrappers that do not forward it) reports no size,
+   * so no entry is ever taken for a marker there (fail closed). The S3 adapter, the in-memory fake
+   * and [[ObjectStore.retrying]] report sizes.
+   */
+  def listObjects(
+      bucket: String,
+      prefix: String,
+      maxKeys: Int
+  ): Either[StorageError, Vector[ListedObject]] =
+    list(bucket, prefix, maxKeys).map(_.map(ListedObject(_, None)))
 
   /**
    * The raw bytes of an object that was not written by ScholarChain (for example a Spark export
@@ -124,6 +181,12 @@ object ObjectStore {
           maxKeys: Int
       ): Either[StorageError, Vector[S3Location]] =
         retrier.run(_ => store.list(bucket, prefix, maxKeys)).result
+      override def listObjects(
+          bucket: String,
+          prefix: String,
+          maxKeys: Int
+      ): Either[StorageError, Vector[ListedObject]] =
+        retrier.run(_ => store.listObjects(bucket, prefix, maxKeys)).result
       def getBytes(
           location: S3Location,
           maxBytes: Long
@@ -178,6 +241,13 @@ final class InMemoryObjectStore(buckets: Set[String]) extends ObjectStore {
   def putForeignForTest(location: S3Location, bytes: Array[Byte]): Unit = synchronized {
     foreign.update((location.bucket, location.key), bytes.clone()); ()
   }
+
+  /**
+   * Test hook: the directory marker S3A or `hadoop fs` leaves for `dirKey`, as S3 stores it: a
+   * zero-byte object, without `sc-*` metadata, whose key is `dirKey` with a trailing `/`.
+   */
+  def putDirectoryMarkerForTest(bucket: String, dirKey: String): Unit =
+    putForeignForTest(S3Location(bucket, dirKey.stripSuffix("/") + "/"), Array.emptyByteArray)
 
   private def requireBucket(b: String): Either[StorageError, Unit] =
     if (buckets.contains(b)) Right(()) else Left(StorageError.NotFound(s"bucket '$b' not found"))
@@ -244,6 +314,17 @@ final class InMemoryObjectStore(buckets: Set[String]) extends ObjectStore {
   }
 
   def list(bucket: String, prefix: String, maxKeys: Int): Either[StorageError, Vector[S3Location]] =
+    listObjects(bucket, prefix, maxKeys).map(_.map(_.location))
+
+  /**
+   * As ListObjectsV2: keys in key order with their byte sizes. A directory marker is modelled as S3
+   * returns it: a key ending in `/` with size 0 (see [[putDirectoryMarkerForTest]]).
+   */
+  override def listObjects(
+      bucket: String,
+      prefix: String,
+      maxKeys: Int
+  ): Either[StorageError, Vector[ListedObject]] =
     synchronized {
       if (maxKeys < 1 || maxKeys > 1000)
         Left(StorageError.Invalid("maxKeys must be within 1..1000"))
@@ -252,7 +333,10 @@ final class InMemoryObjectStore(buckets: Set[String]) extends ObjectStore {
           (objects.keySet ++ foreign.keySet).iterator
             .filter { case (b, k) => b == bucket && k.startsWith(prefix) }
             .take(maxKeys)
-            .map { case (b, k) => S3Location(b, k) }
+            .map { case (b, k) =>
+              val bytes = foreign.get((b, k)).orElse(objects.get((b, k)).map(_.bytes))
+              ListedObject(S3Location(b, k), bytes.map(_.length.toLong))
+            }
             .toVector
         )
     }

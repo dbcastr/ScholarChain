@@ -1,0 +1,1 @@
+arn="$(sc_aws acm "$op" --certificate-arn y)"

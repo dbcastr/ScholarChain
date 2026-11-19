@@ -209,14 +209,27 @@ models:
   verificationModel: "${SCHOLARCHAIN_VERIFICATION_MODEL_ID}"
 
 # maxWorkflowRetries 2: at most 3 paid model calls per call site per question.
+# synchronousDeadlineMs 21000 (Phase 14 repair 36, was 15000): rag starts a structured-output retry
+# only while the time left before this deadline is at least the last attempt's latency (modules/rag
+# ModelPort.scala StructuredCaller). Deploys 3 and 4 abstained with the retry skipped: deploy 4 spent
+# about 1761 ms before synthesis and 7153 ms on the first Haiku attempt, leaving 6086 ms of 15000.
+# One retry needs at least 1761 + 2 * 7153 = 16067 ms; with about 9 s attempts plus verification and
+# the audit writes about 20.3 s. The Bedrock client's per-attempt limit stays
+# storageRuntime.http.apiCallAttemptTimeoutMs (20000). servicesRuntime.query.minTimeoutMs must
+# exceed this deadline (scripts/tests/test-config-rag-runtime.sh), so every accepted client time
+# limit lets the workflow reach its own deadline and audited abstention instead of a 504.
 operations:
-  synchronousDeadlineMs: 15000
+  synchronousDeadlineMs: 21000
   maxWorkflowRetries: 2
   maxConcurrentLlmCalls: 8
 
 # Literal values only. semanticTopKPerIndex (5) <= retrieval.vectorLimit (50).
 # temperature only: Haiku 4.5 refuses temperature and top_p together, and rag sends only
 # temperature.
+# maxClaims 9 (Phase 14 repair 31, was 12): the answer-synthesis-v3 claim budget is at most
+# (maxOutputTokens - 200) / 200 = (2048 - 200) / 200 = 9 claims (modules/rag Synthesis.scala
+# claimBudget, OutputEnvelopeTokens and ClaimTokenBound), so the decoder accepts no more claims than
+# the output cap holds. scripts/tests/test-config-rag-runtime.sh checks maxClaims <= that budget.
 ragRuntime:
   defaultRankingSize: 10
   maxResearcherNames: 4
@@ -232,15 +245,15 @@ ragRuntime:
   semanticTopKPerIndex: 5
   maxInputTokens: 24000
   maxOutputTokens: 2048
-  maxClaims: 12
+  maxClaims: 9
   temperature: 0.0
 
 # Runtime contract of the REST microservices (ServicesRuntimeConfig). Every key is required and
 # unknown keys are rejected. Exactly six values are placeholders. The ports must equal the ECS
 # container ports in infra/terraform/locals.tf (checked at plan time). Rules this file satisfies:
-#   query.minTimeoutMs 16000 <= defaultTimeoutMs 20000 <= maxTimeoutMs 45000;
+#   query.minTimeoutMs 23000 <= defaultTimeoutMs 25000 <= maxTimeoutMs 45000;
 #   2 * query.timeoutMs (6000) < maxTimeoutMs; maxTimeoutMs - 2 * timeoutMs (39000) and
-#   defaultTimeoutMs (20000) > operations.synchronousDeadlineMs (15000);
+#   defaultTimeoutMs (25000) > operations.synchronousDeadlineMs (21000);
 #   http.maxRequestSeconds * 1000 (120000) and http.drainSeconds * 1000 (60000) > maxTimeoutMs;
 #   drainSeconds (60) within the ECS stopTimeout (120);
 #   jobVisibilityTimeoutSeconds * 1000 (360000) > ceil(2 / min(2, 2)) * 45000;
@@ -249,6 +262,15 @@ ragRuntime:
 #   readinessCacheMs >= readinessProbeTimeoutMs in every service.
 # jobVisibilityTimeoutSeconds, jobMaxReceiveCount and jobReceiveWaitTimeSeconds must equal the
 # query-job queue in infra/terraform (checked at plan time).
+# Time limits (Phase 14 repair 36, were min 16000 and default 20000 with a 15000 deadline): the
+# request's workflow runs under min(client timeoutMs, what is left of maxTimeoutMs) on the
+# workflow bulkhead (modules/services QueryService.scala), so minTimeoutMs 23000 keeps every
+# accepted client time limit at least 2000 ms above operations.synchronousDeadlineMs (21000): the
+# workflow reaches its own deadline (and audited abstention) and the idempotency completion still
+# fits. defaultTimeoutMs 25000 is the smoke test's and the experiment runner's constraints.timeoutMs
+# (both read it from this file). maxTimeoutMs 45000 is unchanged; the ALB idle timeout (130 s,
+# infra/terraform/ingress.tf) and the smoke test's curl --max-time (maxTimeoutMs / 1000 + 15 = 60 s)
+# both exceed it (scripts/tests/test-config-rag-runtime.sh checks every one of these relations).
 servicesRuntime:
   binding:
     graphRunId: "${SCHOLARCHAIN_SERVICES_GRAPH_RUN_ID}"
@@ -281,8 +303,8 @@ servicesRuntime:
     readinessProbeTimeoutMs: 2000
     readinessCacheMs: 5000
     maxQuestionCodePoints: 2000
-    minTimeoutMs: 16000
-    defaultTimeoutMs: 20000
+    minTimeoutMs: 23000
+    defaultTimeoutMs: 25000
     maxTimeoutMs: 45000
     idempotencyTtlSeconds: 86400
     jobTtlSeconds: 604800

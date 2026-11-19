@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "scholarchain:prompts:answer-synthesis-output-v2",
+  "title": "ScholarChain answer-synthesis model output (answer-synthesis-output-v2)",
+  "description": "The only accepted output of the answer-synthesis model (prompt answer-synthesis-v3). Owner: rag-engineer. Changes from answer-synthesis-output-v1 (output-size-v1, so a bounded answer fits the output token cap): an assertion needs only kind, and every field its kind does not use may be left out (absent means null; null and an empty researcherIds stay accepted); a METRIC_VALUE may carry rank, which decoding expands into the RANK_POSITION of the same researcher, metric and window, so every later check sees the same two assertions as in v1 (a claim with both a METRIC_VALUE rank and a RANK_POSITION has two ranks and is rejected); summary is at most 300 characters, missingEvidence at most 3 items of at most 200 characters, a claim text at most 400 characters, a claim at most 10 evidenceIds and 6 assertions. schemaVersion answer-synthesis-output-v1 is still accepted as a label of the same structure (transition for fixtures written to v1); it changes nothing in decoding or verification. Validated before use by scholarchain.rag.workflow.JsonSchemaSubset, then decoded and checked by AnswerSynthesisAgent.decode; every claim is then checked against the evidence bundle by ClaimVerifier. summary and missingEvidence are recorded but never shown: the answer summary is built from verified claims only. Decoding also rejects (retry, then fail closed) any assertion field its kind does not use and any claim with more than one count-bearing assertion, more than one rank, a rank with a count other than the METRIC_VALUE of the same researcher, metric and window, or more than one PUBLICATION year; and, by the claim-shape-v1 subject rules, any claim that combines a single-researcher value or rank with a relational assertion, carries more than one relational assertion or more than one IDENTITY, or carries an IDENTITY beside other assertions that are not a value, rank or relation of its researcher. The claim verifier (claim-verification-v2 with claim-text-v1) then reads each claim text exactly as for v1. An exception inside verification makes the whole answer abstain (VERIFICATION_FAILED), and the abstention is audited. There is no reasoning field: hidden chain-of-thought is never requested, accepted, stored or returned.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "abstain",
+    "summary",
+    "claims",
+    "missingEvidence"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "enum": [
+        "answer-synthesis-output-v2",
+        "answer-synthesis-output-v1"
+      ]
+    },
+    "abstain": {
+      "type": "boolean"
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "claims": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "$ref": "#/$defs/claim"
+      }
+    },
+    "missingEvidence": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      }
+    }
+  },
+  "$defs": {
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "startYear",
+        "endYear"
+      ],
+      "properties": {
+        "startYear": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 2999
+        },
+        "endYear": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 2999
+        }
+      }
+    },
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "claimId",
+        "text",
+        "evidenceIds",
+        "assertions"
+      ],
+      "properties": {
+        "claimId": {
+          "type": "string",
+          "pattern": "^claim-[0-9A-Za-z][0-9A-Za-z-]{0,63}$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "evidenceIds": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "string",
+            "pattern": "^ev-[0-9a-f]{64}$"
+          }
+        },
+        "assertions": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "$ref": "#/$defs/assertion"
+          }
+        }
+      }
+    },
+    "assertion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "METRIC_VALUE",
+            "RANK_POSITION",
+            "COAUTHOR_EDGE",
+            "PATH",
+            "SAME_COMPONENT",
+            "DIFFERENT_COMPONENT",
+            "SAME_COMMUNITY",
+            "DIFFERENT_COMMUNITY",
+            "COMPONENT_SIZE",
+            "COMMUNITY_SIZE",
+            "CROSS_COMMUNITY_COAUTHORS",
+            "NEIGHBOR_COMMUNITIES",
+            "PUBLICATION",
+            "IDENTITY"
+          ]
+        },
+        "researcherIds": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "metric": {
+          "enum": [
+            "PUBLICATION_COUNT",
+            "DISTINCT_COAUTHOR_COUNT",
+            "TOTAL_COAUTHOR_OCCURRENCES",
+            "AVERAGE_COAUTHORS_PER_PAPER",
+            "MAXIMUM_COAUTHORS_ON_ONE_PAPER",
+            "WEIGHTED_DEGREE",
+            "BRIDGE_SCORE",
+            "CORENESS",
+            null
+          ]
+        },
+        "window": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/window"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "value": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "rank": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "path": {
+          "oneOf": [
+            {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 7,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "workId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 600
+        }
+      }
+    }
+  }
+}

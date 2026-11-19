@@ -1,0 +1,229 @@
+{
+  "schemaVersion": "smoke-test-v3",
+  "environment": "course",
+  "expectedSha": "1f535c00de43461b521edcb82ca83f0c6ce787f2",
+  "checkedAt": "2026-11-17T00:44:09Z",
+  "failures": 0,
+  "results": [
+    {
+      "check": "R1",
+      "passed": true,
+      "detail": "outputs image_tag 1f535c00de43461b521edcb82ca83f0c6ce787f2"
+    },
+    {
+      "check": "R2",
+      "passed": true,
+      "detail": "scholarchain/course/services:1f535c00de43 exists"
+    },
+    {
+      "check": "R2:scan",
+      "passed": true,
+      "detail": "scan of sha256:42b686292062d9df7e00d3a274a09d60e2677853e657a42b4547d67070072f52 (the tag's image manifest) COMPLETE: CRITICAL findings 0; counts {\"HIGH\":4,\"MEDIUM\":12,\"LOW\":6}"
+    },
+    {
+      "check": "R3:evidence-api",
+      "passed": true,
+      "detail": "services:1f535c00de43461b521edcb82ca83f0c6ce787f2"
+    },
+    {
+      "check": "R3:explain-api",
+      "passed": true,
+      "detail": "services:1f535c00de43461b521edcb82ca83f0c6ce787f2"
+    },
+    {
+      "check": "R3:graph-api",
+      "passed": true,
+      "detail": "services:1f535c00de43461b521edcb82ca83f0c6ce787f2"
+    },
+    {
+      "check": "R3:jobs-api",
+      "passed": true,
+      "detail": "services:1f535c00de43461b521edcb82ca83f0c6ce787f2"
+    },
+    {
+      "check": "R3:query-api",
+      "passed": true,
+      "detail": "services:1f535c00de43461b521edcb82ca83f0c6ce787f2"
+    },
+    {
+      "check": "R3:query-worker",
+      "passed": true,
+      "detail": "services:1f535c00de43461b521edcb82ca83f0c6ce787f2"
+    },
+    {
+      "check": "R3:pipeline-embed-enqueue",
+      "passed": true,
+      "detail": "services:1f535c00de43461b521edcb82ca83f0c6ce787f2"
+    },
+    {
+      "check": "R3:pipeline-embed-work",
+      "passed": true,
+      "detail": "services:1f535c00de43461b521edcb82ca83f0c6ce787f2"
+    },
+    {
+      "check": "R3:pipeline-storage-loader",
+      "passed": true,
+      "detail": "services:1f535c00de43461b521edcb82ca83f0c6ce787f2"
+    },
+    {
+      "check": "S1:scholarchain-course-artifact-registry",
+      "passed": true,
+      "detail": "ACTIVE PITR ENABLED"
+    },
+    {
+      "check": "S1:scholarchain-course-entity-link-cache",
+      "passed": true,
+      "detail": "ACTIVE PITR ENABLED"
+    },
+    {
+      "check": "S1:scholarchain-course-evidence-bundle",
+      "passed": true,
+      "detail": "ACTIVE PITR ENABLED"
+    },
+    {
+      "check": "S1:scholarchain-course-idempotency",
+      "passed": true,
+      "detail": "ACTIVE PITR ENABLED"
+    },
+    {
+      "check": "S1:scholarchain-course-query-job",
+      "passed": true,
+      "detail": "ACTIVE PITR ENABLED"
+    },
+    {
+      "check": "S1:scholarchain-course-query-session",
+      "passed": true,
+      "detail": "ACTIVE PITR ENABLED"
+    },
+    {
+      "check": "S1:scholarchain-course-researcher-metric-cache",
+      "passed": true,
+      "detail": "ACTIVE PITR ENABLED"
+    },
+    {
+      "check": "S1:scholarchain-course-run-ledger",
+      "passed": true,
+      "detail": "ACTIVE PITR ENABLED"
+    },
+    {
+      "check": "S2:scholarchain-course-access-logs-577638354140",
+      "passed": true,
+      "detail": "all four settings on"
+    },
+    {
+      "check": "S2:scholarchain-course-artifacts-577638354140",
+      "passed": true,
+      "detail": "all four settings on"
+    },
+    {
+      "check": "S2:scholarchain-course-curated-577638354140",
+      "passed": true,
+      "detail": "all four settings on"
+    },
+    {
+      "check": "S2:scholarchain-course-graph-577638354140",
+      "passed": true,
+      "detail": "all four settings on"
+    },
+    {
+      "check": "S2:scholarchain-course-logs-577638354140",
+      "passed": true,
+      "detail": "all four settings on"
+    },
+    {
+      "check": "S2:scholarchain-course-rag-577638354140",
+      "passed": true,
+      "detail": "all four settings on"
+    },
+    {
+      "check": "S2:scholarchain-course-raw-577638354140",
+      "passed": true,
+      "detail": "all four settings on"
+    },
+    {
+      "check": "S2:scholarchain-course-reports-577638354140",
+      "passed": true,
+      "detail": "all four settings on"
+    },
+    {
+      "check": "S3:paper-abstract-v1",
+      "passed": true,
+      "detail": "dimension 1024"
+    },
+    {
+      "check": "S3:collaboration-community-v1",
+      "passed": true,
+      "detail": "dimension 1024"
+    },
+    {
+      "check": "S3:collaboration-path-v1",
+      "passed": true,
+      "detail": "dimension 1024"
+    },
+    {
+      "check": "S3:researcher-profile-v1",
+      "passed": true,
+      "detail": "dimension 1024"
+    },
+    {
+      "check": "S3:topic-institution-summary-v1",
+      "passed": true,
+      "detail": "dimension 1024"
+    },
+    {
+      "check": "S4:scholarchain-course-embedding",
+      "passed": true,
+      "detail": "reachable"
+    },
+    {
+      "check": "S4:scholarchain-course-embedding-dlq",
+      "passed": true,
+      "detail": "reachable"
+    },
+    {
+      "check": "S4:scholarchain-course-query-job",
+      "passed": true,
+      "detail": "reachable"
+    },
+    {
+      "check": "S4:scholarchain-course-query-job-dlq",
+      "passed": true,
+      "detail": "reachable"
+    },
+    {
+      "check": "S5",
+      "passed": true,
+      "detail": "ACTIVE"
+    },
+    {
+      "check": "S6",
+      "passed": true,
+      "detail": "ACTIVE"
+    }
+  ],
+  "imageScan": {
+    "repository": "scholarchain/course/services",
+    "tag": "1f535c00de43461b521edcb82ca83f0c6ce787f2",
+    "tagDigest": "sha256:42b686292062d9df7e00d3a274a09d60e2677853e657a42b4547d67070072f52",
+    "tagMediaType": "application/vnd.oci.image.manifest.v1+json",
+    "tagArtifactMediaType": "application/vnd.oci.image.config.v1+json",
+    "scannedDigest": "sha256:42b686292062d9df7e00d3a274a09d60e2677853e657a42b4547d67070072f52",
+    "resolvedFrom": "manifest",
+    "platform": "linux/amd64",
+    "status": "COMPLETE",
+    "description": "The scan was completed successfully.",
+    "severityCounts": {
+      "HIGH": 4,
+      "MEDIUM": 12,
+      "LOW": 6
+    },
+    "critical": 0,
+    "scanCompletedAt": "2026-11-16T18:42:55-06:00",
+    "polls": 1,
+    "waitedSeconds": 0,
+    "pollIntervalSeconds": 10,
+    "maxWaitSeconds": 300,
+    "passed": true
+  },
+  "http": null
+}

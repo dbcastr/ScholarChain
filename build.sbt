@@ -34,7 +34,11 @@
 // configuration infra/config/scholarchain-config-course.yaml (owner infra-engineer) is read, never
 // written, by checkDeployConfig (part of `sbt check`) and is the named build context of dockerLocal
 // (project/DeployConfig.scala); its placeholders are filled from fixed dummy values in that file,
-// never from the environment. dockerLocal needs BuildKit (`docker build --build-context`).
+// never from the environment. dockerLocal needs BuildKit (`docker build --build-context`,
+// `--provenance=false`, `--sbom=false`) and reads `docker info` (storage driver and DriverStatus
+// only) to identify the image store. checkDeployConfig also reads, never writes, the top-level
+// infra/terraform/*.tf files (owner infra-engineer) to match the image platform (linux/amd64) to
+// every ECS runtime_platform (LINUX/X86_64).
 
 import scala.sys.process.{Process, ProcessLogger}
 
@@ -635,11 +639,13 @@ lazy val services = module("services", "modules/services")
     // After the build, the image is inspected with coreutils only (no application code runs, no
     // network, read-only root filesystem): the configuration's sha256 read as uid 10001 must equal
     // the committed file's, it must be root-owned with mode 0444, and `timeout` must be on PATH.
+    // The build passes `--platform linux/amd64 --provenance=false --sbom=false` (the ECS task
+    // platform, no attestations), and `docker image inspect` must show one linux/amd64 image
+    // manifest, not an index: ECR basic scanning does not scan an index (Phase 14, R2:scan).
     dockerBuildLocal := {
       val log = streams.value.log
       val jar = verifyServicesJar.value
       val root = (ThisBuild / baseDirectory).value
-      val dockerfile = root / DeployConfig.dockerfilePath
       val context = target.value / "docker-context"
       IO.delete(context)
       IO.createDirectory(context)
@@ -647,18 +653,13 @@ lazy val services = module("services", "modules/services")
       val sha = Process(Seq("git", "rev-parse", "HEAD"), root).!!.trim
       val dirty = Process(Seq("git", "status", "--porcelain"), root).!!.trim.nonEmpty
       val tag = s"scholarchain-services:$sha${if (dirty) "-dirty" else ""}"
-      val cmd = Seq(
-        "docker",
-        "build",
-        "--file",
-        dockerfile.getAbsolutePath
-      ) ++ DeployConfig.buildContextArgs(root) ++ Seq(
-        "--build-arg",
-        s"GIT_SHA=$sha",
-        "--tag",
-        tag,
-        context.getAbsolutePath
-      )
+      // One linux/amd64 image manifest, no provenance or SBOM attestation (DeployConfig rule 6).
+      val cmd = DeployConfig.dockerBuildCommand(root, context, sha, tag)
+      val cmdErrors = DeployConfig.checkBuildCommand(cmd)
+      if (cmdErrors.nonEmpty) {
+        cmdErrors.foreach(e => log.error(s"dockerLocal: $e"))
+        throw new MessageOnlyException(s"dockerLocal: ${cmdErrors.size} build command violation(s)")
+      }
       log.info(s"dockerLocal: ${cmd.mkString(" ")}")
       val exit = Process(cmd, root) ! ProcessLogger(line => log.info(line), line => log.info(line))
       if (exit != 0)
@@ -675,23 +676,49 @@ lazy val services = module("services", "modules/services")
           )
         out.toString.trim
       }
+      // Shape of the stored image: with the containerd image store its top-level descriptor is
+      // what `docker push` sends; it must be one linux/amd64 image manifest (no index, so no
+      // attestation manifest). The image store is identified first from `docker info` (read-only,
+      // local daemon); an unidentified store, or a containerd store whose inspect output has no
+      // Descriptor, fails closed. Local only: no registry, no network.
+      val infoOut = new StringBuilder
+      val infoCode =
+        Process(Seq("docker", "info", "--format", DeployConfig.storeInfoFormat), root) !
+          ProcessLogger(l => infoOut.append(l).append('\n'), l => log.warn(l))
+      val store =
+        if (infoCode != 0) DeployConfig.UnknownStore(s"docker info exited $infoCode")
+        else DeployConfig.detectImageStore(infoOut.toString.trim)
+      log.info(s"dockerLocal: image store ${store.label}")
+      val inspectOut = new StringBuilder
+      val inspectCode =
+        Process(
+          Seq("docker", "image", "inspect", "--format", DeployConfig.inspectFormat, tag),
+          root
+        ) !
+          ProcessLogger(l => inspectOut.append(l).append('\n'), l => log.warn(l))
+      if (inspectCode != 0)
+        throw new MessageOnlyException(
+          s"dockerLocal: docker image inspect $tag exited $inspectCode"
+        )
+      val (shapeErrors, shapeSummary) =
+        DeployConfig.checkImageInspect(tag, store, inspectOut.toString.trim)
       val asApp = Seq("--user", DeployConfig.imageUser)
       val expected = DeployConfig.sha256Hex(IO.readBytes(root / DeployConfig.sourcePath))
       val actual =
         inImage(asApp, "sha256sum", DeployConfig.imagePath).split("\\s+").headOption.getOrElse("")
       val ownerMode = inImage(Nil, "stat", "-c", "%u:%g:%a", DeployConfig.imagePath)
       val timeoutVersion = inImage(asApp, "timeout", "--version").linesIterator.toSeq.headOption
-      val imageErrors =
+      val imageErrors = shapeErrors ++
         (if (actual != expected)
            Seq(
              s"${DeployConfig.imagePath} sha256 $actual != ${DeployConfig.sourcePath} sha256 $expected"
            )
          else Nil) ++
-          (if (ownerMode != DeployConfig.imageFileOwnerMode)
-             Seq(
-               s"${DeployConfig.imagePath} uid:gid:mode is $ownerMode, expected ${DeployConfig.imageFileOwnerMode}"
-             )
-           else Nil)
+        (if (ownerMode != DeployConfig.imageFileOwnerMode)
+           Seq(
+             s"${DeployConfig.imagePath} uid:gid:mode is $ownerMode, expected ${DeployConfig.imageFileOwnerMode}"
+           )
+         else Nil)
       if (imageErrors.nonEmpty) {
         imageErrors.foreach(e => log.error(s"dockerLocal: $e"))
         throw new MessageOnlyException(s"dockerLocal: ${imageErrors.size} image check failure(s)")
@@ -699,7 +726,7 @@ lazy val services = module("services", "modules/services")
       log.info(
         s"dockerLocal: image checks OK (${DeployConfig.imagePath} sha256=$actual equals " +
           s"${DeployConfig.sourcePath}; uid:gid:mode $ownerMode; readable as ${DeployConfig.imageUser}; " +
-          s"timeout on PATH: ${timeoutVersion.getOrElse("?")})"
+          s"timeout on PATH: ${timeoutVersion.getOrElse("?")}; image shape: $shapeSummary)"
       )
       log.info(s"dockerLocal: built $tag")
       tag

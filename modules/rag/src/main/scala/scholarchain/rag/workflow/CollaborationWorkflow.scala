@@ -35,6 +35,12 @@ final case class AuditWrites(
     audit: WriteOutcome
 )
 
+/**
+ * One workflow run: the plan, identities, evidence, the answer, the claim verdicts, the audit
+ * record and its writes. `abstention` is set exactly when `answer.abstained` holds: the
+ * machine-readable reason ([[AbstentionReason]], `abstention-reason-v1`), which the audit record
+ * also carries as a stage issue with the same code.
+ */
 final case class WorkflowResult(
     planned: Option[PlannedQuery],
     resolution: ResolutionReport,
@@ -44,7 +50,8 @@ final case class WorkflowResult(
     answer: AnswerResponse,
     verdicts: Vector[ClaimVerdict],
     audit: QueryAuditRecord,
-    writes: AuditWrites
+    writes: AuditWrites,
+    abstention: Option[Abstention] = None
 )
 
 sealed abstract class WorkflowError(val code: String) extends Product with Serializable {
@@ -160,6 +167,11 @@ final class CollaborationWorkflow private[workflow] (
     "semantic-context-agent-v1",
     EvidenceBuilder.Version,
     Prompts.AnswerSynthesis.id,
+    AnswerSynthesisAgent.OutputSizeVersion,
+    OutputAliases.Version,
+    OutputViolations.Version,
+    CopiedExample.Version,
+    AbstentionReason.Version,
     ClaimVerifier.Version,
     ClaimText.Version,
     AnswerPolicy.Version,
@@ -260,7 +272,8 @@ final class CollaborationWorkflow private[workflow] (
               answer,
               Vector.empty,
               None,
-              ContentHash.ofText(question)
+              ContentHash.ofText(question),
+              Some(Abstention.withoutModel(AbstentionReason.PlanRefused, "query-planner"))
             )
           }
         case Right(pq) if pq.unparsedNames.nonEmpty => unparsed(r, pq)
@@ -329,7 +342,10 @@ final class CollaborationWorkflow private[workflow] (
         answer,
         Vector.empty,
         None,
-        pq.plan.questionHash
+        pq.plan.questionHash,
+        Some(
+          Abstention.withoutModel(AbstentionReason.UnparsedResearcherName, "query-planner")
+        )
       )
     }
   }
@@ -365,7 +381,10 @@ final class CollaborationWorkflow private[workflow] (
           answer,
           Vector.empty,
           None,
-          plan.questionHash
+          plan.questionHash,
+          Some(
+            Abstention.withoutModel(AbstentionReason.IdentityUnresolved, "researcher-resolver")
+          )
         )
       }
     } else {
@@ -407,7 +426,7 @@ final class CollaborationWorkflow private[workflow] (
           built.omittedGraphEvidenceIds,
           built.semanticBlock
         )
-        def stop(reasons: Vector[String]) =
+        def stop(code: String, reasons: Vector[String]) =
           persist(
             r,
             Some(pq),
@@ -423,16 +442,26 @@ final class CollaborationWorkflow private[workflow] (
             ),
             Vector.empty,
             None,
-            plan.questionHash
+            plan.questionHash,
+            Some(Abstention.withoutModel(code, "evidence-builder"))
           )
         val issueText = r.issues.toVector.map(i => s"${i.code}: ${i.message}")
         if (r.overDeadline) {
           r.issues += r.deadlineIssue("evidence-builder")
-          stop(Vector(s"The workflow deadline of ${cfg.deadlineMs} ms passed before synthesis."))
+          stop(
+            AbstentionReason.DeadlineExceeded,
+            Vector(s"The workflow deadline of ${cfg.deadlineMs} ms passed before synthesis.")
+          )
         } else if (graphOps && !hasGraph)
-          stop("No deterministic graph evidence answers this question." +: issueText)
+          stop(
+            AbstentionReason.NoEvidence,
+            "No deterministic graph evidence answers this question." +: issueText
+          )
         else if (!graphOps && bundle.semanticContext.isEmpty && !hasGraph)
-          stop("No evidence (graph or semantic) was found for this question." +: issueText)
+          stop(
+            AbstentionReason.NoEvidence,
+            "No evidence (graph or semantic) was found for this question." +: issueText
+          )
         else synthesize(r, pq, resolution, built, issueText)
       }
     }
@@ -461,16 +490,23 @@ final class CollaborationWorkflow private[workflow] (
       resolution.resolvedIds,
       built,
       r.issues.toVector,
-      () => r.overDeadline
+      () => r.overDeadline,
+      () => Some(cfg.deadlineMs - r.stages.elapsedMillis)
     )
     r.mark("answer-synthesis")
+    recordReplyShapes(r, outcome.fold(_.replyShapes, _.replyShapes))
+    recordAliasRewrites(r, outcome.fold(_.aliasRewrites, _.aliasRewrites))
+    recordRejections(r, outcome.fold(_.rejections, _.rejections))
     outcome match {
       case Left(f) =>
         val answer = AnswerPolicy.abstain(
           r.qid,
           bundle,
           plan.plannerVersion,
-          Vector(s"Answer synthesis failed closed (${f.code}): ${f.message.take(300)}"),
+          Vector(
+            s"Answer synthesis failed closed (${f.code}): " +
+              f.message.take(CollaborationWorkflow.MaxSynthesisFailureChars)
+          ),
           f.promptVersions,
           modelIdsOf(f.attempts)
         )
@@ -482,7 +518,8 @@ final class CollaborationWorkflow private[workflow] (
           answer,
           Vector.empty,
           Some((f.attempts, None)),
-          plan.questionHash
+          plan.questionHash,
+          Some(f.abstention)
         )
       case Right(s) if r.overDeadline =>
         r.issues += r.deadlineIssue("answer-synthesis")
@@ -502,7 +539,8 @@ final class CollaborationWorkflow private[workflow] (
           answer,
           Vector.empty,
           Some((s.attempts, Some(s.inputTokenEstimate))),
-          plan.questionHash
+          plan.questionHash,
+          Some(modelAbstention(AbstentionReason.DeadlineExceeded, AnswerSynthesisAgent.Stage, s))
         )
       case Right(s) =>
         val omittedNote =
@@ -522,15 +560,25 @@ final class CollaborationWorkflow private[workflow] (
         // The verifier stage fails closed: an unexpected exception in claim verification or the
         // answer policy never escapes `run`; it becomes an audited abstention (VERIFICATION_FAILED)
         // that shows no claim.
+        // A claim that copies the prompt's placeholder example is dropped before verification and
+        // never shown (example-guard-v1); only its count is audited.
+        val (output, copied) = CopiedExample.drop(s.output)
+        if (copied > 0)
+          r.issues += Issues.of(
+            AnswerSynthesisAgent.Stage,
+            CopiedExample.Issue,
+            s"$copied claim(s) copied the prompt's placeholder example and were dropped before " +
+              s"verification (${CopiedExample.Version}); the claim text is not recorded"
+          )
         val composed =
           try {
-            val verdicts = verifier(bundle, s.output.claims)
+            val verdicts = verifier(bundle, output.claims)
             val answer = AnswerPolicy.compose(
               r.qid,
               pq,
               bundle,
               verdicts,
-              s.output,
+              output,
               gaps.distinct ++ omittedNote ++ other.take(4),
               s.promptVersions,
               modelIdsOf(s.attempts)
@@ -548,7 +596,13 @@ final class CollaborationWorkflow private[workflow] (
               answer,
               verdicts,
               Some((s.attempts, Some(s.inputTokenEstimate))),
-              plan.questionHash
+              plan.questionHash,
+              Some(modelAbstention(
+                if (s.output.abstain) AbstentionReason.ModelAbstained
+                else AbstentionReason.NoVerifiedClaim,
+                "claim-verification",
+                s
+              ))
             )
           case Left(e) =>
             r.issues += Issues.of(
@@ -575,11 +629,79 @@ final class CollaborationWorkflow private[workflow] (
               answer,
               Vector.empty,
               Some((s.attempts, Some(s.inputTokenEstimate))),
-              plan.questionHash
+              plan.questionHash,
+              Some(modelAbstention(
+                AbstentionReason.VerificationFailed,
+                "claim-verification",
+                s
+              ))
             )
         }
     }
   }
+
+  /**
+   * One audit issue (stage answer-synthesis) per [[ReplyShape]] class other than a bare JSON object
+   * that a synthesis reply had, in first-seen order, with the attempt numbers: for example
+   * REPLY_FENCED_JSON for an accepted fenced reply, or REPLY_LEADING_PROSE for a rejected one. The
+   * issue holds codes and numbers only, never reply text.
+   */
+  private def recordReplyShapes(r: Run, shapes: Vector[(Int, String)]): Unit =
+    shapes.map(_._2).filter(_ != ReplyShape.JsonObject).distinct.foreach { shape =>
+      val ns = shapes.collect { case (n, s) if s == shape => n }
+      r.issues += Issues.of(
+        AnswerSynthesisAgent.Stage,
+        shape,
+        s"model reply shape $shape (${ReplyShape.Version}) on attempt ${ns.mkString(", ")}; " +
+          "the reply text is not recorded"
+      )
+    }
+
+  /**
+   * One audit issue (stage answer-synthesis, ALIAS_RESEARCHER_ID) per synthesis reply in which the
+   * `researcherId` alias was rewritten ([[OutputAliases]], `output-alias-v1`), with the attempt
+   * number and the count. Counts only, never reply text.
+   */
+  private def recordAliasRewrites(r: Run, rewrites: Vector[(Int, Int)]): Unit =
+    rewrites.foreach { case (n, count) =>
+      r.issues += Issues.of(
+        AnswerSynthesisAgent.Stage,
+        OutputAliases.ResearcherIdIssue,
+        s"researcherId rewritten to researcherIds in $count assertion(s) on attempt $n " +
+          s"(${OutputAliases.Version}); the reply text is not recorded"
+      )
+    }
+
+  /**
+   * One audit issue (stage answer-synthesis, OUTPUT_VIOLATIONS) per synthesis reply rejected by the
+   * output schema or the decoder, with the attempt number and its de-duplicated violation codes
+   * ([[OutputViolations.contentCodes]]: codes and JSON paths only), whole codes within the issue
+   * message bound, so explain shows why the reply was rejected.
+   */
+  private def recordRejections(r: Run, rejections: Vector[(Int, Vector[String])]): Unit =
+    rejections.foreach { case (n, codes) =>
+      val head = s"attempt $n (${OutputViolations.Version}): "
+      r.issues += Issues.of(
+        AnswerSynthesisAgent.Stage,
+        OutputViolations.Issue,
+        head + OutputViolations.fit(codes, Issues.MaxMessageCodePoints - head.length)
+      )
+    }
+
+  /**
+   * The abstention of a run whose synthesis returned a valid reply: its attempts and the last
+   * attempt's reported output tokens (a valid reply stopped normally, so no stop reason is kept).
+   */
+  private def modelAbstention(code: String, stage: String, s: SynthesisRun): Abstention =
+    Abstention(
+      code,
+      stage,
+      s.attempts.size,
+      None,
+      s.attempts.lastOption.flatMap(_.outputTokens),
+      Some(cfg.settings.maxOutputTokens),
+      retriesStoppedByDeadline = false
+    )
 
   /** The models actually called, in first-call order (the answer's and the audit's modelIds). */
   private def modelIdsOf(attempts: Vector[ModelAttempt]): Vector[String] =
@@ -614,8 +736,13 @@ final class CollaborationWorkflow private[workflow] (
       answer: AnswerResponse,
       verdicts: Vector[ClaimVerdict],
       model: Option[(Vector[ModelAttempt], Option[Int])],
-      questionHash: String
+      questionHash: String,
+      abstention: Option[Abstention]
   ): Either[WorkflowError, WorkflowResult] = {
+    // The abstention reason is kept exactly when the answer abstains, and the audit records it as
+    // a stage issue unless an issue with its code is already recorded (for example the deadline).
+    val reason = abstention.filter(_ => answer.abstained)
+    reason.foreach(a => if (!r.issues.exists(_.code == a.code)) r.issues += a.issue)
     val answerOk = Validator.validate(answer)
     if (answerOk.nonEmpty)
       Left(WorkflowError.Internal(answerOk.take(5).map(v => s"${v.path}=${v.code}").mkString(",")))
@@ -645,7 +772,8 @@ final class CollaborationWorkflow private[workflow] (
         answer,
         verdicts,
         stored._1,
-        AuditWrites(p, b, a, stored._2)
+        AuditWrites(p, b, a, stored._2),
+        reason
       )
     }
   }
@@ -749,6 +877,15 @@ object CollaborationWorkflow {
    * The issue code of an unexpected exception inside claim verification (an audited abstention).
    */
   val VerificationFailed = "VERIFICATION_FAILED"
+
+  /**
+   * How much of a synthesis failure reason the abstaining answer's summary shows (was 300). The
+   * reason starts with the de-duplicated violation digest ([[OutputViolations.texts]], at most
+   * [[OutputViolations.MaxKinds]] lines of at most [[OutputViolations.MaxLineChars]] characters),
+   * then the deadline note, so the first instance of every violation kind is shown; the answer
+   * summary stays within `AnswerPolicy.MaxSummaryChars`.
+   */
+  val MaxSynthesisFailureChars = 1600
 
   /**
    * The issue code of a stored answer whose audit was not recorded for the caller's principal.

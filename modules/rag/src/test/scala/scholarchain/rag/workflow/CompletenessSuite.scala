@@ -385,7 +385,9 @@ class CompletenessSuite extends munit.FunSuite {
     assertEquals(incomplete.status, PartiallySupported, incomplete.reasons.toString)
   }
 
-  test("answer-synthesis-v2 and metric-glossary-v2 ask an exact joint count to cite its proof") {
+  test(
+    "answer-synthesis-v6 (as v2) and metric-glossary-v2 ask an exact joint count to cite its proof"
+  ) {
     val p = Prompts.AnswerSynthesis.text
     assert(
       p.contains(
@@ -561,10 +563,11 @@ class CompletenessSuite extends munit.FunSuite {
     // None of them reaches the verified part of the answer.
     (exact ++ isolated).foreach(v => assertNotEquals(statusOf(r, v.claimId), Verified))
     assert(!r.answer.summary.contains("exactly"), r.answer.summary)
-    // The model was told about lower bounds by the versioned v2 prompt, and the audit says so.
-    assertEquals(Prompts.AnswerSynthesis.id, "answer-synthesis-v2")
+    // The model was told about lower bounds by the versioned prompt (v2 rules, kept in v3 to v6), and the
+    // audit says so.
+    assertEquals(Prompts.AnswerSynthesis.id, "answer-synthesis-v6")
     assert(Prompts.AnswerSynthesis.text.contains("degreeMeasuresComplete false"))
-    assert(r.audit.promptVersions.contains("answer-synthesis-v2"), r.audit.promptVersions)
+    assert(r.audit.promptVersions.contains("answer-synthesis-v6"), r.audit.promptVersions)
     assert(r.audit.stageVersions.contains(ClaimVerifier.Version))
     assertEquals(ClaimVerifier.Version, "claim-verification-v2")
     assert(r.audit.schemaVersions.contains("graph-evidence-v2"), r.audit.schemaVersions)

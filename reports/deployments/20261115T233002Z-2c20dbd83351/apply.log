@@ -1,0 +1,410 @@
+aws_s3_bucket.data["reports"]: Creating...
+aws_s3_bucket.data["logs"]: Creating...
+aws_s3_bucket.data["rag"]: Creating...
+aws_s3_bucket.data["artifacts"]: Creating...
+aws_s3_bucket.data["curated"]: Creating...
+aws_s3_bucket.data["graph"]: Creating...
+aws_s3_bucket.data["raw"]: Creating...
+aws_s3_bucket.data["rag"]: Creation complete after 2s [id=scholarchain-course-rag-577638354140]
+data.aws_iam_policy_document.task["jobs-api"]: Reading...
+data.aws_iam_policy_document.task["graph-api"]: Reading...
+data.aws_iam_policy_document.task["evidence-api"]: Reading...
+data.aws_iam_policy_document.task["jobs-api"]: Read complete after 0s [id=355933497]
+data.aws_iam_policy_document.task["evidence-api"]: Read complete after 0s [id=4255665542]
+data.aws_iam_policy_document.task["query-api"]: Reading...
+data.aws_iam_policy_document.task["graph-api"]: Read complete after 0s [id=355933497]
+data.aws_iam_policy_document.task["explain-api"]: Reading...
+aws_s3_bucket.data["logs"]: Creation complete after 2s [id=scholarchain-course-logs-577638354140]
+data.aws_iam_policy_document.task["query-api"]: Read complete after 0s [id=1236013651]
+data.aws_iam_policy_document.task["explain-api"]: Read complete after 0s [id=4255665542]
+data.aws_iam_policy_document.task["query-worker"]: Reading...
+data.aws_iam_policy_document.task["query-worker"]: Read complete after 0s [id=3272116644]
+aws_s3_bucket.data["reports"]: Creation complete after 2s [id=scholarchain-course-reports-577638354140]
+aws_iam_role_policy.task["jobs-api"]: Creating...
+aws_iam_role_policy.task["evidence-api"]: Creating...
+aws_iam_role_policy.task["query-worker"]: Creating...
+aws_iam_role_policy.task["query-api"]: Creating...
+aws_iam_role_policy.task["graph-api"]: Creating...
+aws_iam_role_policy.task["explain-api"]: Creating...
+aws_s3_bucket.data["raw"]: Creation complete after 2s [id=scholarchain-course-raw-577638354140]
+aws_s3_bucket.data["artifacts"]: Creation complete after 2s [id=scholarchain-course-artifacts-577638354140]
+aws_s3_object.emr_stage: Creating...
+data.aws_iam_policy_document.release_deployer: Reading...
+data.aws_iam_policy_document.release_deployer: Read complete after 0s [id=3989790772]
+aws_s3_object.emr_bootstrap: Creating...
+aws_s3_bucket.data["graph"]: Creation complete after 2s [id=scholarchain-course-graph-577638354140]
+aws_iam_role_policy.release_deployer: Creating...
+aws_s3_object.emr_stage: Creation complete after 0s [id=scholarchain-course-artifacts-577638354140/emr/steps/scholarchain-stage.sh]
+aws_s3_bucket.data["curated"]: Creation complete after 2s [id=scholarchain-course-curated-577638354140]
+aws_s3_bucket_versioning.data["graph"]: Creating...
+data.aws_iam_policy_document.neptune_bulk_load: Reading...
+data.aws_iam_policy_document.neptune_bulk_load: Read complete after 0s [id=2593867869]
+aws_s3_bucket_logging.data["rag"]: Creating...
+aws_s3_object.emr_bootstrap: Creation complete after 0s [id=scholarchain-course-artifacts-577638354140/emr/bootstrap/install-scholarchain.sh]
+aws_iam_role_policy.task["explain-api"]: Creation complete after 0s [id=scholarchain-course-explain-api-task:runtime]
+aws_s3_bucket_logging.data["raw"]: Creating...
+aws_s3_bucket_logging.data["logs"]: Creating...
+aws_iam_role_policy.task["evidence-api"]: Creation complete after 0s [id=scholarchain-course-evidence-api-task:runtime]
+aws_s3_bucket_logging.data["reports"]: Creating...
+aws_iam_role_policy.task["jobs-api"]: Creation complete after 0s [id=scholarchain-course-jobs-api-task:runtime]
+aws_s3_bucket_logging.data["curated"]: Creating...
+aws_iam_role_policy.task["graph-api"]: Creation complete after 0s [id=scholarchain-course-graph-api-task:runtime]
+aws_iam_role_policy.task["query-worker"]: Creation complete after 0s [id=scholarchain-course-query-worker-task:runtime]
+aws_iam_role_policy.task["query-api"]: Creation complete after 0s [id=scholarchain-course-query-api-task:runtime]
+aws_s3_bucket_logging.data["artifacts"]: Creating...
+aws_s3_bucket_logging.data["graph"]: Creating...
+aws_s3_bucket_public_access_block.data["rag"]: Creating...
+aws_iam_role_policy.release_deployer: Creation complete after 0s [id=scholarchain-course-release-deployer:release]
+aws_s3_bucket_server_side_encryption_configuration.data["raw"]: Creating...
+aws_s3_bucket_logging.data["rag"]: Creation complete after 1s [id=scholarchain-course-rag-577638354140]
+aws_s3_bucket_public_access_block.data["reports"]: Creating...
+aws_s3_bucket_logging.data["logs"]: Creation complete after 1s [id=scholarchain-course-logs-577638354140]
+aws_s3_bucket_public_access_block.data["curated"]: Creating...
+aws_s3_bucket_logging.data["reports"]: Creation complete after 1s [id=scholarchain-course-reports-577638354140]
+aws_s3_bucket_public_access_block.data["raw"]: Creating...
+aws_s3_bucket_logging.data["artifacts"]: Creation complete after 1s [id=scholarchain-course-artifacts-577638354140]
+aws_s3_bucket_public_access_block.data["logs"]: Creating...
+aws_s3_bucket_logging.data["curated"]: Creation complete after 1s [id=scholarchain-course-curated-577638354140]
+aws_s3_bucket_logging.data["graph"]: Creation complete after 1s [id=scholarchain-course-graph-577638354140]
+aws_s3_bucket_public_access_block.data["artifacts"]: Creating...
+aws_s3_bucket_public_access_block.data["graph"]: Creating...
+aws_s3_bucket_public_access_block.data["rag"]: Creation complete after 1s [id=scholarchain-course-rag-577638354140]
+aws_s3_bucket_logging.data["raw"]: Creation complete after 1s [id=scholarchain-course-raw-577638354140]
+aws_s3_bucket_server_side_encryption_configuration.data["logs"]: Creating...
+aws_s3_bucket_server_side_encryption_configuration.data["artifacts"]: Creating...
+aws_s3_bucket_server_side_encryption_configuration.data["raw"]: Creation complete after 1s [id=scholarchain-course-raw-577638354140]
+aws_s3_bucket_server_side_encryption_configuration.data["reports"]: Creating...
+aws_s3_bucket_public_access_block.data["reports"]: Creation complete after 0s [id=scholarchain-course-reports-577638354140]
+aws_s3_bucket_server_side_encryption_configuration.data["rag"]: Creating...
+aws_s3_bucket_public_access_block.data["raw"]: Creation complete after 0s [id=scholarchain-course-raw-577638354140]
+aws_s3_bucket_server_side_encryption_configuration.data["curated"]: Creating...
+aws_s3_bucket_public_access_block.data["artifacts"]: Creation complete after 0s [id=scholarchain-course-artifacts-577638354140]
+aws_s3_bucket_public_access_block.data["curated"]: Creation complete after 0s [id=scholarchain-course-curated-577638354140]
+aws_s3_bucket_versioning.data["reports"]: Creating...
+aws_s3_bucket_server_side_encryption_configuration.data["graph"]: Creating...
+aws_s3_bucket_public_access_block.data["graph"]: Creation complete after 0s [id=scholarchain-course-graph-577638354140]
+aws_s3_bucket_notification.data["reports"]: Creating...
+aws_s3_bucket_public_access_block.data["logs"]: Creation complete after 0s [id=scholarchain-course-logs-577638354140]
+aws_s3_bucket_ownership_controls.data["rag"]: Creating...
+aws_s3_bucket_server_side_encryption_configuration.data["logs"]: Creation complete after 0s [id=scholarchain-course-logs-577638354140]
+data.aws_iam_policy_document.data_bucket["curated"]: Reading...
+aws_s3_bucket_server_side_encryption_configuration.data["artifacts"]: Creation complete after 0s [id=scholarchain-course-artifacts-577638354140]
+data.aws_iam_policy_document.data_bucket["curated"]: Read complete after 0s [id=2595385325]
+aws_s3_bucket_notification.data["logs"]: Creating...
+data.aws_iam_policy_document.loader: Reading...
+data.aws_iam_policy_document.loader: Read complete after 0s [id=2552069845]
+aws_s3_bucket_notification.data["graph"]: Creating...
+aws_s3_bucket_server_side_encryption_configuration.data["reports"]: Creation complete after 0s [id=scholarchain-course-reports-577638354140]
+aws_s3_bucket_notification.data["raw"]: Creating...
+aws_s3_bucket_server_side_encryption_configuration.data["curated"]: Creation complete after 0s [id=scholarchain-course-curated-577638354140]
+aws_s3_bucket_notification.data["curated"]: Creating...
+aws_s3_bucket_server_side_encryption_configuration.data["rag"]: Creation complete after 1s [id=scholarchain-course-rag-577638354140]
+aws_s3_bucket_notification.data["rag"]: Creating...
+aws_s3_bucket_ownership_controls.data["rag"]: Creation complete after 1s [id=scholarchain-course-rag-577638354140]
+aws_s3_bucket_notification.data["artifacts"]: Creating...
+aws_s3_bucket_server_side_encryption_configuration.data["graph"]: Creation complete after 1s [id=scholarchain-course-graph-577638354140]
+aws_s3_bucket_ownership_controls.data["reports"]: Creating...
+aws_s3_bucket_notification.data["reports"]: Creation complete after 1s [id=scholarchain-course-reports-577638354140]
+aws_s3_bucket_ownership_controls.data["logs"]: Creating...
+aws_s3_bucket_notification.data["logs"]: Creation complete after 1s [id=scholarchain-course-logs-577638354140]
+aws_s3_bucket_ownership_controls.data["graph"]: Creating...
+aws_s3_bucket_notification.data["graph"]: Creation complete after 1s [id=scholarchain-course-graph-577638354140]
+aws_s3_bucket_ownership_controls.data["curated"]: Creating...
+aws_s3_bucket_versioning.data["graph"]: Creation complete after 2s [id=scholarchain-course-graph-577638354140]
+aws_s3_bucket_ownership_controls.data["raw"]: Creating...
+aws_s3_bucket_notification.data["raw"]: Creation complete after 1s [id=scholarchain-course-raw-577638354140]
+aws_s3_bucket_ownership_controls.data["artifacts"]: Creating...
+aws_s3_bucket_notification.data["curated"]: Creation complete after 1s [id=scholarchain-course-curated-577638354140]
+data.aws_iam_policy_document.data_bucket["rag"]: Reading...
+data.aws_iam_policy_document.data_bucket["rag"]: Read complete after 0s [id=2069627016]
+data.aws_iam_policy_document.data_bucket["logs"]: Reading...
+data.aws_iam_policy_document.data_bucket["logs"]: Read complete after 0s [id=1700561064]
+data.aws_iam_policy_document.data_bucket["artifacts"]: Reading...
+data.aws_iam_policy_document.data_bucket["artifacts"]: Read complete after 0s [id=2469114326]
+data.aws_iam_policy_document.data_bucket["reports"]: Reading...
+data.aws_iam_policy_document.data_bucket["reports"]: Read complete after 0s [id=1176933274]
+data.aws_iam_policy_document.data_bucket["raw"]: Reading...
+data.aws_iam_policy_document.data_bucket["raw"]: Read complete after 0s [id=788652071]
+data.aws_iam_policy_document.data_bucket["graph"]: Reading...
+aws_s3_bucket_notification.data["rag"]: Creation complete after 0s [id=scholarchain-course-rag-577638354140]
+data.aws_iam_policy_document.data_bucket["graph"]: Read complete after 0s [id=4205798538]
+aws_s3_bucket_versioning.data["curated"]: Creating...
+aws_s3_bucket_versioning.data["raw"]: Creating...
+aws_s3_bucket_notification.data["artifacts"]: Creation complete after 0s [id=scholarchain-course-artifacts-577638354140]
+aws_s3_bucket_versioning.data["artifacts"]: Creating...
+aws_s3_bucket_ownership_controls.data["reports"]: Creation complete after 0s [id=scholarchain-course-reports-577638354140]
+data.aws_iam_policy_document.emr_ec2: Reading...
+data.aws_iam_policy_document.emr_ec2: Read complete after 0s [id=3125673062]
+aws_s3_bucket_versioning.data["rag"]: Creating...
+aws_s3_bucket_ownership_controls.data["logs"]: Creation complete after 0s [id=scholarchain-course-logs-577638354140]
+aws_s3_bucket_versioning.data["logs"]: Creating...
+aws_s3_bucket_ownership_controls.data["graph"]: Creation complete after 0s [id=scholarchain-course-graph-577638354140]
+aws_s3_bucket_ownership_controls.data["curated"]: Creation complete after 0s [id=scholarchain-course-curated-577638354140]
+aws_iam_role_policy.neptune_bulk_load: Creating...
+aws_iam_role_policy.loader: Creating...
+aws_s3_bucket_ownership_controls.data["raw"]: Creation complete after 0s [id=scholarchain-course-raw-577638354140]
+aws_s3_bucket_policy.data["artifacts"]: Creating...
+aws_s3_bucket_ownership_controls.data["artifacts"]: Creation complete after 0s [id=scholarchain-course-artifacts-577638354140]
+aws_s3_bucket_policy.data["raw"]: Creating...
+aws_iam_role_policy.loader: Creation complete after 0s [id=scholarchain-course-loader-task:loader]
+aws_iam_role_policy.neptune_bulk_load: Creation complete after 0s [id=scholarchain-course-neptune-bulk-load:bulk-load]
+aws_s3_bucket_policy.data["rag"]: Creating...
+aws_s3_bucket_policy.data["logs"]: Creating...
+aws_s3_bucket_policy.data["raw"]: Creation complete after 0s [id=scholarchain-course-raw-577638354140]
+aws_s3_bucket_policy.data["artifacts"]: Creation complete after 1s [id=scholarchain-course-artifacts-577638354140]
+aws_s3_bucket_policy.data["reports"]: Creating...
+aws_s3_bucket_policy.data["curated"]: Creating...
+aws_s3_bucket_policy.data["rag"]: Creation complete after 1s [id=scholarchain-course-rag-577638354140]
+aws_s3_bucket_policy.data["graph"]: Creating...
+aws_s3_bucket_versioning.data["reports"]: Creation complete after 2s [id=scholarchain-course-reports-577638354140]
+aws_s3_bucket_policy.data["logs"]: Creation complete after 1s [id=scholarchain-course-logs-577638354140]
+aws_iam_role_policy.emr_ec2: Creating...
+aws_ecs_task_definition.service["query-api"]: Creating...
+aws_s3_bucket_policy.data["reports"]: Creation complete after 0s [id=scholarchain-course-reports-577638354140]
+aws_ecs_task_definition.service["graph-api"]: Creating...
+aws_s3_bucket_policy.data["curated"]: Creation complete after 0s [id=scholarchain-course-curated-577638354140]
+aws_ecs_task_definition.service["explain-api"]: Creating...
+aws_s3_bucket_policy.data["graph"]: Creation complete after 0s [id=scholarchain-course-graph-577638354140]
+aws_ecs_task_definition.service["jobs-api"]: Creating...
+aws_iam_role_policy.emr_ec2: Creation complete after 0s [id=scholarchain-course-emr-ec2:job-data]
+aws_ecs_task_definition.service["evidence-api"]: Creating...
+aws_ecs_task_definition.service["graph-api"]: Creation complete after 0s [id=scholarchain-course-graph-api]
+aws_ecs_task_definition.service["query-worker"]: Creating...
+aws_ecs_task_definition.service["query-api"]: Creation complete after 0s [id=scholarchain-course-query-api]
+terraform_data.config_guards: Creating...
+terraform_data.config_guards: Creation complete after 0s [id=2e95081c-d8f9-572d-b936-9470cbadd59d]
+aws_s3_object.pipeline_env: Creating...
+aws_ecs_task_definition.service["explain-api"]: Creation complete after 0s [id=scholarchain-course-explain-api]
+aws_s3_object.pipeline_config: Creating...
+aws_s3_bucket_versioning.data["curated"]: Creation complete after 2s [id=scholarchain-course-curated-577638354140]
+aws_ecs_task_definition.service["jobs-api"]: Creation complete after 1s [id=scholarchain-course-jobs-api]
+aws_ecs_task_definition.service["evidence-api"]: Creation complete after 1s [id=scholarchain-course-evidence-api]
+aws_ecs_task_definition.pipeline["embed-work"]: Creating...
+aws_ecs_task_definition.pipeline["embed-enqueue"]: Creating...
+aws_ecs_task_definition.pipeline["storage-loader"]: Creating...
+aws_s3_bucket_versioning.data["raw"]: Creation complete after 2s [id=scholarchain-course-raw-577638354140]
+aws_s3_bucket_versioning.data["rag"]: Creation complete after 2s [id=scholarchain-course-rag-577638354140]
+aws_s3_bucket_versioning.data["artifacts"]: Creation complete after 2s [id=scholarchain-course-artifacts-577638354140]
+aws_s3_bucket_versioning.data["logs"]: Creation complete after 2s [id=scholarchain-course-logs-577638354140]
+aws_ecs_task_definition.service["query-worker"]: Creation complete after 1s [id=scholarchain-course-query-worker]
+aws_s3_bucket_lifecycle_configuration.data["curated"]: Creating...
+aws_s3_bucket_lifecycle_configuration.data["reports"]: Creating...
+aws_s3_bucket_lifecycle_configuration.data["raw"]: Creating...
+aws_s3_bucket_lifecycle_configuration.data["logs"]: Creating...
+aws_s3_bucket_lifecycle_configuration.data["artifacts"]: Creating...
+aws_s3_object.pipeline_env: Creation complete after 1s [id=scholarchain-course-artifacts-577638354140/emr/env/pipeline.env]
+aws_s3_bucket_lifecycle_configuration.data["graph"]: Creating...
+aws_ecs_task_definition.pipeline["embed-work"]: Creation complete after 0s [id=scholarchain-course-pipeline-embed-work]
+aws_s3_bucket_lifecycle_configuration.data["rag"]: Creating...
+aws_ecs_task_definition.pipeline["embed-enqueue"]: Creation complete after 0s [id=scholarchain-course-pipeline-embed-enqueue]
+aws_ecs_task_definition.pipeline["storage-loader"]: Creation complete after 0s [id=scholarchain-course-pipeline-storage-loader]
+data.aws_iam_policy_document.pipeline_states: Reading...
+data.aws_iam_policy_document.pipeline_states: Read complete after 0s [id=1649814784]
+aws_iam_role_policy.pipeline_states: Creating...
+aws_s3_object.pipeline_config: Creation complete after 1s [id=scholarchain-course-artifacts-577638354140/config/course/afacc65229bf84ad0489d6f4eb78dc03bfb939400614956f75a12880a28f8cd0/scholarchain-config.yaml]
+terraform_data.tag_guards: Creating...
+terraform_data.tag_guards: Creation complete after 0s [id=19afa9bd-06da-66af-7239-38b10f6205ce]
+aws_iam_role_policy.pipeline_states: Creation complete after 0s [id=scholarchain-course-pipeline-states:pipeline]
+aws_sfn_state_machine.pipeline: Creating...
+aws_s3_bucket_lifecycle_configuration.data["reports"]: Still creating... [00m10s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["curated"]: Still creating... [00m10s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["raw"]: Still creating... [00m10s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["logs"]: Still creating... [00m10s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["artifacts"]: Still creating... [00m10s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["graph"]: Still creating... [00m10s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["rag"]: Still creating... [00m10s elapsed]
+aws_sfn_state_machine.pipeline: Creation complete after 9s [id=arn:aws:states:us-east-1:577638354140:stateMachine:scholarchain-course-pipeline]
+aws_cloudwatch_event_rule.alerts["ecs-deployment-failed"]: Creating...
+aws_cloudwatch_metric_alarm.pipeline_failed: Creating...
+data.aws_iam_policy_document.pipeline_operator: Reading...
+data.aws_iam_policy_document.pipeline_operator: Read complete after 0s [id=3543509699]
+aws_cloudwatch_event_rule.alerts["emr-cluster-failed"]: Creating...
+aws_cloudwatch_event_rule.alerts["emr-cluster-failed"]: Creation complete after 1s [id=scholarchain-course-emr-cluster-failed]
+aws_cloudwatch_metric_alarm.pipeline_failed: Creation complete after 1s [id=scholarchain-course-pipeline-failed]
+aws_cloudwatch_event_rule.alerts["ecs-task-failed-to-start"]: Creating...
+aws_cloudwatch_event_rule.alerts["pipeline-failed"]: Creating...
+aws_cloudwatch_event_rule.alerts["ecs-deployment-failed"]: Creation complete after 1s [id=scholarchain-course-ecs-deployment-failed]
+aws_cloudwatch_dashboard.main: Creating...
+aws_cloudwatch_dashboard.main: Creation complete after 0s [id=scholarchain-course-overview]
+aws_iam_role_policy.pipeline_operator: Creating...
+aws_cloudwatch_event_rule.alerts["ecs-task-failed-to-start"]: Creation complete after 0s [id=scholarchain-course-ecs-task-failed-to-start]
+aws_cloudwatch_event_rule.alerts["pipeline-failed"]: Creation complete after 0s [id=scholarchain-course-pipeline-failed]
+aws_cloudwatch_event_target.alerts["ecs-task-failed-to-start"]: Creating...
+aws_cloudwatch_event_target.alerts["emr-cluster-failed"]: Creating...
+aws_cloudwatch_event_target.alerts["emr-cluster-failed"]: Creation complete after 0s [id=scholarchain-course-emr-cluster-failed-alerts-topic]
+aws_cloudwatch_event_target.alerts["ecs-task-failed-to-start"]: Creation complete after 0s [id=scholarchain-course-ecs-task-failed-to-start-alerts-topic]
+aws_cloudwatch_event_target.alerts["ecs-deployment-failed"]: Creating...
+aws_cloudwatch_event_target.alerts["pipeline-failed"]: Creating...
+aws_iam_role_policy.pipeline_operator: Creation complete after 0s [id=scholarchain-course-pipeline-operator:pipeline]
+aws_cloudwatch_event_target.alerts["pipeline-failed"]: Creation complete after 0s [id=scholarchain-course-pipeline-failed-alerts-topic]
+aws_cloudwatch_event_target.alerts["ecs-deployment-failed"]: Creation complete after 0s [id=scholarchain-course-ecs-deployment-failed-alerts-topic]
+aws_s3_bucket_lifecycle_configuration.data["logs"]: Still creating... [00m20s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["raw"]: Still creating... [00m20s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["curated"]: Still creating... [00m20s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["reports"]: Still creating... [00m20s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["artifacts"]: Still creating... [00m20s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["graph"]: Still creating... [00m20s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["rag"]: Still creating... [00m20s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["artifacts"]: Still creating... [00m30s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["logs"]: Still creating... [00m30s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["reports"]: Still creating... [00m30s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["raw"]: Still creating... [00m30s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["curated"]: Still creating... [00m30s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["graph"]: Still creating... [00m30s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["rag"]: Still creating... [00m30s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["curated"]: Still creating... [00m40s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["logs"]: Still creating... [00m40s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["raw"]: Still creating... [00m40s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["artifacts"]: Still creating... [00m40s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["reports"]: Still creating... [00m40s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["graph"]: Still creating... [00m40s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["rag"]: Still creating... [00m40s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["artifacts"]: Still creating... [00m50s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["reports"]: Still creating... [00m50s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["raw"]: Still creating... [00m50s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["curated"]: Still creating... [00m50s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["logs"]: Still creating... [00m50s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["graph"]: Still creating... [00m50s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["rag"]: Still creating... [00m50s elapsed]
+aws_s3_bucket_lifecycle_configuration.data["graph"]: Creation complete after 56s [id=scholarchain-course-graph-577638354140]
+aws_s3_bucket_lifecycle_configuration.data["logs"]: Creation complete after 58s [id=scholarchain-course-logs-577638354140]
+aws_s3_bucket_lifecycle_configuration.data["artifacts"]: Creation complete after 58s [id=scholarchain-course-artifacts-577638354140]
+aws_s3_bucket_lifecycle_configuration.data["reports"]: Creation complete after 58s [id=scholarchain-course-reports-577638354140]
+aws_s3_bucket_lifecycle_configuration.data["raw"]: Creation complete after 58s [id=scholarchain-course-raw-577638354140]
+aws_s3_bucket_lifecycle_configuration.data["rag"]: Creation complete after 58s [id=scholarchain-course-rag-577638354140]
+aws_s3_bucket_lifecycle_configuration.data["curated"]: Creation complete after 58s [id=scholarchain-course-curated-577638354140]
+
+Apply complete! Resources: 101 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+account_id = "577638354140"
+alb_dns_name = ""
+api_base_url = ""
+api_certificate = {
+  "alias_record" = null
+  "certificate_arn" = "arn:aws:acm:us-east-1:577638354140:certificate/465e0d60-fce6-4a5b-9acb-dd46e1de3176"
+  "domain_name" = "api.scholarchaindcast24.click"
+  "hosted_zone_id" = "Z0575830390C9CIRGE45K"
+  "hosted_zone_name" = "scholarchaindcast24.click"
+}
+api_keys_secret_arn = "arn:aws:secretsmanager:us-east-1:577638354140:secret:scholarchain/course/api-keys-document-j75ks8"
+api_metric_dimensions = {}
+api_target_groups = {}
+artifacts_bucket = "scholarchain-course-artifacts-577638354140"
+buckets = {
+  "access_logs" = "scholarchain-course-access-logs-577638354140"
+  "artifacts" = "scholarchain-course-artifacts-577638354140"
+  "curated" = "scholarchain-course-curated-577638354140"
+  "graph" = "scholarchain-course-graph-577638354140"
+  "logs" = "scholarchain-course-logs-577638354140"
+  "rag" = "scholarchain-course-rag-577638354140"
+  "raw" = "scholarchain-course-raw-577638354140"
+  "reports" = "scholarchain-course-reports-577638354140"
+}
+dashboard_name = "scholarchain-course-overview"
+data_kms_key_arn = "arn:aws:kms:us-east-1:577638354140:key/d1e38f78-5340-4ce6-8d89-8f409c292bf8"
+deployment_roles = {
+  "pipeline_operator" = "arn:aws:iam::577638354140:role/scholarchain-course-pipeline-operator"
+  "release_deployer" = "arn:aws:iam::577638354140:role/scholarchain-course-release-deployer"
+}
+dynamodb_tables = {
+  "artifact-registry" = "scholarchain-course-artifact-registry"
+  "entity-link-cache" = "scholarchain-course-entity-link-cache"
+  "evidence-bundle" = "scholarchain-course-evidence-bundle"
+  "idempotency" = "scholarchain-course-idempotency"
+  "query-job" = "scholarchain-course-query-job"
+  "query-session" = "scholarchain-course-query-session"
+  "researcher-metric-cache" = "scholarchain-course-researcher-metric-cache"
+  "run-ledger" = "scholarchain-course-run-ledger"
+}
+ecr_repository_url = "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services"
+ecs_cluster_name = "scholarchain-course-cluster"
+ecs_services = {}
+environment = "course"
+image_tag = "2c20dbd8335191f45b2bab41834b529021f8aafa"
+neptune_endpoints = {
+  "reader" = "neptune-disabled.invalid"
+  "writer" = "neptune-disabled.invalid"
+}
+pipeline_config = {
+  "file" = "infra/config/scholarchain-config-course.yaml"
+  "key" = "config/course/afacc65229bf84ad0489d6f4eb78dc03bfb939400614956f75a12880a28f8cd0/scholarchain-config.yaml"
+  "services_image_path" = "/opt/scholarchain/config/scholarchain-config.yaml"
+  "sha256" = "afacc65229bf84ad0489d6f4eb78dc03bfb939400614956f75a12880a28f8cd0"
+}
+pipeline_state_machine_arn = "arn:aws:states:us-east-1:577638354140:stateMachine:scholarchain-course-pipeline"
+pipeline_task_definition_arns = {
+  "embed-enqueue" = "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:1"
+  "embed-work" = "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:1"
+  "storage-loader" = "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:1"
+}
+queues = {
+  "embedding" = "https://sqs.us-east-1.amazonaws.com/577638354140/scholarchain-course-embedding"
+  "embedding-dlq" = "https://sqs.us-east-1.amazonaws.com/577638354140/scholarchain-course-embedding-dlq"
+  "query-job" = "https://sqs.us-east-1.amazonaws.com/577638354140/scholarchain-course-query-job"
+  "query-job-dlq" = "https://sqs.us-east-1.amazonaws.com/577638354140/scholarchain-course-query-job-dlq"
+}
+region = "us-east-1"
+runtime_environment = {
+  "SCHOLARCHAIN_AWS_ACCOUNT_ID" = "577638354140"
+  "SCHOLARCHAIN_AWS_REGION" = "us-east-1"
+  "SCHOLARCHAIN_CURATED_BUCKET" = "scholarchain-course-curated-577638354140"
+  "SCHOLARCHAIN_DBLP_DTD_DIR" = "s3://scholarchain-course-raw-577638354140/dblp/snapshot_date=2026-10-03/"
+  "SCHOLARCHAIN_DDB_ARTIFACT_REGISTRY_TABLE" = "scholarchain-course-artifact-registry"
+  "SCHOLARCHAIN_DDB_ENTITY_LINK_CACHE_TABLE" = "scholarchain-course-entity-link-cache"
+  "SCHOLARCHAIN_DDB_EVIDENCE_BUNDLE_TABLE" = "scholarchain-course-evidence-bundle"
+  "SCHOLARCHAIN_DDB_IDEMPOTENCY_TABLE" = "scholarchain-course-idempotency"
+  "SCHOLARCHAIN_DDB_QUERY_JOB_TABLE" = "scholarchain-course-query-job"
+  "SCHOLARCHAIN_DDB_QUERY_SESSION_TABLE" = "scholarchain-course-query-session"
+  "SCHOLARCHAIN_DDB_RESEARCHER_METRIC_CACHE_TABLE" = "scholarchain-course-researcher-metric-cache"
+  "SCHOLARCHAIN_DDB_RUN_LEDGER_TABLE" = "scholarchain-course-run-ledger"
+  "SCHOLARCHAIN_EMBEDDING_DLQ_URL" = "https://sqs.us-east-1.amazonaws.com/577638354140/scholarchain-course-embedding-dlq"
+  "SCHOLARCHAIN_EMBEDDING_MODEL_ID" = "amazon.titan-embed-text-v2:0"
+  "SCHOLARCHAIN_EMBEDDING_QUEUE_URL" = "https://sqs.us-east-1.amazonaws.com/577638354140/scholarchain-course-embedding"
+  "SCHOLARCHAIN_ENVIRONMENT" = "course"
+  "SCHOLARCHAIN_GRAPH_BUCKET" = "scholarchain-course-graph-577638354140"
+  "SCHOLARCHAIN_HADOOP_INPUT_ROOT" = "s3://scholarchain-course-raw-577638354140/"
+  "SCHOLARCHAIN_HADOOP_OUTPUT_ROOT" = "s3://scholarchain-course-curated-577638354140/curated/hadoop/"
+  "SCHOLARCHAIN_LOGS_BUCKET" = "scholarchain-course-logs-577638354140"
+  "SCHOLARCHAIN_NEPTUNE_BULK_LOAD_ROLE_ARN" = "arn:aws:iam::577638354140:role/scholarchain-course-neptune-bulk-load"
+  "SCHOLARCHAIN_NEPTUNE_ENDPOINT" = "neptune-disabled.invalid"
+  "SCHOLARCHAIN_NEPTUNE_READER_ENDPOINT" = "neptune-disabled.invalid"
+  "SCHOLARCHAIN_QUERY_JOB_DLQ_URL" = "https://sqs.us-east-1.amazonaws.com/577638354140/scholarchain-course-query-job-dlq"
+  "SCHOLARCHAIN_QUERY_JOB_QUEUE_URL" = "https://sqs.us-east-1.amazonaws.com/577638354140/scholarchain-course-query-job"
+  "SCHOLARCHAIN_RAG_BUCKET" = "scholarchain-course-rag-577638354140"
+  "SCHOLARCHAIN_RAW_BUCKET" = "scholarchain-course-raw-577638354140"
+  "SCHOLARCHAIN_REPORTS_BUCKET" = "scholarchain-course-reports-577638354140"
+  "SCHOLARCHAIN_SERVICES_ER_RUN_ID" = ""
+  "SCHOLARCHAIN_SERVICES_GRAPH_RUN_ID" = ""
+  "SCHOLARCHAIN_SYNTHESIS_MODEL_ID" = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  "SCHOLARCHAIN_VECTOR_BUCKET" = "scholarchain-course-vectors-577638354140"
+  "SCHOLARCHAIN_VERIFICATION_MODEL_ID" = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+}
+service_discovery_namespace = ""
+service_rollback_state_machine_arn = "arn:aws:states:us-east-1:577638354140:stateMachine:scholarchain-course-service-rollback"
+task_definition_arns = {
+  "evidence-api" = "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:1"
+  "explain-api" = "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:1"
+  "graph-api" = "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:1"
+  "jobs-api" = "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:1"
+  "query-api" = "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:1"
+  "query-worker" = "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:1"
+}
+toggles = {
+  "cleanup_mode" = false
+  "emr" = false
+  "ingress" = false
+  "interface_endpoints" = false
+  "nat" = true
+  "neptune" = false
+  "services" = false
+}
+vector_bucket = "scholarchain-course-vectors-577638354140"
+vector_indexes = {
+  "abstracts" = "paper-abstract-v1"
+  "communities" = "collaboration-community-v1"
+  "paths" = "collaboration-path-v1"
+  "researchers" = "researcher-profile-v1"
+  "topicInstitutions" = "topic-institution-summary-v1"
+}

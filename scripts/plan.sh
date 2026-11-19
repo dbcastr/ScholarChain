@@ -13,24 +13,40 @@
 #                          tier on, so the plan shows every resource). Requires --local-backend.
 #   --readonly-profile     AWS_PROFILE from SCHOLARCHAIN_AWS_READONLY_PROFILE (value never printed)
 #   --review-placeholders  when TF_VAR_budget_notification_email is unset, use the reserved
-#                          address budget-alerts@example.invalid (review plans only; recorded in
-#                          the metadata, and deploy.sh refuses such a plan)
+#                          address budget-alerts@example.invalid, and when enable_ingress is true
+#                          and TF_VAR_ingress_allowed_cidrs is unset, the documentation range
+#                          TEST-NET-1 (review plans only; each recorded in the metadata, and
+#                          deploy.sh refuses such a plan)
 #   --image-tag SHA        services image tag (default: git HEAD)
 #
 # Inputs (environment, names only): TF_VAR_budget_notification_email (sensitive),
-# SCHOLARCHAIN_AWS_READONLY_PROFILE (with --readonly-profile), TF_PLUGIN_CACHE_DIR (optional).
+# TF_VAR_ingress_allowed_cidrs (sensitive; required when enable_ingress is true in the variable
+# files), SCHOLARCHAIN_AWS_READONLY_PROFILE (with --readonly-profile), TF_PLUGIN_CACHE_DIR
+# (optional).
+#
+# Allowed client CIDRs (Phase 14 repair 27; scripts/lib/ingress.sh): they come only from
+# TF_VAR_ingress_allowed_cidrs. A variable file that assigns ingress_allowed_cidrs is refused
+# (exit 2); enable_ingress true with the variable unset or an empty list is refused (exit 11)
+# unless --review-placeholders supplies the placeholder; enable_ingress false with it unset only
+# warns (a teardown plan). The ALB rule's instance address carries the value, so the plan and show
+# output is passed through sc_redact_ingress before it is printed or saved (the exact values, and
+# every IPv4 literal on alb_https lines, on `# (because key [...]` reason lines and inside alb_https
+# plan blocks, so an old or deployed value not in the environment is hidden too). plan.log,
+# plan.txt and summary.json are then scanned (sc_ingress_leak_scan: the exact values, and any IPv4
+# literal in an alb_https context whatever the environment holds); a trace is exit 31.
 #
 # Output directory (gitignored, under .terraform/):
 #   infra/terraform/.terraform/plans/<env>/<UTC stamp>-<variant>/
 #     plan.tfplan   binary plan (contains input values; never commit or share)
-#     plan.log      full plan output as printed
-#     plan.txt      `terraform show` of the plan
+#     plan.log      full plan output as printed (the allowed client CIDR redacted)
+#     plan.txt      `terraform show` of the plan (the allowed client CIDR redacted)
 #     plan.sha256   checksum of plan.tfplan (what the human approves)
 #     summary.json  add/change/destroy/replace counts, every action on a stateful resource type
 #                   (creations included) and the deletions or replacements among them, IAM
 #                   changes with per-action counts, high-cost creations, resource types
 #     metadata.json git SHA, dirty flag, target account and Region, backend, variant, var
-#                   files, versions, plan file and directory, checksum, counts
+#                   files, versions, plan file and directory, checksum, counts, and the review
+#                   placeholder flags placeholder_email and placeholder_ingress_cidrs
 #
 # Target account: read once with sts get-caller-identity (read-only, timeout, retried) before
 # planning, recorded in metadata.json, and required to be in the environment's
@@ -43,6 +59,8 @@ IFS=$'\n\t'
 SC_NAME="plan"
 # shellcheck source=scripts/lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+# shellcheck source=scripts/lib/ingress.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/ingress.sh"
 
 usage() { sc_usage "${BASH_SOURCE[0]}"; }
 
@@ -110,6 +128,10 @@ if [[ -z "${TF_VAR_budget_notification_email:-}" ]]; then
     sc_die 11 "TF_VAR_budget_notification_email is not set (or pass --review-placeholders for a review plan)"
   fi
 fi
+
+# Allowed client CIDRs (header; scripts/lib/ingress.sh). Exits 2 or 11 before any AWS call.
+sc_ingress_preflight "$review_placeholders" "${var_files[@]}"
+placeholder_ingress="$SC_INGRESS_PLACEHOLDER"
 
 if $readonly_profile; then
   sc_use_readonly_profile
@@ -181,15 +203,15 @@ if [[ "$backend" == "local" ]]; then
   plan_args+=(-lock=false)
 fi
 
-sc_step "terraform plan (variant=${variant}; full output follows and is saved to plan.log)"
+sc_step "terraform plan (variant=${variant}; full output follows, allowed client CIDR redacted, and is saved to plan.log)"
 set +e
-sc_tf plan "${plan_args[@]}" 2>&1 | tee "${run_dir}/plan.log"
+sc_tf plan "${plan_args[@]}" 2>&1 | sc_redact_ingress | tee "${run_dir}/plan.log"
 plan_status=${PIPESTATUS[0]}
 set -e
 [[ "$plan_status" -eq 0 ]] || sc_die 30 "terraform plan failed (exit ${plan_status}); see ${run_dir#"$SC_REPO_ROOT"/}/plan.log"
 
-sc_step "terraform show"
-sc_tf show -no-color "${run_dir}/plan.tfplan" >"${run_dir}/plan.txt" || sc_die 30 "terraform show failed"
+sc_step "terraform show (allowed client CIDR redacted)"
+sc_tf show -no-color "${run_dir}/plan.tfplan" | sc_redact_ingress >"${run_dir}/plan.txt" || sc_die 30 "terraform show failed"
 
 sc_step "checksum"
 plan_sha256="$(sc_sha256 "${run_dir}/plan.tfplan")"
@@ -235,7 +257,10 @@ fi
 if ! $placeholder_email && grep -Fq -- "$TF_VAR_budget_notification_email" "${run_dir}/plan.log" "${run_dir}/plan.txt"; then
   sc_die 31 "the notification address appears in the plan output (it must be redacted as sensitive)"
 fi
-sc_info "no secret-like text found; the notification address is redacted"
+if sc_ingress_leak_scan "${run_dir}/plan.log" "${run_dir}/plan.txt" "${run_dir}/summary.json"; then
+  sc_die 31 "the allowed client CIDR appears in the plan output (value not printed); inspect ${run_dir#"$SC_REPO_ROOT"/} locally and do not share it"
+fi
+sc_info "no secret-like text found; the notification address and the allowed client CIDR are redacted"
 
 sc_step "metadata"
 provider_version="$(sed -n '/registry.terraform.io\/hashicorp\/aws/,/}/s/^[[:space:]]*version[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "${SC_TF_DIR}/.terraform.lock.hcl" | head -n 1)"
@@ -246,6 +271,7 @@ jq -n \
   --arg sha "$plan_sha256" --arg created "$(sc_utc_now)" --arg account "$account_id" \
   --arg plan_dir "${run_dir#"$SC_REPO_ROOT"/}" \
   --argjson placeholder_email "$placeholder_email" \
+  --argjson placeholder_ingress "$placeholder_ingress" \
   --argjson summary "$(cat "${run_dir}/summary.json")" \
   --args '{
     schemaVersion: "scholarchain-plan-metadata-v1",
@@ -253,6 +279,7 @@ jq -n \
     git_sha: $git_sha, tree_dirty: $tree_dirty, image_tag: $image_tag,
     terraform_version: $tf, aws_provider_version: $provider,
     var_files: $ARGS.positional, placeholder_email: $placeholder_email,
+    placeholder_ingress_cidrs: $placeholder_ingress,
     plan_file: "plan.tfplan", plan_dir: $plan_dir, plan_sha256: $sha, created_at: $created,
     counts: {add: $summary.add, change: $summary.change, destroy: $summary.destroy, replace: $summary.replace}
   }' "${var_files[@]#"$SC_REPO_ROOT"/}" >"${run_dir}/metadata.json"

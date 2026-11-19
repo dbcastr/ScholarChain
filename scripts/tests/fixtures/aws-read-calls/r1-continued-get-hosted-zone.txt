@@ -1,0 +1,2 @@
+sc_aws route53 \
+  get-hosted-zone --id Z1

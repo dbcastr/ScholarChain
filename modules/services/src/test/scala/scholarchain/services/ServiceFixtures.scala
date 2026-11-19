@@ -7,8 +7,12 @@ import scholarchain.core.ids.{
   ChunkId, CoauthorEdgeId, ContentHash, EvidenceBundleId, EvidenceId, MetricRecordId, ResearcherId
 }
 import scholarchain.core.model.*
-import scholarchain.rag.workflow.{AnswerPolicy, NotServable, StageListener, WorkflowError}
-import scholarchain.services.app.{AnswerEngine, JobService, QueryService, QuerySettings}
+import scholarchain.rag.workflow.{
+  Abstention, AnswerPolicy, NotServable, StageListener, WorkflowError
+}
+import scholarchain.services.app.{
+  AnswerEngine, EngineAnswer, JobService, QueryService, QuerySettings
+}
 import scholarchain.services.worker.{QueryWorker, WorkerSettings}
 import scholarchain.services.auth.{ApiKeyAuthenticator, ApiKeyEntry, ApiKeys, Scope}
 import scholarchain.services.http.{ApiRequest, ApiResponse, HttpPipeline, LogSink, RequestIdSource}
@@ -296,6 +300,17 @@ object ServiceFixtures {
     @volatile var onStored: () => Unit = () => ()
     @volatile var lastPrincipal: Option[String] = None
 
+    /** The abstention every answer reports (as rag's workflow result would carry it). */
+    @volatile var abstention: Option[Abstention] = None
+
+    override def answerOutcome(
+        queryId: String,
+        question: String,
+        principalId: String,
+        progress: StageListener
+    ): Either[WorkflowError, EngineAnswer] =
+      answer(queryId, question, principalId, progress).map(a => EngineAnswer(a, abstention))
+
     def answer(queryId: String, question: String, principalId: String, progress: StageListener)
         : Either[WorkflowError, AnswerResponse] = {
       calls.incrementAndGet()
@@ -469,6 +484,7 @@ object ServiceFixtures {
     val store = downstream("query-store", metrics, threshold)
     private val qn = new AtomicInteger(0)
     private val jn = new AtomicInteger(0)
+    val serviceLog = new CapturingLog
     val service = new QueryService(
       engine,
       workflow,
@@ -480,7 +496,8 @@ object ServiceFixtures {
       clock,
       queryIds.getOrElse(() => s"qry-route-${qn.incrementAndGet()}"),
       () => f"job-route-${jn.incrementAndGet()}%04d",
-      () => mono()
+      () => mono(),
+      serviceLog
     )
     val svc: Service = ServiceFixtures.service(
       ApiBackend.Query(service),
