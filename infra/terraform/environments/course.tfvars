@@ -4,10 +4,11 @@
 # (Phase 14 repair 27; the repository is public), and the image tag is the Git SHA that
 # scripts/plan.sh passes as TF_VAR_image_tag.
 #
-# Phase 14 deploy 2 (below) turns on the services and the ALB on top of deploy 1 (NAT). Neptune,
-# the interface endpoints and the standing EMR cluster stay off. Every expensive tier is a
-# reviewed change to this file (or a reviewed -var override recorded with the plan approval), and
-# the cleanup script removes it afterwards.
+# Phase 14 deploy 2 (below) turned on the services and the ALB on top of deploy 1 (NAT). Phase 15
+# cycle 1 turns Neptune on (human decision docs/agent-runs/phase-15/decision-neptune-on.md). The
+# interface endpoints and the standing EMR cluster stay off. Every expensive tier is a reviewed
+# change to this file (or a reviewed -var override recorded with the plan approval), and the
+# cleanup script removes it afterwards.
 
 environment = "course"
 region      = "us-east-1"
@@ -23,37 +24,74 @@ budget_limit_usd = 25
 # reach Bedrock, S3 Vectors and the other AWS APIs without interface endpoints.
 # Deploy 2 of Phase 14 (work order 15, repair 27): enable_services and enable_ingress on, to pass
 # the Phase 14 gate (services healthy, image digests, an evidence-backed smoke query from the
-# loaded sample data, no critical alarm). Neptune stays off: the served graph run was loaded
-# without a Neptune graph (neptune_load false), and the smoke query (a top-5 ranking) is answered
-# from the DynamoDB metric and ranking records and S3 Vectors, with no Neptune read.
+# loaded sample data, no critical alarm). The served graph run was loaded without a Neptune graph
+# (neptune_load false), and the smoke query (a top-5 ranking) is answered from the DynamoDB metric
+# and ranking records and S3 Vectors, with no Neptune read.
+# Phase 15 cycle 1 (work order 01, human decision 2026-11-19 "we should have neptune on to test
+# experiments"): enable_neptune on, with the variables.tf defaults: one db.t4g.medium writer
+# (neptune_serverless false, neptune_reader_count 0; USD 0.093/h Standard, us-east-1 Price List),
+# deletion protection and a final snapshot (cleanup_mode false). The cluster starts EMPTY. The
+# next bounded pipeline run whose approval record says `neptune_load: true` loads its own graph
+# run, and one cluster holds one graph run for ever (infra/terraform/README.md "Neptune: one graph
+# run per cluster"). Cycle 2 (graph-api to 1 and the services bound to that run) is a later
+# reviewed change. Do NOT turn Neptune off by setting enable_neptune = false alone: with
+# cleanup_mode false the cluster has deletion protection, so such a plan deletes the instance and
+# then fails on the cluster, which stays billed for storage. Turning it off needs either
+# scripts/cleanup.sh (human-run; no final snapshot) or a reviewed change that first lifts the
+# protection for Neptune only (infra/terraform/README.md "Turning Neptune off later").
 enable_nat                 = true
 enable_interface_endpoints = false
 enable_services            = true
 enable_ingress             = true
-enable_neptune             = false
+enable_neptune             = true
 enable_emr                 = false
 enable_flow_logs           = true
 
 # Smallest counts that pass scripts/smoke-test.sh and the Phase 14 gate (infra/terraform/README.md
 # "Phase 14 deploy 2"): the smoke test calls query-api (Q1, I1, I2, ERR), jobs-api (H2),
-# evidence-api (E1) and explain-api (X1), one task each. graph-api stays at 0: with Neptune off it
-# can be live but never ready (its readiness probe and every route read Neptune), and the smoke
-# test does not call it. query-worker stays at 0: the smoke query is SYNC and runs in query-api;
-# only ASYNC queries need the worker. Changing a count is an expensive scale change (reviewed plan
-# plus human approval).
+# evidence-api (E1) and explain-api (X1), one task each. graph-api stays at 0 in Phase 15 cycle 1:
+# its readiness probe and every route read Neptune, the cluster holds no graph until a pipeline run
+# loads one, and the smoke test does not call it (with an empty cluster the probe would pass, but
+# every graph route would answer "not found"). Changing a count is an expensive scale change
+# (reviewed plan plus human approval).
+# Autoscaling (Phase 15 work order 02, G2; autoscaling.tf): query-api and graph-api are scaled
+# between service_autoscaling_min_tasks 1 and service_autoscaling_max_tasks 2 on the request rate
+# while their count here is above 0; for them this value is the starting count. graph-api at 0
+# gets a scalable target with min = max = 0, which holds it at 0 (and setting a scaled service
+# back to 0 here stops its tasks); cycle 2 sets it to 1, which raises the bounds to 1..2.
+# query-worker = 1 is a FLAGGED item for the human at plan review (work order 02, item 9):
+# Experiment F needs a running worker to show the job queue's retry and dead-letter path (query-job
+# maxReceiveCount 3). USD 0.0247/h (0.5 vCPU, 1 GB), USD 0.59/day. It has not run in the cloud
+# before: deploy.sh waits for it to stabilize, so a worker that cannot start fails the deployment's
+# verification and triggers the service rollback. Set it back to 0 to drop the item.
 service_desired_counts = {
   query-api    = 1
   jobs-api     = 1
   evidence-api = 1
   graph-api    = 0
   explain-api  = 1
-  query-worker = 0
+  query-worker = 1
 }
+
+# Request target of the autoscaling request policy (Phase 15 work order 04, human decision
+# docs/agent-runs/phase-15/decision-05-request-target.md): 4 ALB requests per task per minute,
+# FILL(RequestCountPerTarget, 0), instead of the variables.tf default of 10. Why: the Bedrock quota
+# L-CCA5DF70 (cross-region requests per minute for Claude Haiku 4.5) is 10 in this account and
+# stays at 10 (decision-04), and every answered query makes at least one Haiku call. At target 10
+# no unthrottled load can scale out (3 minutes above 10 need 33 calls, the quota allows 30).
+# Experiment D part 2 (experiments/d-query-scaling, 2 clients, about 7.6 requests per minute)
+# stays under the quota and, at target 4, scales query-api from 1 to 2 tasks and back
+# (experiments/README.md, step 1e). Normal-use effect: more than 4 queries per minute to query-api
+# for 3 minutes adds a second task (service_autoscaling_max_tasks 2, so never more than 2), and it
+# is removed after about 15 quiet minutes (alarm shape UNVERIFIED). The variable is shared, so graph-api gets the same
+# target once cycle 2 sets its count to 1.
+service_autoscaling_request_target = 4
 
 # The runs the services serve: bounded pipeline run p14-sample-08 (reports/deployments/
 # pipeline-runs/20261118T052900Z-b75d5aef8bc5-p14-sample-08/run-manifest.json). The graph run has
 # its RunLedger manifest, 720 metric and ranking items, 86 name-index items and 222 vectors
-# (amazon.titan-embed-text-v2:0, 1024 dimensions), and no Neptune graph.
+# (amazon.titan-embed-text-v2:0, 1024 dimensions), and no Neptune graph. Unchanged in Phase 15
+# cycle 1; cycle 2 binds the services to the graph run that the Neptune-loading pipeline run makes.
 services_graph_run_id = "run-ca9c3d303757ff3416c05498816b76591c6e63c00ff110cd29e5382812a3e765"
 services_er_run_id    = "run-19fac4e6bd8f7f78cba4208025ac8dcb8d27a11f6ef09f0a3a4c7c4534519adf"
 

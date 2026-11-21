@@ -485,6 +485,104 @@ variable "max_tasks_per_service" {
   }
 }
 
+# ECS service autoscaling (autoscaling.tf; query-api and graph-api: [min, max] while their count is
+# above 0). Raising the maximum is an expensive scale change (reviewed plan plus human approval).
+variable "service_autoscaling_min_tasks" {
+  description = "Minimum task count of an autoscaled service (count above 0 and enable_ingress). A scaled service's service_desired_counts value must be 0 (target held at min = max = 0) or within [min, max] (toggle guards)."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.service_autoscaling_min_tasks >= 1 && var.service_autoscaling_min_tasks <= 4 && floor(var.service_autoscaling_min_tasks) == var.service_autoscaling_min_tasks
+    error_message = "service_autoscaling_min_tasks must be an integer 1-4 (a scaled service is taken to 0 through service_desired_counts, never through this minimum)."
+  }
+}
+
+variable "service_autoscaling_max_tasks" {
+  description = "Maximum task count of an autoscaled service (at most max_tasks_per_service, at least service_autoscaling_min_tasks; toggle guards)."
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = var.service_autoscaling_max_tasks >= 1 && var.service_autoscaling_max_tasks <= 4 && floor(var.service_autoscaling_max_tasks) == var.service_autoscaling_max_tasks
+    error_message = "service_autoscaling_max_tasks must be an integer 1-4; raising it is an expensive scale change made in a reviewed diff."
+  }
+}
+
+variable "service_autoscaling_request_target" {
+  description = "Target of the request policy: ALB requests per task per minute, FILL(RequestCountPerTarget, 0) (scale-out and scale-in; autoscaling.tf). The services' requests are I/O-bound and take seconds (Bedrock), so a low target is deliberate."
+  type        = number
+  default     = 10
+
+  validation {
+    condition     = var.service_autoscaling_request_target >= 1 && var.service_autoscaling_request_target <= 1000
+    error_message = "service_autoscaling_request_target must be 1-1000 requests per task per minute."
+  }
+}
+
+variable "service_autoscaling_cpu_target" {
+  description = "Target average CPU utilization (%) of the CPU policy: a second scale-out trigger, and a second condition for scale-in (both policies must be ready)."
+  type        = number
+  default     = 60
+
+  validation {
+    condition     = var.service_autoscaling_cpu_target >= 10 && var.service_autoscaling_cpu_target <= 90
+    error_message = "service_autoscaling_cpu_target must be 10-90 (%)."
+  }
+}
+
+variable "service_autoscaling_scale_out_cooldown_seconds" {
+  description = "Scale-out cooldown of both policies (seconds)."
+  type        = number
+  default     = 60
+
+  validation {
+    condition     = var.service_autoscaling_scale_out_cooldown_seconds >= 0 && var.service_autoscaling_scale_out_cooldown_seconds <= 3600 && floor(var.service_autoscaling_scale_out_cooldown_seconds) == var.service_autoscaling_scale_out_cooldown_seconds
+    error_message = "service_autoscaling_scale_out_cooldown_seconds must be an integer 0-3600."
+  }
+}
+
+variable "service_autoscaling_scale_in_cooldown_seconds" {
+  description = "Scale-in cooldown of both policies (seconds). Short enough that a scale-in falls inside an experiment's metric tail."
+  type        = number
+  default     = 300
+
+  validation {
+    condition     = var.service_autoscaling_scale_in_cooldown_seconds >= 0 && var.service_autoscaling_scale_in_cooldown_seconds <= 3600 && floor(var.service_autoscaling_scale_in_cooldown_seconds) == var.service_autoscaling_scale_in_cooldown_seconds
+    error_message = "service_autoscaling_scale_in_cooldown_seconds must be an integer 0-3600."
+  }
+}
+
+# Experiment runner (iam.tf experiment_operator, output experiment_bedrock_quota_codes).
+variable "experiment_bedrock_quota_codes" {
+  description = "Amazon Bedrock Service Quotas codes that scripts/run-experiment.sh reads (GetServiceQuota, read-only) into query-load runs' resourceLimits. Default: L-CCA5DF70, 'Cross-region model inference requests per minute for Anthropic Claude Haiku 4.5' (the synthesis model; observed 2026-11-19, applied value 10 in this account). Change it together with the synthesis model."
+  type        = list(string)
+  default     = ["L-CCA5DF70"]
+
+  validation {
+    condition     = length(var.experiment_bedrock_quota_codes) <= 5 && alltrue([for c in var.experiment_bedrock_quota_codes : can(regex("^L-[0-9A-F]{8}$", c))])
+    error_message = "experiment_bedrock_quota_codes holds at most 5 Service Quotas codes of the form L-XXXXXXXX (upper-case hex)."
+  }
+}
+
+# API latency alarms (observability.tf aws_cloudwatch_metric_alarm.api_latency_p95).
+variable "api_latency_p95_threshold_seconds" {
+  description = "p95 ALB TargetResponseTime (seconds) above which an API's latency alarm fires (3 of 5 one-minute periods). query-api's synchronous deadline is operations.synchronousDeadlineMs 21000 of the configuration."
+  type        = map(number)
+  default = {
+    query-api    = 20
+    jobs-api     = 2
+    evidence-api = 2
+    graph-api    = 2
+    explain-api  = 2
+  }
+
+  validation {
+    condition     = alltrue([for k, v in var.api_latency_p95_threshold_seconds : contains(["query-api", "jobs-api", "evidence-api", "graph-api", "explain-api"], k) && v > 0 && v <= 120])
+    error_message = "api_latency_p95_threshold_seconds keys must be API service names and each value 0-120 seconds (the ALB idle timeout is 130 s)."
+  }
+}
+
 variable "service_cpu" {
   description = "Fargate CPU units per task, per service."
   type        = map(number)

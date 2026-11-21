@@ -649,9 +649,31 @@ object ReplyShape {
  * anyway); transient model failures use the same budget, permanent ones stop at once. Then the call
  * fails closed, with the code of the last attempt ([[AbstentionReason]]). Every attempt is recorded
  * as a `core` ModelAttempt (model ID, attempt number, outcome, reported token counts, monotonic
- * latency); no model text is kept.
+ * latency of the invocation itself, without any wait for a permit); no model text is kept.
+ *
+ * Every invocation holds one permit of `limiter` ([[ModelCallLimiter]], `model-call-limit-v1`,
+ * `operations.maxConcurrentLlmCalls`) for exactly its own duration. The wait for a permit is
+ * bounded by `remainingMs()` (or, when unknown, by `deadlinePassed()`); for a retry it is bounded
+ * by `remainingMs()` less the latency of the attempt just made, so the retry rule above still holds
+ * when the retry starts, not only when it is decided. A permit obtained by waiting is used only if
+ * the deadline has not passed, the time left is above zero and, for a retry, still at least that
+ * latency; otherwise it is returned unused. An attempt that gets no usable permit in time makes no
+ * invocation and is not recorded as an attempt; the call then fails closed with
+ * `retriesStoppedByDeadline` set and a `DEADLINE_EXCEEDED: no model permit ...` note in the reason.
+ * Its code is DEADLINE_EXCEEDED when no attempt was made, and otherwise the code of the last
+ * attempt, as for any retry the deadline stops.
  */
-final class StructuredCaller(model: ModelClient, clock: WorkflowClock) {
+final class StructuredCaller(model: ModelClient, clock: WorkflowClock, limiter: ModelCallLimiter) {
+
+  /**
+   * For cross-module tests and smoke checks only; never use it in main code. It gives the caller
+   * its own limiter of one permit: it never runs unbounded, but it shares no permits with anything,
+   * so `operations.maxConcurrentLlmCalls` does not apply to it. The runtime workflow always passes
+   * its configured, shared limiter (`modelCallLimiter` of [[CollaborationWorkflow]]). Not marked
+   * `@deprecated`: the build makes every warning fatal, and `tests/adversarial` uses it.
+   */
+  def this(model: ModelClient, clock: WorkflowClock) =
+    this(model, clock, new ModelCallLimiter(1))
 
   def call[A](
       request: ModelRequest,
@@ -675,19 +697,19 @@ final class StructuredCaller(model: ModelClient, clock: WorkflowClock) {
     val shapes = Vector.newBuilder[(Int, String)]
     val aliases = Vector.newBuilder[(Int, Int)]
     val rejections = Vector.newBuilder[(Int, Vector[String])]
-    while (result.isEmpty) {
-      n += 1
-      val started = clock.monotonicNanos()
-      val req =
-        if (feedback.isEmpty) request
-        else
-          request.copy(user =
-            request.user + "\n<previous_output_rejected>" +
-              feedback.take(10).map(_.take(160)).mkString("; ") +
-              "</previous_output_rejected>\nReturn only one JSON object that satisfies the schema."
-          )
-      val replied = model.complete(req)
-      val latency = math.max(0L, (clock.monotonicNanos() - started) / 1000000L)
+    // The reason the call would fail with after the last attempt (for the no-permit note).
+    var lastReason: Option[String] = None
+    // The latency of the last attempt: a retry must still have at least this much time left when
+    // it starts (the retry rule), so it is reserved from the wait for the retry's permit.
+    var lastLatency = 0L
+    // One invocation's outcome: records the attempt, sets `result` when the call ends, and returns
+    // the reason the call fails with if the next attempt gets no permit.
+    def outcome(
+        n: Int,
+        req: ModelRequest,
+        replied: Either[ModelFailure, ModelReply],
+        latency: Long
+    ): Option[String] = {
       def attempt(o: ModelAttemptOutcome, in: Option[Int], out: Option[Int]): ModelAttempt =
         ModelAttempt(request.modelId, n, o, in.filter(_ >= 0), out.filter(_ >= 0), latency)
       def outOfTime: Option[String] = {
@@ -714,6 +736,7 @@ final class StructuredCaller(model: ModelClient, clock: WorkflowClock) {
           if (!f.retryable || n >= maxAttempts)
             result = Some(Left(s"${f.code}: ${f.message.take(200)}"))
           else outOfTime.foreach(why => result = Some(Left(s"$why; ${f.code}")))
+          Some(f.code)
         case Right(reply) =>
           val (shape, rewrites, checked) = checkReply(req, reply, schema, decode)
           shape.foreach(s => shapes += n -> s)
@@ -722,6 +745,7 @@ final class StructuredCaller(model: ModelClient, clock: WorkflowClock) {
             case Right(a) =>
               attempts += attempt(ModelAttemptOutcome.Valid, reply.inputTokens, reply.outputTokens)
               result = Some(Right(a))
+              None
             case Left(errs) =>
               attempts += attempt(
                 ModelAttemptOutcome.InvalidOutput,
@@ -740,7 +764,51 @@ final class StructuredCaller(model: ModelClient, clock: WorkflowClock) {
               feedback = digest
               if (n >= maxAttempts) result = Some(Left(digest.mkString("; ")))
               else outOfTime.foreach(why => result = Some(Left(s"${digest.mkString("; ")}; $why")))
+              Some(digest.mkString("; "))
           }
+      }
+    }
+    while (result.isEmpty) {
+      n += 1
+      val req =
+        if (feedback.isEmpty) request
+        else
+          request.copy(user =
+            request.user + "\n<previous_output_rejected>" +
+              feedback.take(10).map(_.take(160)).mkString("; ") +
+              "</previous_output_rejected>\nReturn only one JSON object that satisfies the schema."
+          )
+      // One permit per invocation, held only while the model is called; the latency recorded is
+      // the invocation's own, so the retry rule above compares like with like.
+      val reserve = if (n == 1) 0L else lastLatency
+      val invoked = limiter.withPermit(remainingMs, deadlinePassed, reserve) {
+        val started = clock.monotonicNanos()
+        val r = model.complete(req)
+        (r, math.max(0L, (clock.monotonicNanos() - started) / 1000000L))
+      }
+      invoked match {
+        case Left(np) =>
+          // No invocation was made, so no attempt is recorded (see the class description).
+          val budget = np.maxWaitMs.fold("no known time left before the workflow deadline")(b =>
+            if (np.reserveMs == 0L) s"$b ms left before the workflow deadline"
+            else
+              s"$b ms to wait: the time left before the workflow deadline less the " +
+                s"${np.reserveMs} ms the last attempt took"
+          )
+          val got =
+            if (np.grantedTooLate)
+              s"in time: one came after ${np.waitedMs} ms with too little time left before the " +
+                "workflow deadline and was returned unused"
+            else s"within ${np.waitedMs} ms"
+          val why =
+            s"${AbstentionReason.DeadlineExceeded}: no model permit for attempt $n $got " +
+              s"(maxConcurrentLlmCalls ${np.limit}, $budget)"
+          if (n == 1) lastCode = AbstentionReason.DeadlineExceeded
+          stoppedByDeadline = true
+          result = Some(Left(lastReason.fold(why)(r => s"$r; $why")))
+        case Right((replied, latency)) =>
+          lastLatency = latency
+          lastReason = outcome(n, req, replied, latency)
       }
     }
     val all = attempts.result()

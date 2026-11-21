@@ -52,6 +52,7 @@ expect_valid "failure-recovery manifest is valid" \
   "$(manifest exp-f '.kind = "failure-recovery" | .parameters = {observeMinutes: 30, pollSeconds: 30, metricPeriodSeconds: 60}')" exp-f
 expect_valid "retrieval-modes manifest is schema-valid (the runner refuses it separately)" \
   "$(manifest exp-e '.kind = "retrieval-modes" | .parameters = {questions: 10}')" exp-e
+expect_valid "maxDurationMinutes 100 (the session-bound maximum) is valid" "$(manifest exp-m '.maxDurationMinutes = 100')" exp-m
 expect_valid "notes are allowed as plain text" "$(manifest exp-n '.notes = "Baseline at minimum capacity; see the approval record."')" exp-n
 
 echo "== experiment manifest: refusals"
@@ -71,6 +72,7 @@ expect_error "fewer requests than clients" "$(manifest exp-a '.parameters.concur
 expect_error "estimated cost above the bound" "$(manifest exp-a '.parameters.requestsPerLevel = 100')" exp-a 'exceeds costBoundUsd 5'
 expect_error "cost bound above 25" "$(manifest exp-a '.costBoundUsd = 30')" exp-a 'costBoundUsd must be'
 expect_error "duration above 720 minutes" "$(manifest exp-a '.maxDurationMinutes = 721')" exp-a 'maxDurationMinutes must be'
+expect_error "duration above 100 minutes (one experiment-operator session)" "$(manifest exp-a '.maxDurationMinutes = 101')" exp-a 'maxDurationMinutes must be an integer 1..100'
 expect_error "period not 60 or 300" "$(manifest exp-a '.parameters.metricPeriodSeconds = 30')" exp-a 'metricPeriodSeconds must be one of 60, 300'
 expect_error "wrong schema version" "$(manifest exp-a '.schemaVersion = "v0"')" exp-a 'schemaVersion must be'
 expect_error "observeMinutes longer than the run" \
@@ -78,6 +80,139 @@ expect_error "observeMinutes longer than the run" \
 bad="${SC_T_TMP}/not-json.json"
 printf '{"schemaVersion":' >"$bad"
 expect_error "invalid JSON" "$bad" exp-a 'not valid JSON'
+
+echo "== experiment manifest: optional scaleInTailMinutes (Phase 15 work order 02, G2/G5)"
+expect_valid "a manifest without scaleInTailMinutes stays valid (optional)" "$(manifest exp-t '.')" exp-t
+expect_valid "scaleInTailMinutes 20 is valid" "$(manifest exp-t '.parameters.scaleInTailMinutes = 20')" exp-t
+expect_error "scaleInTailMinutes above 30" "$(manifest exp-t '.parameters.scaleInTailMinutes = 31')" exp-t 'scaleInTailMinutes must be an integer 0..30'
+expect_error "scaleInTailMinutes not an integer" "$(manifest exp-t '.parameters.scaleInTailMinutes = 2.5')" exp-t 'scaleInTailMinutes must be an integer'
+expect_error "scaleInTailMinutes longer than the run" "$(manifest exp-t '.maxDurationMinutes = 10 | .parameters.scaleInTailMinutes = 20')" exp-t 'scaleInTailMinutes must not exceed maxDurationMinutes'
+expect_error "scaleInTailMinutes on another kind" \
+  "$(manifest exp-f '.kind = "failure-recovery" | .parameters = {observeMinutes: 30, pollSeconds: 30, metricPeriodSeconds: 60, scaleInTailMinutes: 5}')" exp-f 'scaleInTailMinutes is not a parameter of kind failure-recovery'
+sc_t_eq "the tail adds no query cost" "4" "$(sc_experiment_query_cost "$(manifest exp-t '.parameters.scaleInTailMinutes = 20')")"
+
+echo "== query-load question from graph.windows (G8)"
+cfg_q="${SC_T_TMP}/config-q.yaml"
+printf 'graph:\n  policyVersion: "x"\n  windows: ["1936-2026", "2003-2014", "2015-2026"]\n' >"$cfg_q"
+sc_t_eq "the question names the latest window (the smoke test's)" \
+  "Who are the top 5 researchers with the most distinct coauthors between 2015 and 2026?" "$(sc_experiment_query_question "$cfg_q")"
+sc_t_eq "the committed course configuration gives a window of graph.windows" \
+  "Who are the top 5 researchers with the most distinct coauthors between 2015 and 2026?" \
+  "$(sc_experiment_query_question "${SC_T_REPO}/infra/config/scholarchain-config-course.yaml")"
+printf 'graph:\n  windows: ["2015-20x6"]\n' >"$cfg_q"
+sc_t_eq "a malformed window is refused" refused "$(sc_experiment_query_question "$cfg_q" || echo refused)"
+printf 'graph:\n  policyVersion: "x"\n' >"$cfg_q"
+sc_t_eq "missing graph.windows is refused" refused "$(sc_experiment_query_question "$cfg_q" || echo refused)"
+
+echo "== query-load: abstained flag and code per request (Phase 15 repair 01, experiment R5)"
+resp="${SC_T_TMP}/resp.json"
+outcome() { printf '%s' "$1" >"$resp"; sc_experiment_answer_outcome "$resp"; }
+qr() { jq -cn --argjson a "$1" --arg s "$2" '{schemaVersion:"query-response-v1", queryId:"qry-1", mode:"SYNC", status:"COMPLETED",
+  answer:{schemaVersion:"answer-response-v1", queryId:"qry-1", abstained:$a, summary:$s, claims:[], evidenceBundleId:"b", evidenceIds:[], provenance:{}}, links:{explain:"x", evidence:[]}}'; }
+sc_t_eq "an answered query" "false," "$(outcome "$(qr false 'Alice Example has the most coauthors.')")"
+sc_t_eq "Bedrock throttling (synthesis failed closed)" "true,MODEL_TRANSIENT" \
+  "$(outcome "$(qr true 'Answer synthesis failed closed (MODEL_TRANSIENT): ThrottlingException rate exceeded')")"
+sc_t_eq "claim verification failed closed" "true,VERIFICATION_FAILED" \
+  "$(outcome "$(qr true 'Claim verification failed closed (VERIFICATION_FAILED): x')")"
+sc_t_eq "deadline abstention" "true,DEADLINE_EXCEEDED" "$(outcome "$(qr true 'The workflow deadline of 21000 ms passed during synthesis.')")"
+sc_t_eq "no evidence" "true,NO_EVIDENCE" "$(outcome "$(qr true 'No deterministic graph evidence answers this question.')")"
+sc_t_eq "an unlisted code in the summary is not copied" "true,UNKNOWN" "$(outcome "$(qr true 'failed closed (DROP_TABLE_X): x')")"
+sc_t_eq "an abstention without a recognised pattern" "true,UNKNOWN" "$(outcome "$(qr true 'The model declined.')")"
+sc_t_eq "an error reply (no answer)" "," "$(outcome '{"error":{"code":"RATE_LIMITED","message":"slow down"}}')"
+sc_t_eq "a 202 without an answer" "," "$(outcome '{"schemaVersion":"query-response-v1","queryId":"qry-2","status":"QUEUED","answer":null}')"
+sc_t_eq "a non-JSON body" "," "$(outcome '<html>502 Bad Gateway</html>')"
+sc_t_eq "an empty body" "," "$(outcome '')"
+sc_t_eq "abstained not a boolean" "," "$(outcome "$(jq -cn '{answer:{abstained:"true", summary:"x"}}')")"
+secret_out="$(outcome "$(qr true "Answer synthesis failed closed (MODEL_TRANSIENT): key AKIAABCDEFGHIJKLMNOP 192.0.2.7")")"
+sc_t_eq "only fixed tokens are printed (no summary text)" "true,MODEL_TRANSIENT" "$secret_out"
+csv="${SC_T_TMP}/requests.csv"
+{
+  echo "$SC_EXPERIMENT_REQUESTS_CSV_HEADER"
+  echo "1,1,1,0,10,10,200,0,qry-a,false,"
+  echo "1,1,2,0,10,10,200,0,qry-b,true,MODEL_TRANSIENT"
+  echo "1,1,3,0,10,10,200,0,qry-c,true,MODEL_TRANSIENT"
+  echo "1,1,4,0,10,10,200,0,qry-d,true,DEADLINE_EXCEEDED"
+  echo "1,1,5,0,10,10,503,0,SERVICE_UNAVAILABLE,,"
+  echo "1,1,6,0,10,10,200,0,qry-old"
+} >"$csv"
+sc_t_eq "the header keeps the nine Phase 13 columns first" \
+  "level,client,seq,start_epoch_ms,end_epoch_ms,latency_ms,http_status,curl_exit,query_id_or_error" \
+  "$(cut -d, -f1-9 <<<"$SC_EXPERIMENT_REQUESTS_CSV_HEADER")"
+sc_t_eq "request outcomes: 200s, answered, abstained, per code" \
+  '{"abstained":3,"abstentionCodes":{"DEADLINE_EXCEEDED":1,"MODEL_TRANSIENT":2},"answered":1,"http200":5,"requests":6}' \
+  "$(sc_experiment_request_outcomes "$csv")"
+scan_dir="${SC_T_TMP}/raw-csv"
+mkdir -p "$scan_dir"
+cp "$csv" "${scan_dir}/requests.csv"
+if sc_experiment_raw_leaks "$scan_dir" >/dev/null; then sc_t_fail "a clean requests.csv passes the raw secret scan"; else sc_t_pass "a clean requests.csv passes the raw secret scan"; fi
+printf '1,1,7,0,10,10,200,0,qry-e,true,%s%s\n' "AKIA" "ABCDEFGHIJKLMNOP" >>"${scan_dir}/requests.csv"
+sc_t_eq "the raw secret scan still covers requests.csv" "requests.csv:8 " "$(sc_experiment_raw_leaks "$scan_dir" || echo none)"
+# shellcheck disable=SC2016 # literal script text to find, not expansions
+sc_t_grep "the runner writes the outcome as the last CSV columns" '"\$qid" "\$outcome" >>"\$csv"$' "${SC_T_REPO}/scripts/run-experiment.sh"
+# shellcheck disable=SC2016
+sc_t_grep "the runner writes the shared header" '^  echo "\$SC_EXPERIMENT_REQUESTS_CSV_HEADER" >"\$\{raw\}/requests\.csv"$' "${SC_T_REPO}/scripts/run-experiment.sh"
+
+echo "== A/B job counters from MapReduce job history and the Hadoop report (G5)"
+jh="${SC_T_TMP}/job.jhist"
+{
+  echo 'Avro-Json'
+  echo '{"type":"JOB_SUBMITTED","event":{"org.apache.hadoop.mapreduce.jobhistory.JobSubmitted":{"jobid":"job_1_0001","jobName":"scholarchain-normalize"}}}'
+  echo '{"type":"TASK_STARTED","event":{"org.apache.hadoop.mapreduce.jobhistory.TaskStarted":{"taskid":"task_1"}}}'
+  echo '{"type":"JOB_FINISHED","event":{"org.apache.hadoop.mapreduce.jobhistory.JobFinished":{"jobid":"job_1_0001","finishedMaps":4,"finishedReduces":2,"failedMaps":1,"failedReduces":0,"killedMaps":0,"killedReduces":0,"totalCounters":{"name":"TOTAL_COUNTERS","groups":[{"name":"org.apache.hadoop.mapreduce.JobCounter","counts":[{"name":"TOTAL_LAUNCHED_MAPS","value":5},{"name":"TOTAL_LAUNCHED_REDUCES","value":2}]},{"name":"org.apache.hadoop.mapreduce.TaskCounter","counts":[{"name":"REDUCE_SHUFFLE_BYTES","value":12345},{"name":"MAP_INPUT_RECORDS","value":100},{"name":"MAP_OUTPUT_RECORDS","value":90},{"name":"REDUCE_INPUT_RECORDS","value":90},{"name":"REDUCE_OUTPUT_RECORDS","value":80}]}]}}}}'
+  echo '{"type":"JOB_SUBMITTED","event":{"org.apache.hadoop.mapreduce.jobhistory.JobSubmitted":{"jobid":"job_1_0002","jobName":"scholarchain-teams"}}}'
+  echo '{"type":"JOB_FAILED","event":{"org.apache.hadoop.mapreduce.jobhistory.JobUnsuccessfulCompletion":{"jobid":"job_1_0002","finishedMaps":1,"finishedReduces":0,"jobStatus":"FAILED"}}}'
+} >"$jh"
+ev="${SC_T_TMP}/events.jsonl"
+sc_experiment_jhist_events "$jh" >"$ev"
+sc_t_eq "only job-level events are kept (header and task events dropped)" 4 "$(wc -l <"$ev" | tr -d ' ')"
+hrep="${SC_T_TMP}/pipeline-report.json"
+# Real counter names only (modules/hadoop .../mr/JobSupport.scala Counters, NormalizeJob,
+# Normalized.counter "<dataset>.<KIND>", TeamJob, CandidateJobs): no job defines OUTPUT_RECORDS.
+jq -n '{schemaVersion:"hadoop-pipeline-report-v1", runId:"run-x", stages:[
+  {stage:"normalize", status:"RAN", counters:{"scholarchain.normalize/dblp.INPUT_RECORDS":70, "scholarchain.normalize/openalex.INPUT_RECORDS":30,
+    "scholarchain.normalize/dblp.ACCEPTED":60, "scholarchain.normalize/openalex.ACCEPTED":28,
+    "scholarchain.normalize/dblp.REJECTED":10, "scholarchain.normalize/openalex.REJECTED":2,
+    "scholarchain.normalize/dblp.SCHEMA_FAILURE":4, "scholarchain.normalize/work.WORK_ID_SHARED_WITHIN_SOURCE":3}},
+  {stage:"teams", status:"RAN", counters:{"scholarchain.teams/INPUT_RECORDS":88, "scholarchain.teams/TEAMS":40,
+    "scholarchain.teams/AUTHORSHIPS":120, "scholarchain.teams/EMITTED_PAIR":150, "scholarchain.teams/DUPLICATE":2}},
+  {stage:"candidates", status:"RAN", counters:{"scholarchain.candidates/INPUT_RECORDS":30,
+    "scholarchain.candidates/researcher.MATCH_CANDIDATES":9, "scholarchain.candidates/venue.MATCH_CANDIDATES":3}},
+  {stage:"blocking", status:"EMPTY_INPUT", counters:{}},
+  {stage:"future-stage", status:"RAN", counters:{"scholarchain.future-stage/INPUT_RECORDS":5}}]}' >"$hrep"
+counters="${SC_T_TMP}/job-counters.json"
+sc_experiment_job_counters "$ev" "$hrep" "" >"$counters"
+sc_t_eq "schema" experiment-job-counters-v1 "$(jq -r .schemaVersion "$counters")"
+sc_t_eq "two MapReduce jobs, named from JOB_SUBMITTED" "scholarchain-normalize,scholarchain-teams" "$(jq -r '[.mapreduce.jobs[].jobName] | join(",")' "$counters")"
+sc_t_eq "launched maps, shuffle bytes and records of the finished job" "5,2,12345,100,80" \
+  "$(jq -r '.mapreduce.jobs[0] | [.launchedMaps, .launchedReduces, .shuffleBytes, .mapInputRecords, .reduceOutputRecords] | join(",")' "$counters")"
+sc_t_eq "the failed job is reported FAILED, not dropped" "SUCCEEDED,FAILED" "$(jq -r '[.mapreduce.jobs[].status] | join(",")' "$counters")"
+sc_t_eq "totals: jobs, failed jobs, failed maps, shuffle bytes" "2,1,1,12345" \
+  "$(jq -r '.mapreduce.totals | [.jobs, .failedJobs, .failedMaps, .shuffleBytes] | join(",")' "$counters")"
+sc_t_eq "normalize: input, output (<dataset>.ACCEPTED) and rejected records" "100,88,12" \
+  "$(jq -r '.hadoop.stages[0] | [.inputRecords, .outputRecords, .rejectedRecords] | join(",")' "$counters")"
+sc_t_eq "teams: output is EMITTED_PAIR (TEAMS and AUTHORSHIPS stay in counters)" "88,150,40" \
+  "$(jq -r '.hadoop.stages[1] | [.inputRecords, .outputRecords, .counters["scholarchain.teams/TEAMS"]] | join(",")' "$counters")"
+sc_t_eq "candidates: output sums <kind>.MATCH_CANDIDATES" "30,12" \
+  "$(jq -r '.hadoop.stages[2] | [.inputRecords, .outputRecords] | join(",")' "$counters")"
+sc_t_eq "an empty sub-stage has no invented count (null, not 0)" "null,null,^CANDIDATE_DRAFTS$" \
+  "$(jq -r '.hadoop.stages[3] | [.inputRecords, .outputRecords, .outputCounter] | map(tostring) | join(",")' "$counters")"
+sc_t_eq "an unknown stage name has no output counter" "5,null,null" \
+  "$(jq -r '.hadoop.stages[4] | [.inputRecords, .outputRecords, .outputCounter] | map(tostring) | join(",")' "$counters")"
+sc_t_eq "the output counter policy is recorded" hadoop-stage-output-counters-v1 "$(jq -r .hadoop.outputCounterPolicy "$counters")"
+# The policy names only counters the Hadoop source defines (review-report-01 finding 4).
+hsrc="${SC_T_REPO}/modules/hadoop/src/main/scala/scholarchain/hadoop"
+for c in '"GROUPS"' '"CANDIDATE_DRAFTS"' 'val Accepted = "ACCEPTED"' 'val EmittedPair = "EMITTED_PAIR"' '.MATCH_CANDIDATES"' 'val Rejected = "REJECTED"' 'val Input = "INPUT_RECORDS"'; do
+  if grep -rqF -- "$c" "$hsrc"; then sc_t_pass "the Hadoop source defines ${c}"; else sc_t_fail "the Hadoop source defines ${c}"; fi
+done
+if grep -rqF 'OUTPUT_RECORDS' "$hsrc"; then
+  sc_t_fail "no Hadoop job defines an OUTPUT_RECORDS counter (update the output counter policy)"
+else
+  sc_t_pass "no Hadoop job defines an OUTPUT_RECORDS counter"
+fi
+sc_t_eq "Spark task metrics are a recorded gap (null, with a reason)" "false,null" "$(jq -r '[.spark.available, .spark.shuffleBytes] | map(tostring) | join(",")' "$counters")"
+sc_experiment_job_counters "" "" "" >"$counters"
+sc_t_eq "no sources: every part says unavailable" "false,false,false" \
+  "$(jq -r '[.mapreduce.available, .hadoop.available, .spark.available] | map(tostring) | join(",")' "$counters")"
 
 echo "== experiment manifest: cost estimate and pipeline kinds"
 sc_t_eq "query-load cost estimate" "4" "$(sc_experiment_query_cost "$(manifest exp-d-load '.')")"
@@ -269,6 +404,25 @@ if [[ -n "$l_trigger" && -n "$l_commit" ]] && ((l_trigger < l_commit && l_trigge
 else
   sc_t_fail "failure_trigger is validated at the approval gate, before any raw write (lines ${l_trigger:-?} ${l_commit:-?})"
 fi
+
+echo "== job history collection: no file is dropped silently (static check; review-report-01 finding 5)"
+jh_body="$(awk '/^collect_job_counters\(\) [{]/ { on = 1 } on { print } on && /^}$/ { exit }' "$runner")"
+# shellcheck disable=SC2016 # literal script text to find, not an expansion
+for msg in 'above the bound of' 's3 get-object of job history' 'decompression of job history' 'parse of job history' \
+  'holds no job-level event' 'job history files; ${over_count} more were skipped' 's3 list-objects-v2 of the EMR log prefix failed'; do
+  if grep -F -- "jhist_error \"" <<<"$jh_body" | grep -qF -- "$msg"; then
+    sc_t_pass "collectionErrors entry: ${msg}"
+  else
+    sc_t_fail "collectionErrors entry: ${msg}"
+  fi
+done
+sc_t_eq "no decompression or parse failure is swallowed (|| : > or || true)" 0 \
+  "$(grep -cE 'gzip -dc[^|]*\|\| *:|sc_experiment_jhist_events[^|]*\|\| *true' <<<"$jh_body" || true)"
+sc_t_eq "no skip goes only to the terminal (sc_warn inside the collector)" 0 "$(grep -c 'sc_warn' <<<"$jh_body" || true)"
+# shellcheck disable=SC2016
+sc_t_grep "jhist_error appends to collectionErrors" "^  collection_errors=\"\\\$\\(jq -c --arg e \"\\\$1\" '\\. \\+ \\[\\{file:\"mapreduce-job-events\\.jsonl\", error:\\\$e\\}\\]'" "$runner"
+# shellcheck disable=SC2016
+sc_t_grep "the PASS line reports the collection error count" '^sc_result "PASS experiment .* collectionErrors=\$\{cerr_n\}' "$runner"
 
 # Phase 13 repair 02 (optional note): the dirty-tree gate (exit 20) cannot be reached through
 # run-experiment.sh with an uncommitted manifest, because the committed-manifest gate (exit 21)

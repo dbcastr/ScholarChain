@@ -379,6 +379,20 @@ resource "terraform_data" "toggle_guards" {
       condition     = alltrue([for k, n in var.service_desired_counts : contains(keys(local.services), k) && n >= 0 && n <= var.max_tasks_per_service])
       error_message = "service_desired_counts keys must be service names and each count must be within 0..max_tasks_per_service."
     }
+    # Phase 15 work order 02 (G2): autoscaling bounds within the service guard, and a scaled
+    # service's configured count either 0 (target held at min = max = 0) or inside [min, max], so that the
+    # count Terraform creates the service with is one the autoscaler keeps.
+    precondition {
+      condition     = var.service_autoscaling_min_tasks <= var.service_autoscaling_max_tasks && var.service_autoscaling_max_tasks <= var.max_tasks_per_service
+      error_message = "service_autoscaling_min_tasks <= service_autoscaling_max_tasks <= max_tasks_per_service must hold."
+    }
+    precondition {
+      condition = alltrue([
+        for s in local.scaled_services : lookup(var.service_desired_counts, s, 0) == 0 ||
+        (lookup(var.service_desired_counts, s, 0) >= var.service_autoscaling_min_tasks && lookup(var.service_desired_counts, s, 0) <= var.service_autoscaling_max_tasks)
+      ])
+      error_message = "service_desired_counts of an autoscaled service (${join(", ", local.scaled_services)}) must be 0 or within service_autoscaling_min_tasks..service_autoscaling_max_tasks."
+    }
     precondition {
       condition     = var.emr_core_count >= 1 && var.emr_core_count <= var.emr_max_capacity_instances
       error_message = "emr_core_count must be within 1..emr_max_capacity_instances."

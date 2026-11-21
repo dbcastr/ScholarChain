@@ -340,8 +340,8 @@ run "service_rollback_passrole" {
 
   assert {
     condition = alltrue([
-      for k, svc in aws_ecs_service.service : svc.name == k && svc.cluster == aws_ecs_cluster.main.id
+      for k, svc in local.ecs_services_all : svc.name == k && svc.cluster == aws_ecs_cluster.main.id
     ])
-    error_message = "passrole update service: every ECS service must be named by its local.services key on the cluster (compute.tf aws_ecs_service.service), or the ARNs in the service-rollback UpdateService statements are not the services' ARNs"
+    error_message = "passrole update service: every ECS service must be named by its local.services key on the cluster (compute.tf aws_ecs_service.service and .scaled), or the ARNs in the service-rollback UpdateService statements are not the services' ARNs"
   }
 }

@@ -12,11 +12,12 @@ before deploy-engineer applies it with `scripts/deploy.sh`. Nothing here is appl
 | `config.tf` | Reads `../config/scholarchain-config-<env>.yaml`, checks it against the infrastructure, uploads it for EMR |
 | `foundation.tf` | Data KMS key, alert topic, USD budget, API-key secret container, cost-allocation tags |
 | `network.tf` | VPC in two pinned AZs, public/app/data subnets, NAT toggle, endpoints, flow logs, security groups |
-| `iam.tf` | Runtime, execution, loader, Neptune bulk-load, EMR, Step Functions and deployment roles |
+| `iam.tf` | Runtime, execution, loader, Neptune bulk-load, EMR, Step Functions, deployment and experiment-operator roles |
 | `data_lake.tf` | Zone buckets (raw, curated, graph, rag, reports, logs), artifacts, access logs |
 | `dynamodb.tf`, `vectors.tf`, `neptune.tf` | The eight tables, the vector bucket and five indexes, the Neptune cluster |
 | `emr.tf`, `workflow.tf` | EMR security configuration and scripts, SQS, the bounded-pipeline state machine (EMR stages, then loader and embedding tasks), EventBridge |
-| `compute.tf`, `ingress.tf`, `observability.tf` | ECR, ECS, service and pipeline task definitions, services, Cloud Map, ALB, metrics, dashboard, alarms |
+| `compute.tf`, `autoscaling.tf`, `ingress.tf`, `observability.tf` | ECR, ECS, service and pipeline task definitions, services (fixed-count and autoscaled), Application Auto Scaling targets and policies, Cloud Map, ALB, metrics, dashboard, alarms (including API p95 latency) |
+| `tests/scaling_alarms_experiment.tftest.hcl` | Phase 15 work order 02: the autoscaling switch and policies, the API latency alarms, and the experiment-operator role's exact read actions and KMS conditions. A mocked-provider plan (no AWS call) run by `scripts/tests/test-terraform-scaling.sh`, which also mutation-checks it |
 | `dns.tf` | API hostname: the DNS-validated ACM certificate, its validation record and (with `enable_ingress`) the alias record to the ALB, in the human-owned hosted zone (read with a data source, never managed) |
 | `tags.tf`, `tests/tags.tftest.hcl` | Tag guard (Phase 14 repair 05): a plan fails when any tag key or value Terraform sends (provider default tags, RunJobFlow tags, every resource `tags`) has a character outside letters, digits, space and `+ - = . _ : /` (the DynamoDB set, the strictest of the tagged services), is too long, or starts with `aws:`, or when a resource would send more tags (provider default tags included) than its service allows: 10 for an S3 object, 50 otherwise (repair 06). The root variable `tag_guard_probes` is test input only (extra tag maps audited as if a resource of the named type sent them); no environment file sets it and no resource receives it. The test file is a mocked-provider plan (no AWS call) run by `scripts/tests/test-terraform-tags.sh` |
 | `tests/state_machine_kms.tftest.hcl` | State machine KMS guard (Phase 14 repairs 12 and 13): for Step Functions' own use of the data key, each state machine's role may use the key (`kms:Decrypt`, `kms:GenerateDataKey`) only with `kms:EncryptionContext:aws:states:stateMachineArn` = its own ARN (built in `locals.tf`, not read from the resource), never with a `kms:ViaService` condition naming Step Functions, which never matches the execution role's direct KMS calls. Any other grant of those actions on the key in the role's policy must carry that encryption-context condition or a `kms:ViaService` condition naming another service (the pipeline role's `DecryptStageRecords`, `kms:Decrypt` through S3, is one); an unconditioned grant fails. The only other accepted shape is the log-delivery statement (repair 14): `kms:GenerateDataKey` only, with StringLike `kms:EncryptionContext:SourceArn` = this account's and Region's CloudWatch Logs ARNs, exactly one per role; and the key policy's only `delivery.logs.amazonaws.com` statement is `kms:Decrypt` with that same condition. EMR encryption with the data key (repairs 17 and 18): the pipeline role's only EMR statement is exactly `kms:Decrypt` and `kms:GenerateDataKey` with StringEquals `kms:ViaService` = `elasticmapreduce.<region>.amazonaws.com` (mandatory) and StringLikeIfExists `kms:EncryptionContext:aws:elasticmapreduce:clusterId` = `j-*` (the grant assertion accepts EMR only in that shape; plain StringLike fails), the key policy has exactly four EMR service-principal statements, the two documented ones each as a pair with mandatory `aws:SourceArn` in one and mandatory `aws:SourceAccount` in the other and every other documented key checked with `...IfExists`, the EMR service role's `kms:CreateGrant` requires `kms:GrantIsForAWSResource`, and the EMR roles keep their unconditioned log and local-disk prerequisites. A mocked-provider plan (no AWS call) run by `scripts/tests/test-terraform-state-machine-kms.sh` |
@@ -1093,6 +1094,441 @@ deploy.
 5. Export the deploy variables in the session environment. deploy-engineer then runs
    `scripts/deploy.sh --env course --plan-dir <dir> --approval-record <record>`.
 
+### Phase 15 cycle 1: Neptune on (work order 01)
+
+`environments/course.tfvars` sets `enable_neptune = true` on top of Phase 14 deploy 2 (human
+decision `docs/agent-runs/phase-15/decision-neptune-on.md`). It keeps the `variables.tf`
+defaults: one db.t4g.medium writer (`neptune_serverless` false, `neptune_reader_count` 0), engine
+1.4.8.1 (family `neptune1.4`), 7-day automated backups, deletion protection and a final snapshot
+(`cleanup_mode` false). On 2026-11-19, `DescribeDBEngineVersions` still listed 1.4.8.1 and
+`DescribeOrderableDBInstanceOptions` listed db.t4g.medium for it in five us-east-1 Availability
+Zones. No Neptune cluster, snapshot, subnet group or cluster parameter group of this stack existed
+then, so nothing collides with the new names. graph-api stays at 0 (query-worker goes to 1 only through work order 02)
+and `services_graph_run_id` / `services_er_run_id` stay as they are. The cluster starts **empty**.
+
+**What the toggle adds.** These rows compare two local-backend review plans of 2026-11-19, with
+Neptune off and on: 322 and 330 creations.
+
+| Change | Resources |
+|---|---|
+| create (8) | `aws_neptune_subnet_group.graph[0]` (data subnets), `aws_neptune_cluster_parameter_group.graph[0]` (audit log on, `neptune_query_timeout` 20000 ms), `aws_neptune_parameter_group.graph[0]`, `aws_cloudwatch_log_group.neptune["audit"]` and `["slowquery"]` (data key, `log_retention_days`), `aws_neptune_cluster.graph[0]` (encrypted with the data key, IAM database authentication, bulk-load role attached), `aws_neptune_cluster_instance.graph[0]` (writer, not publicly accessible; the one high-cost creation), `aws_cloudwatch_metric_alarm.neptune_cpu[0]` |
+| IAM, update in place | `aws_iam_role_policy.task` for query-api, graph-api and query-worker: + `ReadGraph` (`neptune-db:ReadDataViaQuery`, `neptune-db:GetQueryStatus` on the cluster's `neptune-db` ARN). `aws_iam_role_policy.loader`: + `NeptuneBulkLoad` (`neptune-db:StartLoaderJob`, `neptune-db:GetLoaderJobStatus`, same ARN). `aws_iam_role_policy.pipeline_operator`: + `ReadNeptuneGraphLock` (`dynamodb:GetItem` on ArtifactRegistry, `dynamodb:LeadingKeys` = `neptune-graph/scholarchain-course-graph`) and + `DecryptGraphLockReadThroughDynamoDB` (`kms:Decrypt` through DynamoDB only) |
+| update in place | `aws_sfn_state_machine.pipeline` (`NeptuneLoadOptedIn` and `NeptuneLoad` appear, EmbedWork's success goes to `NeptuneLoadOptedIn`, `ValidateRunInput` accepts `neptuneLoad: true`); `aws_cloudwatch_dashboard.main` (Neptune widget) |
+| replace | the 6 service and 3 pipeline task definitions: `SCHOLARCHAIN_NEPTUNE_ENDPOINT` and `SCHOLARCHAIN_NEPTUNE_READER_ENDPOINT` change from `neptune-disabled.invalid` to the cluster endpoints. Every deploy at a new commit replaces them anyway (new image tag), and the 6 ECS services are updated in place to the new revisions |
+| unchanged | the Neptune security group and its rules, the bulk-load role and its policy (both exist with Neptune off), and every DynamoDB, S3, S3 Vectors, SQS, KMS and Secrets Manager resource (no attribute of theirs depends on `enable_neptune`) |
+
+A local-backend plan only creates resources, so the real delta comes from `scripts/plan.sh --env course`
+at the committed change. Against the deploy 14 state, expect: create 8, replace 9 (the task
+definitions), update in place for the 6 ECS services, the state machine, the dashboard and the IAM
+role policies above, plus `pipeline_states` and possibly `service_rollback_states` (both re-rendered
+because the task definitions are replaced, as in every earlier plan at a new commit). Expect no
+stateful deletion or replacement. `summary.json` lists four new stateful creations: the cluster, the instance and the two Neptune log groups.
+
+**Running services.** The task definitions change, so deploy.sh rolls the four running APIs to new
+revisions. query-api builds its Neptune client from the reader endpoint but makes no Neptune call
+at startup, readiness or warm-up (`Composition.scala` `queryApi`, `warmUpSteps`). The smoke query
+(a top-5 ranking) reads no Neptune, so the smoke test is unaffected. deploy.sh waits only for
+services with desired > 0, and the smoke test records graph-api as "desired 0" (query-worker runs 1 task with work order 02, flagged below).
+The cluster and its instance take minutes to create (UNVERIFIED for this account; Neptune
+instances commonly take 10-20 minutes). The task definitions need only the cluster endpoint,
+which exists before the instance. Everything stays inside deploy.sh's apply bound
+(`SC_TF_TIMEOUT` 3600 s).
+
+**graph-api against an empty cluster (for cycle 2).** Its readiness probe is
+`reader.node(<probe researcher ID>)` (`Composition.scala` `graphApi`). `GraphReader.node`
+(`modules/storage/.../neptune/GraphQueries.scala`) returns `Right(None)` when no vertex matches,
+and the probe passes on any `Right`. So graph-api becomes **ready on an empty cluster** once IAM
+authentication and the network path work. Readiness therefore does not prove that a graph is
+loaded, and every graph route on an empty cluster answers "not found". Cycle 2 must show the loaded
+graph some other way: the NeptuneLoad stage's exit 0 and the lock item's `runId` equal to the new
+`services_graph_run_id`. graph-api does not read the run ledger binding.
+
+**The Neptune-loading pipeline run after cycle 1.** Nothing more is needed in Terraform or the
+scripts. The per-run approval record carries `neptune_load: true`. run-bounded-pipeline.sh requires
+`toggles.neptune` true in the cycle-1 outputs file, and reads the lock key from that file's
+`SCHOLARCHAIN_NEPTUNE_ENDPOINT` (first DNS label `scholarchain-course-graph`, which equals
+`neptune_endpoints.writer`, and is exactly what `LoaderCommands.clusterKey` derives). It reads the
+table from `SCHOLARCHAIN_DDB_ARTIFACT_REGISTRY_TABLE`, and it reads the lock with one consistent
+`GetItem`, which the pipeline-operator role now holds. The state machine runs NeptuneLoad last
+(storage-loader `neptune-load`, bound 2700 s). The worst case with Neptune is 629 minutes, inside
+`pipeline_timeout_minutes` 640, and the script waits 660. Ordering constraints:
+
+- `P` (the pipeline record's commit) may differ from the cycle-1 deployed commit `C` only under
+  `reports/**` and `docs/agent-runs/**`. Commit any `experiments/**` file either with or before
+  the cycle-1 change (so that it is part of `C`), or after the pipeline run. A commit between the
+  deployment and the run makes run-bounded-pipeline.sh refuse (exit 21).
+- The run's IDs are new. The resolved configuration, and so every stage's run ID, now includes
+  the real Neptune endpoints instead of the placeholder.
+- One cluster holds one graph run for ever (see "Neptune: one graph run per cluster"). Only one
+  run may opt in. A failed NeptuneLoad after the lock is taken needs a human graph reset.
+
+**Turning Neptune off later.** With `cleanup_mode` false the cluster has deletion protection, and
+no variable lifts it for Neptune alone. So a plan that only sets `enable_neptune = false` destroys
+the instance and then fails on the cluster deletion. The cluster is left with no instance: storage
+is still billed, and the state needs a reviewed follow-up. The supported full removal is
+`scripts/cleanup.sh`, which destroys the cluster without a final snapshot. Removing Neptune alone
+first needs a reviewed Terraform change, for example a Neptune-only protection variable, so that a
+plan can lift the protection before the toggle goes off. Outside cleanup mode the deletion takes
+the final snapshot `scholarchain-course-graph-final`. Terraform does not manage it, so it stays
+(USD 0.021/GB-month) until a human deletes it. A second enable/disable cycle would collide with
+that snapshot name. Either removal is a destructive change that the human approves.
+
+**Cost.** From `pricing:GetProducts`, AmazonNeptune, us-east-1, read 2026-11-19 (effective
+2026-08-01):
+
+| Item | Rate | Per day | 730 h |
+|---|---|---|---|
+| db.t4g.medium writer, Standard storage configuration | USD 0.093/h | USD 2.23 | USD 67.89 |
+| Storage (General Purpose) | USD 0.10/GB-month | about USD 0 for the course sample | |
+| I/O requests | USD 0.20 per million | about USD 0 at sample scale | |
+| Backup and final snapshot storage | USD 0.021/GB-month | about USD 0 (automated backups up to the volume size are free: UNVERIFIED) | |
+| CPU credits above baseline (burstable class) | USD 0.15/vCPU-h (the Price List row names db.t3; t4g UNVERIFIED) | only under sustained load, for example experiment D | |
+| Audit and slow-query log ingestion, one alarm | CloudWatch list prices (UNVERIFIED) | cents | about USD 0.10 for the alarm |
+
+The whole environment while cycle 1 is up: deploy 2 (about USD 3.8/day: NAT, four API tasks,
+ALB, baseline) plus Neptune USD 2.23/day is **about USD 6.0/day**. The month-to-date spend from
+the AWS Budgets `scholarchain-course-monthly` was USD 10.87 of USD 25 on 2026-11-19, forecast USD
+13.65 before this change. At USD 6.0/day the rest of the bound lasts about 2.3 days, before any
+pipeline run (USD 0.20-0.30 for the bounded sample, as p14-sample-08 cost; about USD 4 of EMR at
+the stage bounds) or Bedrock tokens. A Neptune free trial for new Neptune accounts may exist
+(UNVERIFIED, not counted). Work order 02 (next section) adds about USD 0.62/day more.
+
+**Phase 15 cycle 1 order (summary).** Commit this change together with work order 02 (one commit
+`C`, see the next section), build the image at `C`, run `scripts/plan.sh --env course` from the
+clean tree, check the delta above and the next section's, commit the plan approval record, and
+deploy-engineer runs `scripts/deploy.sh`. Commit the deployment evidence. Then follow "Human
+approval flow for a bounded pipeline run" with `neptune_load: true` and the new `outputs.json`.
+
+### Phase 15 work order 02: experiment infrastructure (same change set as cycle 1)
+
+Source: the gaps of `docs/agent-runs/phase-15/agent-report-01.md` that infra-engineer owns. They
+land in the same commit and plan as cycle 1: a later change under `infra/**` or `scripts/**`
+before the Neptune-loading pipeline run would make run-bounded-pipeline.sh refuse that run (the
+C..P rule, G7).
+
+**G1, experiment-operator role** (`iam.tf` `experiment_operator`, output
+`experiment_operator_role_arn`). Read-only and exactly the runner's calls: Step Functions
+DescribeExecution and GetExecutionHistory on pipeline executions; `kms:Decrypt` through Step
+Functions with the documented encryption context `aws:states:stateMachineArn` = the pipeline
+state machine; EMR ListClusters (no resource-level permission exists), DescribeCluster,
+ListSteps, ListInstanceGroups, ListInstances and GetManagedScalingPolicy on clusters tagged
+`Project`; S3 GetObject of the Hadoop `pipeline-report.json`, the Spark `spark-run-report.json`
+and `logs/emr/*`, ListBucket on `logs/emr/`, and `kms:Decrypt` through S3; SQS GetQueueAttributes
+on the four queues; ECS DescribeServices on this cluster; CloudWatch GetMetricData (resource `*`
+only); and, since repair 01, Service Quotas GetServiceQuota on the Bedrock quotas listed in
+`experiment_bedrock_quota_codes` (default `L-CCA5DF70`, "Cross-region model inference requests
+per minute for Anthropic Claude Haiku 4.5"). There is no write, no secret read, and no DynamoDB, Neptune or Bedrock access. It is
+assumed through the deployer trust with MFA, like the other operator roles. `run-experiment.sh`
+no longer fails a run when GetManagedScalingPolicy (or any later collection read) is denied. The
+raw file holds `{"error": ...}`, run-record.json lists the read under `collectionErrors`, and
+`resourceLimits.emrManagedScaling` is null. The gap stays visible and is never dropped.
+
+**Experiment-operator session** (repair 01, reviewer risk R-a). The runner cannot refresh an MFA
+session without a prompt, so a run must finish inside one session. The role's
+`max_session_duration` is 7200 s, and the manifest schema now bounds `maxDurationMinutes` at 100
+(was 720), which leaves 20 minutes for the gates, the final CloudWatch export and the record. The
+AWS CLI profile must ask for it: `duration_seconds = 7200` (the CLI default is 3600). Role chaining
+caps any session at one hour whatever the role allows
+([IAM: role sessions](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_switch-role-console.html),
+[troubleshooting](https://docs.aws.amazon.com/IAM/latest/UserGuide/troubleshoot_roles.html)). The
+full 2 hours therefore need a source profile with an IAM user's credentials and `mfa_serial`. With
+an IAM Identity Center (SSO) or other assumed-role source, the session is 1 hour, which covers
+every current manifest (at most 45 minutes) when the session is fresh: assume the role right
+before the run. No current manifest becomes invalid.
+
+**G2, ECS autoscaling** (`autoscaling.tf`, `compute.tf`; repaired in Phase 15 repair 01, findings
+1 and 2 of review-report-01). query-api and graph-api move to `aws_ecs_service.scaled` (moved
+blocks, no replacement), which ignores `desired_count`. Every other service stays in
+`aws_ecs_service.service` and keeps following `service_desired_counts` (query-worker included).
+Bounds: `service_autoscaling_min_tasks` 1 and `service_autoscaling_max_tasks` 2. The toggle guards
+require min <= max <= `max_tasks_per_service`, and a scaled service's count must be 0 or within
+[min, max].
+
+Policies. Each autoscaled service has two target-tracking policies, both with scale-in enabled:
+
+- **requests**, the scaling metric: customized metric math `FILL(requests, 0)`, where `requests` is
+  `AWS/ApplicationELB` `RequestCountPerTarget` (Sum, one minute) of the service's own target group,
+  target `service_autoscaling_request_target` requests per task per minute: default 10 in
+  `variables.tf`, and **4** in the course environment (`course.tfvars`, Phase 15 work order 04,
+  human decision `docs/agent-runs/phase-15/decision-05-request-target.md`; see "Request target 4"
+  below). FILL turns a
+  minute without a datapoint into 0, so the metric never has insufficient data (target tracking
+  "does not perform scale in" on insufficient data). AWS documents `FILL(m1,0)` for exactly this
+  case ([target tracking considerations](https://docs.aws.amazon.com/comprehend/latest/dg/targettracking.html))
+  and supports metric math in target tracking for ECS services
+  ([metric math](https://docs.aws.amazon.com/autoscaling/application/userguide/application-auto-scaling-target-tracking-metric-math.html)).
+  Observed in this account on 2026-11-19 (read-only GetMetricData, 6 hours, one-minute periods):
+  the ALB published `RequestCountPerTarget` = 0 every minute for each target group with healthy
+  targets, nothing for graph-api's empty target group, and `FILL(m, 0)` returned 360 zeros for
+  both. (The earlier design's premise, "no datapoint for a minute without requests", was wrong
+  for target groups with healthy targets.)
+- **cpu**, `ECSServiceAverageCPUUtilization`, target 60 %: a second scale-out trigger for
+  CPU-bound load, and a second condition for scale-in.
+
+Why request count: both services are I/O-bound. query-api waits seconds on Bedrock; graph-api
+waits on Neptune. So the request rate follows demand when CPU may not.
+
+Why the service no longer flaps (finding 1). Before the repair the request policy could only scale
+out, so the CPU policy alone decided scale-in, and idle CPU during I/O-bound load removed the
+second task again after each cooldown. Application Auto Scaling "will scale out ... if any of the
+target tracking policies are ready for scale out, but will scale in only if all of the target
+tracking policies (with the scale-in portion enabled) are ready to scale in", and with several
+policies it "scales based on the policy that provides the largest capacity"
+([how target tracking works, "Multiple scaling policies"](https://docs.aws.amazon.com/autoscaling/application/userguide/target-tracking-scaling-policy-overview.html);
+the same rule on the [ECS page](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-autoscaling-targettracking.html)).
+Now the request policy has scale-in enabled, so it must agree to every scale-in. While requests
+arrive at R per minute in total, it asks for ceil(R / T) tasks (T the request target, 4 in the
+course environment), and target tracking "won't
+scale-in if it calculates that removing a minimum unit of capacity would likely bring the metric
+back above the target value" (same overview page). With R above T per minute, removing the second
+task would put the remaining one above target, so there is no scale-in during the load, whatever
+the CPU says. Once the load ends, FILL gives 0, the CPU is idle, both policies are ready, and the
+service scales in to the minimum. The tftest `scaling no-flap` assertions pin this configuration
+(request policy scale-in enabled, FILL in its metric, both policies target tracking), and
+`test-terraform-scaling.sh` checks that disabling the request policy's scale-in, removing FILL,
+or pointing the metric at another service's target group fails the test. "No other policy" (a
+StepScaling scale-in would not be vetoed by the target-tracking policies) cannot be a tftest
+assertion, because a terraform test cannot enumerate every resource of a type. It is a static
+check in `test-terraform-scaling.sh` (the root module declares exactly the policies `cpu` and
+`requests`, no module call and no `*.tf.json` file), and an extra StepScaling policy on
+query-api fails it (Phase 15 repair 02, review-report-02 finding M1).
+
+Expected timing. The managed alarms' datapoint rules are not in the documentation. The values
+below (high alarm 3 of 3 one-minute datapoints above the target; low alarm 15 of 15 below about
+90 % of the target) are the commonly observed defaults and are UNVERIFIED for this account. After
+the apply, read them with `aws cloudwatch describe-alarms --alarm-name-prefix
+TargetTracking-service/scholarchain-course-cluster/query-api` (read-only: `EvaluationPeriods`,
+`DatapointsToAlarm`, `Threshold`). Cooldowns: scale-out 60 s, scale-in 300 s. Task start: Fargate
+start and image pull (about 1 minute), then the ALB health check (2 healthy checks 15 s apart; 90 s
+grace period). A scale-in removes the task through ALB deregistration (70 s delay).
+
+| Event (load starts at t = 0 and stays above the target, 4 requests per minute in the course environment) | Expected time |
+|---|---|
+| high alarm on the request metric (3 one-minute datapoints, plus 1-2 minutes of metric delay); desired count 2 | t = 3-5 min |
+| second task running and healthy in the target group | t = 5-7 min |
+| during the load: no scale-in (the request policy keeps asking for 2) | until the load ends |
+| load ends at t = L; low alarm on the request metric after 15 zero datapoints plus metric delay; desired count 1 (the CPU low alarm is already in ALARM, the 300 s scale-in cooldown has passed) | L + 16-18 min |
+| running count 1 (deregistration 70 s, task stop) | L + 17-20 min |
+
+Application Auto Scaling also turns scale-in off while an ECS deployment is in progress (ECS page
+above), so no scale-in happens during `deploy.sh`.
+
+**Request target 4** (Phase 15 work order 04; human decision
+`docs/agent-runs/phase-15/decision-05-request-target.md`; design in experiment-engineer's step 1e,
+`experiments/README.md`, reviewed in review-report-05). `course.tfvars` sets
+`service_autoscaling_request_target = 4`; the `variables.tf` default stays 10.
+
+- Why: the Bedrock quota `L-CCA5DF70`, cross-region requests per minute for Claude Haiku 4.5, has
+  the applied value **10** in this account and Region (read-only GetServiceQuota, 2026-11-19), and
+  it stays at 10 (decision-04). Every answered query makes at least one Haiku call. At target 10 no
+  unthrottled load can scale out: 3 minutes above 10 need 33 requests, and the quota allows 30. A
+  throttled query abstains with `MODEL_TRANSIENT` (HTTP 200), often faster than an answered query,
+  so a throttled run would measure the quota, not the scaling. A quota increase is a human decision
+  outside Terraform.
+- Normal-use effect: more than 4 queries per minute to query-api, sustained for 3 minutes, adds a
+  second query-api task (maximum 2, `service_autoscaling_max_tasks`); after about 15 minutes below
+  the target it is removed again (alarm shapes UNVERIFIED, see above). One extra 0.5 vCPU / 1 GB
+  task costs about USD 0.025 per hour while it runs. The variable is shared, so graph-api gets the
+  same target once cycle 2 sets its count to 1.
+- Plan effect against the deploy 14 state: no in-place update. Deploy 14 had no autoscaling
+  resources, so `aws_appautoscaling_policy.requests["query-api"]` is a **create** with
+  `target_tracking_scaling_policy_configuration.target_value` 4. `aws_appautoscaling_policy.cpu["query-api"]`
+  (target 60) and `aws_appautoscaling_target.service["query-api"]` (min 1, max 2) are creates too,
+  and the output `service_autoscaling` is **new**, with `["query-api"].request_target` 4. The
+  target value adds no resource action to the C1' change; only the attribute value differs. An
+  in-place update of the requests policy (`target_value` 10 -> 4, output 10 -> 4) applies only
+  against a C1' state applied without decision-05. The tftest compares the policy with the
+  variable, so no test literal changes.
+
+Experiment D, `d-query-scaling` (experiment-engineer's step 1e design: 2 closed-loop clients x 120
+requests, about 7.6 requests per minute at 15.8 s per answered query, so under the quota, then a
+25-minute `scaleInTailMinutes`):
+
+- Each calendar minute holds 3 or 4 waves of 2 requests, so 6-8 requests: above 4 per task at 1
+  task, so the high alarm and desired 2 are expected at t = 3-5 minutes (ceil(7.6 / 4) = 2; max 2).
+- The second task is expected healthy at t = 5-7 minutes; both tasks serve until the load ends at
+  about t = 15.8 minutes.
+- During the load at 2 tasks (3-4 per task, not above 4): removing a task would give 6-8 > 4, so no
+  scale-in and no flapping. derive.py's `scaleInDuringLoad` is expected to stay false.
+- After the load: desired 1 at about t = 32-34 minutes, running 1 at about t = 34-36 minutes. The
+  tail ends at about t = 40.8 minutes, plus one metric period, which leaves about 5-7 minutes of
+  margin. If the deployed low alarm needs more than 15 datapoints, the margin shrinks accordingly:
+  check `describe-alarms` before the run.
+- The scale-out is reliable while the answered latency stays at or below about 20 s (above that,
+  minutes with only 2 waves break the 3-minute high-alarm run). The second task adds no answer
+  capacity, because the quota is account-wide: the run measures the scaling mechanism and its
+  timing. The sweep `d-query-load` (at most 8 requests per level, 120 s pauses) cannot scale out at
+  target 4 or 10.
+- `requests.csv` records `abstained` and `abstention_code` per request, and
+  `runIds.requestOutcomes` counts them, so D separates answers from abstentions; any throttle is
+  reported as BEDROCK THROTTLED.
+
+How the switch works (symmetric since repair 01, finding 2). Every scaled service has a scalable
+target while `enable_services` is on (`local.scaled_target_bounds`):
+
+| Configured count | Target bounds | Policies |
+|---|---|---|
+| above 0, `enable_ingress` on | [min, max] = [1, 2] | request and CPU |
+| 0 | min = max = 0 (holds the service at 0 tasks) | none |
+| above 0, `enable_ingress` off | min = max = count | none (no request metric to follow) |
+
+`RegisterScalableTarget` moves an active resource's capacity into the bounds, also on an update of
+an existing target ([API reference](https://docs.aws.amazon.com/autoscaling/application/APIReference/API_RegisterScalableTarget.html)).
+ECS services accept a minimum of 0, and `MinCapacity=0,MaxCapacity=0` is the documented way to
+take a target to zero
+([Application Auto Scaling tutorial](https://docs.aws.amazon.com/autoscaling/application/userguide/application-auto-scaling-tutorial.html)).
+So graph-api stays at 0 in cycle 1. Cycle 2 sets its count to 1 in `course.tfvars`: the bounds
+change from 0/0 to 1/2, the policies are created, and the update starts one task. Setting a scaled
+service back to 0 now stops its tasks (before the repair the target was removed and the last count
+stayed).
+
+How deploys and rollbacks behave:
+
+- `deploy.sh` waits for every service whose configured count is above 0. The `ecs_services`
+  output is the configured count, not the live one. Before `services-stable`, deploy.sh now waits
+  (at most 30 x 10 s) until ECS reports a desired count above 0. An autoscaled service gets its
+  count from Application Auto Scaling asynchronously after the target update, and
+  `services-stable` on a desired count of 0 succeeds at once (reviewer risk R-b; it matters in
+  cycle 2, when graph-api's target goes from 0/0 to 1/2).
+- Application Auto Scaling turns scale-in off while an ECS deployment runs.
+- A Terraform apply no longer resets a scaled service's count.
+- The service-rollback state machine passes only the task definition, so a rollback keeps the
+  current count.
+- `scripts/plan.sh` lists `high_cost_capacity_increases` in `summary.json` and in the printed
+  summary (finding 3): an ECS service whose `desired_count` goes up on update (query-worker 0 -> 1
+  against the deploy 14 state) and a scalable target whose `max_capacity` goes up (query-api's new
+  target, max 2). graph-api's 0/0 target is not listed.
+- At plan review, the real S3-backend plan must show `aws_ecs_service.service["query-api"]` and
+  `["graph-api"]` as "has moved to" `aws_ecs_service.scaled[...]`, with no destroy of an ECS
+  service, and two new scalable targets (query-api 1/2, graph-api 0/0).
+
+**G3, embedding workers (justification; not implemented).** Embedding is one bounded batch per
+pipeline run: `embed-enqueue` refuses more than `embedding_max_units` units or
+`embedding_max_estimated_tokens`. Sequential `embed-work` sessions (RunTask, at most
+`embed_work_max_iterations`, each bounded in messages, tokens and time) drain the queue inside the
+state machine, so cost and duration are bounded deterministically. The binding constraint is the
+Bedrock quota, not worker count: p14-sample-08 saw 497 InvocationThrottles with one worker. More
+workers would add throttles, not throughput. A backlog-scaled design would need four things:
+
+- a long-running embed-worker ECS service (desired 0..N);
+- target tracking on a metric-math metric, `ApproximateNumberOfMessagesVisible` /
+  `RunningTaskCount`;
+- the state machine waiting on queue drain instead of the RunTask loop;
+- a daemon mode of `RagEmbeddingMain embed-work` with SIGTERM drain (rag-engineer code; today
+  each session exits with code 9 when it stops at a bound).
+
+That is not a small infrastructure-only change. Experiment C can still measure queue depth,
+throttling and drain time on the bounded design.
+
+**G4, API latency alarms** (`observability.tf` `api_latency_p95`). One alarm per API target group
+fires on p95 `TargetResponseTime` above `api_latency_p95_threshold_seconds`: query-api 20 s (the
+synchronous deadline is 21 s), graph-api, jobs-api, evidence-api and explain-api 2 s. It needs 3
+of 5 one-minute periods, and missing data is not breaching. A dashboard widget shows the p95 per
+API, and a second widget shows the scaled services' running and desired tasks.
+
+**G5, experiment counters and metrics** (`scripts/run-experiment.sh`, `scripts/lib/experiment.sh`,
+`scripts/lib/metrics.sh`). For A and B, the runner also collects these raw files, all listed with
+sha256 in `run-record.json`:
+
+- `emr-instances.json` (ListInstances, with each instance's start and end, for capacity over time);
+- `hadoop-pipeline-report.json` (the driver's `scholarchain.<stage>/<name>` counters) and
+  `spark-run-report.json`, from the run directories in the committed run manifest;
+- `mapreduce-job-events.jsonl` (the job-level events of the MapReduce job history files under the
+  cluster's EMR log prefix, at most 50 files of 50 MB);
+- `job-counters.json`: launched, failed and killed tasks, shuffle bytes, record counts and failed
+  jobs per MapReduce job; per Hadoop sub-stage `inputRecords` (`INPUT_RECORDS`),
+  `rejectedRecords` (`REJECTED`) and `outputRecords` from the stage's real output counter (policy
+  `hadoop-stage-output-counters-v1`: normalize `<dataset>.ACCEPTED`, identifiers `GROUPS`, teams
+  `EMITTED_PAIR`, blocking `CANDIDATE_DRAFTS`, candidates `<kind>.MATCH_CANDIDATES`; no Hadoop job
+  defines an `OUTPUT_RECORDS` counter, review-report-01 finding 4).
+
+Every job history file that is skipped (size or count bound), cannot be read, cannot be
+decompressed, or holds no job-level event is one `collectionErrors` entry in `run-record.json`.
+`runIds.mapreduceJobHistoryFiles` counts only the files whose events were kept, and the result
+line prints `collectionErrors=<n>` (finding 5).
+
+Two limits apply. That EMR archives the job history under the log URI is UNVERIFIED: when no
+file is found, `job-counters.json` says `available: false`. Spark task counts and shuffle bytes
+exist in no source that outlives the transient cluster. They are recorded as a gap (null with a
+reason), never as 0. Closing that gap needs a Spark event log in S3 (an EMR configuration change,
+which risks the Spark stage) or task metrics in the Spark run report (spark-engineer). With
+`enable_neptune`, the services, recovery and pipeline metric sets add 8 AWS/Neptune series:
+
+- `CPUUtilization`, `FreeableMemory`, `BufferCacheHitRatio`, `MainRequestQueuePendingRequests`;
+- `TotalRequestsPerSec`, `OpenCypherRequestsPerSec`, `TotalClientErrorsPerSec`,
+  `TotalServerErrorsPerSec`.
+
+Neptune publishes no per-query latency metric.
+
+**G6, Experiment B burst (design; not implemented in this change).** A per-run selector: an
+approval-record key `pipeline_profile: baseline|burst`, passed as the execution input
+`configProfile`. A Choice state in the state machine picks one of two Terraform-managed
+configuration objects: today's file, and an `infra/config/scholarchain-config-course-burst.yaml`
+that differs only in the `sparkAnalytics` and Hadoop partition values and, if chosen, the raw
+snapshot. run-bounded-pipeline.sh then checks the selected file's sha256. A and B both run from
+one deployed commit, and A's configuration is unchanged. Not implemented now, for two reasons:
+
+- On the 256 KiB bounded corpus, more partitions only make more, tinier tasks. They finish in
+  seconds, well before a managed-scaling node can start (minutes). p14-sample-08 showed no
+  capacity change at minimum capacity. So partitions alone very likely measure nothing.
+- A meaningful burst needs a larger input. That is owned by dataset-engineer (the sample rule
+  caps samples at 256 KiB), and the human uploads it.
+
+B runs last, after cycle 2, which is a deployment anyway. So the selector and the burst
+configuration can land with cycle 2 without an extra deployment. Until then, b0 (the incidental
+scale-out of p14-sample-07) is the cheapest EMR scale-out evidence.
+
+**G8, query-load question.** The runner now builds the question from the committed configuration:
+the top 5 by distinct coauthors in the latest `graph.windows` window (2015-2026), worded exactly as
+in smoke-test.sh. It records the question as `runIds.queryLoadQuestion`. A second, Neptune-reading
+request is deferred, because it can only measure Neptune once cycle 2 binds a graph and runs
+graph-api. The design is an allowlisted manifest enum, for example `graph-neighbors`. It would
+call graph-api with a researcher ID taken from the experiment's own ranking answer
+(`GET /v1/evidence/{id}` `researcherIds`, checked against the ResearcherId grammar). It needs no
+hard-coded environment value, but it needs the `graph:read` scope on the experiment key. Runner
+changes do not touch the C..P rule for experiments (it binds pipeline runs only). So this can land
+after the Neptune-loading pipeline run without a deployment.
+
+**Experiment F, query-worker = 1 (flagged for the human at plan review).** `course.tfvars` sets
+query-worker to 1, at USD 0.0247/h (USD 0.59/day), so F can show the job queue's retry and
+dead-letter path (maxReceiveCount 3). The worker has never run in the cloud. If it cannot start,
+deploy.sh's stabilization wait fails the verification and rolls back the services. Set it to 0 to
+drop the item. No failure-injection script is added (a new ECS-mutating script would need a guard
+binding, a constitutional change). The human triggers the safe failure from their own terminal,
+with their own credentials, during F's observation window. It is recorded in the approval record's
+`failure_trigger`. Two safe triggers, and what the code says they do (read in repair 01; not yet
+observed in the cloud):
+
+- Stop one query-worker task (`aws ecs stop-task --cluster scholarchain-course-cluster --task
+  <task ARN> --reason experiment-F`). ECS starts a replacement; a job the stopped task held is
+  redelivered after its visibility timeout and retried, up to maxReceiveCount 3.
+- Send one malformed message to the query-job queue. The worker does not retry it and it does not
+  wait in the dead-letter queue: `QueryJobQueue.receive` (modules/storage, `QueryJobQueue.scala`
+  lines 182-205) copies the malformed body to the dead-letter queue, deletes it from the job
+  queue and writes a `MALFORMED_MESSAGE` reject record; `QueryWorker.run` (modules/services,
+  `QueryWorker.scala` lines 458-495) drains the dead-letter queue after every poll, and a
+  malformed dead letter is recorded and deleted (never re-sent). So the dead-letter queue empties
+  within seconds of the copy. The `dlq_not_empty` alarm (`ApproximateNumberOfMessagesVisible`
+  Maximum over 300 s, 1 of 1) may fire for one 5-minute period or not at all, depending on SQS's
+  sampling, and returns to OK on the next period without a purge. Only when the copy or the
+  delete fails does SQS redrive the message after maxReceiveCount receives. (The earlier report's
+  statement that the alarm stays in ALARM until the message expires or is purged was wrong.)
+
+**Cost of work order 02** (list prices; alarm metrics USD 0.10/month each, UNVERIFIED; the account
+may already use its 10 free alarm metrics):
+
+| Item | Standing per day | Per experiment |
+|---|---|---|
+| G1 experiment-operator role | USD 0 | USD 0 |
+| G2 autoscaling: query-api scalable target, 2 policies, 4 managed alarms (the request alarms on a metric-math metric are billed per metric in the expression, UNVERIFIED for managed alarms); graph-api's 0/0 target has no policy and no alarm | about USD 0.02 (USD 0.60/month) | a second query-api task while scaled out: USD 0.0247/h (about USD 0.01-0.02 for a 30-60 minute D run) |
+| G2 in cycle 2: graph-api target and policies | about USD 0.02 more | as above |
+| G4 five latency alarms | about USD 0.02 (USD 0.50/month) | 0 |
+| G5 extra reads and 8 Neptune series | 0 | under USD 0.001 (GetMetricData USD 0.01 per 1000 metrics; S3 GETs) |
+| G8 question, G6 design | 0 | 0 |
+| query-worker = 1 (flagged) | USD 0.59 | 0 |
+| **Work order 02 total** | **about USD 0.63/day** (USD 0.04 without query-worker) | **under USD 0.05** beyond each manifest's own bound |
+| With cycle 1 (Neptune USD 2.23/day) and deploy 2 (about USD 3.8/day) | **about USD 6.66/day** for the whole environment | |
+
 ### Human approval flow for a bounded pipeline run (exact order)
 
 One record authorizes **one** cloud run of `scripts/run-bounded-pipeline.sh`, at one commit `P`,
@@ -1378,6 +1814,13 @@ change that turns `enable_nat` off.
 about USD 0.10 per hour (USD 2.5 per day) on top of deploy 1, about USD 3.8 per day for the whole
 environment. See "Phase 14 deploy 2" above for the breakdown.
 
+**Phase 15 cycle 1** (`course.tfvars` as of Phase 15 work order 01) adds the Neptune db.t4g.medium
+writer: USD 0.093 per hour (USD 2.23 per day, USD 67.89 for a full month; Price List re-read
+2026-11-19), about USD 6.0 per day for the whole environment. See "Phase 15 cycle 1" above.
+Phase 15 work order 02 (same change set) adds query-worker at 1 (USD 0.59/day, flagged), eight
+alarm metrics (autoscaling and latency, about USD 0.03/day) and a second query-api task only while
+scaled out: about USD 6.65 per day for the whole environment. See "Phase 15 work order 02" above.
+
 Alarm billing is per alarm metric, not per alarm: a metric-math alarm is billed for each metric
 in its expression and a Metrics Insights query alarm for each metric its query analyzes
 (https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_billing.html). The two
@@ -1394,7 +1837,7 @@ service alarms (5 and 6 metrics) exist only with `enable_services` and add 11 al
 | `enable_services`, per service at 1 task, 0.25 vCPU / 0.5 GB | USD 0.0124 | USD 9.01 | jobs-api, evidence-api, explain-api |
 | `enable_services`, all six at 1 task | USD 0.111 | USD 81.10 | plus Cloud Map hosted zone USD 0.50/month and Container Insights metrics (UNVERIFIED) |
 | `enable_ingress` (ALB) | USD 0.041 | USD 29.57 | USD 0.0225/h + at least 1 LCU at USD 0.008/h (Price List) + 2 public IPv4 at USD 0.005/h |
-| `enable_neptune`, db.t4g.medium writer | USD 0.093 | USD 67.89 | Standard (Price List); + storage USD 0.10/GB-month, I/O USD 0.20/million (UNVERIFIED); CPU credits USD 0.15/vCPU-h above baseline |
+| `enable_neptune`, db.t4g.medium writer | USD 0.093 | USD 67.89 | Standard (Price List); + storage USD 0.10/GB-month, I/O USD 0.20/million, backup and snapshot storage USD 0.021/GB-month (Price List, re-read 2026-11-19); CPU credits USD 0.15/vCPU-h above baseline (Price List row for db.t3; t4g UNVERIFIED) |
 | `enable_neptune` with `neptune_serverless`, minimum 1 NCU | about USD 0.16 | about USD 117 | Standard NCU rate UNVERIFIED (the Price List page returned only I/O-Optimized, USD 0.217/NCU-h) |
 | `enable_emr` or one pipeline run: primary + 1 core m5.xlarge | USD 0.494 | USD 361 | 2 x (EC2 USD 0.192 + EMR USD 0.048) (Price List) + 2 x 64 GB gp3 at USD 0.08/GB-month (UNVERIFIED); at the maximum of 3 core/task nodes about USD 0.99/h |
 | Amazon Bedrock, services (Claude Haiku 4.5, US inference profile; D3) | per token | n/a | USD 1 per million input and USD 5 per million output tokens (list price, UNVERIFIED, not re-read). One model call is bounded by `ragRuntime.maxInputTokens` 24000 and `maxOutputTokens` 2048, about USD 0.034; with `operations.maxWorkflowRetries` 2, at most 3 calls per call site and question, about USD 0.10. Only while `enable_services` serves queries |

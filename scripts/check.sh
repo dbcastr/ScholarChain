@@ -12,7 +12,10 @@
 #   G1  agent constitution          .claude/hooks/validate-agent-files.sh
 #   G2  hook regression cases       .claude/hooks/test-hooks.sh (synthetic inputs only)
 #   G3  JSON configuration          jq parse of .claude/settings.json, .mcp.json and every other
-#                                   tracked *.json file
+#                                   *.json file of the work tree that is tracked or untracked and
+#                                   not ignored; a tracked file deleted in the work tree is
+#                                   reported as skipped, not parsed (scripts/lib/repo-json.sh;
+#                                   Phase 15 repair 02, review-report-02 finding M4)
 #   G4  hook syntax                 bash -n on .claude/hooks/*.sh
 #   G5  sbt check                   scalafmt check, checkBuildPolicy, Test/compile, all tests,
 #                                   the AWS-free contract tests, markTestRun (sbt -batch check)
@@ -49,6 +52,12 @@
 #                                   first and only reads that cache (see G9), so on a clean
 #                                   checkout the provider is downloaded once by G9 (private
 #                                   cache) and once by G11
+#   G12 experiment derivation       python3 -I -W error::ResourceWarning
+#       self-tests                  experiments/tools/test_derive.py (owner experiment-engineer;
+#                                   check.sh only runs it): synthetic raw directories in a
+#                                   temporary directory, no AWS call, no network, no write under
+#                                   experiments/ (the test sets sys.dont_write_bytecode); fails on
+#                                   a non-zero exit (Phase 15 repair 02, review-report-02 risk)
 #
 # Prerequisites (install before a clean checkout): bash 4.4+, git, jq, coreutils (timeout,
 # sha256sum), a JDK 17+ and sbt (versions from project/build.properties and project/Versions.scala),
@@ -67,6 +76,8 @@ IFS=$'\n\t'
 SC_NAME="check"
 # shellcheck source=scripts/lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+# shellcheck source=scripts/lib/repo-json.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/repo-json.sh"
 
 usage() { sc_usage "${BASH_SOURCE[0]}"; }
 if [[ $# -gt 0 ]]; then
@@ -141,10 +152,7 @@ json_parse() {
   for f in .claude/settings.json .mcp.json; do
     if jq empty "$f"; then echo "JSON OK ${f}"; else echo "JSON FAIL ${f}"; bad=1; fi
   done
-  while IFS= read -r -d '' f; do
-    if jq empty "$f" 2>/dev/null; then :; else echo "JSON FAIL ${f}"; bad=1; fi
-  done < <(git ls-files -z -- '*.json')
-  echo "tracked JSON files parsed: $(git ls-files -- '*.json' | wc -l)"
+  sc_repo_json_parse || bad=1
   return "$bad"
 }
 
@@ -215,6 +223,8 @@ gate G8 "shellcheck -x -P SCRIPTDIR -S style" shell_lint
 gate G9 "script self-tests (stub aws and curl; registry access only for an uncached pinned provider)" scripts/tests/run-script-tests.sh
 gate G10 "terraform fmt -recursive -check" terraform fmt -recursive -check -no-color infra/terraform
 gate G11 "terraform init -backend=false and validate" tf_validate
+gate G12 "experiment derivation self-tests (test_derive.py, python3 -I)" \
+  timeout 900 python3 -I -W error::ResourceWarning experiments/tools/test_derive.py
 
 sc_step "summary"
 jq -n --arg sha "$git_sha" --argjson dirty "$dirty" --arg at "$(sc_utc_now)" --argjson r "$results" \
@@ -228,4 +238,4 @@ if ((failed > 0)); then
   sc_result "FAIL ${failed} gate(s) failed (see ${out_dir#"$SC_REPO_ROOT"/}/check.log)" | tee -a "$log"
   exit 90
 fi
-sc_result "PASS all 11 gates passed" | tee -a "$log"
+sc_result "PASS all 12 gates passed" | tee -a "$log"

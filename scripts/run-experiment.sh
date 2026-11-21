@@ -69,15 +69,31 @@
 #   pipeline-baseline, pipeline-burst (A, B): stepfunctions DescribeExecution and
 #     GetExecutionHistory of the pipeline run; emr ListClusters (the transient cluster
 #     <prefix>-pipeline-<execution name>), DescribeCluster, ListSteps, ListInstanceGroups,
-#     GetManagedScalingPolicy; cloudwatch GetMetricData for the EMR capacity and YARN set.
+#     GetManagedScalingPolicy and ListInstances; s3 GetObject of the Hadoop driver's
+#     pipeline-report.json and the Spark run report (run directories from the committed run
+#     manifest), s3 ListObjectsV2 and GetObject of the MapReduce job history files (*.jhist) under
+#     the cluster's EMR log prefix (Phase 15 work order 02, G5: record counts, task counts, shuffle
+#     bytes and failures, summarized in job-counters.json); cloudwatch GetMetricData for the EMR
+#     capacity and YARN set, plus AWS/Neptune when the deployment has enable_neptune. The reads
+#     after DescribeCluster/ListSteps/ListInstanceGroups are soft: a failure is recorded in the
+#     raw file and in run-record.json collectionErrors, and the run continues.
 #   embedding-backlog (C): the same execution reads, plus GetMetricData for the embedding queues,
 #     the embed task families and the embedding model.
 #   query-load (D): for each concurrency level, that many concurrent clients send
-#     requestsPerLevel synchronous POST /v1/query requests in total (fixed question, no
-#     Idempotency-Key, constraints.timeoutMs = servicesRuntime.query.defaultTimeoutMs, curl
-#     --max-time = maxTimeoutMs + 15 s), one CSV line per request; then GetMetricData for the
-#     service set (ECS, Container Insights, ALB, query-job queues, DynamoDB, the synthesis model).
-#     Clients stop starting requests when maxDurationMinutes is reached.
+#     requestsPerLevel synchronous POST /v1/query requests in total (the question is the top-5
+#     distinct-coauthor ranking in the latest graph.windows entry of the committed configuration,
+#     as in smoke-test.sh, recorded as runIds.queryLoadQuestion; no Idempotency-Key,
+#     constraints.timeoutMs = servicesRuntime.query.defaultTimeoutMs, curl --max-time =
+#     maxTimeoutMs + 15 s), one CSV line per request (columns: SC_EXPERIMENT_REQUESTS_CSV_HEADER
+#     in scripts/lib/experiment.sh; the last two, abstained and abstention_code, come from the
+#     response body as fixed tokens only, because an abstention is HTTP 200; the counts are
+#     runIds.requestOutcomes); then, for the optional scaleInTailMinutes, no requests while the
+#     window stays open (a target-tracking scale-in of query-api); then service-quotas
+#     GetServiceQuota of the outputs' experiment_bedrock_quota_codes (soft; bedrock-quotas.json
+#     and resourceLimits.bedrockQuotas) and GetMetricData for the service set (ECS, Container
+#     Insights, ALB, query-job queues, DynamoDB, the synthesis model, and AWS/Neptune with
+#     enable_neptune). Clients stop starting requests when maxDurationMinutes is reached, and the
+#     tail is cut to fit it.
 #   failure-recovery (F): every pollSeconds for observeMinutes: sqs GetQueueAttributes of every
 #     queue and ecs DescribeServices of every running service, one JSON line per sample; then the
 #     services' recent events and GetMetricData for the recovery set. The safe failure itself is
@@ -106,7 +122,10 @@
 # written: a match records status FAILED with the file:line locations (never the text) and exits
 # 72, so SUCCEEDED is never left behind for a run whose results must first be reviewed.
 #
-# Inputs (names only): AWS_PROFILE (the operator's principal), SCHOLARCHAIN_EXPERIMENT_API_KEY and
+# Principal: the Terraform-managed experiment-operator role (infra/terraform/iam.tf
+# experiment_operator, output experiment_operator_role_arn; Phase 15 work order 02, G1), which
+# grants exactly the reads above, assumed with MFA through an AWS CLI profile the human sets up.
+# Inputs (names only): AWS_PROFILE (that profile), SCHOLARCHAIN_EXPERIMENT_API_KEY and
 # SCHOLARCHAIN_API_BASE_URL (query-load only; the key goes to curl on stdin and is never printed).
 # Exit codes: 0 done (or dry run, or valid manifest); 2 usage; 10 tool missing; 11 input missing;
 # 20 dirty tree; 21 approval; 22 account; 25 manifest refused; 26 raw directory exists; 40 AWS;
@@ -126,7 +145,12 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/metrics.sh"
 usage() { sc_usage "${BASH_SOURCE[0]}"; }
 
 SC_EXPERIMENT_APPROVAL_MAX_SECONDS=$((72 * 3600))
-QUERY_LOAD_QUESTION="Which 5 researchers had the most distinct coauthors between 2015 and 2024?"
+# The query-load question is built from the committed configuration at run time
+# (sc_experiment_query_question: the latest graph.windows entry, as in scripts/smoke-test.sh;
+# Phase 15 work order 02, G8). The earlier fixed window 2015-2024 is not in graph.windows.
+# Bounds of the A/B job-history read (G5): at most this many files, each at most this many bytes.
+SC_JHIST_MAX_FILES=50
+SC_JHIST_MAX_BYTES=$((50 * 1024 * 1024))
 
 manifest=""
 validate_only=""
@@ -288,8 +312,9 @@ if $dry_run; then
     pipeline-baseline | pipeline-burst | embedding-backlog)
       printf '    collect execution %s (history, EMR cluster, CloudWatch %s s) into experiments/%s/raw/%s/\n' "$execution_arn" "$period" "$id" "$run_id" ;;
     query-load)
-      printf '    levels %s x %s requests to %s/v1/query, then CloudWatch (%s s) into experiments/%s/raw/%s/\n' \
-        "$(m '.parameters.concurrencyLevels | map(tostring) | join(",")')" "$(m .parameters.requestsPerLevel)" "$base_url" "$period" "$id" "$run_id" ;;
+      printf '    levels %s x %s requests to %s/v1/query (question: %s), a %s-minute scale-in tail, then CloudWatch (%s s) into experiments/%s/raw/%s/\n' \
+        "$(m '.parameters.concurrencyLevels | map(tostring) | join(",")')" "$(m .parameters.requestsPerLevel)" "$base_url" \
+        "$(sc_experiment_query_question "$config" || echo '<graph.windows unreadable>')" "$(m '.parameters.scaleInTailMinutes // 0')" "$period" "$id" "$run_id" ;;
     failure-recovery)
       printf '    observe for %s minutes every %s s, then CloudWatch (%s s) into experiments/%s/raw/%s/\n' \
         "$(m .parameters.observeMinutes)" "$(m .parameters.pollSeconds)" "$period" "$id" "$run_id" ;;
@@ -314,6 +339,9 @@ run_ids="$(jq -nc --arg r "$run_id" '{experimentRunId:$r}')"
 namespaces='[]'
 status="FAILED"
 reason="the run did not finish"
+# Reads that may fail without failing the run (soft_read): each failure is one entry here and in
+# run-record.json (collectionErrors), and its raw file holds {"error": ...}; never silently dropped.
+collection_errors='[]'
 
 # write_run_record: run-record.json from the current status and reason, written to a partial file
 # and renamed, so a failed write never leaves a truncated record. Returns non-zero on failure.
@@ -349,8 +377,10 @@ write_run_record_json() {
     --argjson limits "$limits" --argjson ids "$run_ids" --arg started "$started_at" --arg ended "$(sc_utc_now)" \
     --arg wstart "$window_start" --arg wend "${window_end:-$(sc_utc_now)}" --argjson ns "$namespaces" \
     --argjson files "$files" --arg status "$status" --arg reason "$reason" --argjson cost "$cost_bound" \
+    --argjson cerr "$collection_errors" \
     '{schemaVersion:"scholarchain-experiment-run-v1", experimentId:$id, kind:$kind, runId:$run,
       status:$status, reason:(if $status == "SUCCEEDED" then null else $reason end),
+      collectionErrors:$cerr,
       commitSha:$sha, headSha:$head, manifest:{path:$manifest, sha256:$msum, content:$manifest_json},
       approvalRecord:$approval, approvalExpiresUtc:$expires, account:$account, region:$region, environment:$env,
       costBoundUsd:$cost, outputsFile:{path:$outputs, sha256:$osum},
@@ -383,7 +413,133 @@ export_metrics() {
 base_limits() {
   jq -nc --argjson m "$(jq -c '{maxDurationMinutes, costBoundUsd, parameters}' "$manifest")" \
     --argjson t "$(o '.toggles.value // {}' | jq -c .)" --argjson s "$(o '.ecs_services.value // {}' | jq -c .)" \
-    '{manifest:$m, deploymentToggles:$t, serviceDesiredCounts:$s}'
+    --argjson a "$(o '.service_autoscaling.value // {}' | jq -c .)" \
+    '{manifest:$m, deploymentToggles:$t, serviceDesiredCounts:$s, serviceAutoscaling:$a}'
+}
+
+# soft_read <raw file name> <description> <command...>: runs one read-only collection command
+# with stdout to experiments/<id>/raw/<run>/<raw file name>. On failure the file holds
+# {"error": <description> failed} and the description is added to collectionErrors (the run goes
+# on; the gap is visible in run-record.json, never dropped). The command's stderr is not kept:
+# it can name the profile or the account.
+soft_read() {
+  local name="$1" what="$2"
+  shift 2
+  if "$@" >"${raw}/${name}.partial" 2>/dev/null && [[ -s "${raw}/${name}.partial" ]]; then
+    mv -f -- "${raw}/${name}.partial" "${raw}/${name}"
+    return 0
+  fi
+  rm -f -- "${raw}/${name}.partial"
+  jq -n --arg e "${what} failed" '{error:$e}' >"${raw}/${name}"
+  collection_errors="$(jq -c --arg f "$name" --arg e "${what} failed" '. + [{file:$f, error:$e}]' <<<"$collection_errors")"
+  sc_warn "${what} failed; recorded in collectionErrors (raw file ${name})"
+  return 1
+}
+
+# jhist_error <message>: one collectionErrors entry for mapreduce-job-events.jsonl, and a warning.
+jhist_error() {
+  collection_errors="$(jq -c --arg e "$1" '. + [{file:"mapreduce-job-events.jsonl", error:$e}]' <<<"$collection_errors")"
+  sc_warn "$1; recorded in collectionErrors"
+}
+
+# s3_uri_parts <s3://bucket/key>: prints "<bucket>\t<key>" for an s3:// URI with a plain bucket
+# name and a key of safe characters, or fails.
+s3_uri_parts() {
+  [[ "$1" =~ ^s3://([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])/([A-Za-z0-9=._/-]+)$ ]] || return 1
+  printf '%s\t%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+}
+
+# s3_get <bucket> <key>: the object to stdout (read-only GetObject, timeout, retried).
+s3_get() {
+  local tmp rc=0
+  tmp="$(mktemp "${work_dir}/obj.XXXXXX")"
+  sc_retry 3 10 sc_aws s3api get-object --bucket "$1" --key "$2" "$tmp" >/dev/null || rc=$?
+  ((rc == 0)) && cat -- "$tmp"
+  rm -f -- "$tmp"
+  return "$rc"
+}
+
+# collect_job_counters <cluster id>: the A/B counters (Phase 15 work order 02, G5) from sources
+# that outlive the transient cluster: the Hadoop driver's pipeline-report.json and the Spark run
+# report (run directories from the committed run manifest's stage records), the MapReduce job
+# history files in the cluster's EMR log prefix, and EMR ListInstances. Every read is soft_read.
+collect_job_counters() {
+  local cluster_id="$1" hdir sdir parts bucket key logs_bucket listing k size n=0 parsed=0 over_count=0 events
+  sc_run_step "${kind}: EMR instances"
+  soft_read emr-instances.json "emr list-instances" sc_retry 3 10 sc_aws emr list-instances --cluster-id "$cluster_id" || true
+
+  sc_run_step "${kind}: Hadoop pipeline report and Spark run report"
+  hdir="$(jq -r '[.stages[]? | select(.stage == "hadoop") | .runDirectory][0] // empty' "$pipeline_manifest")"
+  sdir="$(jq -r '[.stages[]? | select(.stage == "spark") | .runDirectory][0] // empty' "$pipeline_manifest")"
+  if parts="$(s3_uri_parts "${hdir%/}/reports/pipeline-report.json")"; then
+    bucket="${parts%%$'\t'*}"; key="${parts#*$'\t'}"
+    soft_read hadoop-pipeline-report.json "s3 get-object of the Hadoop pipeline-report.json" s3_get "$bucket" "$key" || true
+  else
+    soft_read hadoop-pipeline-report.json "the Hadoop run directory from the run manifest" false || true
+  fi
+  if parts="$(s3_uri_parts "${sdir%/}/reports/spark-run-report.json")"; then
+    bucket="${parts%%$'\t'*}"; key="${parts#*$'\t'}"
+    soft_read spark-run-report.json "s3 get-object of the Spark run report" s3_get "$bucket" "$key" || true
+  else
+    soft_read spark-run-report.json "the Spark run directory from the run manifest" false || true
+  fi
+
+  sc_run_step "${kind}: MapReduce job history in the EMR logs"
+  logs_bucket="$(o '.buckets.value.logs // empty')"
+  events="${raw}/mapreduce-job-events.jsonl"
+  : >"$events"
+  if [[ "$logs_bucket" =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]] &&
+    listing="$(sc_retry 3 10 sc_aws s3api list-objects-v2 --bucket "$logs_bucket" --prefix "logs/emr/${cluster_id}/" \
+      --query 'Contents[].[Key,Size]' --output json 2>/dev/null)"; then
+    # Every file that is skipped or cannot be read, decompressed or parsed is one collectionErrors
+    # entry (review-report-01 finding 5): job-counters.json can then be incomplete, never silently.
+    while IFS=$'\t' read -r k size; do
+      [[ "$k" =~ \.jhist(\.gz)?$ && "$size" =~ ^[0-9]+$ ]] || continue
+      if ((size > SC_JHIST_MAX_BYTES)); then
+        jhist_error "job history ${k##*/} is ${size} bytes, above the bound of ${SC_JHIST_MAX_BYTES}; skipped"
+        continue
+      fi
+      if ((n >= SC_JHIST_MAX_FILES)); then
+        over_count=$((over_count + 1))
+        continue
+      fi
+      n=$((n + 1))
+      local f="${work_dir}/jhist-${n}" fe="${work_dir}/jhist-${n}.events"
+      if ! s3_get "$logs_bucket" "$k" >"$f"; then
+        jhist_error "s3 get-object of job history ${k##*/} failed"
+        continue
+      fi
+      if [[ "$k" == *.gz ]]; then
+        if ! gzip -dc -- "$f" >"${f}.txt" 2>/dev/null; then
+          jhist_error "decompression of job history ${k##*/} failed (corrupt or truncated); skipped"
+          continue
+        fi
+      else
+        mv -f -- "$f" "${f}.txt"
+      fi
+      if ! sc_experiment_jhist_events "${f}.txt" >"$fe"; then
+        jhist_error "parse of job history ${k##*/} failed; skipped"
+        continue
+      fi
+      if [[ ! -s "$fe" ]]; then
+        jhist_error "job history ${k##*/} holds no job-level event (JOB_SUBMITTED, JOB_FINISHED, JOB_FAILED, JOB_KILLED, JOB_ERROR)"
+        continue
+      fi
+      cat -- "$fe" >>"$events"
+      parsed=$((parsed + 1))
+    done < <(jq -r '(. // [])[] | "\(.[0])\t\(.[1])"' <<<"$listing")
+    if ((over_count > 0)); then
+      jhist_error "more than ${SC_JHIST_MAX_FILES} job history files; ${over_count} more were skipped"
+    fi
+  else
+    jhist_error "s3 list-objects-v2 of the EMR log prefix failed"
+  fi
+  # mapreduceJobHistoryFiles counts only the files whose events are in mapreduce-job-events.jsonl.
+  run_ids="$(jq -c --argjson n "$parsed" --argjson a "$n" '. + {mapreduceJobHistoryFiles:$n, mapreduceJobHistoryFilesAttempted:$a}' <<<"$run_ids")"
+  local hr="${raw}/hadoop-pipeline-report.json" sr="${raw}/spark-run-report.json"
+  jq -e 'has("error")' "$hr" >/dev/null 2>&1 && hr=""
+  jq -e 'has("error")' "$sr" >/dev/null 2>&1 && sr=""
+  soft_read job-counters.json "job counter summary" sc_experiment_job_counters "$events" "$hr" "$sr" || true
 }
 
 # The guard first (it writes nothing until activated), then the raw directory, then activation:
@@ -394,6 +550,10 @@ mkdir -p "$raw_root"
 mkdir "$raw"
 sc_run_guard_activate
 limits="$(base_limits)"
+# Private scratch space for downloads (removed by the run guard on every exit).
+work_dir="$(mktemp -d "${TMPDIR:-/tmp}/scholarchain-experiment.XXXXXX")"
+chmod 700 "$work_dir"
+SC_RUN_TMPDIRS+=("$work_dir")
 
 # ---------------------------------------------------------------------------------------------
 # Kinds A, B, C: one committed pipeline run.
@@ -430,8 +590,11 @@ run_pipeline_kind() {
     sc_retry 3 10 sc_aws emr describe-cluster --cluster-id "$cluster_id" >"${raw}/emr-cluster.json" || fail_run "describe-cluster failed"
     sc_retry 3 10 sc_aws emr list-steps --cluster-id "$cluster_id" >"${raw}/emr-steps.json" || fail_run "list-steps failed"
     sc_retry 3 10 sc_aws emr list-instance-groups --cluster-id "$cluster_id" >"${raw}/emr-instance-groups.json" || fail_run "list-instance-groups failed"
-    sc_retry 3 10 sc_aws emr get-managed-scaling-policy --cluster-id "$cluster_id" >"${raw}/emr-managed-scaling.json" ||
-      fail_run "get-managed-scaling-policy failed"
+    # Not fatal (Phase 15 work order 02, G1): the experiment-operator role grants it, but a denial
+    # (for example under another principal) is recorded in collectionErrors and in the raw file,
+    # and the scaling limits are then null in resourceLimits, instead of discarding the run.
+    soft_read emr-managed-scaling.json "emr get-managed-scaling-policy" \
+      sc_retry 3 10 sc_aws emr get-managed-scaling-policy --cluster-id "$cluster_id" || true
     run_ids="$(jq -c --arg c "$cluster_id" '. + {emrClusterId:$c}' <<<"$run_ids")"
     limits="$(jq -c --slurpfile g "${raw}/emr-instance-groups.json" --slurpfile s "${raw}/emr-managed-scaling.json" \
       '. + {emrInstanceGroups:[$g[0].InstanceGroups[]? | {name:.Name, role:.InstanceGroupType, market:.Market, type:.InstanceType, requested:.RequestedInstanceCount, running:.RunningInstanceCount}],
@@ -440,11 +603,15 @@ run_pipeline_kind() {
     fail_run "no EMR cluster named ${prefix}-pipeline-${exec_name} was created in the execution window"
   fi
 
+  if [[ "$kind" != "embedding-backlog" ]]; then
+    collect_job_counters "$cluster_id"
+  fi
+
   sc_run_step "${kind}: CloudWatch (${period} s) ${window_start} .. ${window_end}"
   if [[ "$kind" == "embedding-backlog" ]]; then
     export_metrics sc_cw_set_embedding "$outputs" "$period" || fail_run "cloudwatch get-metric-data failed"
   else
-    export_metrics sc_cw_set_emr "$cluster_id" "$period" || fail_run "cloudwatch get-metric-data failed"
+    export_metrics sc_cw_set_pipeline "$cluster_id" "$outputs" "$period" || fail_run "cloudwatch get-metric-data failed"
   fi
 }
 
@@ -453,7 +620,7 @@ run_pipeline_kind() {
 # ---------------------------------------------------------------------------------------------
 # one_request <level> <client> <seq> <body file> <max seconds> <out csv>
 one_request() {
-  local level="$1" client="$2" seq="$3" body="$4" max="$5" csv="$6" t0 t1 code rc resp qid
+  local level="$1" client="$2" seq="$3" body="$4" max="$5" csv="$6" t0 t1 code rc resp qid outcome
   resp="$(mktemp "${work}/resp.XXXXXX")"
   t0="$(date -u +%s%3N)"
   rc=0
@@ -463,8 +630,11 @@ one_request() {
   t1="$(date -u +%s%3N)"
   [[ "$code" =~ ^[0-9]{3}$ ]] || code="000"
   qid="$(jq -r '.queryId // .error.code // empty' "$resp" 2>/dev/null | tr -cd 'A-Za-z0-9_-' || true)"
+  # "<abstained>,<code>" (fixed tokens only; sc_experiment_answer_outcome). The body itself is
+  # never kept.
+  outcome="$(sc_experiment_answer_outcome "$resp")"
   rm -f -- "$resp"
-  printf '%s,%s,%s,%s,%s,%s,%s,%s,%s\n' "$level" "$client" "$seq" "$t0" "$t1" "$((t1 - t0))" "$code" "$rc" "$qid" >>"$csv"
+  printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n' "$level" "$client" "$seq" "$t0" "$t1" "$((t1 - t0))" "$code" "$rc" "$qid" "$outcome" >>"$csv"
 }
 
 # client <level> <client index> <requests> <body> <max> <csv>: sequential requests until done or
@@ -475,6 +645,34 @@ client() {
     (($(date -u +%s) < deadline)) || break
     one_request "$level" "$c" "$i" "$body" "$max" "$csv"
   done
+}
+
+# bedrock_quotas_json: GetServiceQuota of every code in the outputs' experiment_bedrock_quota_codes
+# as one JSON array of {code, name, value, unit, adjustable}; fails when any read fails or a code
+# does not match the Service Quotas grammar.
+bedrock_quotas_json() {
+  local c q all='[]'
+  for c in $(o '(.experiment_bedrock_quota_codes.value // [])[]'); do
+    [[ "$c" =~ ^L-[0-9A-F]{8}$ ]] || return 1
+    q="$(sc_retry 3 10 sc_aws service-quotas get-service-quota --service-code bedrock --quota-code "$c" \
+      --query 'Quota.{code:QuotaCode,name:QuotaName,value:Value,unit:Unit,adjustable:Adjustable}' --output json)" || return 1
+    all="$(jq -c --argjson q "$q" '. + [$q]' <<<"$all")" || return 1
+  done
+  jq . <<<"$all"
+}
+
+# collect_bedrock_quotas: bedrock-quotas.json and resourceLimits.bedrockQuotas (null on failure;
+# the failure is in collectionErrors). Nothing is read when the outputs list no code.
+collect_bedrock_quotas() {
+  if [[ -z "$(o '(.experiment_bedrock_quota_codes.value // [])[]')" ]]; then
+    collection_errors="$(jq -c '. + [{file:"bedrock-quotas.json", error:"the outputs file lists no experiment_bedrock_quota_codes (deployment older than Phase 15 repair 01)"}]' <<<"$collection_errors")"
+    return 0
+  fi
+  if soft_read bedrock-quotas.json "service-quotas get-service-quota" bedrock_quotas_json; then
+    limits="$(jq -c --slurpfile q "${raw}/bedrock-quotas.json" '. + {bedrockQuotas:$q[0]}' <<<"$limits")"
+  else
+    limits="$(jq -c '. + {bedrockQuotas:null}' <<<"$limits")"
+  fi
 }
 
 run_query_load() {
@@ -488,12 +686,17 @@ run_query_load() {
   # Removed by the run guard on every exit (its EXIT trap must not be replaced here).
   SC_RUN_TMPDIRS+=("$work")
   body="${work}/query.json"
-  jq -n --arg q "$QUERY_LOAD_QUESTION" --argjson t "$timeout_ms" '{question:$q, mode:"SYNC", constraints:{timeoutMs:$t}}' >"$body"
+  local question
+  question="$(sc_experiment_query_question "$config")" || fail_run "cannot build the query-load question from graph.windows of ${config#"$SC_REPO_ROOT"/}"
+  run_ids="$(jq -c --arg q "$question" '. + {queryLoadQuestion:$q}' <<<"$run_ids")"
+  jq -n --arg q "$question" --argjson t "$timeout_ms" '{question:$q, mode:"SYNC", constraints:{timeoutMs:$t}}' >"$body"
   cp "$body" "${raw}/request-body.json"
   per="$(m .parameters.requestsPerLevel)"
   pause="$(m .parameters.pauseBetweenLevelsSeconds)"
   mapfile -t levels < <(m '.parameters.concurrencyLevels[]')
-  echo "level,client,seq,start_epoch_ms,end_epoch_ms,latency_ms,http_status,curl_exit,query_id_or_error" >"${raw}/requests.csv"
+  # The first nine columns are unchanged; abstained and abstention_code were appended in Phase 15
+  # repair 01 (SC_EXPERIMENT_REQUESTS_CSV_HEADER, scripts/lib/experiment.sh).
+  echo "$SC_EXPERIMENT_REQUESTS_CSV_HEADER" >"${raw}/requests.csv"
   local level_log='[]' first=true
   for level in "${levels[@]}"; do
     if ! $first && ((pause > 0)); then
@@ -524,14 +727,38 @@ run_query_load() {
   total_sent="$(($(wc -l <"${raw}/requests.csv") - 1))"
   printf '%s\n' "$level_log" | jq . >"${raw}/levels.json"
   window_end="$(sc_utc_now)"
-  run_ids="$(jq -c --argjson n "$total_sent" '. + {requestsSent:$n}' <<<"$run_ids")"
+  run_ids="$(jq -c --argjson n "$total_sent" --argjson o "$(sc_experiment_request_outcomes "${raw}/requests.csv" || echo null)" \
+    '. + {requestsSent:$n, requestOutcomes:$o}' <<<"$run_ids")"
   limits="$(jq -c --argjson t "$timeout_ms" --argjson m "$max" '. + {requestTimeoutMs:$t, clientMaxSeconds:$m}' <<<"$limits")"
   sc_info "${total_sent} requests sent"
-  # Metrics: one period of margin before the first and after the last request.
+  # Scale-in tail (Phase 15 work order 02, G2/G5): keep observing after the last request, within
+  # the run deadline, so a target-tracking scale-in lands inside the metric window. No request is
+  # sent during the tail.
+  local tail_min tail_s tail_end now
+  tail_min="$(m '.parameters.scaleInTailMinutes // 0')"
+  tail_s=$((tail_min * 60))
+  now="$(date -u +%s)"
+  if ((now + tail_s + period > deadline)); then
+    tail_s=$((deadline - now - period))
+    ((tail_s > 0)) || tail_s=0
+    sc_warn "scaleInTailMinutes ${tail_min} would pass maxDurationMinutes; the tail is cut to ${tail_s} s"
+  fi
+  if ((tail_s > 0)); then
+    sc_run_step "query-load: scale-in tail of ${tail_s} s (no requests)"
+    sleep "$tail_s"
+    window_end="$(sc_utc_now)"
+  fi
+  tail_end="$window_end"
+  run_ids="$(jq -c --argjson s "$tail_s" --arg e "$tail_end" '. + {scaleInTailSeconds:$s, observationEnd:$e}' <<<"$run_ids")"
+  # Metrics: one period of margin before the first and after the last request (or the tail).
   window_start="$(date -u -d "${window_start} ${period} seconds ago" +%Y-%m-%dT%H:%M:%SZ)"
   window_end="$(date -u -d "${window_end} ${period} seconds" +%Y-%m-%dT%H:%M:%SZ)"
   sc_info "waiting ${period} s so the last metric period is published"
   sleep "$period"
+  # Applied Bedrock quotas of the synthesis model (Phase 15 repair 01; codes from the outputs
+  # file, granted to the experiment-operator role). Soft: a failure is a collectionErrors entry.
+  sc_run_step "query-load: Bedrock quotas"
+  collect_bedrock_quotas
   sc_run_step "query-load: CloudWatch (${period} s) ${window_start} .. ${window_end}"
   export_metrics sc_cw_set_services "$outputs" "$period" || fail_run "cloudwatch get-metric-data failed"
 }
@@ -609,4 +836,10 @@ if sc_leak_scan "${raw}/run-record.json"; then
 fi
 sc_run_guard_recorded
 printf 'RAW %s\n' "experiments/${id}/raw/${run_id}/"
-sc_result "PASS experiment ${id} (${kind}) run ${run_id} recorded in experiments/${id}/raw/${run_id}/ (commit it before the next run)"
+# The result line names the collection errors (review-report-01 finding 5): a SUCCEEDED run with
+# gaps is never reported as a plain PASS.
+cerr_n="$(jq 'length' <<<"$collection_errors")"
+if ((cerr_n > 0)); then
+  sc_warn "${cerr_n} collection error(s); see collectionErrors in experiments/${id}/raw/${run_id}/run-record.json"
+fi
+sc_result "PASS experiment ${id} (${kind}) run ${run_id} recorded in experiments/${id}/raw/${run_id}/ collectionErrors=${cerr_n} (commit it before the next run)"

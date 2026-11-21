@@ -280,8 +280,21 @@ resource "aws_service_discovery_service" "api" {
   }
 }
 
+# ECS services, in two resources (Phase 15 work order 02, G2):
+#   aws_ecs_service.service  fixed count: Terraform owns desired_count (service_desired_counts).
+#   aws_ecs_service.scaled   the autoscaled services (local.scaled_services: query-api and
+#                            graph-api). Application Auto Scaling owns desired_count after
+#                            creation, so Terraform ignores it (lifecycle below). Each has a
+#                            scalable target in autoscaling.tf whose registration moves the
+#                            running count into its bounds (RegisterScalableTarget): [min, max]
+#                            while service_desired_counts is above 0, min = max = 0 at 0.
+# One resource cannot ignore desired_count for some instances only (lifecycle is static), and the
+# fixed-count services (for example query-worker) must keep following service_desired_counts.
+# The moved blocks below keep the deployed query-api and graph-api services in place (no
+# replacement). The two bodies are identical apart from for_each, the desired_count comment and
+# lifecycle; keep them in step.
 resource "aws_ecs_service" "service" {
-  for_each = var.enable_services ? local.services : {}
+  for_each = var.enable_services ? { for k, v in local.services : k => v if !contains(local.scaled_services, k) } : {}
 
   name                               = each.key
   cluster                            = aws_ecs_cluster.main.id
@@ -333,4 +346,79 @@ resource "aws_ecs_service" "service" {
     aws_iam_role_policy.ecs_execution,
     aws_lb_listener.https,
   ]
+}
+
+resource "aws_ecs_service" "scaled" {
+  for_each = var.enable_services ? { for k, v in local.services : k => v if contains(local.scaled_services, k) } : {}
+
+  name            = each.key
+  cluster         = aws_ecs_cluster.main.id
+  task_definition = aws_ecs_task_definition.service[each.key].arn
+  # Creation value only; afterwards Application Auto Scaling owns it (lifecycle below).
+  desired_count                      = lookup(var.service_desired_counts, each.key, 0)
+  deployment_minimum_healthy_percent = 100
+  deployment_maximum_percent         = 200
+  enable_ecs_managed_tags            = true
+  propagate_tags                     = "SERVICE"
+  enable_execute_command             = false
+  wait_for_steady_state              = false
+  health_check_grace_period_seconds  = var.enable_ingress && each.value.api ? 90 : null
+
+  capacity_provider_strategy {
+    capacity_provider = "FARGATE"
+    weight            = 1
+  }
+
+  network_configuration {
+    subnets          = aws_subnet.app[*].id
+    security_groups  = [each.value.api ? aws_security_group.api_tasks.id : aws_security_group.worker_tasks.id]
+    assign_public_ip = false
+  }
+
+  deployment_circuit_breaker {
+    enable   = true
+    rollback = true
+  }
+
+  dynamic "service_registries" {
+    for_each = each.value.api ? [1] : []
+    content {
+      registry_arn = aws_service_discovery_service.api[each.key].arn
+    }
+  }
+
+  dynamic "load_balancer" {
+    for_each = var.enable_ingress && each.value.api ? [1] : []
+    content {
+      target_group_arn = aws_lb_target_group.api[each.key].arn
+      container_name   = each.key
+      container_port   = each.value.port
+    }
+  }
+
+  depends_on = [
+    terraform_data.toggle_guards,
+    aws_iam_role_policy.task,
+    aws_iam_role_policy.ecs_execution,
+    aws_lb_listener.https,
+  ]
+
+  lifecycle {
+    ignore_changes = [desired_count]
+  }
+}
+
+moved {
+  from = aws_ecs_service.service["query-api"]
+  to   = aws_ecs_service.scaled["query-api"]
+}
+
+moved {
+  from = aws_ecs_service.service["graph-api"]
+  to   = aws_ecs_service.scaled["graph-api"]
+}
+
+# Every ECS service, fixed and scaled, by service name.
+locals {
+  ecs_services_all = merge(aws_ecs_service.service, aws_ecs_service.scaled)
 }

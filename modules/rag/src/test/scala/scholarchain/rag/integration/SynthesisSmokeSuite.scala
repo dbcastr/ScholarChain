@@ -3,8 +3,8 @@ package scholarchain.rag.integration
 import scholarchain.core.config.{ConfigLoader, ScholarChainConfig}
 import scholarchain.rag.embedding.BedrockInvokePort
 import scholarchain.rag.workflow.{
-  AnswerSynthesisAgent, BedrockConverseModel, BedrockConversePort, Prompts, StructuredCaller,
-  WorkflowClock
+  AnswerSynthesisAgent, BedrockConverseModel, BedrockConversePort, ModelCallLimiter, Prompts,
+  StructuredCaller, WorkflowClock
 }
 import scholarchain.storage.aws.{AwsClientSpec, HttpClientBounds}
 
@@ -52,7 +52,7 @@ class SynthesisSmokeSuite extends munit.FunSuite {
       )
       assert(request.prefillObjectBrace && Prompts.AnswerSynthesisPrefillsObjectBrace)
       val deadline = System.nanoTime() + config.operations.synchronousDeadlineMs * 1000000L
-      val out = new StructuredCaller(model, WorkflowClock.system).call(
+      val out = new StructuredCaller(model, WorkflowClock.system, new ModelCallLimiter(1)).call(
         request,
         Prompts.AnswerSynthesisOutputSchema,
         config.operations.maxWorkflowRetries + 1,

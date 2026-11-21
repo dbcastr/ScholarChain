@@ -632,7 +632,10 @@ class OutputSizeSuite extends munit.FunSuite {
       }
     }
     val req = ModelRequest("m", "answer-synthesis-v3", "s", "u", 2048, 0.0)
-    def call(m: ModelClient, left: Long) = new StructuredCaller(m, clock).call(
+    def call(
+        m: ModelClient,
+        left: Long
+    ) = new StructuredCaller(m, clock, new ModelCallLimiter(1)).call(
       req,
       Prompts.AnswerSynthesisOutputSchema,
       3,

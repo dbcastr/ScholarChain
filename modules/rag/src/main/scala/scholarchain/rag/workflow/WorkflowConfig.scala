@@ -166,6 +166,8 @@ object Issues {
  *     retries) and `operations.maxWorkflowRetries` (structured-output retries per model call,
  *     `OperationsConfig.MinWorkflowRetries..MaxWorkflowRetries`, 0..3, so at most four model calls
  *     per question);
+ *   - `operations.maxConcurrentLlmCalls` (>= 1): the per-process bound on concurrent model
+ *     invocations ([[ModelCallLimiter]], `model-call-limit-v1`);
  *   - `storageRuntime.metricsRankingDepth`: the deepest stored exact ranking;
  *   - `ragRuntime`: every other runtime bound (ranking size, extraction bounds, candidate and
  *     coauthor-context limits, edge, work and path limits, graph evidence and prompt budgets,
@@ -183,6 +185,7 @@ final case class WorkflowConfig private (
     synthesisModelId: String,
     deadlineMs: Long,
     maxRetries: Int,
+    maxConcurrentModelCalls: Int,
     rankingDepth: Int,
     settings: RagRuntimeConfig,
     binding: GraphBinding
@@ -252,6 +255,8 @@ object WorkflowConfig {
         s"maxWorkflowRetries must be within ${OperationsConfig.MinWorkflowRetries}.." +
           OperationsConfig.MaxWorkflowRetries
       )
+    else if (config.operations.maxConcurrentLlmCalls < 1)
+      Left("operations.maxConcurrentLlmCalls must be >= 1")
     else if (config.storageRuntime.metricsRankingDepth < 1) Left("rankingDepth must be >= 1")
     else
       Right(
@@ -264,6 +269,7 @@ object WorkflowConfig {
           model,
           config.operations.synchronousDeadlineMs.toLong,
           config.operations.maxWorkflowRetries,
+          config.operations.maxConcurrentLlmCalls,
           config.storageRuntime.metricsRankingDepth,
           config.ragRuntime,
           binding

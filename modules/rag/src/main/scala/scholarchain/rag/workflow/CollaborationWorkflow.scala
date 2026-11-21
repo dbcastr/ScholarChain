@@ -155,7 +155,16 @@ final class CollaborationWorkflow private[workflow] (
   private val metricsAgent = new CollaborationMetricsAgent(access, cfg)
   private val pathAgent = new PathFinderAgent(access, cfg)
   private val communityAgent = new CommunityAnalystAgent(access, cfg)
-  private val synthesis = new AnswerSynthesisAgent(new StructuredCaller(model, clock), cfg)
+
+  /**
+   * The one bound on concurrent model invocations of this workflow
+   * (`operations.maxConcurrentLlmCalls`, [[ModelCallLimiter]]). Services compose one workflow per
+   * process, so it is the per-process bound; every model call of every run passes through it
+   * ([[StructuredCaller]]).
+   */
+  val modelCallLimiter: ModelCallLimiter = new ModelCallLimiter(cfg.maxConcurrentModelCalls)
+  private val synthesis =
+    new AnswerSynthesisAgent(new StructuredCaller(model, clock, modelCallLimiter), cfg)
 
   def stageVersions: Vector[String] = Vector(
     Version,
@@ -170,6 +179,7 @@ final class CollaborationWorkflow private[workflow] (
     AnswerSynthesisAgent.OutputSizeVersion,
     OutputAliases.Version,
     OutputViolations.Version,
+    ModelCallLimiter.Version,
     CopiedExample.Version,
     AbstentionReason.Version,
     ClaimVerifier.Version,

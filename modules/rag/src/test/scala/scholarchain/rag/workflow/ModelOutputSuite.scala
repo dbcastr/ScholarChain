@@ -231,7 +231,7 @@ class ModelOutputSuite extends munit.FunSuite {
     assert(full.semanticBlock.isDefined)
     val built = BuiltEvidence(full.bundle, full.graphBlock.get, full.semanticBlock, Vector.empty)
     val agent0 = new AnswerSynthesisAgent(
-      new StructuredCaller(new EchoModel(), new ManualWorkflowClock(0)),
+      new StructuredCaller(new EchoModel(), new ManualWorkflowClock(0), new ModelCallLimiter(1)),
       WorkflowHarness.config()
     )
     val names = Facts.names(EvidenceBuilder.facts(full.bundle).values.toVector)
@@ -252,7 +252,10 @@ class ModelOutputSuite extends munit.FunSuite {
       WorkflowHarness.config("maxInputTokens" -> ((withSem + without) / 2).toString)
     val model = new EchoModel()
     val agent =
-      new AnswerSynthesisAgent(new StructuredCaller(model, new ManualWorkflowClock(0)), mid)
+      new AnswerSynthesisAgent(
+        new StructuredCaller(model, new ManualWorkflowClock(0), new ModelCallLimiter(1)),
+        mid
+      )
     val s = agent
       .synthesize(question, full.planned.get, names, Vector.empty, built, Vector.empty, () => false)
       .fold(f => fail(f.toString), identity)

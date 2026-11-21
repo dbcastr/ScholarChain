@@ -63,8 +63,35 @@ output "ecs_cluster_name" {
 }
 
 output "ecs_services" {
-  description = "Service name -> desired count (empty when enable_services is false)."
-  value       = { for k, s in aws_ecs_service.service : k => s.desired_count }
+  description = "Service name -> configured desired count, service_desired_counts (empty when enable_services is false). For an autoscaled service (service_autoscaling with policies) the running count may be anywhere in [min_tasks, max_tasks]; this value is then the configured starting count. 0 means no task: a scaled service at 0 has a scalable target with min = max = 0, which holds it at 0."
+  value       = { for k, _ in local.ecs_services_all : k => lookup(var.service_desired_counts, k, 0) }
+}
+
+output "service_autoscaling" {
+  description = "Scaled service -> scalable target bounds and policies (autoscaling.tf). A service whose count follows the load has two policies; a service held at a fixed count (0, or no ingress) has min_tasks = max_tasks and no policy. Read by scripts/run-experiment.sh into the run record's resource limits."
+  value = {
+    for k, t in aws_appautoscaling_target.service : k => {
+      min_tasks              = t.min_capacity
+      max_tasks              = t.max_capacity
+      follows_load           = contains(keys(local.autoscaled), k)
+      request_target         = contains(keys(local.autoscaled), k) ? var.service_autoscaling_request_target : null
+      request_metric         = contains(keys(local.autoscaled), k) ? "FILL(AWS/ApplicationELB RequestCountPerTarget Sum per minute, 0)" : null
+      cpu_target             = contains(keys(local.autoscaled), k) ? var.service_autoscaling_cpu_target : null
+      scale_out_cooldown_sec = contains(keys(local.autoscaled), k) ? var.service_autoscaling_scale_out_cooldown_seconds : null
+      scale_in_cooldown_sec  = contains(keys(local.autoscaled), k) ? var.service_autoscaling_scale_in_cooldown_seconds : null
+      policies               = compact([try(aws_appautoscaling_policy.requests[k].name, ""), try(aws_appautoscaling_policy.cpu[k].name, "")])
+    }
+  }
+}
+
+output "experiment_bedrock_quota_codes" {
+  description = "Bedrock Service Quotas codes that scripts/run-experiment.sh reads for query-load runs (variable experiment_bedrock_quota_codes; granted to the experiment-operator role)."
+  value       = var.experiment_bedrock_quota_codes
+}
+
+output "experiment_operator_role_arn" {
+  description = "Read-only role that scripts/run-experiment.sh runs under (iam.tf experiment_operator; assumed with MFA by a deployer principal)."
+  value       = aws_iam_role.experiment_operator.arn
 }
 
 output "task_definition_arns" {

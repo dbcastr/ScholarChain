@@ -5,7 +5,9 @@
 # (https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_billing.html). The
 # course defaults have 6 alarms = 4 standard alarm metrics (2 DLQ, 1 job age, 1 pipeline) plus 2
 # DynamoDB throttle query alarms that analyze up to 8 table metrics each (up to 16). The two
-# service alarms (5 + 6 metrics) exist only with enable_services. README.md has the estimate.
+# service alarms (5 + 6 metrics) exist only with enable_services. The five API p95 latency alarms
+# (Phase 15 work order 02) exist only with enable_ingress, and Application Auto Scaling adds its
+# own managed target-tracking alarms (autoscaling.tf). README.md has the estimate.
 #
 # Metric sources:
 #   API latency and errors : CloudWatch Logs metric filters on the services' one-JSON-object-per-
@@ -196,6 +198,34 @@ locals {
           ]
         }
       },
+    ] : [],
+    # Phase 15 work order 02 (G2, G4): API p95 latency against its alarm threshold, and the task
+    # counts of the autoscaled services.
+    var.enable_ingress ? [
+      {
+        type = "metric", x = 0, y = 33, width = 12, height = 6
+        properties = {
+          title = "API p95 target response time (s; alarms at api_latency_p95_threshold_seconds)", region = local.region, stat = "p95", period = 60, view = "timeSeries"
+          metrics = [
+            for s in sort(keys(local.api_services)) :
+            ["AWS/ApplicationELB", "TargetResponseTime", "TargetGroup", aws_lb_target_group.api[s].arn_suffix, "LoadBalancer", aws_lb.api[0].arn_suffix, { label = s }]
+          ]
+        }
+      },
+    ] : [],
+    var.enable_services ? [
+      {
+        type = "metric", x = 12, y = 33, width = 12, height = 6
+        properties = {
+          title = "Autoscaled services: running and desired tasks (Container Insights)", region = local.region, stat = "Average", period = 60, view = "timeSeries"
+          metrics = flatten([
+            for s in local.scaled_services : [
+              ["ECS/ContainerInsights", "RunningTaskCount", "ClusterName", aws_ecs_cluster.main.name, "ServiceName", s, { label = "${s} running" }],
+              ["ECS/ContainerInsights", "DesiredTaskCount", "ClusterName", aws_ecs_cluster.main.name, "ServiceName", s, { label = "${s} desired" }],
+            ]
+          ])
+        }
+      },
     ] : []
   )
 }
@@ -366,6 +396,28 @@ resource "aws_cloudwatch_metric_alarm" "neptune_cpu" {
   period              = 300
   evaluation_periods  = 3
   threshold           = 80
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
+}
+
+# API latency (Phase 15 work order 02, G4): p95 ALB TargetResponseTime per API target group, above
+# api_latency_p95_threshold_seconds in 3 of 5 one-minute periods. Missing data (no requests in a
+# minute; ALB then reports nothing) is not breaching. One alarm metric each (5 with ingress).
+resource "aws_cloudwatch_metric_alarm" "api_latency_p95" {
+  for_each = var.enable_ingress ? local.api_services : {}
+
+  alarm_name          = "${local.prefix}-${each.key}-latency-p95"
+  alarm_description   = "${each.key} p95 target response time above ${lookup(var.api_latency_p95_threshold_seconds, each.key, 2)} s in 3 of 5 minutes."
+  namespace           = "AWS/ApplicationELB"
+  metric_name         = "TargetResponseTime"
+  dimensions          = { LoadBalancer = aws_lb.api[0].arn_suffix, TargetGroup = aws_lb_target_group.api[each.key].arn_suffix }
+  extended_statistic  = "p95"
+  period              = 60
+  evaluation_periods  = 5
+  datapoints_to_alarm = 3
+  threshold           = lookup(var.api_latency_p95_threshold_seconds, each.key, 2)
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "notBreaching"
   alarm_actions       = [aws_sns_topic.alerts.arn]

@@ -1,0 +1,1996 @@
+#!/usr/bin/env python3
+"""Derive tables and plots for one ScholarChain experiment run from its raw results only.
+
+Owner: experiment-engineer. Standard library only (no matplotlib on the course machines): tables
+are CSV and JSON, plots are self-contained SVG, and summary.md is a generated table, not prose.
+
+Usage (run with -I so no module is loaded from the current or the script directory):
+
+    python3 -I experiments/tools/derive.py experiments/<id>/raw/<run_id> [--out DIR]
+                                           [--usd-per-instance-hour 0.24]
+                                           [--usd-per-million-input-tokens 1.0]
+                                           [--usd-per-million-output-tokens 5.0]
+
+Default output: experiments/<id>/derived/<run_id>/. The tool never writes inside any
+experiments/<id>/raw/ tree, of this or any other experiment: an --out that resolves (realpath,
+so through symlinks and '..') inside one is refused before anything is written. It opens raw
+files read-only, and first
+checks every raw file listed in run-record.json (metricLocations.rawFiles) against its recorded
+sha256: a missing or changed file stops the derivation. Outputs carry no wall-clock timestamps,
+so a second run over the same raw directory is byte-identical (derived-manifest.json lists the
+input and output checksums and this script's checksum).
+
+Raw layout (scripts/run-experiment.sh, schema scholarchain-experiment-run-v1):
+    run-record.json                 every kind; collectionErrors (Phase 15 work order 02) lists
+                                    the soft reads that failed, each with its raw file
+    execution.json, execution-history.json, emr-cluster.json, emr-steps.json,
+    emr-instance-groups.json, emr-managed-scaling.json      pipeline kinds (A, B, C)
+    emr-instances.json, hadoop-pipeline-report.json, spark-run-report.json,
+    mapreduce-job-events.jsonl, job-counters.json           A, B (work order 02, G5)
+    requests.csv, levels.json, request-body.json            query-load (D); runIds carry
+                                    queryLoadQuestion, scaleInTailSeconds, observationEnd and
+                                    (Phase 15 repair 01) requestOutcomes
+    bedrock-quotas.json             query-load from Phase 15 repair 01: the applied Service Quotas
+                                    of the synthesis model (also resourceLimits.bedrockQuotas)
+    requests.csv formats            9 columns (Phase 13 to step 1c) or 11 columns (Phase 15
+                                    repair 01: abstained, abstention_code appended). A 9-column
+                                    file is still read; its answered and abstained values are
+                                    missing (never 0) and it is labelled in summary.md
+    job-counters.json               experiment-job-counters-v1; from Phase 15 repair 01 the hadoop
+                                    part carries outputCounterPolicy and per-stage rejectedRecords
+                                    and outputCounter (no OUTPUT_RECORDS counter exists)
+    runIds (A, B)                   mapreduceJobHistoryFiles (files kept) and, from Phase 15
+                                    repair 01, mapreduceJobHistoryFilesAttempted (files read)
+    observations.jsonl, service-events.json                 failure-recovery (F)
+    cloudwatch.json                 every kind (cloudwatch-export-v1), when the run got that far;
+                                    with enable_neptune it also holds the "neptune ..." series
+A soft read that failed leaves {"error": "..."} in its raw file. Such a file is never parsed as
+data; it is listed under "Collection errors" in summary.md together with run-record.json
+collectionErrors, so a gap is always visible.
+
+Derived outputs per kind:
+    all     metrics_long.csv, metrics_timeline.csv (one row per UTC timestamp, one column per
+            series: the synchronized timeline), series_summary.csv (empty series kept, with 0
+            datapoints), collection_errors.csv, summary.json, summary.md, derived-manifest.json;
+            neptune.svg when the export has Neptune series
+    A, B    stages.csv, failures.csv, emr_steps.csv, emr_instance_groups.csv, capacity.csv,
+            scale_events.csv, cost_estimate.json, capacity.svg, emr_instances.csv,
+            emr_instance_events.csv, mapreduce_jobs.csv, hadoop_stage_counters.csv,
+            spark_datasets.csv
+    C       stages.csv, failures.csv, embed_sessions.csv, queue_timeline.csv, queue.svg
+    D       levels.csv, status_counts.csv, abstention_codes.csv, level_metrics.csv,
+            requests_per_minute.csv, requests_per_target.csv, ecs_scale_events.csv,
+            bedrock_per_minute.csv, latency_by_level.svg, throughput_by_level.svg,
+            requests_timeline.svg, ecs_tasks.svg, scaling.svg; summary.md opens with a BEDROCK
+            THROTTLED line when the synthesis model reported throttles, a BEDROCK QUOTAS line (the
+            applied quotas, or why they are missing), a SYNTHESIS CALLS ABOVE THE DESIGN BOUND line
+            when a 60 s synthesis Invocations Sum exceeded 8 (v7), an ABSTENTIONS line when any 2xx reply was
+            an abstention, and a REQUESTS.CSV FORMAT line for a 9-column file
+    F       service_timeline.csv, queue_samples.csv, recovery.csv, dlq_events.csv,
+            dlq_cloudwatch.csv, service_events.csv, recovery.svg
+
+Definitions (stated so the numbers can be checked by hand):
+    percentile      nearest rank: the value at rank ceil(p/100 * n) of the sorted sample
+    error           a request whose HTTP status is not 2xx or whose curl exit code is not 0
+                    (an audited abstention is 2xx, so it is not an error here)
+    ok              a request that is not an error; answered = ok with abstained false; abstained
+                    = ok with abstained true; outcome unknown = ok with no abstained value (every
+                    ok request of a 9-column file, or a 2xx body without the boolean)
+    abstention code requests.csv abstention_code as the runner wrote it (policy
+                    abstention-from-summary-v1: taken from the answer summary text, UNKNOWN when no
+                    pattern matched; best-effort, the audited code is in the queryId's explain record)
+    throughput      requests of a level / (last end - first start) of that level, in 1/s; answered
+                    and abstained throughput divide those counts by the same duration
+    scale event     a change between consecutive CloudWatch datapoints of a capacity series;
+                    up = scale-out, down = scale-in. The cluster's own termination is listed
+                    separately (event type termination), never as a managed scale-in
+    paired series   a sum or ratio of two CloudWatch series (SQS visible + in-flight, ALB requests
+                    / running task level, EMR CoreNodesRunning + TaskNodesRunning) is computed only
+                    at timestamps where BOTH series have a datapoint. The other timestamps are
+                    skipped and counted in the summary (backlogTimestampsSkippedOneSeriesMissing,
+                    perTargetPeriodsSkipped, costIntegralTimestampsSkippedOneSeriesMissing,
+                    provisionedTimestampsSkippedOneSeriesMissing); a missing value is never 0
+    drain time      first SQS datapoint with messages sent -> first later datapoint at which
+                    visible + in-flight is 0, both present (CloudWatch resolution, the metric period)
+    time to recover first sample with running < desired -> first later sample with running >=
+                    desired and pending 0 (resolution pollSeconds)
+    EMR cost        primary for the cluster lifetime plus the integral of CoreNodesRunning +
+                    TaskNodesRunning (each paired datapoint, the period's CloudWatch Maximum,
+                    held for its whole period and clipped to the lifetime). The covered seconds
+                    and fraction of the lifetime are reported (integralCoveredSeconds,
+                    integralCoverageFraction); integralOmitsPeriods is true when a timestamp was
+                    skipped or the paired periods do not cover the whole lifetime (for example a
+                    leading period before EMR publishes). Omitted periods make the result lower
+                    only than the Maximum-per-period integral over the full lifetime, which itself
+                    can overstate the real node-seconds, so it is not a bound on the real cost.
+                    When no timestamp has both series, the requested CORE/TASK count at
+                    collection x lifetime, labelled fallback (coverage fields null) at --usd-per-instance-hour (default USD 0.24: m5.xlarge EC2
+                    USD 0.192 + EMR USD 0.048, infra/terraform/README.md toggle table; EBS not
+                    included). An estimate, not a bill. When emr-instances.json is readable, a
+                    second estimate sums every instance's CreationDateTime..EndDateTime.
+    instance event  from emr-instances.json: a CORE or TASK instance whose ReadyDateTime is after
+                    the cluster's ReadyDateTime is "added after cluster ready" (managed scale-out
+                    or a replacement); one whose EndDateTime is more than 60 s before the
+                    cluster's EndDateTime is "removed before termination" (scale-in or a failure;
+                    its state-change code tells which)
+    MapReduce job   from mapreduce-job-events.jsonl, de-duplicated by (job ID, event type): the
+                    JOB_SUBMITTED submitTime and the JOB_FINISHED / JOB_FAILED / JOB_KILLED /
+                    JOB_ERROR finishTime, and the JobCounter/TaskCounter totals of JOB_FINISHED
+                    (each counter name summed over the groups, as sc_experiment_job_counters
+                    does). The runner's job-counters.json totals are compared, never trusted
+    task level      floor(value + 0.5) of a Container Insights task-count datapoint (Average over
+                    the period, so a transition minute can be fractional); an ECS scale event is a
+                    change of the task level between consecutive datapoints
+    per-target rate ALB RequestCount of the query-api target group in a period divided by the
+                    running task level at that timestamp; empty (never above target) when the
+                    RunningTaskCount datapoint is missing or its level is 0; an approximation of the
+                    request policy's metric FILL(RequestCountPerTarget, 0) (resourceLimits
+                    serviceAutoscaling request_metric), which divides by the healthy targets; the
+                    runner exports RequestCount, not RequestCountPerTarget
+    Hadoop counters per stage of hadoop-pipeline-report.json, recomputed here from the
+                    scholarchain.<stage>/<name> counters under policy hadoop-stage-output-counters-v1
+                    (the runner's policy): input = INPUT_RECORDS or <dataset>.INPUT_RECORDS,
+                    rejected = REJECTED or <dataset>.REJECTED, output = normalize <dataset>.ACCEPTED,
+                    identifiers GROUPS, teams EMITTED_PAIR, blocking CANDIDATE_DRAFTS, candidates
+                    <kind>.MATCH_CANDIDATES; missing (never 0) for another stage or when no counter
+                    matched. job-counters.json hadoop stages are compared, never trusted
+    scale-in delay  first scale-in datapoint after the first scale-out minus the end of the last
+                    request (CloudWatch resolution, the metric period)
+    Bedrock cost    InputTokenCount and OutputTokenCount sums of the synthesis model in the
+                    metric window at the token prices given on the command line (default Claude
+                    Haiku 4.5 list prices USD 1 and USD 5 per million, UNVERIFIED); empty unless
+                    both token series have datapoints. The series are
+                    per model ID for the whole account, so other callers in the window count too
+    design bound    D's 8 first synthesis attempts per minute (SYNTHESIS_FIRST_ATTEMPT_BOUND_PER_MINUTE),
+                    compared with each 60 s Invocations Sum of the synthesis model: maxInvocationsPerMinute
+                    and minutesAboveFirstAttemptBound (null when the series is empty or not 60 s)
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import io
+import json
+import math
+import os
+import re
+import sys
+from datetime import datetime, timezone
+
+GENERATOR_VERSION = "scholarchain-experiment-derive-v7"
+RUN_SCHEMA = "scholarchain-experiment-run-v1"
+CW_SCHEMA = "cloudwatch-export-v1"
+DEFAULT_USD_PER_INSTANCE_HOUR = 0.24
+# Claude Haiku 4.5 on Bedrock, USD per million tokens (list price, UNVERIFIED for this account).
+DEFAULT_USD_PER_M_INPUT = 1.0
+DEFAULT_USD_PER_M_OUTPUT = 5.0
+# Experiment D design bound (experiments/README.md "Experiment D under the Haiku quota", step 1f): at most 8 FIRST
+# synthesis attempts per minute; retries of rejected or fast-failing attempts can add more. derive compares the
+# per-minute AWS/Bedrock Invocations of the synthesis model with it. A design value of the D manifests, not an
+# environment value: the applied quota itself is read by the runner (bedrock-quotas.json).
+SYNTHESIS_FIRST_ATTEMPT_BOUND_PER_MINUTE = 8
+# Seconds of tolerance before the cluster's end for "removed before termination".
+INSTANCE_END_TOLERANCE_S = 60
+PIPELINE_KINDS = ("pipeline-baseline", "pipeline-burst", "embedding-backlog")
+# requests.csv headers (scripts/lib/experiment.sh SC_EXPERIMENT_REQUESTS_CSV_HEADER).
+REQUESTS_V1_COLUMNS = ["level", "client", "seq", "start_epoch_ms", "end_epoch_ms", "latency_ms", "http_status",
+                       "curl_exit", "query_id_or_error"]
+REQUESTS_V2_COLUMNS = REQUESTS_V1_COLUMNS + ["abstained", "abstention_code"]
+ABSTENTION_CODE_RE = re.compile(r"[A-Z_]{1,64}")
+# Hadoop stage counter policy of sc_experiment_job_counters (scripts/lib/experiment.sh), recomputed
+# here from hadoop-pipeline-report.json. The patterns are the runner's, anchors included, so the
+# recorded outputCounter can be compared as text. Counter keys are "<group>/<name>"; the group
+# prefix is removed before matching, as the runner does.
+HADOOP_OUTPUT_COUNTER_POLICY = "hadoop-stage-output-counters-v1"
+HADOOP_OUTPUT_COUNTERS = {
+    "normalize": "^[A-Za-z0-9_-]+[.]ACCEPTED$",
+    "identifiers": "^GROUPS$",
+    "teams": "^EMITTED_PAIR$",
+    "blocking": "^CANDIDATE_DRAFTS$",
+    "candidates": "^[A-Za-z0-9_-]+[.]MATCH_CANDIDATES$",
+}
+HADOOP_INPUT_COUNTER = "^([A-Za-z0-9_-]+[.])?INPUT_RECORDS$"
+HADOOP_REJECTED_COUNTER = "^([A-Za-z0-9_-]+[.])?REJECTED$"
+FAILED_TASK_EVENTS = (
+    "TaskFailed",
+    "TaskTimedOut",
+    "TaskStartFailed",
+    "TaskSubmitFailed",
+    "ExecutionFailed",
+    "ExecutionTimedOut",
+    "ExecutionAborted",
+)
+
+
+class DeriveError(Exception):
+    """A refusal: the raw directory is unusable or the output location is not allowed."""
+
+
+# ---------------------------------------------------------------------------------------------
+# Small helpers
+# ---------------------------------------------------------------------------------------------
+def sha256_file(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 16), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def parse_time(v):
+    """Epoch seconds (float) from an ISO 8601 string (Z or offset) or an epoch number."""
+    if v is None or v == "":
+        return None
+    if isinstance(v, bool):
+        raise DeriveError(f"not a timestamp: {v!r}")
+    if isinstance(v, (int, float)):
+        return float(v)
+    s = str(v).strip()
+    if re.fullmatch(r"\d+(\.\d+)?", s):
+        return float(s)
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(s)
+    except ValueError as e:
+        raise DeriveError(f"not a timestamp: {v!r}") from e
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.timestamp()
+
+
+def iso(t) -> str:
+    """UTC ISO 8601 with Z; milliseconds only when non-zero."""
+    if t is None:
+        return ""
+    ms = int(round(t * 1000))
+    sec, rem = divmod(ms, 1000)
+    base = datetime.fromtimestamp(sec, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+    return base + (f".{rem:03d}" if rem else "") + "Z"
+
+
+def num(x) -> str:
+    """Deterministic number text: integers plain, others with at most 6 decimals."""
+    if x is None:
+        return ""
+    if isinstance(x, bool):
+        return "true" if x else "false"
+    if isinstance(x, int):
+        return str(x)
+    if isinstance(x, float):
+        if math.isnan(x) or math.isinf(x):
+            return ""
+        if x == int(x) and abs(x) < 1e15:
+            return str(int(x))
+        return f"{x:.6f}".rstrip("0").rstrip(".")
+    return str(x)
+
+
+def rnd(x, digits=3):
+    if x is None:
+        return None
+    if isinstance(x, float) and x == int(x) and abs(x) < 1e15:
+        return int(x)
+    return round(x, digits)
+
+
+def percentile(values, p):
+    """Nearest-rank percentile; None for an empty sample."""
+    vs = sorted(values)
+    if not vs:
+        return None
+    k = max(1, math.ceil(p / 100.0 * len(vs)))
+    return vs[min(k, len(vs)) - 1]
+
+
+def to_float(v):
+    if v is None or v == "":
+        return None
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+class Outputs:
+    """Collects output files in memory; written only after every check passed."""
+
+    def __init__(self):
+        self.files: dict[str, bytes] = {}
+
+    def text(self, name: str, content: str):
+        self.files[name] = content.encode("utf-8")
+
+    def json(self, name: str, obj):
+        self.text(name, json.dumps(obj, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+
+    def csv(self, name: str, header, rows):
+        buf = io.StringIO()
+        w = csv.writer(buf, lineterminator="\n")
+        w.writerow(header)
+        for r in rows:
+            w.writerow([num(c) if not isinstance(c, str) else c for c in r])
+        self.text(name, buf.getvalue())
+
+
+# ---------------------------------------------------------------------------------------------
+# Raw directory: location, run record, integrity
+# ---------------------------------------------------------------------------------------------
+def locate(raw_dir: str):
+    """(repo root, experiment id, run id) of experiments/<id>/raw/<run_id>."""
+    raw_dir = os.path.realpath(raw_dir)
+    run_id = os.path.basename(raw_dir)
+    raw_root = os.path.dirname(raw_dir)
+    exp_dir = os.path.dirname(raw_root)
+    exp_id = os.path.basename(exp_dir)
+    experiments = os.path.dirname(exp_dir)
+    if os.path.basename(raw_root) != "raw" or os.path.basename(experiments) != "experiments":
+        raise DeriveError(f"not an experiments/<id>/raw/<run_id> directory: {raw_dir}")
+    return os.path.dirname(experiments), exp_id, run_id
+
+
+def raw_tree_of(path: str):
+    """The experiments/<id>/raw prefix of a resolved path, or None. Any experiment, any checkout: a path
+    whose components contain experiments/<x>/raw is inside an immutable raw tree (Phase 15 repair 02, M2)."""
+    parts = path.split(os.sep)
+    for i in range(len(parts) - 2):
+        if parts[i] == "experiments" and parts[i + 1] and parts[i + 2] == "raw":
+            return os.sep.join(parts[:i + 3]) or os.sep
+    return None
+
+
+def check_out_dir(raw_dir: str, out_dir: str):
+    """Refuse an output directory that resolves (realpath: symlinks, '..') inside ANY experiments/<id>/raw
+    tree, not only the derived run's own experiment."""
+    locate(raw_dir)  # a malformed input directory is refused first
+    out = os.path.realpath(out_dir)
+    tree = raw_tree_of(out)
+    if tree is not None:
+        raise DeriveError(f"refused: the output directory {out} is inside the immutable raw tree {tree}")
+
+
+def load_json(path: str):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError) as e:
+        raise DeriveError(f"unreadable JSON {path}: {e}") from e
+
+
+def load_run(raw_dir: str):
+    """The run record and the verified raw files {basename-relative path: absolute path}."""
+    repo, exp_id, run_id = locate(raw_dir)
+    rec_path = os.path.join(raw_dir, "run-record.json")
+    if not os.path.isfile(rec_path):
+        raise DeriveError(f"run-record.json missing in {raw_dir}")
+    rec = load_json(rec_path)
+    if rec.get("schemaVersion") != RUN_SCHEMA:
+        raise DeriveError(f"run-record.json schemaVersion is not {RUN_SCHEMA}")
+    if rec.get("experimentId") != exp_id or rec.get("runId") != run_id:
+        raise DeriveError("run-record.json experimentId/runId differ from the directory names")
+    prefix = f"experiments/{exp_id}/raw/{run_id}/"
+    listed = {}
+    for entry in (rec.get("metricLocations") or {}).get("rawFiles") or []:
+        p = entry.get("path", "")
+        if not p.startswith(prefix):
+            raise DeriveError(f"raw file outside this run directory in run-record.json: {p}")
+        rel = p[len(prefix):]
+        if not rel or ".." in rel.split("/"):
+            raise DeriveError(f"bad raw file path in run-record.json: {p}")
+        absolute = os.path.join(raw_dir, *rel.split("/"))
+        if not os.path.isfile(absolute):
+            raise DeriveError(f"raw file listed in run-record.json is missing: {p}")
+        actual = sha256_file(absolute)
+        if actual != entry.get("sha256"):
+            raise DeriveError(f"raw file changed since the run (sha256 mismatch): {p}")
+        listed[rel] = {"abs": absolute, "path": p, "sha256": actual}
+    unlisted = []
+    for dirpath, _dirs, names in os.walk(raw_dir):
+        for n in names:
+            rel = os.path.relpath(os.path.join(dirpath, n), raw_dir).replace(os.sep, "/")
+            if rel != "run-record.json" and rel not in listed:
+                unlisted.append(rel)
+    return rec, listed, sorted(unlisted), sha256_file(rec_path), repo
+
+
+def is_error_doc(doc) -> bool:
+    """A soft read's failure placeholder: a JSON object whose only key is "error"."""
+    return isinstance(doc, dict) and set(doc) == {"error"}
+
+
+def load_data(files, name):
+    """The parsed JSON raw file, or None when it is absent or a failure placeholder."""
+    if name not in files:
+        return None
+    doc = load_json(files[name]["abs"])
+    return None if is_error_doc(doc) else doc
+
+
+def collection_issues(rec, files):
+    """run-record.json collectionErrors plus every raw JSON file that holds a failure placeholder."""
+    recorded = rec.get("collectionErrors") if "collectionErrors" in rec else None
+    if recorded is not None and not isinstance(recorded, list):
+        raise DeriveError("run-record.json collectionErrors is not a list")
+    error_files = []
+    for rel, f in sorted(files.items()):
+        if not rel.endswith(".json"):
+            continue
+        try:
+            with open(f["abs"], "r", encoding="utf-8") as fh:
+                doc = json.load(fh)
+        except (OSError, ValueError):
+            continue  # not a placeholder; a kind-specific reader reports unreadable data
+        if is_error_doc(doc):
+            error_files.append({"file": rel, "error": str(doc["error"])[:300]})
+    rows, seen = [], set()
+    for e in recorded or []:
+        e = e if isinstance(e, dict) else {"file": "", "error": str(e)}
+        key = (str(e.get("file", "")), str(e.get("error", "")))
+        seen.add(key)
+        rows.append(["run-record.json collectionErrors", key[0], key[1][:300]])
+    for e in error_files:
+        if (e["file"], e["error"]) not in seen:
+            rows.append(["raw file placeholder", e["file"], e["error"]])
+    recorded_files = {str(e.get("file", "")) for e in recorded or [] if isinstance(e, dict)}
+    return {
+        "recordedByRunner": recorded is not None,
+        "count": len(rows),
+        "entries": [{"source": s, "file": fl, "error": er} for s, fl, er in rows],
+        "placeholderFilesNotInRunRecord": sorted(e["file"] for e in error_files if e["file"] not in recorded_files)
+        if recorded is not None else [],
+    }
+
+
+# ---------------------------------------------------------------------------------------------
+# CloudWatch export
+# ---------------------------------------------------------------------------------------------
+def load_cloudwatch(files):
+    if "cloudwatch.json" not in files:
+        return None
+    doc = load_json(files["cloudwatch.json"]["abs"])
+    if doc.get("schemaVersion") != CW_SCHEMA:
+        raise DeriveError(f"cloudwatch.json schemaVersion is not {CW_SCHEMA}")
+    queries = {q.get("Id"): q for q in doc.get("queries") or []}
+    series = []
+    for r in doc.get("results") or []:
+        q = queries.get(r.get("Id"), {})
+        ms = q.get("MetricStat") or {}
+        metric = ms.get("Metric") or {}
+        pts = sorted(
+            (parse_time(t), float(v)) for t, v in zip(r.get("Timestamps") or [], r.get("Values") or [])
+        )
+        series.append({
+            "id": r.get("Id"),
+            "label": r.get("Label") or q.get("Label") or r.get("Id"),
+            "namespace": metric.get("Namespace", ""),
+            "metric": metric.get("MetricName", ""),
+            "stat": ms.get("Stat", ""),
+            "period": ms.get("Period"),
+            "status": r.get("StatusCode", ""),
+            "points": pts,
+        })
+    # Queries with no result entry are kept as empty series too.
+    seen = {s["id"] for s in series}
+    for qid, q in queries.items():
+        if qid not in seen:
+            ms = q.get("MetricStat") or {}
+            metric = ms.get("Metric") or {}
+            series.append({"id": qid, "label": q.get("Label") or qid, "namespace": metric.get("Namespace", ""),
+                           "metric": metric.get("MetricName", ""), "stat": ms.get("Stat", ""),
+                           "period": ms.get("Period"), "status": "NoResult", "points": []})
+    series.sort(key=lambda s: s["label"])
+    window = doc.get("window") or {}
+    return {"series": series, "window": window, "messages": doc.get("messages") or []}
+
+
+def cw_by_label(cw):
+    return {s["label"]: s for s in (cw or {}).get("series", [])}
+
+
+def emit_cloudwatch(out: Outputs, cw):
+    if cw is None:
+        return {"present": False}
+    long_rows, summary_rows = [], []
+    stamps = set()
+    for s in cw["series"]:
+        vals = [v for _, v in s["points"]]
+        for t, v in s["points"]:
+            long_rows.append([s["label"], s["namespace"], s["metric"], s["stat"], iso(t), v])
+            stamps.add(t)
+        summary_rows.append([
+            s["label"], s["namespace"], s["metric"], s["stat"], s["period"], s["status"], len(vals),
+            min(vals) if vals else None, max(vals) if vals else None,
+            (sum(vals) / len(vals)) if vals else None, sum(vals) if vals else None,
+            iso(s["points"][0][0]) if vals else "", iso(s["points"][-1][0]) if vals else "",
+        ])
+    long_rows.sort(key=lambda r: (r[4], r[0]))
+    out.csv("metrics_long.csv", ["label", "namespace", "metric", "stat", "timestamp_utc", "value"], long_rows)
+    out.csv("series_summary.csv", ["label", "namespace", "metric", "stat", "period_s", "status", "datapoints",
+                                   "min", "max", "mean", "sum", "first_utc", "last_utc"], summary_rows)
+    labels = [s["label"] for s in cw["series"]]
+    lookup = {s["label"]: dict(s["points"]) for s in cw["series"]}
+    rows = [[iso(t)] + [lookup[lab].get(t) for lab in labels] for t in sorted(stamps)]
+    out.csv("metrics_timeline.csv", ["timestamp_utc"] + labels, rows)
+    empty = sorted(s["label"] for s in cw["series"] if not s["points"])
+    incomplete = sorted(f"{s['label']} ({s['status'] or 'no status'})" for s in cw["series"] if s["status"] != "Complete")
+    return {"present": True, "series": len(labels), "emptySeries": len(empty), "emptySeriesLabels": empty,
+            "incompleteSeries": incomplete, "window": cw["window"], "messages": cw["messages"]}
+
+
+def series_stats(points):
+    vals = [v for _, v in points]
+    return {"datapoints": len(vals), "max": max(vals) if vals else None,
+            "mean": rnd(sum(vals) / len(vals), 4) if vals else None, "sum": rnd(sum(vals), 4) if vals else None}
+
+
+def derive_neptune(out: Outputs, cw, intervals, summary):
+    """Summary and plot of the AWS/Neptune series (present only with enable_neptune)."""
+    nep = [s for s in (cw or {}).get("series", []) if s["label"].startswith("neptune ")]
+    if not nep:
+        return
+    per = {s["label"][len("neptune "):]: series_stats(s["points"]) for s in nep}
+    windows = []
+    for r in intervals or []:
+        if "neptune" in r["state"].lower() and r["entered"] is not None:
+            end = r["exited"]
+            stats = {}
+            for s in nep:
+                period = s.get("period") or 60
+                a0 = math.floor(r["entered"] / period) * period
+                vals = [v for t, v in s["points"] if a0 <= t and (end is None or t <= end)]
+                stats[s["label"][len("neptune "):]] = max(vals) if vals else None
+            windows.append({"state": r["state"], "enteredUtc": iso(r["entered"]), "exitedUtc": iso(end),
+                            "maxInsideState": stats})
+    summary["neptune"] = {
+        "series": per,
+        "stateWindows": windows,
+        "notMeasured": "per-query latency: AWS/Neptune publishes request rates, queue depth, errors, CPU, memory "
+                       "and cache hit ratio, not query latency",
+    }
+    wanted = ("TotalRequestsPerSec", "OpenCypherRequestsPerSec", "TotalClientErrorsPerSec", "TotalServerErrorsPerSec",
+              "MainRequestQueuePendingRequests", "CPUUtilization")
+    by = {s["label"][len("neptune "):]: s for s in nep}
+    out.text("neptune.svg", svg_chart("Neptune cluster (CloudWatch AWS/Neptune, Average)", "time", "per second ; count ; percent",
+                                      [(m, by[m]["points"]) for m in wanted if m in by], step=True, markers=True))
+
+
+# ---------------------------------------------------------------------------------------------
+# SVG line charts
+# ---------------------------------------------------------------------------------------------
+PALETTE = ["#1f77b4", "#d62728", "#2ca02c", "#ff7f0e", "#9467bd", "#8c564b", "#e377c2", "#17becf"]
+
+
+def _esc(s: str) -> str:
+    return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def _ticks(lo, hi, n=5):
+    if hi == lo:
+        return [lo]
+    return [lo + (hi - lo) * i / (n - 1) for i in range(n)]
+
+
+def svg_chart(title, x_label, y_label, series, x_time=True, step=False, markers=False):
+    """series: [(name, [(x, y), ...])]. Deterministic SVG text."""
+    w, h, ml, mr, mt, mb = 960, 440, 70, 230, 40, 60
+    pts = [(x, y) for _, s in series for x, y in s if x is not None and y is not None]
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
+           'font-family="sans-serif" font-size="12">',
+           f'<rect width="{w}" height="{h}" fill="white"/>',
+           f'<text x="{ml}" y="22" font-size="15">{_esc(title)}</text>']
+    if not pts:
+        out.append(f'<text x="{ml}" y="{h // 2}">no datapoints in the raw results</text></svg>')
+        return "\n".join(out) + "\n"
+    x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
+    y0, y1 = min(0.0, min(p[1] for p in pts)), max(p[1] for p in pts)
+    if x1 == x0:
+        x0, x1 = x0 - 1, x1 + 1
+    if y1 == y0:
+        y1 = y0 + 1
+    y1 = y1 * 1.05 if y1 > 0 else y1 + 1
+    pw, ph = w - ml - mr, h - mt - mb
+
+    def sx(x):
+        return ml + (x - x0) / (x1 - x0) * pw
+
+    def sy(y):
+        return mt + ph - (y - y0) / (y1 - y0) * ph
+
+    out.append(f'<rect x="{ml}" y="{mt}" width="{pw}" height="{ph}" fill="none" stroke="#444"/>')
+    for t in _ticks(y0, y1):
+        out.append(f'<line x1="{ml}" y1="{sy(t):.1f}" x2="{ml + pw}" y2="{sy(t):.1f}" stroke="#ddd"/>')
+        out.append(f'<text x="{ml - 6}" y="{sy(t) + 4:.1f}" text-anchor="end">{_esc(num(rnd(t, 2)))}</text>')
+    for t in _ticks(x0, x1):
+        lab = datetime.fromtimestamp(t, tz=timezone.utc).strftime("%H:%M:%S") if x_time else num(rnd(t, 2))
+        out.append(f'<text x="{sx(t):.1f}" y="{mt + ph + 18}" text-anchor="middle">{_esc(lab)}</text>')
+    xl = x_label + (" (UTC, " + datetime.fromtimestamp(x0, tz=timezone.utc).strftime("%Y-%m-%d") + ")" if x_time else "")
+    out.append(f'<text x="{ml + pw / 2:.1f}" y="{h - 15}" text-anchor="middle">{_esc(xl)}</text>')
+    out.append(f'<text x="16" y="{mt + ph / 2:.1f}" transform="rotate(-90 16 {mt + ph / 2:.1f})" '
+               f'text-anchor="middle">{_esc(y_label)}</text>')
+    for i, (name, s) in enumerate(series):
+        color = PALETTE[i % len(PALETTE)]
+        sp = sorted((x, y) for x, y in s if x is not None and y is not None)
+        if sp:
+            coords = []
+            for j, (x, y) in enumerate(sp):
+                if step and j > 0:
+                    coords.append(f"{sx(x):.1f},{sy(sp[j - 1][1]):.1f}")
+                coords.append(f"{sx(x):.1f},{sy(y):.1f}")
+            out.append(f'<polyline fill="none" stroke="{color}" stroke-width="2" points="{" ".join(coords)}"/>')
+            if markers or len(sp) == 1:
+                for x, y in sp:
+                    out.append(f'<circle cx="{sx(x):.1f}" cy="{sy(y):.1f}" r="3" fill="{color}"/>')
+        ly = mt + 14 + i * 18
+        out.append(f'<rect x="{ml + pw + 12}" y="{ly - 9}" width="12" height="12" fill="{color}"/>')
+        out.append(f'<text x="{ml + pw + 30}" y="{ly + 1}">{_esc(name[:32])}{"" if sp else " (no data)"}</text>')
+    out.append("</svg>")
+    return "\n".join(out) + "\n"
+
+
+# ---------------------------------------------------------------------------------------------
+# Step Functions execution history (pipeline kinds)
+# ---------------------------------------------------------------------------------------------
+def history_events(files):
+    if "execution-history.json" not in files:
+        return []
+    doc = load_json(files["execution-history.json"]["abs"])
+    events = doc.get("events") if isinstance(doc, dict) else doc
+    return sorted(events or [], key=lambda e: (parse_time(e.get("timestamp")) or 0, e.get("id", 0)))
+
+
+def state_intervals(events):
+    """[(seq, state, entered, exited, attempts)] pairing each StateEntered with its StateExited."""
+    open_states: dict[str, list] = {}
+    rows = []
+    current = None
+    for e in events:
+        typ = e.get("type", "")
+        t = parse_time(e.get("timestamp"))
+        if typ.endswith("StateEntered"):
+            name = (e.get("stateEnteredEventDetails") or {}).get("name", "")
+            row = {"state": name, "type": typ[: -len("StateEntered")], "entered": t, "exited": None, "attempts": 0}
+            rows.append(row)
+            open_states.setdefault(name, []).append(row)
+            current = row
+        elif typ.endswith("StateExited"):
+            name = (e.get("stateExitedEventDetails") or {}).get("name", "")
+            stack = open_states.get(name) or []
+            if stack:
+                stack.pop(0)["exited"] = t
+        elif typ == "TaskScheduled" and current is not None:
+            current["attempts"] += 1
+    return rows
+
+
+def failure_rows(events):
+    rows = []
+    for e in events:
+        typ = e.get("type", "")
+        if typ in FAILED_TASK_EVENTS:
+            det = {}
+            for k, v in e.items():
+                if k.endswith("EventDetails") and isinstance(v, dict):
+                    det = v
+            cause = str(det.get("cause", ""))
+            rows.append([iso(parse_time(e.get("timestamp"))), typ, str(det.get("error", "")),
+                         cause[:300] + ("..." if len(cause) > 300 else "")])
+    return rows
+
+
+def emit_stages(out: Outputs, events):
+    rows = state_intervals(events)
+    out.csv("stages.csv", ["seq", "state", "state_type", "entered_utc", "exited_utc", "duration_s", "task_attempts"],
+            [[i + 1, r["state"], r["type"], iso(r["entered"]), iso(r["exited"]),
+              rnd(r["exited"] - r["entered"]) if r["exited"] is not None and r["entered"] is not None else None,
+              r["attempts"]] for i, r in enumerate(rows)])
+    fails = failure_rows(events)
+    out.csv("failures.csv", ["timestamp_utc", "event_type", "error", "cause_truncated"], fails)
+    return rows, fails
+
+
+def execution_summary(files):
+    if "execution.json" not in files:
+        return {}
+    ex = load_json(files["execution.json"]["abs"])
+    start, stop = parse_time(ex.get("startDate")), parse_time(ex.get("stopDate"))
+    return {"name": ex.get("name"), "status": ex.get("status"), "startUtc": iso(start), "stopUtc": iso(stop),
+            "durationS": rnd(stop - start) if start is not None and stop is not None else None}
+
+
+# ---------------------------------------------------------------------------------------------
+# Kinds A and B: EMR
+# ---------------------------------------------------------------------------------------------
+CAPACITY_METRICS = ["TotalNodesRequested", "TotalNodesRunning", "CoreNodesRunning", "CoreNodesPending",
+                    "TaskNodesRunning", "TaskNodesPending", "TotalUnitsRequested", "TotalUnitsRunning",
+                    "ContainerAllocated", "ContainerPending", "YARNMemoryAvailablePercentage", "AppsRunning",
+                    "AppsPending", "IsIdle"]
+
+
+def scale_events(points, metric):
+    rows = []
+    for (t_prev, v_prev), (t, v) in zip(points, points[1:]):
+        if v != v_prev:
+            rows.append({"t": t, "metric": metric, "from": v_prev, "to": v, "delta": v - v_prev,
+                         "direction": "scale-out" if v > v_prev else "scale-in"})
+    return rows
+
+
+def emr_instance_rows(files, cluster_ready, cluster_end):
+    """(rows, events, stats) from emr-instances.json; (None, None, None) when it is not readable."""
+    doc = load_data(files, "emr-instances.json")
+    if doc is None:
+        return None, None, None
+    groups = (load_data(files, "emr-instance-groups.json") or {}).get("InstanceGroups") or []
+    gtype = {g.get("Id"): g.get("InstanceGroupType", "") for g in groups}
+    rows, intervals = [], []
+    for i in doc.get("Instances") or []:
+        st = i.get("Status") or {}
+        tl = st.get("Timeline") or {}
+        c, r, e = parse_time(tl.get("CreationDateTime")), parse_time(tl.get("ReadyDateTime")), parse_time(tl.get("EndDateTime"))
+        role = gtype.get(i.get("InstanceGroupId"), "")
+        reason = st.get("StateChangeReason") or {}
+        added = role in ("CORE", "TASK") and r is not None and cluster_ready is not None and r > cluster_ready
+        removed = (role in ("CORE", "TASK") and e is not None and cluster_end is not None
+                   and e < cluster_end - INSTANCE_END_TOLERANCE_S)
+        rows.append({"id": i.get("Id", ""), "role": role, "type": i.get("InstanceType", ""), "market": i.get("Market", ""),
+                     "state": st.get("State", ""), "code": reason.get("Code", ""),
+                     "message": str(reason.get("Message", ""))[:200], "created": c, "ready": r, "ended": e,
+                     "added": added, "removed": removed})
+        if role in ("CORE", "TASK") and (r or c) is not None:
+            intervals.append((r if r is not None else c, e))
+    rows.sort(key=lambda x: (x["created"] or 0, x["id"]))
+    # Concurrency of CORE + TASK instances from their ready..end intervals.
+    marks = sorted([(a, 1) for a, _b in intervals] + [(b, -1) for _a, b in intervals if b is not None],
+                   key=lambda m: (m[0], m[1]))
+    events, running, peak = [], 0, 0
+    for t, d in marks:
+        running += d
+        peak = max(peak, running)
+        events.append([iso(t), "instance-ready" if d > 0 else "instance-ended", running])
+    stats = {"instances": len(rows), "coreTaskInstances": len(intervals), "maxConcurrentCoreTask": peak,
+             "addedAfterClusterReady": sum(1 for x in rows if x["added"]),
+             "removedBeforeTermination": sum(1 for x in rows if x["removed"]),
+             "removalReasonCodes": sorted({x["code"] for x in rows if x["removed"] and x["code"]}),
+             "resolution": "instance timeline (EMR API), not the CloudWatch period"}
+    return rows, events, stats
+
+
+def _unwrap(v):
+    """Avro-JSON unions encode a nullable value as {"type": value}; return the value."""
+    if isinstance(v, dict) and len(v) == 1 and next(iter(v)) in ("string", "long", "int", "boolean", "double"):
+        return next(iter(v.values()))
+    return v
+
+
+def mapreduce_jobs(files):
+    """(jobs, duplicates) from mapreduce-job-events.jsonl; (None, 0) when it is absent."""
+    if "mapreduce-job-events.jsonl" not in files:
+        return None, 0
+    seen, dup, jobs = set(), 0, {}
+    with open(files["mapreduce-job-events.jsonl"]["abs"], "r", encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            if not line.strip():
+                continue
+            try:
+                ev = json.loads(line)
+                typ = ev["type"]
+                inner = next(iter(ev["event"].values()))
+            except (ValueError, KeyError, TypeError, StopIteration, AttributeError) as e:
+                raise DeriveError(f"mapreduce-job-events.jsonl line {n} is not a job history event") from e
+            jid = str(_unwrap(inner.get("jobid", "")))
+            if (jid, typ) in seen:
+                dup += 1
+                continue
+            seen.add((jid, typ))
+            j = jobs.setdefault(jid, {"jobId": jid, "jobName": None, "status": None, "submit": None, "finish": None,
+                                      "counters": {}, "finishedMaps": None, "finishedReduces": None, "failedMaps": None,
+                                      "failedReduces": None, "killedMaps": None, "killedReduces": None})
+            if typ == "JOB_SUBMITTED":
+                j["jobName"] = _unwrap(inner.get("jobName"))
+                st = _unwrap(inner.get("submitTime"))
+                j["submit"] = st / 1000.0 if isinstance(st, (int, float)) else None
+            else:
+                ft = _unwrap(inner.get("finishTime"))
+                j["finish"] = ft / 1000.0 if isinstance(ft, (int, float)) else None
+                j["status"] = "SUCCEEDED" if typ == "JOB_FINISHED" else str(_unwrap(inner.get("jobStatus")) or typ[len("JOB_"):])
+                for k in ("finishedMaps", "finishedReduces", "failedMaps", "failedReduces", "killedMaps", "killedReduces"):
+                    if inner.get(k) is not None:
+                        j[k] = _unwrap(inner.get(k))
+                for g in ((inner.get("totalCounters") or {}).get("groups") or []):
+                    for c in g.get("counts") or []:
+                        if isinstance(c.get("value"), (int, float)):
+                            j["counters"][c.get("name")] = j["counters"].get(c.get("name"), 0) + c["value"]
+    return [jobs[k] for k in sorted(jobs)], dup
+
+
+def _counter_sum(counters, pattern):
+    """Sum of the numeric counters whose name (group prefix removed) matches pattern; None when none matched."""
+    vals = [v for k, v in counters.items()
+            if isinstance(v, (int, float)) and not isinstance(v, bool)
+            and re.fullmatch(pattern, re.sub(r"^[^/]*/", "", str(k)))]
+    return sum(vals) if vals else None
+
+
+def hadoop_stages(files):
+    """(stage dicts, Hadoop run ID) from hadoop-pipeline-report.json; (None, None) when it is not readable."""
+    doc = load_data(files, "hadoop-pipeline-report.json")
+    if doc is None:
+        return None, None
+    stages = []
+    for s in doc.get("stages") or []:
+        cs = s.get("counters") or {}
+        name = str(s.get("stage", "") or "")
+        out_pattern = HADOOP_OUTPUT_COUNTERS.get(name)
+        stages.append({"stage": s.get("stage", ""), "status": s.get("status", ""),
+                       "inputRecords": _counter_sum(cs, HADOOP_INPUT_COUNTER),
+                       "rejectedRecords": _counter_sum(cs, HADOOP_REJECTED_COUNTER),
+                       "outputRecords": _counter_sum(cs, out_pattern) if out_pattern else None,
+                       "outputCounter": out_pattern, "counters": len(cs)})
+    return stages, doc.get("runId")
+
+
+def compare_hadoop_stages(stages, runner_hadoop):
+    """(per-stage agreement list, overall agreement, runner policy) against job-counters.json hadoop."""
+    if stages is None or not isinstance(runner_hadoop, dict) or runner_hadoop.get("available") is not True:
+        return [None] * len(stages or []), None, None
+    policy = runner_hadoop.get("outputCounterPolicy")
+    runner_stages = runner_hadoop.get("stages")
+    if policy != HADOOP_OUTPUT_COUNTER_POLICY or not isinstance(runner_stages, list):
+        return [None] * len(stages), None, policy
+    keys = ("stage", "inputRecords", "rejectedRecords", "outputRecords", "outputCounter")
+    per = []
+    for i, s in enumerate(stages):
+        r = runner_stages[i] if i < len(runner_stages) and isinstance(runner_stages[i], dict) else None
+        per.append(r is not None and all(r.get(k) == s[k] for k in keys))
+    overall = all(per) and len(runner_stages) == len(stages)
+    return per, overall, policy
+
+
+def job_history_files(rec, summary):
+    """Job history files kept versus read (runIds) and the job-history collection errors."""
+    run_ids = rec.get("runIds") or {}
+    kept = run_ids.get("mapreduceJobHistoryFiles")
+    attempted = run_ids.get("mapreduceJobHistoryFilesAttempted")
+    errors = [e for e in (summary.get("collectionErrors") or {}).get("entries", [])
+              if e.get("file") == "mapreduce-job-events.jsonl"]
+
+    def count(v):
+        return v if isinstance(v, int) and not isinstance(v, bool) else None
+    kept, attempted = count(kept), count(attempted)
+    if kept is not None and attempted is not None:
+        not_kept = attempted - kept
+        complete = not_kept == 0 and not errors
+        meaning = ("filesKept = files whose job-level events are in mapreduce-job-events.jsonl; filesAttempted = files "
+                   "read. Files skipped by the size or count bound are not attempted and appear only in collectionErrors")
+    else:
+        not_kept = None
+        complete = False if errors else None
+        meaning = ("runIds has no mapreduceJobHistoryFilesAttempted (a runner older than Phase 15 repair 01): "
+                   "mapreduceJobHistoryFiles then counted every file read, and a dropped file was not recorded")
+    return {"filesKept": kept, "filesAttempted": attempted, "filesNotKept": not_kept,
+            "collectionErrors": len(errors), "totalsComplete": complete, "meaning": meaning}
+
+
+def derive_job_counters(out: Outputs, files, summary, rec=None):
+    jobs, dup = mapreduce_jobs(files)
+    names = ["TOTAL_LAUNCHED_MAPS", "TOTAL_LAUNCHED_REDUCES", "REDUCE_SHUFFLE_BYTES", "MAP_INPUT_RECORDS",
+             "MAP_OUTPUT_RECORDS", "REDUCE_INPUT_RECORDS", "REDUCE_OUTPUT_RECORDS"]
+    rows = []
+    for j in jobs or []:
+        c = j["counters"]
+        rows.append([j["jobId"], j["jobName"] or "", j["status"] or "NO_COMPLETION_EVENT", iso(j["submit"]), iso(j["finish"]),
+                     rnd(j["finish"] - j["submit"]) if j["submit"] is not None and j["finish"] is not None else None,
+                     c.get("TOTAL_LAUNCHED_MAPS"), c.get("TOTAL_LAUNCHED_REDUCES"), j["finishedMaps"], j["finishedReduces"],
+                     j["failedMaps"], j["failedReduces"], j["killedMaps"], j["killedReduces"], c.get("REDUCE_SHUFFLE_BYTES"),
+                     c.get("MAP_INPUT_RECORDS"), c.get("MAP_OUTPUT_RECORDS"), c.get("REDUCE_INPUT_RECORDS"),
+                     c.get("REDUCE_OUTPUT_RECORDS")])
+    out.csv("mapreduce_jobs.csv", ["job_id", "job_name", "status", "submit_utc", "finish_utc", "duration_s", "launched_maps",
+                                   "launched_reduces", "finished_maps", "finished_reduces", "failed_maps", "failed_reduces",
+                                   "killed_maps", "killed_reduces", "shuffle_bytes", "map_input_records", "map_output_records",
+                                   "reduce_input_records", "reduce_output_records"], rows)
+    completed = [j for j in jobs or [] if j["status"] is not None]
+
+    def total(name):
+        vals = [j["counters"].get(name) for j in completed if j["counters"].get(name) is not None]
+        return sum(vals) if vals else None
+    totals = {"jobs": len(completed), "failedJobs": sum(1 for j in completed if j["status"] != "SUCCEEDED"),
+              "launchedMaps": total("TOTAL_LAUNCHED_MAPS"), "launchedReduces": total("TOTAL_LAUNCHED_REDUCES"),
+              "shuffleBytes": total("REDUCE_SHUFFLE_BYTES"), "mapInputRecords": total("MAP_INPUT_RECORDS"),
+              "reduceOutputRecords": total("REDUCE_OUTPUT_RECORDS")}
+    runner = load_data(files, "job-counters.json")
+    runner_totals = ((runner or {}).get("mapreduce") or {}).get("totals")
+    agree = None
+    if runner_totals is not None and completed:
+        agree = all(runner_totals.get(k) == v for k, v in totals.items())
+
+    hstages, hrun = hadoop_stages(files)
+    h_agree, h_all, h_policy = compare_hadoop_stages(hstages, (runner or {}).get("hadoop"))
+    hrows = None if hstages is None else [
+        [s["stage"], s["status"], s["inputRecords"], s["rejectedRecords"], s["outputRecords"], s["outputCounter"] or "",
+         s["counters"], a] for s, a in zip(hstages, h_agree)]
+    out.csv("hadoop_stage_counters.csv", ["stage", "status", "input_records", "rejected_records", "output_records",
+                                          "output_counter", "counters", "runner_agrees"], hrows or [])
+
+    spark = load_data(files, "spark-run-report.json")
+    srows = sorted([[d.get("name", ""), d.get("schemaVersion", ""), d.get("recordCount")]
+                    for d in (spark or {}).get("datasets") or []])
+    out.csv("spark_datasets.csv", ["dataset", "schema_version", "record_count"], srows)
+
+    def avail(name, ok, why):
+        if ok:
+            return "available"
+        if name in files and name.endswith(".json") and is_error_doc(load_json(files[name]["abs"])):
+            return "raw file holds a collection error"
+        return why
+    summary["jobCounters"] = {
+        "mapreduce": avail("mapreduce-job-events.jsonl", bool(completed),
+                           "no MapReduce job history events in the raw results"),
+        "mapreduceTotals": totals if completed else None,
+        "mapreduceDuplicateEventsSkipped": dup,
+        "runnerJobCountersAgree": agree,
+        "mapreduceJobHistory": job_history_files(rec or {}, summary),
+        "hadoop": avail("hadoop-pipeline-report.json", hrows is not None, "hadoop-pipeline-report.json not collected"),
+        "hadoopRunId": hrun,
+        "hadoopStages": len(hrows or []),
+        "hadoopOutputCounterPolicy": HADOOP_OUTPUT_COUNTER_POLICY,
+        "hadoopStagesWithoutOutputCounter": [s["stage"] for s in hstages or [] if s["outputRecords"] is None],
+        "runnerHadoopOutputCounterPolicy": h_policy,
+        "runnerHadoopStagesAgree": h_all,
+        "spark": avail("spark-run-report.json", spark is not None, "spark-run-report.json not collected"),
+        "sparkRunId": (spark or {}).get("runId"),
+        "sparkDatasets": len(srows),
+        "sparkRecordsTotal": sum(r[2] for r in srows if isinstance(r[2], (int, float))) if srows else None,
+        "sparkPartitioning": {k: ((spark or {}).get("partitioning") or {}).get(k)
+                              for k in ("shufflePartitions", "graphPartitions", "outputPartitions")} if spark else None,
+        "sparkIntegrityViolations": ((spark or {}).get("integrityViolations") or {}).get("total") if spark else None,
+        "sparkTaskCountsAndShuffleBytes": "not collected: no source outlives the transient EMR cluster",
+    }
+
+
+def paired(a: dict, b: dict):
+    """Paired-series rule (Phase 15 repair 02, M3): (sorted timestamps at which BOTH series have a datapoint,
+    number of timestamps at which only one of them has). A sum or ratio of two series is computed only at the
+    first; the second are skipped and counted, never filled with 0."""
+    both = sorted(set(a) & set(b))
+    return both, len(set(a) ^ set(b))
+
+
+def derive_emr(out: Outputs, files, cw, usd_rate, summary, rec=None):
+    by = cw_by_label(cw)
+    series = {m: (by.get(f"emr {m}") or {}).get("points", []) for m in CAPACITY_METRICS}
+    stamps = sorted({t for pts in series.values() for t, _ in pts})
+    lookup = {m: dict(p) for m, p in series.items()}
+    out.csv("capacity.csv", ["timestamp_utc"] + CAPACITY_METRICS,
+            [[iso(t)] + [lookup[m].get(t) for m in CAPACITY_METRICS] for t in stamps])
+
+    cluster = load_json(files["emr-cluster.json"]["abs"]).get("Cluster", {}) if "emr-cluster.json" in files else {}
+    tl = (cluster.get("Status") or {}).get("Timeline") or {}
+    c0, c_ready, c1 = parse_time(tl.get("CreationDateTime")), parse_time(tl.get("ReadyDateTime")), parse_time(tl.get("EndDateTime"))
+
+    events = []
+    for m in ("TotalNodesRequested", "TotalNodesRunning", "CoreNodesRunning", "TaskNodesRunning", "TotalUnitsRequested",
+              "TotalUnitsRunning"):
+        events += scale_events(series[m], m)
+    events.sort(key=lambda e: (e["t"], e["metric"]))
+    rows = [[iso(e["t"]), "managed-capacity-change", e["metric"], e["from"], e["to"], e["delta"], e["direction"]] for e in events]
+    if c1 is not None:
+        last_running = series["TotalNodesRunning"][-1][1] if series["TotalNodesRunning"] else None
+        rows.append([iso(c1), "termination", "cluster EndDateTime", last_running, 0, None, "released at termination"])
+    out.csv("scale_events.csv", ["timestamp_utc", "event_type", "metric", "from", "to", "delta", "direction"], rows)
+
+    steps = (load_json(files["emr-steps.json"]["abs"]).get("Steps") or []) if "emr-steps.json" in files else []
+    step_rows = []
+    for s in steps:
+        st = s.get("Status") or {}
+        stl = st.get("Timeline") or {}
+        a, b = parse_time(stl.get("StartDateTime")), parse_time(stl.get("EndDateTime"))
+        step_rows.append([s.get("Name", ""), st.get("State", ""), iso(a), iso(b),
+                          rnd(b - a) if a is not None and b is not None else None,
+                          str((st.get("FailureDetails") or {}).get("Reason", ""))[:200]])
+    step_rows.sort(key=lambda r: (r[2], r[0]))
+    out.csv("emr_steps.csv", ["name", "state", "start_utc", "end_utc", "duration_s", "failure_reason"], step_rows)
+
+    groups = (load_json(files["emr-instance-groups.json"]["abs"]).get("InstanceGroups") or []) if "emr-instance-groups.json" in files else []
+    g_rows = sorted([[g.get("Name", ""), g.get("InstanceGroupType", ""), g.get("Market", ""), g.get("InstanceType", ""),
+                      g.get("RequestedInstanceCount"), g.get("RunningInstanceCount")] for g in groups])
+    out.csv("emr_instance_groups.csv", ["name", "role", "market", "instance_type", "requested_at_collection",
+                                        "running_at_collection"], g_rows)
+    limits = ((load_data(files, "emr-managed-scaling.json") or {}).get("ManagedScalingPolicy") or {}).get("ComputeLimits")
+
+    inst_rows, inst_events, inst_stats = emr_instance_rows(files, c_ready, c1)
+    out.csv("emr_instances.csv", ["instance_id", "role", "instance_type", "market", "state", "state_change_code",
+                                  "state_change_message", "created_utc", "ready_utc", "ended_utc", "lifetime_s",
+                                  "added_after_cluster_ready", "removed_before_termination"],
+            [[x["id"], x["role"], x["type"], x["market"], x["state"], x["code"], x["message"], iso(x["created"]),
+              iso(x["ready"]), iso(x["ended"]),
+              rnd(x["ended"] - x["created"]) if x["ended"] is not None and x["created"] is not None else None,
+              x["added"], x["removed"]] for x in inst_rows or []])
+    out.csv("emr_instance_events.csv", ["timestamp_utc", "event", "core_task_instances_after"], inst_events or [])
+
+    # Cost estimate.
+    cost = {"usdPerInstanceHour": usd_rate, "basis": "infra/terraform/README.md toggle table: m5.xlarge EC2 USD 0.192 + EMR USD 0.048 per hour; EBS not included; estimate, not a bill"}
+    if c0 is not None and c1 is not None:
+        life_h = (c1 - c0) / 3600.0
+        core = dict(series["CoreNodesRunning"])
+        task = dict(series["TaskNodesRunning"])
+        period = (by.get("emr CoreNodesRunning") or {}).get("period") or 300
+        worker_s = 0.0
+        both, skipped = paired(core, task)
+        life_s = c1 - c0
+        covered_s = fraction = omits = None
+        if both:
+            spans = []
+            for t in both:
+                n = core[t] + task[t]
+                lo, hi = max(t, c0), min(t + period, c1)
+                overlap = max(0.0, hi - lo)
+                worker_s += n * overlap
+                if overlap > 0:
+                    spans.append((lo, hi))
+            # Review-report-03 N2: the part of the cluster lifetime that the paired periods cover (union of the
+            # clipped periods), so periods with no datapoint in either series (for example before EMR publishes) are
+            # reported as omitted, not only the periods where one series is missing.
+            covered_s = 0.0
+            cur_lo = cur_hi = None
+            for lo, hi in sorted(spans):
+                if cur_hi is None or lo > cur_hi:
+                    if cur_hi is not None:
+                        covered_s += cur_hi - cur_lo
+                    cur_lo, cur_hi = lo, hi
+                else:
+                    cur_hi = max(cur_hi, hi)
+            if cur_hi is not None:
+                covered_s += cur_hi - cur_lo
+            fraction = covered_s / life_s if life_s > 0 else None
+            omits = skipped > 0 or covered_s + 1e-6 < life_s
+            method = ("primary x lifetime + integral of CoreNodesRunning + TaskNodesRunning (CloudWatch Maximum per "
+                      "period, each datapoint held for its whole period, clipped to the cluster lifetime) over the "
+                      "timestamps where both series have a datapoint. A timestamp with only one of them is skipped, and a "
+                      "period with no datapoint in either series is not covered; either omits that period "
+                      "(integralOmitsPeriods, integralCoveredSeconds). Each term is the period's Maximum, which can "
+                      "overstate the node-seconds within the period, so when periods are omitted the result is lower "
+                      "only than this Maximum-per-period integral over the full lifetime; it is not a bound on the real "
+                      "worker-hours or cost")
+        else:
+            req = sum((g.get("RequestedInstanceCount") or 0) for g in groups if g.get("InstanceGroupType") in ("CORE", "TASK"))
+            worker_s = req * (c1 - c0)
+            method = ("fallback: primary x lifetime + requested CORE/TASK count at collection x lifetime ("
+                      + ("no CloudWatch node series" if not (core or task) else
+                         "no timestamp at which both CoreNodesRunning and TaskNodesRunning have a datapoint") + ")")
+        inst_h = life_h + worker_s / 3600.0
+        cost.update({"method": method, "clusterLifetimeH": rnd(life_h, 4), "instanceHours": rnd(inst_h, 4),
+                     "pairedTimestamps": len(both), "timestampsSkippedOneSeriesMissing": skipped,
+                     "clusterLifetimeSeconds": rnd(life_s, 3),
+                     "integralCoveredSeconds": rnd(covered_s, 3) if covered_s is not None else None,
+                     "integralCoverageFraction": rnd(fraction, 4) if fraction is not None else None,
+                     "integralOmitsPeriods": omits,
+                     "integralBoundNote": (
+                         "relative to the Maximum-per-period integral over the full lifetime, not to the real worker-hours"
+                         if both else "not applicable: labelled fallback (requested count at collection x lifetime)"),
+                     "estimatedUsd": rnd(inst_h * usd_rate, 4),
+                     "normalizedInstanceHoursReported": cluster.get("NormalizedInstanceHours")})
+    else:
+        cost.update({"method": "not computable: emr-cluster.json has no creation or end time", "estimatedUsd": None})
+    if inst_rows:
+        secs = sum(x["ended"] - x["created"] for x in inst_rows if x["ended"] is not None and x["created"] is not None)
+        open_ended = sum(1 for x in inst_rows if x["ended"] is None)
+        cost["instanceTimelineEstimate"] = {
+            "method": "sum over every instance (primary included) of EndDateTime - CreationDateTime (emr-instances.json)",
+            "instanceHours": rnd(secs / 3600.0, 4), "estimatedUsd": rnd(secs / 3600.0 * usd_rate, 4),
+            "instancesWithoutEndTime": open_ended}
+    out.json("cost_estimate.json", cost)
+
+    plot = [(f"{m}", [(t, v) for t, v in series[m]]) for m in
+            ("TotalNodesRequested", "TotalNodesRunning", "CoreNodesPending", "TaskNodesRunning", "ContainerPending")]
+    out.text("capacity.svg", svg_chart("EMR capacity over time (CloudWatch AWS/ElasticMapReduce, Maximum)", "time",
+                                       "nodes / containers", plot, step=True, markers=True))
+    # Counted per series, never summed across correlated series (one node joining moves
+    # TotalNodesRunning and CoreNodesRunning together). Provisioned capacity is TotalNodesRunning,
+    # or CoreNodesRunning + TaskNodesRunning (at the timestamps where both have a datapoint) when that
+    # series is empty; requested capacity is
+    # TotalNodesRequested.
+    prov_skipped = None
+    if series["TotalNodesRunning"]:
+        prov_metric, prov_points = "TotalNodesRunning", series["TotalNodesRunning"]
+    else:
+        core_d, task_d = dict(series["CoreNodesRunning"]), dict(series["TaskNodesRunning"])
+        prov_metric = "CoreNodesRunning+TaskNodesRunning"
+        prov_both, prov_skipped = paired(core_d, task_d)
+        prov_points = [(t, core_d[t] + task_d[t]) for t in prov_both]
+    prov = scale_events(prov_points, prov_metric)
+    req = scale_events(series["TotalNodesRequested"], "TotalNodesRequested")
+    outs = [e for e in prov if e["direction"] == "scale-out"]
+    ins = [e for e in prov if e["direction"] == "scale-in"]
+    summary["emr"] = {
+        "clusterId": cluster.get("Id"), "clusterState": (cluster.get("Status") or {}).get("State"),
+        "stateChangeReason": ((cluster.get("Status") or {}).get("StateChangeReason") or {}).get("Message"),
+        "createdUtc": iso(c0), "readyUtc": iso(c_ready), "endedUtc": iso(c1),
+        "managedScalingComputeLimits": limits,
+        "maxTotalNodesRequested": max((v for _, v in series["TotalNodesRequested"]), default=None),
+        "maxTotalNodesRunning": max((v for _, v in series["TotalNodesRunning"]), default=None),
+        "maxContainerPending": max((v for _, v in series["ContainerPending"]), default=None),
+        "provisionedSeries": prov_metric,
+        "provisionedTimestampsSkippedOneSeriesMissing": prov_skipped,
+        "scaleOutEventsProvisioned": len(outs), "scaleInEventsProvisioned": len(ins),
+        "scaleOutEventsRequested": sum(1 for e in req if e["direction"] == "scale-out"),
+        "scaleInEventsRequested": sum(1 for e in req if e["direction"] == "scale-in"),
+        "firstScaleOutUtc": iso(outs[0]["t"]) if outs else "", "firstScaleInUtc": iso(ins[0]["t"]) if ins else "",
+        "scaleEventResolutionS": (by.get("emr TotalNodesRunning") or by.get("emr CoreNodesRunning") or {}).get("period"),
+        "steps": len(step_rows), "failedSteps": sum(1 for r in step_rows if r[1] not in ("COMPLETED",)),
+        "estimatedUsd": cost.get("estimatedUsd"),
+        "estimatedUsdInstanceTimeline": (cost.get("instanceTimelineEstimate") or {}).get("estimatedUsd"),
+        "costIntegralTimestampsSkippedOneSeriesMissing": cost.get("timestampsSkippedOneSeriesMissing"),
+        "costIntegralCoverageFraction": cost.get("integralCoverageFraction"),
+        "costIntegralOmitsPeriods": cost.get("integralOmitsPeriods"),
+        "instances": inst_stats if inst_stats is not None else
+        ("emr-instances.json holds a collection error" if "emr-instances.json" in files else "emr-instances.json not collected"),
+    }
+    derive_job_counters(out, files, summary, rec)
+    jc = summary["jobCounters"]
+    summary["emr"]["notCollected"] = (
+        [x for x, ok in (("MapReduce task counts and shuffle bytes", jc["mapreduce"] == "available"),
+                         ("part of the MapReduce job history (jobCounters.mapreduceJobHistory)",
+                          jc["mapreduce"] != "available" or jc["mapreduceJobHistory"]["totalsComplete"] is not False),
+                         ("Hadoop sub-stage record counts", jc["hadoop"] == "available")) if not ok]
+        + ["Spark task counts and shuffle bytes"])
+
+
+# ---------------------------------------------------------------------------------------------
+# Kind C: embedding backlog
+# ---------------------------------------------------------------------------------------------
+def derive_embedding(out: Outputs, files, cw, intervals, summary):
+    by = cw_by_label(cw)
+    queues = sorted({lab.split(" ")[1] for lab in by if lab.startswith("sqs ")})
+    main = next((q for q in queues if "embedding" in q and not q.endswith("-dlq")), None)
+    dlq = next((q for q in queues if "embedding" in q and q.endswith("-dlq")), None)
+
+    def pts(q, m):
+        return dict((by.get(f"sqs {q} {m}") or {}).get("points", [])) if q else {}
+
+    vis, inflight = pts(main, "ApproximateNumberOfMessagesVisible"), pts(main, "ApproximateNumberOfMessagesNotVisible")
+    sent, recv, dele = pts(main, "NumberOfMessagesSent"), pts(main, "NumberOfMessagesReceived"), pts(main, "NumberOfMessagesDeleted")
+    dlqv = pts(dlq, "ApproximateNumberOfMessagesVisible")
+    tasks = dict((by.get("ecs family embed-work TaskCount") or {}).get("points", []))
+    sessions = [r for r in intervals if r["state"] == "EmbedWork"]
+    enqueue = [r for r in intervals if r["state"] == "EmbedEnqueue"]
+
+    def active(t, period):
+        return sum(1 for s in sessions if s["entered"] is not None and s["entered"] < t + period
+                   and (s["exited"] is None or s["exited"] > t))
+
+    period = (by.get(f"sqs {main} ApproximateNumberOfMessagesVisible") or {}).get("period") or 60
+    stamps = sorted(set(vis) | set(inflight) | set(sent) | set(recv) | set(dele) | set(dlqv) | set(tasks))
+    rows = []
+    for t in stamps:
+        backlog = vis[t] + inflight[t] if (t in vis and t in inflight) else None  # paired-series rule
+        rows.append([iso(t), vis.get(t), inflight.get(t), backlog, sent.get(t), recv.get(t), dele.get(t), dlqv.get(t),
+                     tasks.get(t), active(t, period)])
+    out.csv("queue_timeline.csv", ["timestamp_utc", "visible", "in_flight", "backlog", "sent", "received", "deleted",
+                                   "dlq_visible", "embed_work_task_count_ci", "embed_work_sessions_active_history"], rows)
+    s_rows = []
+    for i, s in enumerate(sessions):
+        s_rows.append([i + 1, iso(s["entered"]), iso(s["exited"]),
+                       rnd(s["exited"] - s["entered"]) if s["exited"] is not None else None, s["attempts"]])
+    out.csv("embed_sessions.csv", ["session", "entered_utc", "exited_utc", "duration_s", "ecs_task_attempts"], s_rows)
+
+    first_sent = next((t for t in sorted(sent) if sent[t] > 0), None)
+    # Backlog = Visible + NotVisible only where both have a datapoint: a missing in-flight count is not 0, so a
+    # Visible = 0 alone never marks the queue drained (Phase 15 repair 02, M3).
+    backlog_both, backlog_skipped = paired(vis, inflight)
+    backlog_pts = [(t, vis[t] + inflight[t]) for t in backlog_both]
+    peak = max(backlog_pts, key=lambda p: (p[1], -p[0]), default=None)
+    drained = None
+    if peak is not None and peak[1] > 0:
+        drained = next((t for t, b in backlog_pts if t > peak[0] and b == 0), None)
+    total = lambda d: sum(d.values()) if d else None  # noqa: E731
+    sess_s = sum(s["exited"] - s["entered"] for s in sessions if s["exited"] is not None and s["entered"] is not None)
+    deleted_total = total(dele)
+    received_total = total(recv)
+    hist_drain = None
+    if enqueue and sessions and enqueue[0]["exited"] is not None and sessions[-1]["exited"] is not None:
+        hist_drain = sessions[-1]["exited"] - enqueue[0]["exited"]
+    summary["embedding"] = {
+        "queue": main, "deadLetterQueue": dlq,
+        "messagesSent": total(sent), "messagesReceived": received_total, "messagesDeleted": deleted_total,
+        "redeliveriesReceivedMinusDeleted": (received_total - deleted_total) if received_total is not None and deleted_total is not None else None,
+        "peakBacklog": peak[1] if peak else None, "peakBacklogUtc": iso(peak[0]) if peak else "",
+        "backlogPairedTimestamps": len(backlog_both), "backlogTimestampsSkippedOneSeriesMissing": backlog_skipped,
+        "firstSentUtc": iso(first_sent), "drainedUtc": iso(drained),
+        "drainTimeS_cloudwatch": rnd(drained - first_sent) if drained is not None and first_sent is not None else None,
+        "drainTimeS_history_enqueueExit_to_lastSessionExit": rnd(hist_drain) if hist_drain is not None else None,
+        "embedWorkSessions": len(sessions), "sessionReruns": max(0, len(sessions) - 1),
+        "embedWorkActiveSeconds": rnd(sess_s),
+        "throughputMessagesPerActiveSecond": rnd(deleted_total / sess_s, 4) if deleted_total and sess_s > 0 else None,
+        "maxDeadLetterVisible": max(dlqv.values()) if dlqv else None,
+        "maxEmbedWorkTaskCountCi": max(tasks.values()) if tasks else None,
+        "scalingPolicy": "none deployed: embed-work runs as sequential Step Functions RunTask sessions (task count 0 or 1)",
+    }
+    out.text("queue.svg", svg_chart(f"Embedding queue {main or '(none)'} and embed-work sessions", "time", "messages / tasks", [
+        ("visible", sorted(vis.items())), ("in flight", sorted(inflight.items())), ("deleted per period", sorted(dele.items())),
+        ("dead-letter visible", sorted(dlqv.items())),
+        ("embed-work sessions active", [(t, active(t, period)) for t in stamps]),
+    ], step=True, markers=True))
+
+
+# ---------------------------------------------------------------------------------------------
+# Kind D: query load
+# ---------------------------------------------------------------------------------------------
+def load_requests(files):
+    """(rows, format) of requests.csv. The header must be exactly the 9-column (before Phase 15 repair 01) or
+    the 11-column format; every line must have the header's field count. A 9-column row has abstained None."""
+    if "requests.csv" not in files:
+        return [], {"format": "absent", "columns": 0, "abstentionRecorded": False,
+                    "description": "requests.csv is not in the raw results"}
+    rows = []
+    with open(files["requests.csv"]["abs"], "r", encoding="utf-8", newline="") as f:
+        reader = csv.reader(f)
+        header = next(reader, None)
+        if header == REQUESTS_V2_COLUMNS:
+            fmt = {"format": "requests-csv-11-columns", "columns": 11, "abstentionRecorded": True,
+                   "description": "11 columns (Phase 15 repair 01): abstained and abstention_code per request"}
+        elif header == REQUESTS_V1_COLUMNS:
+            fmt = {"format": "requests-csv-9-columns", "columns": 9, "abstentionRecorded": False,
+                   "description": "9 columns (a runner older than Phase 15 repair 01): no abstained field, so answers and "
+                                  "abstentions cannot be separated; ok counts and ok latencies include abstentions"}
+        else:
+            raise DeriveError(f"requests.csv header is neither the 9-column nor the 11-column format: {header}")
+        for n, cells in enumerate(reader, 2):
+            if not cells:
+                continue
+            if len(cells) != len(header):
+                raise DeriveError(f"requests.csv line {n} has {len(cells)} fields, the header has {len(header)}")
+            r = dict(zip(header, cells))
+            try:
+                row = {
+                    "level": int(r["level"]), "client": int(r["client"]), "seq": int(r["seq"]),
+                    "start": int(r["start_epoch_ms"]) / 1000.0, "end": int(r["end_epoch_ms"]) / 1000.0,
+                    "latency": int(r["latency_ms"]), "status": r["http_status"].strip(), "curl": int(r["curl_exit"]),
+                    "qid": r["query_id_or_error"], "abstained": None, "code": "",
+                }
+            except ValueError as e:
+                raise DeriveError(f"malformed requests.csv line {n}: {r}") from e
+            if fmt["abstentionRecorded"]:
+                a, code = r["abstained"], r["abstention_code"]
+                if a == "true" and ABSTENTION_CODE_RE.fullmatch(code):
+                    row["abstained"], row["code"] = True, code
+                elif a == "false" and code == "":
+                    row["abstained"] = False
+                elif not (a == "" and code == ""):
+                    raise DeriveError(f"malformed requests.csv line {n}: abstained {a!r} with abstention_code {code!r}")
+            rows.append(row)
+    return rows, fmt
+
+
+def is_error(r):
+    return not (r["status"].startswith("2") and r["curl"] == 0)
+
+
+def outcome(r):
+    """error, answered, abstained, or unknown (a 2xx reply without an abstained value)."""
+    if is_error(r):
+        return "error"
+    if r["abstained"] is True:
+        return "abstained"
+    return "answered" if r["abstained"] is False else "unknown"
+
+
+def runner_request_outcomes(reqs):
+    """runIds.requestOutcomes recomputed with the runner's definitions (sc_experiment_request_outcomes): http200 is
+    status 200 exactly, answered and abstained follow the abstained column whatever the status."""
+    codes = {}
+    for r in reqs:
+        if r["abstained"] is True:
+            codes[r["code"]] = codes.get(r["code"], 0) + 1
+    return {"requests": len(reqs), "http200": sum(1 for r in reqs if r["status"] == "200"),
+            "answered": sum(1 for r in reqs if r["abstained"] is False),
+            "abstained": sum(1 for r in reqs if r["abstained"] is True),
+            "abstentionCodes": dict(sorted(codes.items()))}
+
+
+def bedrock_quotas(files, rec, ce_entries):
+    """The applied Bedrock quotas recorded by the runner: bedrock-quotas.json first (sha256-checked), else
+    resourceLimits.bedrockQuotas; or the reason they are missing."""
+    limits = rec.get("resourceLimits") or {}
+    rec_q = limits.get("bedrockQuotas") if "bedrockQuotas" in limits else None
+    raw_q, status = None, None
+    if "bedrock-quotas.json" in files:
+        doc = load_json(files["bedrock-quotas.json"]["abs"])
+        if is_error_doc(doc):
+            status = f"read failed: {str(doc['error'])[:200]}"
+        else:
+            raw_q = doc
+    else:
+        err = next((e["error"] for e in ce_entries if e.get("file") == "bedrock-quotas.json"), None)
+        status = (f"not recorded: {err}" if err else
+                  "not recorded: no bedrock-quotas.json (a runner older than Phase 15 repair 01)")
+
+    def valid(q):
+        return isinstance(q, list) and all(
+            isinstance(e, dict) and isinstance(e.get("code"), str) and re.fullmatch(r"L-[0-9A-F]{8}", e["code"])
+            and isinstance(e.get("value"), (int, float)) and not isinstance(e.get("value"), bool) for e in q)
+    quotas, source = None, None
+    if raw_q is not None:
+        if valid(raw_q):
+            quotas, source = raw_q, "bedrock-quotas.json"
+        else:
+            status = "bedrock-quotas.json is not a list of {code, name, value, unit, adjustable}"
+    elif "bedrock-quotas.json" not in files and valid(rec_q):
+        quotas, source = rec_q, "run-record.json resourceLimits.bedrockQuotas"
+    if quotas is not None:
+        status = "recorded" if quotas else "recorded: no quota code was configured"
+    rows = [{k: e.get(k) for k in ("code", "name", "value", "unit", "adjustable")} for e in quotas or []]
+    return {"status": status, "source": source, "quotas": rows,
+            "rawFileAndRunRecordAgree": (raw_q == rec_q) if raw_q is not None and "bedrockQuotas" in limits else None}
+
+
+def quotas_text(bq) -> str:
+    if not bq["quotas"]:
+        return bq["status"]
+    return "; ".join(f"{q['code']} ({q.get('name') or 'no name'}) = {num(q['value'])}" for q in bq["quotas"]) + \
+        f" [{bq['source']}]"
+
+
+def task_level(v):
+    return None if v is None else int(math.floor(v + 0.5))
+
+
+def level_events(points):
+    """[(t, from, to)] where the task level changes between consecutive datapoints."""
+    ev, prev = [], None
+    for t, v in points:
+        lv = task_level(v)
+        if prev is not None and lv != prev:
+            ev.append((t, prev, lv))
+        prev = lv
+    return ev
+
+
+def derive_scaling(out: Outputs, cw, reqs, rec, summary_ql, rates):
+    """ECS scale events, the per-target request rate and the scale-in tail of experiment D."""
+    by = cw_by_label(cw)
+    run_ids = rec.get("runIds") or {}
+    load_start = min((r["start"] for r in reqs), default=None)
+    load_end = max((r["end"] for r in reqs), default=None)
+
+    def phase(t, period):
+        if load_start is None:
+            return "no requests"
+        if t + period <= load_start:
+            return "before load"
+        return "during load" if t <= load_end else "after load (tail)"
+
+    ev_rows = []
+    for lab in sorted(by):
+        m = re.fullmatch(r"ecs (\S+) (DesiredTaskCount|RunningTaskCount)", lab)
+        if not m:
+            continue
+        period = by[lab].get("period") or 60
+        for t, a, b in level_events(by[lab]["points"]):
+            ev_rows.append([iso(t), m.group(1), m.group(2), a, b, "scale-out" if b > a else "scale-in", phase(t, period)])
+    ev_rows.sort(key=lambda r: (r[0], r[1], r[2]))
+    out.csv("ecs_scale_events.csv", ["timestamp_utc", "service", "metric", "from_tasks", "to_tasks", "direction", "phase"], ev_rows)
+
+    auto = ((rec.get("resourceLimits") or {}).get("serviceAutoscaling") or {}).get("query-api") or {}
+    target = auto.get("request_target")
+    desired = (by.get("ecs query-api DesiredTaskCount") or {}).get("points", [])
+    running = dict((by.get("ecs query-api RunningTaskCount") or {}).get("points", []))
+    alb = by.get("alb query-api RequestCount") or {}
+    period = alb.get("period") or 60
+    # Paired-series rule (Phase 15 repair 02, M3): the per-target rate needs both an ALB datapoint and a
+    # RunningTaskCount datapoint at the same minute. A missing task level, or level 0 (requests while no task
+    # ran), leaves the rate and the above-target flag empty; such a minute is never counted as above target.
+    alb_d = dict(alb.get("points", []))
+    per_target = {}
+    rows, above = [], []
+    for t, n in alb.get("points", []):
+        tasks = task_level(running.get(t))
+        per = n / tasks if tasks else None
+        per_target[t] = per
+        hit = (per > target) if per is not None and isinstance(target, (int, float)) else None
+        rows.append([iso(t), n, running.get(t), tasks, rnd(per, 3) if per is not None else None, hit])
+        if hit:
+            above.append(t)
+    per_target_skipped = {
+        "albWithoutRunningTaskCount": sum(1 for t in alb_d if t not in running),
+        "runningTaskCountWithoutAlb": sum(1 for t in running if t not in alb_d),
+        "runningTaskLevelZero": sum(1 for t in alb_d if t in running and task_level(running[t]) == 0),
+    }
+    out.csv("requests_per_target.csv", ["minute_utc", "alb_request_count", "running_tasks_avg", "running_task_level",
+                                        "requests_per_target", "above_request_target"], rows)
+    longest, cur, prev = 0, 0, None
+    for t in above:
+        cur = cur + 1 if prev is not None and t - prev == period else 1
+        longest, prev = max(longest, cur), t
+    d_ev = level_events(desired)
+    first_out = next((t for t, a, b in d_ev if b > a), None)
+    first_in = next((t for t, a, b in d_ev if b < a and first_out is not None and t > first_out), None)
+    r_ev = level_events(sorted(running.items()))
+    run_out = next((t for t, a, b in r_ev if b > a), None)
+    run_in = next((t for t, a, b in r_ev if b < a and run_out is not None and t > run_out), None)
+    obs_end = parse_time(run_ids.get("observationEnd")) if run_ids.get("observationEnd") else None
+    follows = auto.get("follows_load") if "follows_load" in auto else None
+    summary_ql["scaling"] = {
+        "service": "query-api",
+        "autoscaling": auto or "no scalable target recorded in resourceLimits.serviceAutoscaling",
+        "followsLoad": follows,
+        "followsLoadNote": ("not recorded (service_autoscaling output older than Phase 15 repair 01)" if follows is None else
+                            "true: request and CPU target-tracking policies, both with scale-in" if follows else
+                            "false: min = max, no policy, so no scale event is expected"),
+        "requestMetric": auto.get("request_metric"),
+        "requestTargetPerTaskPerMinute": target,
+        "loadStartUtc": iso(load_start), "loadEndUtc": iso(load_end),
+        "scaleInTailSeconds": run_ids.get("scaleInTailSeconds"), "observationEndUtc": iso(obs_end),
+        "periodsAboveRequestTarget": len(above), "longestConsecutivePeriodsAboveTarget": longest,
+        "perTargetPeriodsComputed": sum(1 for v in per_target.values() if v is not None),
+        "perTargetPeriodsSkipped": per_target_skipped,
+        "maxDesiredTaskLevel": max((task_level(v) for _, v in desired), default=None),
+        "maxRunningTaskLevel": max((task_level(v) for v in running.values()), default=None),
+        "firstScaleOutUtc_desired": iso(first_out), "firstScaleInAfterScaleOutUtc_desired": iso(first_in),
+        "firstScaleOutUtc_running": iso(run_out), "firstScaleInAfterScaleOutUtc_running": iso(run_in),
+        "scaleOutAfterLoadStartS": rnd(first_out - load_start) if first_out is not None and load_start is not None else None,
+        "scaleInAfterLoadEndS": rnd(first_in - load_end) if first_in is not None and load_end is not None else None,
+        "scaleInDuringLoad": (first_in <= load_end) if first_in is not None and load_end is not None else None,
+        "scaleOutObserved": first_out is not None, "scaleInObserved": first_in is not None,
+        "resolutionS": (by.get("ecs query-api DesiredTaskCount") or {}).get("period"),
+        "definitions": "task level = floor(Average + 0.5); per-target rate = ALB RequestCount / running task level, "
+                       "only at minutes where both series have a datapoint and the level is not 0 (otherwise empty, "
+                       "counted in perTargetPeriodsSkipped, never above target) "
+                       "(approximates the policy metric requestMetric, which divides by healthy targets; the runner "
+                       "exports RequestCount, not RequestCountPerTarget); delays at the metric period's resolution",
+    }
+    out.text("scaling.svg", svg_chart("query-api scaling: tasks and ALB requests per target per period", "time",
+                                      "tasks ; requests per target", [
+        ("desired tasks", desired), ("running tasks", sorted(running.items())),
+        ("requests per target", [(t, v) for t, v in sorted(per_target.items()) if v is not None]),
+        ("request target", [(t, float(target)) for t, _n in alb.get("points", [])] if isinstance(target, (int, float)) else []),
+    ], step=True, markers=True))
+
+    def total(metric):
+        pts = (by.get(f"bedrock synthesis {metric}") or {}).get("points", [])
+        return sum(v for _, v in pts) if pts else None
+    tin, tout = total("InputTokenCount"), total("OutputTokenCount")
+    usd = None
+    if tin is not None and tout is not None:  # a missing token series is not 0 tokens
+        usd = rnd(tin / 1e6 * rates[0] + tout / 1e6 * rates[1], 4)
+    # Per period: ALB requests, client completions and the synthesis model's invocations and throttles, so the
+    # minutes in which Bedrock throttled can be read beside the client latency (Phase 15 step 1c, quota L-CCA5DF70).
+    def pts(label):
+        return dict((by.get(label) or {}).get("points", []))
+    inv_p, thr_p = pts("bedrock synthesis Invocations"), pts("bedrock synthesis InvocationThrottles")
+    alb_p = dict(alb.get("points", []))
+    client = {}
+    for r in reqs:
+        m = math.floor(r["end"] / period) * period
+        client.setdefault(m, []).append(r)
+    stamps = sorted(set(inv_p) | set(thr_p) | set(alb_p) | set(client))
+    recorded = summary_ql.get("requestsCsv", {}).get("abstentionRecorded", False)
+
+    def by_outcome(t, kind):
+        rs = [r for r in client.get(t, []) if outcome(r) == kind]
+        return rs if recorded else None
+    out.csv("bedrock_per_minute.csv", ["minute_utc", "alb_request_count", "client_completed", "client_p50_ms",
+                                       "client_answered", "client_abstained", "client_answered_p50_ms",
+                                       "bedrock_invocations", "bedrock_throttles"],
+            [[iso(t), alb_p.get(t), len(client.get(t, [])), percentile([r["latency"] for r in client.get(t, [])], 50),
+              None if by_outcome(t, "answered") is None else len(by_outcome(t, "answered")),
+              None if by_outcome(t, "abstained") is None else len(by_outcome(t, "abstained")),
+              percentile([r["latency"] for r in by_outcome(t, "answered") or []], 50),
+              inv_p.get(t), thr_p.get(t)] for t in stamps])
+    thr_total = total("InvocationThrottles")
+    # Compared only at a 60 s period: a calendar-minute Sum above the bound shows the bound was passed, but a Sum at
+    # or below it does not prove that every sliding 60 s window stayed within it.
+    per_minute = bool(inv_p) and (by.get("bedrock synthesis Invocations") or {}).get("period") == 60
+    above = sorted(t for t, v in inv_p.items() if v > SYNTHESIS_FIRST_ATTEMPT_BOUND_PER_MINUTE) if per_minute else None
+    summary_ql["bedrockSynthesis"] = {
+        "invocations": total("Invocations"), "inputTokens": tin, "outputTokens": tout,
+        "throttles": thr_total, "clientErrors": total("InvocationClientErrors"),
+        "serverErrors": total("InvocationServerErrors"),
+        "maxInvocationsPerPeriod": rnd(max(inv_p.values(), default=None)),
+        "maxThrottlesPerPeriod": rnd(max(thr_p.values(), default=None)),
+        "firstAttemptBoundPerMinute": SYNTHESIS_FIRST_ATTEMPT_BOUND_PER_MINUTE,
+        "maxInvocationsPerMinute": rnd(max(inv_p.values())) if per_minute else None,
+        "minutesAboveFirstAttemptBound": len(above) if per_minute else None,
+        "minutesAboveFirstAttemptBoundUtc": [iso(t) for t in above] if per_minute else None,
+        "firstAttemptBoundNote": "D design: at most 8 first synthesis attempts per minute; retries of attempts rejected or "
+                                 "failed in under about 9.6 s can add more. Compared with the calendar-minute Invocations "
+                                 "Sum (null unless the series has 60 s periods); a minute at or below 8 does not prove every "
+                                 "sliding 60 s window was. Throttled attempts are counted in InvocationThrottles",
+        "periodsWithThrottles": (sum(1 for v in thr_p.values() if v > 0) if thr_p else None),
+        "latencyAverageMaxMs": max((v for _, v in (by.get("bedrock synthesis InvocationLatency average") or {}).get("points", [])), default=None),
+        "latencyP95MaxMs": max((v for _, v in (by.get("bedrock synthesis InvocationLatency p95") or {}).get("points", [])), default=None),
+        "usdPerMillionInputTokens": rates[0], "usdPerMillionOutputTokens": rates[1], "estimatedUsd": usd,
+        "scope": "AWS/Bedrock per model ID for the whole account in the metric window (other callers count too); "
+                 "an estimate at the given list prices, not a bill",
+    }
+
+
+def derive_query_load(out: Outputs, files, cw, summary, rec=None, rates=(DEFAULT_USD_PER_M_INPUT, DEFAULT_USD_PER_M_OUTPUT)):
+    rec = rec or {}
+    reqs, fmt = load_requests(files)
+    recorded = fmt["abstentionRecorded"]
+    levels_doc = load_json(files["levels.json"]["abs"]) if "levels.json" in files else []
+    level_windows = {int(l["level"]): (parse_time(l["start"]), parse_time(l["end"])) for l in levels_doc}
+    levels = sorted({r["level"] for r in reqs} | set(level_windows))
+    rows, status_rows, code_rows, per_level = [], [], [], []
+    for lv in levels:
+        rs = [r for r in reqs if r["level"] == lv]
+        lat = [r["latency"] for r in rs]
+        ok = [r for r in rs if not is_error(r)]
+        err = [r for r in rs if is_error(r)]
+        ans = [r for r in rs if outcome(r) == "answered"]
+        abst = [r for r in rs if outcome(r) == "abstained"]
+        unknown = [r for r in rs if outcome(r) == "unknown"]
+        dur = (max(r["end"] for r in rs) - min(r["start"] for r in rs)) if rs else None
+
+        def rate(n):
+            return (n / dur) if rs and dur and dur > 0 else None
+        ok_lat = [r["latency"] for r in ok]
+        ans_lat = [r["latency"] for r in ans]
+        abst_lat = [r["latency"] for r in abst]
+        codes = {}
+        for r in abst:
+            codes[r["code"]] = codes.get(r["code"], 0) + 1
+        row = {
+            "level": lv, "requests": len(rs), "ok": len(ok), "errors": len(err),
+            "http4xx": sum(1 for r in rs if r["status"].startswith("4")),
+            "http5xx": sum(1 for r in rs if r["status"].startswith("5")),
+            "transport": sum(1 for r in rs if r["status"] == "000" or r["curl"] != 0),
+            "errorRate": (len(err) / len(rs)) if rs else None,
+            "p50": percentile(lat, 50), "p95": percentile(lat, 95), "p99": percentile(lat, 99),
+            "mean": (sum(lat) / len(lat)) if lat else None, "max": max(lat) if lat else None,
+            "okP50": percentile(ok_lat, 50), "okP95": percentile(ok_lat, 95),
+            # Missing, never 0, when requests.csv has no abstained column.
+            "answered": len(ans) if recorded else None, "abstained": len(abst) if recorded else None,
+            "outcomeUnknown": len(unknown),
+            "answeredP50": percentile(ans_lat, 50), "answeredP95": percentile(ans_lat, 95),
+            "answeredP99": percentile(ans_lat, 99),
+            "abstainedP50": percentile(abst_lat, 50), "abstainedP95": percentile(abst_lat, 95),
+            "abstentionCodes": dict(sorted(codes.items())) if recorded else None,
+            "durationS": dur, "throughputRps": rate(len(rs)),
+            "answeredThroughputRps": rate(len(ans)) if recorded else None,
+            "abstainedThroughputRps": rate(len(abst)) if recorded else None,
+            "windowStartUtc": iso(level_windows.get(lv, (None, None))[0]),
+            "windowEndUtc": iso(level_windows.get(lv, (None, None))[1]),
+        }
+        per_level.append(row)
+        rows.append([lv, row["requests"], row["ok"], row["errors"], row["http4xx"], row["http5xx"], row["transport"],
+                     rnd(row["errorRate"], 4), row["p50"], row["p95"], row["p99"], rnd(row["mean"]), row["max"],
+                     row["okP50"], row["okP95"], rnd(dur), rnd(row["throughputRps"], 4), row["windowStartUtc"],
+                     row["windowEndUtc"], row["answered"], row["abstained"], row["outcomeUnknown"], row["answeredP50"],
+                     row["answeredP95"], row["answeredP99"], row["abstainedP50"], row["abstainedP95"],
+                     rnd(row["answeredThroughputRps"], 4), rnd(row["abstainedThroughputRps"], 4)])
+        counts = {}
+        for r in rs:
+            counts[(r["status"], r["curl"])] = counts.get((r["status"], r["curl"]), 0) + 1
+        for (st, ce), n in sorted(counts.items()):
+            status_rows.append([lv, st, ce, n])
+        for c, n in sorted(codes.items()):
+            code_rows.append([lv, c, n])
+    out.csv("levels.csv", ["concurrency", "requests", "ok", "errors", "http_4xx", "http_5xx", "transport_errors",
+                           "error_rate", "p50_ms", "p95_ms", "p99_ms", "mean_ms", "max_ms", "ok_p50_ms", "ok_p95_ms",
+                           "duration_s", "throughput_rps", "window_start_utc", "window_end_utc", "answered", "abstained",
+                           "outcome_unknown", "answered_p50_ms", "answered_p95_ms", "answered_p99_ms",
+                           "abstained_p50_ms", "abstained_p95_ms", "answered_throughput_rps",
+                           "abstained_throughput_rps"], rows)
+    out.csv("status_counts.csv", ["concurrency", "http_status", "curl_exit", "count"], status_rows)
+    out.csv("abstention_codes.csv", ["concurrency", "abstention_code", "count"], code_rows)
+
+    # Requests per UTC minute (by completion), on the same clock as CloudWatch.
+    minutes = {}
+    for r in reqs:
+        m = math.floor(r["end"] / 60) * 60
+        d = minutes.setdefault(m, [0, 0, [], 0, 0, []])
+        d[0] += 1
+        d[1] += 1 if is_error(r) else 0
+        d[2].append(r["latency"])
+        if outcome(r) == "answered":
+            d[3] += 1
+            d[5].append(r["latency"])
+        elif outcome(r) == "abstained":
+            d[4] += 1
+    out.csv("requests_per_minute.csv", ["minute_utc", "completed", "errors", "p50_ms", "p95_ms", "answered", "abstained",
+                                        "answered_p50_ms"],
+            [[iso(m), d[0], d[1], percentile(d[2], 50), percentile(d[2], 95), d[3] if recorded else None,
+              d[4] if recorded else None, percentile(d[5], 50)] for m, d in sorted(minutes.items())])
+
+    # CloudWatch aggregates inside each level's window (datapoint timestamp in [start floor, end]).
+    lm_rows = []
+    for s in (cw or {}).get("series", []):
+        period = s.get("period") or 60
+        for lv in levels:
+            a, b = level_windows.get(lv, (None, None))
+            if a is None or b is None:
+                continue
+            a0 = math.floor(a / period) * period
+            vals = [v for t, v in s["points"] if a0 <= t <= b]
+            lm_rows.append([lv, s["label"], len(vals), rnd(sum(vals) / len(vals)) if vals else None,
+                            max(vals) if vals else None, rnd(sum(vals)) if vals else None])
+    out.csv("level_metrics.csv", ["concurrency", "label", "datapoints", "mean", "max", "sum"], lm_rows)
+
+    lat_series = [(f"p{p}", [(r["level"], r[f"p{p}"]) for r in per_level]) for p in (50, 95, 99)]
+    thr_series = [("throughput (1/s)", [(r["level"], r["throughputRps"]) for r in per_level]),
+                  ("error rate (0-1)", [(r["level"], r["errorRate"]) for r in per_level])]
+    if recorded:
+        lat_series += [(f"answered p{p}", [(r["level"], r[f"answeredP{p}"]) for r in per_level]) for p in (50, 95)]
+        thr_series += [("answered throughput (1/s)", [(r["level"], r["answeredThroughputRps"]) for r in per_level])]
+    out.text("latency_by_level.svg", svg_chart("Client latency by concurrency (nearest rank; all requests"
+                                               + (" and answered only)" if recorded else ")"), "concurrent clients",
+                                               "latency (ms)", lat_series, x_time=False, markers=True))
+    out.text("throughput_by_level.svg", svg_chart("Throughput and error rate by concurrency", "concurrent clients", "requests/s ; error rate",
+                                                  thr_series, x_time=False, markers=True))
+    out.text("requests_timeline.svg", svg_chart("Requests completed per UTC minute", "time", "requests", [
+        ("completed", [(m, d[0]) for m, d in sorted(minutes.items())]),
+        ("errors", [(m, d[1]) for m, d in sorted(minutes.items())])], step=True, markers=True))
+    by = cw_by_label(cw)
+    ecs = [(lab, s["points"]) for lab, s in sorted(by.items()) if lab.startswith("ecs ") and
+           (lab.endswith("RunningTaskCount") or lab.endswith("DesiredTaskCount")) and "query-api" in lab]
+    cpu = [(lab, s["points"]) for lab, s in sorted(by.items()) if lab.startswith("ecs query-api ") and "Utilization" in lab]
+    out.text("ecs_tasks.svg", svg_chart("query-api tasks, CPU and memory (CloudWatch)", "time", "tasks ; percent",
+                                        ecs + cpu, step=True, markers=True))
+    run_ids = rec.get("runIds") or {}
+    codes_total = {}
+    for r in reqs:
+        if outcome(r) == "abstained":
+            codes_total[r["code"]] = codes_total.get(r["code"], 0) + 1
+    runner_outcomes = run_ids.get("requestOutcomes") if "requestOutcomes" in run_ids else None
+    derived_outcomes = runner_request_outcomes(reqs)
+    not_measured = ["Neptune query latency (AWS/Neptune has no per-query latency metric; the runner's ranking "
+                    "question reads DynamoDB and S3 Vectors, so the exported Neptune series show the graph store idle)",
+                    "vector-query latency (S3 Vectors publishes no CloudWatch metric; services do not log dependency latency)",
+                    "answer content (responses are not stored; only queryId or error code, abstained and abstention code)"]
+    if recorded:
+        not_measured.append("audited abstention codes (abstention_code is the runner's best-effort reading of the answer "
+                            "summary, policy abstention-from-summary-v1, UNKNOWN when unmatched; the audited code is in the "
+                            "explain record of the queryId on the same line)")
+    else:
+        not_measured.append("abstentions (9-column requests.csv has no abstained field; an audited abstention is HTTP 200, "
+                            "so ok, okP50 and okP95 count abstentions too: MODEL_TRANSIENT after Bedrock throttling, or the "
+                            "synchronous deadline)")
+    summary["queryLoad"] = {
+        "question": run_ids.get("queryLoadQuestion"),
+        "requestsCsv": fmt,
+        "requests": len(reqs), "errors": sum(1 for r in reqs if is_error(r)),
+        "ok": sum(1 for r in reqs if not is_error(r)),
+        "answered": sum(1 for r in reqs if outcome(r) == "answered") if recorded else None,
+        "abstained": sum(1 for r in reqs if outcome(r) == "abstained") if recorded else None,
+        "outcomeUnknown": sum(1 for r in reqs if outcome(r) == "unknown"),
+        "abstentionCodes": dict(sorted(codes_total.items())) if recorded else None,
+        "requestOutcomes": {"runner": runner_outcomes, "recomputed": derived_outcomes,
+                            "agree": (runner_outcomes == derived_outcomes) if isinstance(runner_outcomes, dict) else None,
+                            "definitions": "runner's: http200 = status 200; answered and abstained by the abstained "
+                                           "column whatever the status"},
+        "bedrockQuotas": bedrock_quotas(files, rec, (summary.get("collectionErrors") or {}).get("entries", [])),
+        "levels": [{k: (rnd(v, 4) if isinstance(v, float) else v) for k, v in r.items()} for r in per_level],
+        "percentileMethod": "nearest rank over all requests of the level (errors included); okP50/okP95 over 2xx only "
+                            "(answers and abstentions); answeredP50/P95/P99 over answered 2xx only; abstainedP50/P95 "
+                            "over abstained 2xx only",
+        "maxRunningTasksQueryApi": max((v for lab, p in ecs if lab.endswith("RunningTaskCount") for _, v in p), default=None),
+        "notMeasured": not_measured,
+    }
+    derive_scaling(out, cw, reqs, rec, summary["queryLoad"], rates)
+
+
+# ---------------------------------------------------------------------------------------------
+# Kind F: failure and recovery
+# ---------------------------------------------------------------------------------------------
+def derive_failure(out: Outputs, files, cw, summary, run_ids):
+    samples = []
+    if "observations.jsonl" in files:
+        with open(files["observations.jsonl"]["abs"], "r", encoding="utf-8") as f:
+            for n, line in enumerate(f, 1):
+                if line.strip():
+                    try:
+                        samples.append(json.loads(line))
+                    except ValueError as e:
+                        raise DeriveError(f"observations.jsonl line {n} is not JSON") from e
+    samples.sort(key=lambda s: parse_time(s.get("at")) or 0)
+    svc_rows, q_rows, sample_errors = [], [], 0
+    per_svc: dict[str, list] = {}
+    per_q: dict[str, list] = {}
+    for s in samples:
+        t = parse_time(s.get("at"))
+        for name, d in sorted((s.get("services") or {}).items()):
+            if "error" in d:
+                sample_errors += 1
+                svc_rows.append([iso(t), name, None, None, None, "", d["error"]])
+                continue
+            desired, running, pending = to_float(d.get("desired")), to_float(d.get("running")), to_float(d.get("pending"))
+            svc_rows.append([iso(t), name, desired, running, pending, str(d.get("taskDefinition", "")).rsplit("/", 1)[-1], ""])
+            per_svc.setdefault(name, []).append((t, desired, running, pending, d.get("taskDefinition")))
+        for name, d in sorted((s.get("queues") or {}).items()):
+            if "error" in d:
+                sample_errors += 1
+                q_rows.append([iso(t), name, None, None, None, d["error"]])
+                continue
+            vis = to_float(d.get("ApproximateNumberOfMessages"))
+            nv = to_float(d.get("ApproximateNumberOfMessagesNotVisible"))
+            dl = to_float(d.get("ApproximateNumberOfMessagesDelayed"))
+            q_rows.append([iso(t), name, vis, nv, dl, ""])
+            per_q.setdefault(name, []).append((t, vis, nv))
+    out.csv("service_timeline.csv", ["at_utc", "service", "desired", "running", "pending", "task_definition", "sample_error"], svc_rows)
+    out.csv("queue_samples.csv", ["at_utc", "queue", "visible", "in_flight", "delayed", "sample_error"], q_rows)
+
+    rec_rows, episodes = [], []
+    for name, pts in sorted(per_svc.items()):
+        last_ok, start = None, None
+        for t, desired, running, pending, _td in pts:
+            if desired is None or running is None:
+                continue
+            degraded = running < desired
+            if degraded and start is None:
+                start = t
+            elif not degraded and start is not None and (pending or 0) == 0:
+                episodes.append({"service": name, "lastOk": last_ok, "degraded": start, "recovered": t})
+                start = None
+            if not degraded and start is None and (pending or 0) == 0:
+                last_ok = t
+        if start is not None:
+            episodes.append({"service": name, "lastOk": last_ok, "degraded": start, "recovered": None})
+        tds = sorted({td for *_x, td in pts if td})
+        if len(tds) > 1:
+            rec_rows.append([name, "", "", "", None, None, "task definition changed: " + " -> ".join(x.rsplit("/", 1)[-1] for x in tds)])
+    for e in episodes:
+        rec_rows.append([e["service"], iso(e["lastOk"]), iso(e["degraded"]), iso(e["recovered"]),
+                         rnd(e["recovered"] - e["degraded"]) if e["recovered"] is not None else None,
+                         rnd(e["recovered"] - e["lastOk"]) if e["recovered"] is not None and e["lastOk"] is not None else None,
+                         "recovered" if e["recovered"] is not None else "NOT RECOVERED within the observation window"])
+    out.csv("recovery.csv", ["service", "last_ok_utc", "degraded_utc", "recovered_utc", "time_to_recover_s",
+                             "time_to_recover_upper_bound_s", "note"], rec_rows)
+
+    dlq_rows = []
+    for name, pts in sorted(per_q.items()):
+        if not name.endswith("-dlq"):
+            continue
+        prev = None
+        for t, vis, _nv in pts:
+            if vis is not None and prev is not None and vis != prev:
+                dlq_rows.append([iso(t), name, prev, vis, vis - prev])
+            prev = vis if vis is not None else prev
+    out.csv("dlq_events.csv", ["at_utc", "queue", "from", "to", "delta"], dlq_rows)
+
+    # Dead-letter activity from CloudWatch: a message that is dead-lettered and drained between two
+    # runner samples is invisible in the samples but counted in the queue's Sent/Deleted sums.
+    by = cw_by_label(cw)
+    dlq_cw, dlq_cw_rows = {}, []
+    for q in sorted({lab.split(" ")[1] for lab in by if lab.startswith("sqs ") and lab.split(" ")[1].endswith("-dlq")}):
+        def s(m):
+            pts = (by.get(f"sqs {q} {m}") or {}).get("points", [])
+            return sum(v for _, v in pts) if pts else None
+
+        def mx(m):
+            pts = (by.get(f"sqs {q} {m}") or {}).get("points", [])
+            return max((v for _, v in pts), default=None)
+        dlq_cw[q] = {"sent": s("NumberOfMessagesSent"), "received": s("NumberOfMessagesReceived"),
+                     "deleted": s("NumberOfMessagesDeleted"), "maxVisible": mx("ApproximateNumberOfMessagesVisible"),
+                     "maxAgeOfOldestS": mx("ApproximateAgeOfOldestMessage")}
+        first_sent = next((t for t, v in (by.get(f"sqs {q} NumberOfMessagesSent") or {}).get("points", []) if v > 0), None)
+        dlq_cw[q]["firstSentUtc"] = iso(first_sent)
+        dlq_cw_rows.append([q, dlq_cw[q]["sent"], dlq_cw[q]["received"], dlq_cw[q]["deleted"], dlq_cw[q]["maxVisible"],
+                            dlq_cw[q]["maxAgeOfOldestS"], iso(first_sent)])
+    out.csv("dlq_cloudwatch.csv", ["queue", "sent_sum", "received_sum", "deleted_sum", "max_visible", "max_age_of_oldest_s",
+                                   "first_sent_utc"], dlq_cw_rows)
+
+    ev_rows = []
+    t_first = parse_time(samples[0]["at"]) if samples else None
+    t_last = parse_time(samples[-1]["at"]) if samples else None
+    if "service-events.json" in files:
+        doc = load_json(files["service-events.json"]["abs"])
+        for svc, evs in sorted((doc or {}).items()):
+            for e in evs or []:
+                t = parse_time(e.get("createdAt"))
+                inside = t_first is not None and t is not None and t_first - 300 <= t <= t_last + 300
+                ev_rows.append([iso(t), svc, "yes" if inside else "no", str(e.get("message", ""))[:300]])
+    ev_rows.sort(key=lambda r: (r[0], r[1], r[3]))
+    out.csv("service_events.csv", ["created_utc", "service", "inside_window_5min_margin", "message"], ev_rows)
+
+    series = []
+    for name, pts in sorted(per_svc.items()):
+        series.append((f"{name} running", [(t, r) for t, _d, r, _p, _td in pts]))
+        series.append((f"{name} desired", [(t, d) for t, d, _r, _p, _td in pts]))
+    for name, pts in sorted(per_q.items()):
+        if any((v or 0) > 0 or (nv or 0) > 0 for _t, v, nv in pts):
+            series.append((f"{name} visible", [(t, v) for t, v, _nv in pts]))
+    out.text("recovery.svg", svg_chart("Failure and recovery: ECS tasks and non-empty queues (runner samples)", "time",
+                                       "tasks / messages", series[:8], step=True, markers=True))
+    summary["failureRecovery"] = {
+        "failureTrigger": run_ids.get("failureTrigger"), "samples": len(samples), "sampleErrors": sample_errors,
+        "firstSampleUtc": iso(t_first), "lastSampleUtc": iso(t_last),
+        "episodes": [{"service": e["service"], "degradedUtc": iso(e["degraded"]), "recoveredUtc": iso(e["recovered"]),
+                      "timeToRecoverS": rnd(e["recovered"] - e["degraded"]) if e["recovered"] is not None else None}
+                     for e in episodes],
+        "deadLetterChanges": len(dlq_rows),
+        "deadLetterCloudWatch": dlq_cw,
+        "serviceEventsInWindow": sum(1 for r in ev_rows if r[2] == "yes"),
+        "notMeasured": ["idempotency replay (the runner sends no request during the window)",
+                        "the worker's job_message_rejected log records (the runner reads no logs)"],
+    }
+
+
+# ---------------------------------------------------------------------------------------------
+# Summary and driver
+# ---------------------------------------------------------------------------------------------
+def summary_md(summary) -> str:
+    ce = summary["collectionErrors"]
+    lines = [f"# Derived summary: {summary['experimentId']} run {summary['runId']}", "",
+             "Generated by experiments/tools/derive.py from the raw results only. Measured values; no interpretation.", ""]
+    if ce["count"]:
+        lines += [f"**INCOMPLETE COLLECTION: {ce['count']} read(s) failed. The affected values are missing, not zero. "
+                  "See \"Collection errors\" below.**", ""]
+    ql = summary.get("queryLoad") or {}
+    bd = ql.get("bedrockSynthesis") or {}
+    recorded = (ql.get("requestsCsv") or {}).get("abstentionRecorded", False)
+    if bd.get("throttles"):
+        if recorded:
+            tail = (f"{num(ql.get('abstained'))} of {num(ql.get('ok'))} 2xx replies were abstentions (codes "
+                    f"{json.dumps(ql.get('abstentionCodes'), sort_keys=True)}); the answered_* columns of levels.csv "
+                    "exclude them.")
+        else:
+            tail = ("requests.csv is the 9-column format (no abstained field), and a throttled query can end as an HTTP 200 "
+                    "abstention, so the ok counts and latencies of those periods mix answers and abstentions.")
+        lines += [f"**BEDROCK THROTTLED: {num(bd['throttles'])} synthesis call(s) throttled in "
+                  f"{bd.get('periodsWithThrottles')} period(s) (AWS/Bedrock InvocationThrottles, account-wide for the model ID). "
+                  f"{tail} See bedrock_per_minute.csv.**", ""]
+    if bd.get("minutesAboveFirstAttemptBound"):
+        lines += [f"**SYNTHESIS CALLS ABOVE THE DESIGN BOUND: {bd['minutesAboveFirstAttemptBound']} minute(s) with more than "
+                  f"{bd['firstAttemptBoundPerMinute']} synthesis Invocations (maximum {num(bd['maxInvocationsPerMinute'])}; "
+                  "the D design allows 8 first attempts per minute; retries, faster first attempts or other callers "
+                  "can add calls; this is a measured comparison, not a cause). "
+                  "See bedrock_per_minute.csv.**", ""]
+    if "bedrockQuotas" in ql:
+        lines += [f"**BEDROCK QUOTAS (applied value read by the runner at run time): {quotas_text(ql['bedrockQuotas'])}**", ""]
+    if recorded and ql.get("abstained"):
+        lines += [f"**ABSTENTIONS: {num(ql['abstained'])} of {num(ql['ok'])} 2xx replies were audited abstentions "
+                  f"(codes {json.dumps(ql.get('abstentionCodes'), sort_keys=True)}; best-effort from the answer summary, "
+                  "the audited code is in the explain record). levels.csv answered_* columns exclude them.**", ""]
+    if ql and not recorded and (ql.get("requestsCsv") or {}).get("format") == "requests-csv-9-columns":
+        lines += [f"**REQUESTS.CSV FORMAT: {ql['requestsCsv']['description']}.**", ""]
+    lines += ["| Field | Value |", "|---|---|"]
+
+    def cell(v):
+        if isinstance(v, (dict, list)):
+            v = json.dumps(v, sort_keys=True)
+        return str(v if v is not None else "").replace("|", "/").replace("\n", " ")
+
+    def add(k, v):
+        lines.append(f"| {k} | {cell(v)} |")
+
+    for k in ("kind", "status", "reason", "commitSha", "region", "startedAt", "endedAt", "costBoundUsd", "datasetSnapshots"):
+        add(k, summary.get(k))
+    add("collectionErrors", ce["count"] if ce["recordedByRunner"] else f"{ce['count']} (no collectionErrors field in run-record.json)")
+
+    lines += ["", "## Collection errors", ""]
+    if not ce["recordedByRunner"]:
+        lines.append("run-record.json has no collectionErrors field (a runner older than Phase 15 work order 02). "
+                     "Raw files holding a failure placeholder are still listed.")
+        lines.append("")
+    if ce["entries"]:
+        lines += ["| Source | Raw file | Error |", "|---|---|---|"]
+        lines += [f"| {cell(e['source'])} | {cell(e['file'])} | {cell(e['error'])} |" for e in ce["entries"]]
+    else:
+        lines.append("None recorded.")
+    if ce["placeholderFilesNotInRunRecord"]:
+        lines += ["", "Raw files holding a failure placeholder that run-record.json collectionErrors does not name: "
+                  + ", ".join(ce["placeholderFilesNotInRunRecord"])]
+    for section in ("execution", "emr", "jobCounters", "embedding", "queryLoad", "failureRecovery", "neptune", "cloudwatch"):
+        if section in summary and summary[section]:
+            lines += ["", f"## {section}", "", "| Field | Value |", "|---|---|"]
+            for k, v in summary[section].items():
+                if section == "queryLoad" and k in ("levels", "scaling", "bedrockSynthesis"):
+                    continue
+                add(k, v)
+            if section == "queryLoad":
+                for sub in ("scaling", "bedrockSynthesis"):
+                    lines += ["", f"### queryLoad.{sub}", "", "| Field | Value |", "|---|---|"]
+                    for k, v in summary[section][sub].items():
+                        add(k, v)
+                lines += ["", "| concurrency | requests | errors | error rate | p50 ms | p95 ms | p99 ms | throughput 1/s "
+                              "| answered | abstained | answered p50 ms | answered p95 ms | answered throughput 1/s |",
+                          "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+                for r in summary[section]["levels"]:
+                    lines.append(f"| {r['level']} | {r['requests']} | {r['errors']} | {num(r['errorRate'])} | {num(r['p50'])} | "
+                                 f"{num(r['p95'])} | {num(r['p99'])} | {num(r['throughputRps'])} | {num(r['answered'])} | "
+                                 f"{num(r['abstained'])} | {num(r['answeredP50'])} | {num(r['answeredP95'])} | "
+                                 f"{num(r['answeredThroughputRps'])} |")
+                lines.append("")
+                lines.append("Empty answered and abstained cells mean not recorded (9-column requests.csv), not zero.")
+    return "\n".join(lines) + "\n"
+
+
+def derive(raw_dir: str, out_dir: str | None = None, usd_rate: float = DEFAULT_USD_PER_INSTANCE_HOUR,
+           generator_path: str | None = None, usd_per_m_input: float = DEFAULT_USD_PER_M_INPUT,
+           usd_per_m_output: float = DEFAULT_USD_PER_M_OUTPUT) -> str:
+    raw_dir = os.path.realpath(raw_dir)
+    repo, exp_id, run_id = locate(raw_dir)
+    if out_dir is None:
+        out_dir = os.path.join(repo, "experiments", exp_id, "derived", run_id)
+    check_out_dir(raw_dir, out_dir)
+    rec, files, unlisted, rec_sha, repo = load_run(raw_dir)
+    kind = rec.get("kind")
+    out = Outputs()
+    summary = {
+        "experimentId": exp_id, "runId": run_id, "kind": kind, "status": rec.get("status"), "reason": rec.get("reason"),
+        "commitSha": rec.get("commitSha"), "region": rec.get("region"), "startedAt": rec.get("startedAt"),
+        "endedAt": rec.get("endedAt"), "costBoundUsd": rec.get("costBoundUsd"),
+        "datasetSnapshots": rec.get("datasetSnapshots"), "runIds": rec.get("runIds"),
+        "resourceLimits": rec.get("resourceLimits"),
+    }
+    summary["collectionErrors"] = collection_issues(rec, files)
+    ce = summary["collectionErrors"]
+    out.csv("collection_errors.csv", ["source", "raw_file", "error"],
+            [[e["source"], e["file"], e["error"]] for e in ce["entries"]])
+    cw = load_cloudwatch(files)
+    summary["cloudwatch"] = emit_cloudwatch(out, cw)
+    intervals = []
+    if kind in PIPELINE_KINDS:
+        summary["execution"] = execution_summary(files)
+        events = history_events(files)
+        intervals, fails = emit_stages(out, events)
+        summary["execution"]["failureEvents"] = len(fails)
+        summary["execution"]["states"] = len(intervals)
+        if kind == "embedding-backlog":
+            derive_embedding(out, files, cw, intervals, summary)
+        else:
+            derive_emr(out, files, cw, usd_rate, summary, rec)
+    elif kind == "query-load":
+        derive_query_load(out, files, cw, summary, rec, (usd_per_m_input, usd_per_m_output))
+    elif kind == "failure-recovery":
+        derive_failure(out, files, cw, summary, rec.get("runIds") or {})
+    else:
+        raise DeriveError(f"no derivation for kind {kind!r}")
+    derive_neptune(out, cw, intervals, summary)
+    out.json("summary.json", summary)
+    out.text("summary.md", summary_md(summary))
+
+    gen = generator_path or os.path.realpath(__file__)
+    manifest = {
+        "schemaVersion": "scholarchain-experiment-derived-v1",
+        "generator": {"path": os.path.relpath(gen, repo).replace(os.sep, "/"), "sha256": sha256_file(gen),
+                      "version": GENERATOR_VERSION, "usdPerInstanceHour": usd_rate,
+                      "usdPerMillionInputTokens": usd_per_m_input, "usdPerMillionOutputTokens": usd_per_m_output},
+        "source": {"rawDirectory": f"experiments/{exp_id}/raw/{run_id}", "runRecordSha256": rec_sha,
+                   "status": rec.get("status"), "kind": kind},
+        "inputs": [{"path": v["path"], "sha256": v["sha256"]} for _k, v in sorted(files.items())],
+        "unlistedRawFiles": unlisted,
+        "outputs": [{"path": n, "sha256": sha256_bytes(b)} for n, b in sorted(out.files.items())],
+    }
+    out.json("derived-manifest.json", manifest)
+
+    os.makedirs(out_dir, exist_ok=True)
+    for name, data in sorted(out.files.items()):
+        path = os.path.join(out_dir, name)
+        tmp = path + ".partial"
+        with open(tmp, "wb") as f:
+            f.write(data)
+        os.replace(tmp, path)
+    return out_dir
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="Derive tables and plots from one experiment run's raw results.")
+    ap.add_argument("raw_dir", help="experiments/<id>/raw/<run_id>")
+    ap.add_argument("--out", help="output directory (default experiments/<id>/derived/<run_id>; never inside any experiments/<id>/raw/)")
+    ap.add_argument("--usd-per-instance-hour", type=float, default=DEFAULT_USD_PER_INSTANCE_HOUR,
+                    help="EMR estimate rate per instance-hour (default 0.24: m5.xlarge EC2 + EMR, README toggle table)")
+    ap.add_argument("--usd-per-million-input-tokens", type=float, default=DEFAULT_USD_PER_M_INPUT,
+                    help="synthesis model input price for the Bedrock estimate (default 1.0: Haiku 4.5 list price, UNVERIFIED)")
+    ap.add_argument("--usd-per-million-output-tokens", type=float, default=DEFAULT_USD_PER_M_OUTPUT,
+                    help="synthesis model output price for the Bedrock estimate (default 5.0: Haiku 4.5 list price, UNVERIFIED)")
+    a = ap.parse_args(argv)
+    try:
+        d = derive(a.raw_dir, a.out, a.usd_per_instance_hour, usd_per_m_input=a.usd_per_million_input_tokens,
+                   usd_per_m_output=a.usd_per_million_output_tokens)
+    except DeriveError as e:
+        print(f"REFUSED {e}", file=sys.stderr)
+        return 3
+    print(f"DERIVED {d}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

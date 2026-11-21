@@ -35,7 +35,7 @@ run-bounded-pipeline, run-experiment, archive-evidence) to their operators
 | Name | Used by | Purpose |
 |---|---|---|
 | `SCHOLARCHAIN_AWS_READONLY_PROFILE` | `plan.sh --readonly-profile` | AWS profile of the read-only principal for review plans (value never printed) |
-| `AWS_PROFILE` | deploy, rollback, cloud pipeline, run-experiment, archive-evidence (metrics), cleanup, smoke-test | the operator's principal (deployment or pipeline-operator role for writes) |
+| `AWS_PROFILE` | deploy, rollback, cloud pipeline, run-experiment, archive-evidence (metrics), cleanup, smoke-test | the operator's principal (deployment or pipeline-operator role for writes; for `run-experiment.sh` a profile that assumes the read-only experiment-operator role, Terraform output `experiment_operator_role_arn`, with MFA) |
 | `TF_VAR_budget_notification_email` | `plan.sh`, `deploy.sh`, `cleanup.sh --execute` | budget alert address (sensitive; redacted in plans) |
 | `TF_VAR_ingress_allowed_cidrs` | `plan.sh` (required when `enable_ingress` is true in the variable files), `deploy.sh` (required, and equal to the plan's value, when the approved plan has client CIDRs), `cleanup.sh --execute` (required, and equal to the CIDRs of the ALB client rule in the state, while the state holds that rule; exit 11 otherwise) | the allowed client CIDRs of the ALB, an HCL list such as `'["<address>/32"]'` (Phase 14 repairs 27 and 28). Personal data: never in a committed file (`plan.sh` refuses a variable file that assigns `ingress_allowed_cidrs`), never printed. Terraform marks the variable sensitive, but the rule's instance address still carries the value, so the scripts filter Terraform's output before printing or writing `plan.log`, `plan.txt`, `apply.log` and the cleanup logs and inventory (`scripts/lib/ingress.sh` `sc_redact_ingress`): the exact values on every line, and every IPv4 literal on `alb_https` lines, on `# (because key [...])` reason lines, inside `alb_https` plan blocks and in diagnostics about `alb_https`, whatever the environment holds (so an old or deployed value is hidden there too). A value that is not in the environment and appears in any other place is not recognised by the filter. The leak scan (`sc_ingress_leak_scan`) looks for the exact values and for IPv4 literals in a wider `alb_https` scope written independently of the filter: on a trace `plan.sh` fails (exit 31), and `deploy.sh` and `cleanup.sh` replace every IPv4 literal of the evidence file. An old value outside every `alb_https` context is found by neither. The terminal copy is filtered only. Export it only in the session that plans and deploys (see `infra/terraform/README.md`). `plan.sh --review-placeholders` supplies the documentation range TEST-NET-1 when it is unset (flagged `placeholder_ingress_cidrs`; `deploy.sh` refuses that plan) |
 | `TF_PLUGIN_CACHE_DIR` | `plan.sh`, `check.sh` (optional) | provider cache |
@@ -48,7 +48,7 @@ run-bounded-pipeline, run-experiment, archive-evidence) to their operators
 
 1. **Terraform plan** (`plan.sh`): the human reviews the printed summary (target account and
    Region, add/change/destroy/replace counts, stateful-resource actions, IAM changes, high-cost
-   creations) and signs the plan checksum in `docs/agent-runs/phase-NN/plan-approval.md`
+   creations, high-cost capacity increases) and signs the plan checksum in `docs/agent-runs/phase-NN/plan-approval.md`
    (committed alone). `deploy.sh` refuses without it.
 2. **Deployment** (`deploy.sh`): clean tree, S3-backend plan from a clean tree, checksum, record,
    account and Region gates. Cost bound in the record. The first apply of a plan with
@@ -141,7 +141,10 @@ Deploy 2's smoke test failed Q1 with only "abstained true" in `smoke-test.json`,
 - **Warm-up (repair 30).** No extra wait was needed. `deploy.sh` starts the smoke test only after
   `aws ecs wait services-stable`, which with a load balancer completes only after the new tasks
   pass the target group's health check. The ECS grace period of 90 s covers the warm-up of at
-  most 20 s (header of `smoke-test.sh`).
+  most 20 s (header of `smoke-test.sh`). Since Phase 15 repair 01, `deploy.sh` first waits (at
+  most 30 x 10 s, an idempotent describe) until ECS reports a desired count above 0 for every
+  service configured above 0: an autoscaled service gets its count from Application Auto Scaling
+  after the apply, and `services-stable` on a desired count of 0 would succeed at once.
 
 ## Query time limits (Phase 14 repair 36)
 
@@ -203,7 +206,7 @@ target-group health check would be a reviewed network-exposure change.
 `scripts/tests/run-script-tests.sh` (gate G9 of `check.sh`) runs `scripts/tests/test-*.sh`. No
 test makes an AWS call, and every test is offline except `test-terraform-tags.sh`,
 `test-terraform-state-machine-kms.sh`, `test-terraform-emr-release.sh`,
-`test-terraform-emr-network.sh`, `test-terraform-ingress.sh` and
+`test-terraform-emr-network.sh`, `test-terraform-ingress.sh`, `test-terraform-scaling.sh` and
 `test-terraform-service-rollback-passrole.sh` (shared helpers in
 `scripts/tests/lib/terraform-copy.sh` and, for policy-document mutations,
 `scripts/tests/lib/tf-mutate.sh`):
@@ -259,7 +262,27 @@ resolve. The tests cover:
   command substitution, SIGTERM and SIGHUP; background clients stopped; nothing written before
   the raw directory exists or into an existing one), plus a static check that the runner is
   wired to the guard, and the clean-tree gate (exit 20) on a throwaway repository, also with a
-  decoy `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` exported.
+  decoy `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` exported. Phase 15 work order 02 adds:
+  the optional `scaleInTailMinutes` of query-load (absent stays valid; 0..30, an integer, at most
+  `maxDurationMinutes`, refused on other kinds, no added query cost); the query-load question
+  built from `graph.windows` (the latest window, also for the committed course configuration;
+  malformed or missing windows refused); and the A/B job counters from a synthetic MapReduce job
+  history file in Hadoop's Avro-JSON format (job-level events only, launched and failed tasks,
+  shuffle bytes and record counts, a failed job reported FAILED, totals) and a Hadoop
+  `pipeline-report.json` with the driver's real counter names (input, rejected and output records
+  per sub-stage under policy `hadoop-stage-output-counters-v1`, null rather than an invented count
+  for an empty or unknown sub-stage, and a check that the Hadoop source defines every counter the
+  policy names and no `OUTPUT_RECORDS`), with Spark task metrics and every missing source
+  reported as unavailable. Phase 15 repair 01 adds: the `maxDurationMinutes` bound of 100 (one
+  2-hour experiment-operator session; 100 valid, 101 refused), and a static check that the
+  runner's job-history collection records every skipped, unreadable, undecompressable or empty
+  file in `collectionErrors` and that the PASS line prints `collectionErrors=<n>`; and the
+  query-load answer outcome per request (`sc_experiment_answer_outcome`: `false,` for an answer,
+  `true,<code>` for an abstention with the code derived from the summary only as one of the
+  fourteen abstention-reason-v1 codes, DEADLINE_EXCEEDED, NO_EVIDENCE or UNKNOWN, and `,` for an
+  error, a non-JSON or empty body; never any summary text), the `requests.csv` header (the nine
+  Phase 13 columns first, then `abstained,abstention_code`), `runIds.requestOutcomes` counts, and
+  that the raw secret scan still covers `requests.csv`.
 - `scripts/lib/evidence.sh` and the shared secret scan (`test-evidence-lib.sh`): source
   confinement per option (outside the repository, wrong root, `..`, a symbolic link as the last
   or an intermediate component, with or without a trailing slash), links among listed files
@@ -267,7 +290,41 @@ resolve. The tests cover:
   that fails closed on unreadable files and reads past NUL bytes, and a `SHA256SUMS` that covers
   a nested `SHA256SUMS` and never lists itself, also when written a second time.
 - `scripts/lib/metrics.sh` (`test-metrics-lib.sh`): query numbering and the GetMetricData export
-  of a response larger than 131072 bytes (the single-argument limit), and a failed call.
+  of a response larger than 131072 bytes (the single-argument limit), and a failed call. Phase 15
+  work order 02 adds the AWS/Neptune series (8, with the cluster identifier from the writer
+  endpoint) in the services, recovery and pipeline sets only when `toggles.neptune` is true.
+- `test-terraform-scaling.sh` (Phase 15 work order 02, repaired in repair 01): static checks (the
+  scaled services ignore `desired_count`, the fixed ones do not, both moved blocks exist, every
+  scaled service has a scalable target keyed by `local.scaled_target_bounds`, and `deploy.sh`
+  waits for a desired count above 0 before `services-stable`),
+  `infra/terraform/tests/scaling_alarms_experiment.tftest.hcl` with `course.tfvars` and a mocked
+  provider with distinct target-group suffixes and a distinct deployer-trust JSON (6 runs: the
+  cycle-1 switch with graph-api held by a 0/0 target, a scaled service set back to 0, no
+  ingress, cycle 2 with graph-api at 1, and two toggle-guard refusals; the request policy on
+  `FILL(requests, 0)` over its own target group's `RequestCountPerTarget` with scale-in enabled,
+  the CPU policy, latency alarms, the experiment-operator role's exact read actions, KMS
+  conditions, MFA trust statement and 7200 s session), a static "only target-tracking policies"
+  guard (Phase 15 repair 02, finding M1: the root module declares exactly the
+  `aws_appautoscaling_policy` resources `cpu` and `requests`, no module call and no `*.tf.json`;
+  a terraform test cannot enumerate resources of a type), and seven mutations that must fail the
+  guard or the tftest (scale-in disabled on the request policy, FILL removed, another service's
+  target group, a [min, max] target at count 0, a write action on the experiment role, another
+  trust document, an extra StepScaling policy on query-api, which only the guard catches).
+- `scripts/lib/repo-json.sh` (`test-repo-json.sh`, Phase 15 repair 02, finding M4), gate G3 of
+  `check.sh`: every `*.json` file that is tracked or untracked and not ignored is parsed from the
+  work tree; a tracked file deleted in the work tree is reported as skipped, not failed. A
+  throwaway repository checks an invalid untracked file (fails), a deleted index entry (skipped),
+  a file staged for deletion and an ignored invalid file (not listed), a name with a space and a
+  leading dash, exact counts, and a tracked file made invalid in the work tree (fails).
+- `check.sh` gate G12 (Phase 15 repair 02, review-report-02 risk) runs experiment-engineer's
+  `python3 -I -W error::ResourceWarning experiments/tools/test_derive.py` (synthetic raw
+  directories in a temporary directory; no AWS call) and fails on a non-zero exit. check.sh only
+  runs it; `experiments/**` is experiment-engineer's.
+- `test-plan-summary.sh` (Phase 15 repair 01): `scripts/lib/plan-summary.jq`, the program behind
+  `plan.sh`'s `summary.json`, on a synthetic plan: counts, high-cost creations, and
+  `high_cost_capacity_increases` (an ECS `desired_count` raised on update, a scalable target's
+  `max_capacity` raised on create or update; not a decrease, an unchanged count or a 0/0
+  target), and that `plan.sh` uses the program and prints the list.
 - `scripts/lib/api-hostname.sh` (`test-api-hostname-lib.sh`), the code of `deploy.sh` gate 5 and
   `cleanup.sh` inventory T6: the base URL taken from the plan's `api_base_url`, exit 23 when that
   output is missing, exit 11 when `SCHOLARCHAIN_API_BASE_URL` differs or the key is missing, exit

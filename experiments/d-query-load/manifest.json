@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "scholarchain-experiment-manifest-v1",
+  "experimentId": "d-query-load",
+  "kind": "query-load",
+  "environment": "course",
+  "region": "us-east-1",
+  "costBoundUsd": 3.2,
+  "maxDurationMinutes": 30,
+  "parameters": {
+    "concurrencyLevels": [1, 2, 4, 8],
+    "requestsPerLevel": 8,
+    "pauseBetweenLevelsSeconds": 120,
+    "metricPeriodSeconds": 60,
+    "scaleInTailMinutes": 0
+  },
+  "notes": "Experiment D part 1 of 2: concurrency sweep at fixed capacity within the Haiku quota (decision-04: L-CCA5DF70 stays at 10 per minute). DRAFT, experiment-engineer, Phase 15 step 1e; not approved. Levels 1, 2, 4, 8 clients, 8 SYNC POST /v1/query per level (32), 120 s pauses, 60 s metrics; the smoke question (graph.windows). An answered query makes 1 Haiku 4.5 call and 1 Titan V2 embedding. QUOTA: a level makes at most 8 FIRST attempts, plus up to 2 immediate retries for each attempt rejected or failed in under about 9.6 s; the 120 s pause exceeds 60 s, so no 60 s window holds two levels. Without retries that is at most 8 Haiku calls per minute (2 under the quota); 3 retries in one level would pass it. At 15.8 s: level 1 is 8 sequential calls in 126 s (at most 4 in any 60 s); level 2 is 4 waves of 2 in 63 s; level 4 is 2 waves of 4 in 32 s; level 8 is one burst of 8 at level start, 16-21 s. Level 8 equals the per-task model-call limit (8, model-call-limit-v1): no permit wait expected. Each pause holds a whole calendar minute without requests, so the levels' CloudWatch minutes separate. No scale-out at request target 10 or 4: 8 requests put more than 4 into at most one calendar minute (two would need 10), and the pauses add empty minutes, so at most 1 consecutive minute is above target at any latency (high alarm assumed 3 of 3, UNVERIFIED). Expected about 10 min, worst case 21. Bound 4 x 8 x USD 0.10 = USD 3.20; expected Bedrock about USD 0.40. Preconditions: query-api at 1 task, no other query or async-job traffic, embed-work idle, assume the experiment-operator role right before the run. Run before d-query-scaling, whose load is level 2's shape. Any throttle is reported as BEDROCK THROTTLED, never re-tuned; derive compares the per-minute synthesis Invocations with 8. 8 samples per level: p95 is close to the maximum. Not measured: Neptune and vector-query latency (G10). Derive: python3 -I experiments/tools/derive.py experiments/d-query-load/raw/RUN_ID"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "scholarchain-experiment-manifest-v1",
+  "experimentId": "c-embedding-backlog",
+  "kind": "embedding-backlog",
+  "environment": "course",
+  "region": "us-east-1",
+  "costBoundUsd": 0.1,
+  "maxDurationMinutes": 30,
+  "parameters": {
+    "metricPeriodSeconds": 60
+  },
+  "notes": "Experiment C (embedding backlog: SQS depth, embedding-worker task count, throughput, retries, drain time). DRAFT by experiment-engineer, Phase 15 steps 1 and 1b; not approved. Active path (Neptune on): collect the same new baseline run as A. Comparison or fallback: p14-sample-08, 222 units (pipeline-run report line 107), two embed-work sessions after 497 Bedrock throttles in session 1 and a 20 minute wait (line 11); its 60 s series of 2026-11-18 must be collected before about 2026-12-03 (CloudWatch keeps 60 s data for 15 days). Metric period 60 s. The embedding worker is still not an ECS service: G3 is not implemented, and infra-engineer justified that in infra/terraform/README.md (work order 02: the binding limit is the Bedrock quota, not the worker count). Quota values (decision-02, read-only): Titan Text Embeddings V2 on demand, 60 requests per minute (L-26C560CE) and 300,000 tokens per minute (L-DE641971), neither adjustable, so more workers cannot raise the drain rate above 60 units per minute. Each session is one Step Functions ecs:runTask.sync task, at most embed_work_max_iterations 3 in sequence, so the task count is 0 or 1 and no backlog scaling policy exists. Retries are derived as SQS received minus deleted, and from the session count in the execution history. Principal: the experiment-operator role (work order 02; under review, not applied). A failed soft read (for example GetManagedScalingPolicy) is listed in run-record.json collectionErrors and at the top of the derived summary. Cost bound covers the collection only (about USD 0.0003 of GetMetricData for about 30 series, UNVERIFIED list price); the embedding itself was about USD 0.0006 of Titan V2 tokens plus under USD 0.01 of Fargate for p14-sample-08. Derive with: python3 -I experiments/tools/derive.py experiments/c-embedding-backlog/raw/RUN_ID"
+}

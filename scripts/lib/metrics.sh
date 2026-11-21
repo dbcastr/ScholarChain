@@ -55,6 +55,35 @@ sc_cw_set_services() {
     done
   done
   sc_cw_bedrock "$(jq -r '.runtime_environment.value.SCHOLARCHAIN_SYNTHESIS_MODEL_ID // empty' "$out")" "$period" synthesis
+  sc_cw_neptune "$out" "$period"
+}
+
+# sc_cw_neptune <outputs> <period>: the AWS/Neptune cluster series (Phase 15 work order 02, G5)
+# when the deployment has enable_neptune (outputs toggles.neptune) and a writer endpoint whose
+# first DNS label is the cluster identifier (DBClusterIdentifier). Nothing otherwise. Neptune
+# publishes request rates, queue depth, errors, CPU, memory and the buffer cache hit ratio, but
+# no per-query latency (https://docs.aws.amazon.com/neptune/latest/userguide/cw-metrics.html).
+sc_cw_neptune() {
+  local out="$1" period="$2" cluster m dims
+  [[ "$(jq -r '.toggles.value.neptune // false' "$out")" == "true" ]] || return 0
+  cluster="$(jq -r '.neptune_endpoints.value.writer // empty' "$out")"
+  cluster="${cluster%%.*}"
+  [[ "$cluster" =~ ^[a-z][a-z0-9-]{0,62}$ ]] || return 0
+  dims="$(jq -nc --arg c "$cluster" '{DBClusterIdentifier:$c}')"
+  for m in CPUUtilization FreeableMemory BufferCacheHitRatio MainRequestQueuePendingRequests; do
+    sc_cw_q x AWS/Neptune "$m" Average "$period" "$dims" "neptune ${m}"
+  done
+  for m in TotalRequestsPerSec OpenCypherRequestsPerSec TotalClientErrorsPerSec TotalServerErrorsPerSec; do
+    sc_cw_q x AWS/Neptune "$m" Average "$period" "$dims" "neptune ${m}"
+  done
+}
+
+# The pipeline kinds A and B: the transient cluster's EMR set, plus Neptune for the NeptuneLoad
+# stage when the deployment has it.
+sc_cw_set_pipeline() {
+  local cluster_id="$1" out="$2" period="$3"
+  sc_cw_set_emr "$cluster_id" "$period"
+  sc_cw_neptune "$out" "$period"
 }
 
 # The embedding stages (experiment C): the embedding queue and its dead-letter queue, the embed
@@ -98,6 +127,7 @@ sc_cw_set_recovery() {
       sc_cw_q x ECS/ContainerInsights "$m" Average "$period" "$(jq -nc --arg c "$cluster" --arg s "$svc" '{ClusterName:$c, ServiceName:$s}')" "ecs ${svc} ${m}"
     done
   done
+  sc_cw_neptune "$out" "$period"
 }
 
 # sc_cw_queue_metrics <queue name> <period>

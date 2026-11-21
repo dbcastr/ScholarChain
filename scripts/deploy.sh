@@ -337,7 +337,23 @@ fi
 verify_failed=false
 cluster="$(jq -r .ecs_cluster_name.value "${evidence}/outputs.json")"
 sc_step "wait for services to reach a steady state"
+# service_has_tasks <cluster> <service>: true when ECS reports a desired count above 0. An
+# autoscaled service (infra/terraform/autoscaling.tf) gets its count from Application Auto Scaling
+# asynchronously after Terraform registers or raises its scalable target (Phase 15 cycle 2:
+# graph-api 0 -> 1). services-stable on a desired count of 0 succeeds at once, so without this
+# wait the smoke test could see desired 1 and running 0 (Phase 15 repair 01, reviewer risk R-b).
+service_has_tasks() {
+  local d
+  d="$(sc_aws ecs describe-services --cluster "$1" --services "$2" --query 'services[0].desiredCount' --output text)" || return 1
+  [[ "$d" =~ ^[0-9]+$ ]] && ((d > 0))
+}
 for svc in $(jq -r '.ecs_services.value | to_entries[] | select(.value > 0) | .key' "${evidence}/outputs.json"); do
+  # Idempotent read, retried: at most 30 x 10 s.
+  if ! sc_retry 30 10 service_has_tasks "$cluster" "$svc"; then
+    sc_warn "service ${svc} is configured above 0 but its desired count stayed 0 for 5 minutes (scalable target not applied?)"
+    verify_failed=true
+    continue
+  fi
   if ! SC_AWS_TIMEOUT=900 sc_aws ecs wait services-stable --cluster "$cluster" --services "$svc"; then
     sc_warn "service ${svc} did not stabilize within 15 minutes"
     verify_failed=true

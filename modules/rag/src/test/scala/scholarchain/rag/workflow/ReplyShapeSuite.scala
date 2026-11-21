@@ -50,7 +50,7 @@ class ReplyShapeSuite extends munit.FunSuite {
   }
 
   private def call(m: ModelClient, req: ModelRequest = synthesis, attempts: Int = 3) =
-    new StructuredCaller(m, new ManualWorkflowClock(0)).call(
+    new StructuredCaller(m, new ManualWorkflowClock(0), new ModelCallLimiter(1)).call(
       req,
       Prompts.AnswerSynthesisOutputSchema,
       attempts,

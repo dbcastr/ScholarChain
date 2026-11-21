@@ -70,4 +70,27 @@ sc_t_eq "sc_cw_export returns non-zero when GetMetricData fails" 1 "$rc"
 sc_t_eq "no export file is written on failure" no "$([[ -e "$out2" || -e "${out2}.partial" ]] && echo yes || echo no)"
 sc_t_eq "the failed call was retried three times" 3 "$(grep -c 'cloudwatch get-metric-data' "$STUB_LOG" | awk '{print $1 - 2}')"
 
+echo "== metrics: AWS/Neptune series only with enable_neptune (Phase 15 work order 02, G5)"
+outputs_with() {
+  jq -n --argjson n "$1" --arg w "$2" '{ecs_cluster_name:{value:"scholarchain-course-cluster"},
+    ecs_services:{value:{"query-api":1}}, queues:{value:{}}, dynamodb_tables:{value:{}},
+    runtime_environment:{value:{}}, toggles:{value:{neptune:$n}}, neptune_endpoints:{value:{writer:$w, reader:$w}}}'
+}
+on="${SC_T_TMP}/outputs-neptune-on.json"
+off="${SC_T_TMP}/outputs-neptune-off.json"
+outputs_with true "scholarchain-course-graph.cluster-abc123.us-east-1.neptune.amazonaws.com" >"$on"
+outputs_with false "neptune-disabled.invalid" >"$off"
+sc_t_eq "Neptune on: 8 AWS/Neptune queries in the services set" 8 \
+  "$(sc_cw_set_services "$on" 60 | sc_cw_number | jq '[.[] | select(.MetricStat.Metric.Namespace == "AWS/Neptune")] | length')"
+sc_t_eq "the dimension is the cluster identifier (first label of the writer endpoint)" "scholarchain-course-graph" \
+  "$(sc_cw_set_services "$on" 60 | sc_cw_number | jq -r '[.[] | select(.MetricStat.Metric.Namespace == "AWS/Neptune")][0].MetricStat.Metric.Dimensions[0] | select(.Name == "DBClusterIdentifier") | .Value')"
+sc_t_eq "OpenCypherRequestsPerSec is requested" 1 \
+  "$(sc_cw_set_services "$on" 60 | sc_cw_number | jq '[.[] | select(.MetricStat.Metric.MetricName == "OpenCypherRequestsPerSec")] | length')"
+sc_t_eq "Neptune off: no AWS/Neptune query" 0 \
+  "$(sc_cw_set_services "$off" 60 | sc_cw_number | jq '[.[] | select(.MetricStat.Metric.Namespace == "AWS/Neptune")] | length')"
+sc_t_eq "the pipeline set is the EMR set plus Neptune (15 + 8)" 23 "$(sc_cw_set_pipeline j-STUBCLUSTER1 "$on" 300 | sc_cw_number | jq 'length')"
+sc_t_eq "the pipeline set without Neptune is the EMR set" 15 "$(sc_cw_set_pipeline j-STUBCLUSTER1 "$off" 300 | sc_cw_number | jq 'length')"
+sc_t_eq "the recovery set includes Neptune when on" 8 \
+  "$(sc_cw_set_recovery "$on" 60 | sc_cw_number | jq '[.[] | select(.MetricStat.Metric.Namespace == "AWS/Neptune")] | length')"
+
 sc_t_done test-metrics-lib

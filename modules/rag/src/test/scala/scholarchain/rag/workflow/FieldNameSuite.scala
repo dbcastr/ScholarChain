@@ -84,7 +84,7 @@ class FieldNameSuite extends munit.FunSuite {
   }
 
   private def call(m: ModelClient, req: ModelRequest) =
-    new StructuredCaller(m, new ManualWorkflowClock(0)).call(
+    new StructuredCaller(m, new ManualWorkflowClock(0), new ModelCallLimiter(1)).call(
       req,
       Prompts.AnswerSynthesisOutputSchema,
       3,

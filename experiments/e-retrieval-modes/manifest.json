@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "scholarchain-experiment-manifest-v1",
+  "experimentId": "e-retrieval-modes",
+  "kind": "retrieval-modes",
+  "environment": "course",
+  "region": "us-east-1",
+  "costBoundUsd": 3,
+  "maxDurationMinutes": 30,
+  "parameters": {
+    "questions": 10
+  },
+  "notes": "Experiment E (graph-only vs S3-Vectors-only vs fused retrieval). DRAFT by experiment-engineer, Phase 15 steps 1 and 1b; not approved and NOT RUNNABLE: scripts/run-experiment.sh refuses kind retrieval-modes (exit 25) because query-request-v1 (modules/services/src/main/scala/scholarchain/services/api/Wire.scala, QueryRequest: question, mode SYNC or ASYNC, constraints) has no retrieval-mode selector (G9). Unblocking needs a reviewed retrieval-mode switch in the rag workflow (rag-engineer), its exposure in the API or an offline evaluation entry point (service-engineer or rag-engineer), possibly a core contract field (domain-engineer), and a runner implementation for this kind (infra-engineer). Graph-only retrieval of path, direct-coauthor, community and bridge questions also needs Neptune: it is on from the Phase 15 cycle-1 deploy, and graph-api serves from cycle 2, so Neptune is no longer the blocker; G9 is. OpenSearch is not implemented, so there is no fourth mode. Cost bound if it becomes runnable: 3 modes x 10 questions x USD 0.10 per question upper bound (infra/terraform/README.md Cost) = USD 3.00."
+}

@@ -43,7 +43,9 @@
 #     plan.sha256   checksum of plan.tfplan (what the human approves)
 #     summary.json  add/change/destroy/replace counts, every action on a stateful resource type
 #                   (creations included) and the deletions or replacements among them, IAM
-#                   changes with per-action counts, high-cost creations, resource types
+#                   changes with per-action counts, high-cost creations, high-cost capacity
+#                   increases (ECS desired_count raised on update, Auto Scaling max_capacity
+#                   raised), resource types (program: scripts/lib/plan-summary.jq)
 #     metadata.json git SHA, dirty flag, target account and Region, backend, variant, var
 #                   files, versions, plan file and directory, checksum, counts, and the review
 #                   placeholder flags placeholder_email and placeholder_ingress_cidrs
@@ -218,35 +220,9 @@ plan_sha256="$(sc_sha256 "${run_dir}/plan.tfplan")"
 printf '%s  plan.tfplan\n' "$plan_sha256" >"${run_dir}/plan.sha256"
 
 sc_step "summary (computed from the JSON plan in memory; the JSON is not written to disk)"
-stateful_types='["aws_s3_bucket","aws_dynamodb_table","aws_neptune_cluster","aws_neptune_cluster_instance","aws_s3vectors_vector_bucket","aws_s3vectors_index","aws_sqs_queue","aws_kms_key","aws_secretsmanager_secret","aws_ecr_repository","aws_cloudwatch_log_group","aws_emr_cluster"]'
-sc_tf show -json "${run_dir}/plan.tfplan" | jq --argjson stateful "$stateful_types" '
-  def acts: .change.actions;
-  def is_replace: (acts | index("create")) != null and (acts | index("delete")) != null;
-  [.resource_changes[] | select((acts != ["no-op"]) and (acts != ["read"]))] as $rc
-  | {
-      add:     ([$rc[] | select(acts == ["create"])] | length),
-      change:  ([$rc[] | select(acts == ["update"])] | length),
-      destroy: ([$rc[] | select(acts == ["delete"])] | length),
-      replace: ([$rc[] | select(is_replace)] | length),
-      stateful_deletions_or_replacements:
-        [$rc[] | select(.type as $t | $stateful | index($t)) | select((acts | index("delete")) != null) | .address],
-      stateful_actions:
-        [$rc[] | select(.type as $t | $stateful | index($t)) | {address, actions: acts}],
-      stateful_action_counts:
-        ([$rc[] | select(.type as $t | $stateful | index($t)) | (acts | join("/"))] | group_by(.) | map({(.[0]): length}) | add // {}),
-      iam_changes:
-        [$rc[] | select(.type | startswith("aws_iam_")) | {address, actions: acts}],
-      iam_action_counts:
-        ([$rc[] | select(.type | startswith("aws_iam_")) | (acts | join("/"))] | group_by(.) | map({(.[0]): length}) | add // {}),
-      high_cost_creations:
-        [$rc[] | select((acts | index("create")) != null)
-               | select(.type == "aws_nat_gateway" or .type == "aws_neptune_cluster_instance"
-                        or .type == "aws_emr_cluster" or .type == "aws_lb"
-                        or (.type == "aws_vpc_endpoint" and .change.after.vpc_endpoint_type == "Interface")
-                        or (.type == "aws_ecs_service" and (.change.after.desired_count // 0) > 0))
-               | .address],
-      resource_types: ([$rc[] | .type] | group_by(.) | map({(.[0]): length}) | add // {})
-    }' >"${run_dir}/summary.json" || sc_die 30 "could not summarize the plan"
+# The summary program is scripts/lib/plan-summary.jq (tested by scripts/tests/test-plan-summary.sh).
+sc_tf show -json "${run_dir}/plan.tfplan" | jq -f "${SC_REPO_ROOT}/scripts/lib/plan-summary.jq" \
+  >"${run_dir}/summary.json" || sc_die 30 "could not summarize the plan"
 
 sc_step "secret scan of plan output"
 # Shared pattern (scripts/lib/common.sh SC_LEAK_PATTERNS); only file:line is ever printed.
@@ -293,7 +269,9 @@ jq -r '"add=\(.add) change=\(.change) destroy=\(.destroy) replace=\(.replace)",
        (.stateful_deletions_or_replacements[] | "  - \(.)"),
        "IAM resource changes: \(.iam_changes | length) \(.iam_action_counts | tojson)",
        "high-cost creations: \(.high_cost_creations | length)",
-       (.high_cost_creations[] | "  - \(.)")' "${run_dir}/summary.json"
+       (.high_cost_creations[] | "  - \(.)"),
+       "high-cost capacity increases: \(.high_cost_capacity_increases | length)",
+       (.high_cost_capacity_increases[] | "  - \(.address) \(.attribute) \(.before // "none") -> \(.after)")' "${run_dir}/summary.json"
 printf 'PLAN CHECKSUM sha256:%s\n' "$plan_sha256"
 printf 'PLAN DIRECTORY %s\n' "${run_dir#"$SC_REPO_ROOT"/}"
 sc_result "PASS variant=${variant} backend=${backend} (plan only; nothing was applied)"

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "scholarchain-experiment-manifest-v1",
+  "experimentId": "b0-emr-scaling-sample-07",
+  "kind": "pipeline-burst",
+  "environment": "course",
+  "region": "us-east-1",
+  "costBoundUsd": 0.25,
+  "maxDurationMinutes": 30,
+  "parameters": {
+    "metricPeriodSeconds": 300
+  },
+  "notes": "Supplement to experiment B, proposed by experiment-engineer (Phase 15 steps 1 and 1b); not approved. The cheapest gate candidate for an EMR scale event. Retrospective collection of the committed Phase 14 run p14-sample-07 (reports/deployments/pipeline-runs/20261118T033102Z-1fcd4ad627ed-p14-sample-07/run-manifest.json, outputs reports/deployments/20261118T025021Z-2a49cb01bee9/outputs.json). Its report (reports/deployments/p14-sample-07-pipeline/pipeline-run-report.md lines 112-113) lists a core instance added at 03:18:58 during the Hadoop stage and one replaced at 03:25:10, at most 2 core instances at once, attributed (UNVERIFIED) to managed scaling. The runner now also reads ListInstances, so emr_instances.csv gives each instance's exact times and state-change code, which separates a managed scale-in from a replacement better than the 300 s CloudWatch series (TotalNodesRequested, TotalNodesRunning, CoreNodesPending, ContainerPending). Limitations: the same bounded corpus as A, not a larger input, so an incidental observation, not experiment B; the execution FAILED later at NameIndexLoad (exit 4, after the cluster ended), which is reported, not hidden. Whether EMR still lists the instances and whether the job history files are still in the log bucket for a cluster that ended on 2026-11-18 is UNVERIFIED; a failed read lands in collectionErrors and does not fail the run. That deployment had no Neptune, so no Neptune series. Collect before the 300 s series expire (63 days, about 2027-01-20). Cost bound USD 0.25 covers the collection only (worst-case job-history egress about USD 0.23, expected under USD 0.01)."
+}

@@ -1,0 +1,739 @@
+# ScholarChain experiments (Phase 15)
+
+Owner: experiment-engineer. Status: **step 1f draft** (step 1e: experiment D redesigned for the Haiku quota of 10
+requests per minute, decision-04, and derive.py v6 for review-report-03 N2; step 1f: the D call bound restated as
+first attempts plus retries for review-report-05 finding 1, and derive.py v7), on top of step 1d and repair 02 (infra-engineer's repair 01,
+`docs/agent-runs/phase-15/agent-report-04.md`; derive.py v5 for review-report-02 M2 and M3). Nothing here is approved, and no experiment has run. The human architect reviews and commits the manifests, then approves each run separately
+with an experiment approval record (`scripts/run-experiment.sh`).
+
+## Layout
+
+| Path | Content |
+|---|---|
+| `<id>/manifest.json` | Experiment manifest (`scholarchain-experiment-manifest-v1`, schema in `scripts/lib/experiment.sh`). Bounds only: no command, path or URL |
+| `<id>/raw/<run_id>/` | Raw results written by `scripts/run-experiment.sh`. Immutable: never edited, deleted or re-derived in place. A FAILED run is kept |
+| `<id>/derived/<run_id>/` | Tables (CSV, JSON), plots (SVG) and `summary.md`, regenerated from `raw/` only by `tools/derive.py` |
+| `tools/derive.py` | Derivation, standard library only (generator `scholarchain-experiment-derive-v7`). Checks every raw file against the sha256 in `run-record.json` before reading it. Refuses an output directory that resolves (realpath) inside any `experiments/<id>/raw/` tree, of this or any other experiment. Output is byte-identical on a re-run. See "derive.py v4" to "derive.py v7" below |
+| `tools/test_derive.py` | Self-test on synthetic raw directories built in a temporary directory |
+
+```text
+python3 -I -W error::ResourceWarning experiments/tools/test_derive.py   # self-test (no AWS)
+python3 -I experiments/tools/derive.py experiments/<id>/raw/<run_id>   # after a run
+```
+
+## Manifests
+
+| ID | Kind | Spec | Measures | costBoundUsd | Expected cost | Gate role |
+|---|---|---|---|---|---|---|
+| `d-query-scaling` | query-load | D (part 2) | 2 clients x 120 requests (about 7.6 per minute, unthrottled at the quota of 10), then a 25 min tail: query-api scale-out and scale-in | 12.00 (runner formula) | about USD 1.50 Bedrock + under USD 0.05 Fargate | **Essential**: the ECS scale-out and scale-in. Needs `service_autoscaling_request_target = 4` applied (infra-engineer, human approval); see step 1e |
+| `b0-emr-scaling-sample-07` | pipeline-burst | B supplement | committed run p14-sample-07, which reported a core-node addition | 0.25 (collection) | under USD 0.01 | Backup scale evidence (EMR) |
+| `a-pipeline-baseline` | pipeline-baseline | A | the new Phase 15 baseline run (`neptune_load: true`); fallback p14-sample-08 | 0.25 (collection) | under USD 0.01 (the pipeline run itself about USD 0.20-0.30, its own record) | Spec coverage |
+| `c-embedding-backlog` | embedding-backlog | C | same run as A; p14-sample-08 for comparison (60 s data expires about 2026-12-03) | 0.10 (collection) | under USD 0.01 | Spec coverage |
+| `d-query-load` | query-load | D (part 1) | levels 1, 2, 4, 8 x 8 requests at fixed capacity, at most 8 first-attempt Haiku calls in any minute (retries can add more) | 3.20 (runner formula) | about USD 0.40 Bedrock | Spec coverage. Runs at the quota of 10 and at either request target; run it before `d-query-scaling` |
+| `f-failure-recovery` | failure-recovery | F | 20 min observation, 15 s polls; poison message, then a query-worker stop | 0.10 | under USD 0.01 | Spec coverage |
+| `b-pipeline-burst` | pipeline-burst | B | a burst pipeline run that does not exist yet | 0.25 (collection) | under USD 0.01 (burst run about USD 0.50-1.00, its own record) | Optional, blocked (G6) |
+| `e-retrieval-modes` | retrieval-modes | E | graph-only, vector-only, fused | 3.00 | none (not runnable) | Blocked (G9) |
+
+The collection bounds of A, B and b0 rose from USD 0.10 to USD 0.25 in step 1b. The runner now
+downloads MapReduce job history files, at most 50 files of at most 50 MB each
+(`SC_JHIST_MAX_FILES`, `SC_JHIST_MAX_BYTES` in `scripts/run-experiment.sh`). The worst case is
+2.5 GB of S3 egress to the operator's machine, about USD 0.23 at USD 0.09/GB without the free
+allowance. The expected size is a few MB.
+
+## Experiment D under the Haiku quota of 10 per minute (step 1e, current design)
+
+The human decided not to raise the quota: "For experiment D run we can alter the experiment a little bit due to the
+quota" (`docs/agent-runs/phase-15/decision-04-d-quota.md`). L-CCA5DF70 stays at **10** Haiku 4.5 requests per
+minute. This section **supersedes** the step 1b design and the step 1c recommendation (a) below, which are kept as
+history.
+
+### Facts the design rests on
+
+- An answered SYNC query makes **exactly 1 Haiku call** (plus 1 Titan embedding). An answer takes about **15.8 s**
+  (the Phase 14 smoke query: about 1.8 s before synthesis, then an 11.7 s Haiku call). The workflow deadline is
+  21 s, and the client limit is 60 s (`maxTimeoutMs` 45 s + 15 s).
+- The runner (`scripts/run-experiment.sh`, owned by infra-engineer) runs closed-loop clients. Every client of a level
+  starts at the same moment, and each sends its next request as soon as the last one returns. A level of c clients
+  therefore sends **waves** of c requests, one wave every latency L. There is no think-time or pacing parameter.
+  `requestsPerLevel` is shared by all levels and split evenly across the level's clients. The runner sleeps
+  `pauseBetweenLevelsSeconds` after the **last** response of a level.
+- `operations.maxConcurrentLlmCalls` is 8 per task. It is implemented in `modules/rag` (policy
+  `model-call-limit-v1`, approved in review-report-05), pending the C1' commit and deploy, and a permit wait that
+  misses the deadline abstains. Every design below stays at or under 8 concurrent model calls per task.
+- **Retries.** `StructuredCaller` retries a rejected reply or a transient failure (`maxWorkflowRetries` 2, so up to 3
+  calls per query) whenever the time left is at least the failed attempt's latency, with no backoff. About 1.8 s of
+  the 21 s deadline are gone before synthesis, so **any first attempt rejected or failed in under about 9.6 s is
+  retried at once**. Throttled attempts fail in milliseconds, so they are retried at once too, then the query
+  abstains with HTTP 200 `MODEL_TRANSIENT`. So the target is **no throttle at all**, not a small one, and the call
+  bounds below count **first attempts**: each can add up to 2 retries.
+- Bedrock's enforcement granularity (a calendar minute, a sliding window or a token bucket) is not documented
+  for this quota (UNVERIFIED). The design therefore bounds the calls in **any** 60 s window, not only in calendar
+  minutes.
+
+### Part 1, `d-query-load`: levels 1, 2, 4, 8 x 8 requests, 120 s pauses
+
+**Why these values.** At the closed-loop latency of 15.8 s, a 60 s window can hold 4 waves (3 gaps take 47.4 s, and
+a fifth wave would need 63.2 s). So c clients that run for a minute make up to 4c calls in that minute. That rate fits
+under 10 only for c <= 2, so a level of more than 2 clients must be short, not long. Its total size is what bounds
+it. With 8 requests per level, **a level makes at most 8 first attempts**, plus up to 2 immediate retries for each
+attempt rejected or failed in under about 9.6 s. The 120 s pause is longer than 60 s, so no 60 s window can hold
+calls from two levels. Without retries that gives **at most 8 calls in every minute**, 2 under the quota. The margin
+absorbs at most 2 retries per level: at level 8, three replies rejected after 6 s would retry at once and make 11
+calls within about 8 s, above the quota. Such a throttle is reported as **BEDROCK THROTTLED**, never re-tuned, and
+derive.py v7 reports the per-minute synthesis Invocations against 8. Four levels satisfy the spec's "at least four concurrency levels". More than 8 requests
+per level would put more than 8 calls into one minute at levels 4 and 8: level 4 x 12 makes 3 waves of 4 within
+about 33 s.
+
+| Level | Clients x requests each | Waves (start at k x 15.8 s) | Duration | Haiku calls, most in any 60 s | ALB requests, most in a calendar minute | Peak concurrent Haiku calls per task (limit 8) |
+|---|---|---|---|---|---|---|
+| 1 | 1 x 8 | 8 waves of 1 | 8 x 15.8 = 126 s | 4 (calls at 1.8, 17.6, 33.4 and 49.2 s; the next is at 65.0 s) | 4 | 1 |
+| 2 | 2 x 4 | 4 waves of 2 | 4 x 15.8 = 63 s | 8 | 8 | 2 |
+| 4 | 4 x 2 | 2 waves of 4 | 2 x 15.8 = 32 s | 8 | 8 | 4 |
+| 8 | 8 x 1 | 1 burst of 8 at level start | 16-21 s | 8, within about 2 s | 8 | 8 (equal to the limit, so no permit wait is expected) |
+
+- **Bursts at level start.** Each level begins with c simultaneous calls: 1, 2, 4 and 8. The largest burst (8) is
+  the whole level, so it is still at most 8 in the minute.
+- **Separable CloudWatch minutes.** The gap between the last response of one level and the first request of the
+  next is exactly 120 s. Every interval of 120 s contains one whole calendar minute, so between two levels there
+  is at least one minute with 0 ALB requests and 0 Bedrock invocations. The ALB attributes a request to a minute by
+  its arrival or its completion (UNVERIFIED which), and both fall inside the level.
+- **Timeline at 15.8 s** (t = 0 at the first request): level 1 runs 0-126 s, level 2 246-309 s, level 4 429-461 s
+  and level 8 581-597 s (up to 602 s). That is about 10 minutes, plus one metric period, the 60 s publication wait
+  and the export. Worst case: 15 sequential requests (8 + 4 + 2 + 1) at the 60 s client limit plus 6 minutes of
+  pauses, which is 21 minutes. So `maxDurationMinutes` is now 30 (it was 45).
+- **No scale-out, at request target 10 or 4.** A level of 8 requests can put more than 4 requests into at most
+  one calendar minute, because two such minutes would need 10. The pauses add empty minutes. So at most 1
+  consecutive minute is above the target, and the high alarm is assumed to need 3 (UNVERIFIED). This conclusion
+  holds at any latency, because retries add Bedrock calls, not ALB requests. Level 1 has at most 4 requests per
+  minute (not above 4) only while L >= 15 s. The sweep is therefore a fixed-capacity measurement
+  before or after the infrastructure change below. derive.py reports any ECS scale event that happens anyway.
+- The query-api p95 alarm (20 s, 3 of 5 minutes, R4) cannot fire from one short level.
+- **Bound:** 4 x 8 x USD 0.10 = **USD 3.20** (USD 6.40 before). **Expected Bedrock:** 32 x USD 0.0125 = about
+  **USD 0.40**.
+- **Limitation:** 8 requests per level, so p95 is close to the maximum. A second run of the same manifest under
+  its own approval (new run ID) would be a replicate, not a tuning step.
+
+### Part 2, the scale-out and scale-in
+
+**At the current request target of 10 no unthrottled load can scale out.** The policy needs more than 10
+requests per task in 3 consecutive minutes, which is at least 33 requests. Unthrottled, each request is one Haiku
+call, and the quota allows 30 calls in 3 minutes. The options:
+
+| Option | Load | Haiku calls per minute | Scale-out | What it measures | Bound (runner formula) | Expected real cost |
+|---|---|---|---|---|---|---|
+| (i) b2: `d-query-scaling` with 5 clients, target 10 | 5 clients x 120 | about 10 answered plus about 40 abstentions per minute (estimate), and each throttled query retries 2 more times at once | likely, but desired 2 comes about when the 2.4 min load ends, so the second task serves no load | the request policy reacting to abstention traffic; latency, throughput and Titan load (about 50 of 60 per minute) are dominated by the quota | 1 x 120 x 0.10 = USD 12.00 | at most about 24 answers, about USD 0.30 (throttled calls unbilled, UNVERIFIED) |
+| **(ii) target 4, 2 clients** (recommended) | 2 clients x 120 | 6-8 per calendar minute, at most 8 first attempts in any 60 s at L > 15 s, plus retries | yes, unthrottled; see the arithmetic below | the scaling mechanism under real answered load: timing of scale-out and scale-in, request split, latency at 1 and at 2 tasks | 1 x 120 x 0.10 = **USD 12.00** | about **USD 1.50** Bedrock + under USD 0.05 Fargate |
+| (iii-a) 3 clients, target 10 | 3 clients x 120 | 11.4 attempted per minute: about 10 answered and about 6 abstentions (estimate) | possible (about 16 requests per minute) | a milder (i): still throttled, and the abstention rate depends on Bedrock's undocumented burst behaviour | USD 12.00 | about USD 1.20 |
+| (iii-b) 2 clients, target 10 | 2 clients x 120 | 7.6 | **no** | steady state at 1 task only: no gate value | USD 12.00 | about USD 1.50 |
+
+Nothing else fits the runner's schema. The question and the SYNC mode are fixed by the runner, not by the manifest,
+and every client of a level starts at once with no pacing. So no manifest can raise the ALB rate without raising the
+Haiku rate. A pacing parameter or a model-free question would be runner changes (infra-engineer), and neither is
+proposed here.
+
+**Recommendation: (ii).** It is the only option that shows an ECS scale-out and scale-in with every query
+answered. The measured latency is that of the service, not of the quota. The change is an infrastructure decision
+for the human and for infra-engineer, not experiment tuning: it is made, reviewed and applied **before** the run, and
+the run record carries it (`resourceLimits.serviceAutoscaling["query-api"].request_target`). derive.py reads the
+target from there (`queryLoad.scaling.requestTargetPerTaskPerMinute`), so it needs no change.
+
+**The infrastructure change (infra-engineer, with the human's approval):**
+- Variable `service_autoscaling_request_target` (infra/terraform/variables.tf; default 10, validation 1-1000).
+  Set **`service_autoscaling_request_target = 4`** in `infra/terraform/environments/course.tfvars`, which does
+  not set it today. The variable is an environment value, so the default can stay.
+- Expected plan against the deploy 14 state: a **create** of `aws_appautoscaling_policy.requests["query-api"]`
+  with `target_value` 4, not an in-place update, because deploy 14 has no autoscaling resources (the cpu policy
+  and the scalable target are creates too, and the `service_autoscaling` output is new). An in-place update
+  10 -> 4 would apply only against a C1' state applied without this change; then Application Auto Scaling
+  replaces the managed alarms. graph-api gets the same target once it is autoscaled in
+  cycle 2 (the variable is shared), and while graph-api is at 0/0 it has no policy. The tftest compares against the
+  variable (`scaling_alarms_experiment.tftest.hcl` line 193), so no literal 10 needs to change there. The prose
+  that says "target 10" in `infra/terraform/README.md` "G2, ECS autoscaling" and in `autoscaling.tf` comments is
+  infra-engineer's to update.
+- C1' is not planned yet (gate-summary), so the value can go into C1' before the S3-backend plan. That avoids a
+  second plan and deploy.
+- Side effect in the course environment: any sustained use above 4 queries per minute for 3 minutes adds the
+  second query-api task (max 2). That is at most one extra task while the load lasts. The account can answer only
+  about 10 queries per minute in total, so a target of 10 per task could never act on answered load. A target of 4
+  scales within the range that the quota can serve.
+
+**Why 4.** Load: 2 clients at 15.8 s make 2 x 60 / 15.8 = **7.6 requests per minute**. Waves of 2 come every
+15.8 s, and a calendar minute holds 3 or 4 of them (60 / 15.8 = 3.8), so **6 or 8 requests**:
+
+| Minute after the first request (start aligned to a minute) | Wave starts (s) | Requests (= Haiku calls) |
+|---|---|---|
+| 0 | 0, 15.8, 31.6, 47.4 | 8 |
+| 1 | 63.2, 79.0, 94.8, 110.6 | 8 |
+| 2 | 126.4, 142.2, 158.0, 173.8 | 8 |
+| 3 | 189.6, 205.4, 221.2, 237.0 | 8 |
+| 4 | 252.8, 268.6, 284.4 | 6 |
+
+- **Scale-out (1 -> 2):** at 1 task the per-target value is 6-8 > 4 in every full minute, so the 3-of-3 high
+  alarm fires. Target tracking asks for ceil(1 x 7.6 / 4) = 2, which is the maximum.
+- **No flapping at 2 tasks:** each task gets 6/2 to 8/2 = 3-4 per minute, at or below 4, so no further scale-out
+  is asked for (and 2 is the maximum anyway). Removing one task would give 6-8 > 4, so the policy will not scale in
+  ("won't scale-in if ... removing a minimum unit of capacity would likely bring the metric back above the target
+  value"). That holds even if the low alarm fired, whose threshold is assumed to be below the target (UNVERIFIED).
+  The CPU policy cannot scale in alone, because a scale-in needs both policies.
+- **Idle traffic stays at 0, below 4.** ALB health checks are not client requests. `RequestCount` and
+  `RequestCountPerTarget` count the requests that clients send through the load balancer. The target-group health
+  checks that the load balancer makes itself are not counted (ALB CloudWatch metrics documentation, from knowledge,
+  not re-read in this step). The observed evidence agrees: infra-engineer saw `RequestCountPerTarget = 0` in every
+  minute for 6 hours on target groups with healthy, health-checked targets (agent-report-04, finding 1). ECS container
+  health checks run inside the task and never pass through the ALB. query-api does not call graph-api or other APIs
+  through the ALB: in a read-only grep of `modules/services` and `modules/rag` main code, graph-api appears only as a
+  service kind and in its own warm-up. Ingress is limited to `ingress_allowed_cidrs`. The smoke test's 4 requests make
+  at most one minute above 4.
+- **Quota:** at most 8 first attempts in any 60 s while 4 successive latencies average more than 15 s, and 10 (the
+  quota, not above it) between 12 and 15 s. Only an average of 12 s or less would exceed the quota. Each first
+  attempt rejected or failed in under about 9.6 s can add up to 2 immediate retries; any throttle is reported as
+  **BEDROCK THROTTLED**. The start burst is 2
+  calls. Titan gets 7.6 of its 60 per minute. At most 2 concurrent model calls, far below the limiter's 8.
+- **Latency robustness of the scale-out:** every calendar minute holds at least 3 waves (6 requests > 4) while
+  L <= 20 s. Above about 20 s, minutes with only 2 waves (4 requests, not above 4) break the 3-minute run. An answer
+  cannot take more than the 21 s deadline. This is why the go condition below has an upper bound of about 20 s.
+- Alternatives considered: target 3 tolerates latency up to 30 s, but at 2 tasks 3.8 per task stays above target
+  (the policy keeps asking for a third task, capped at 2), and level 1 of the sweep would sit above target. Target 2
+  with 1 client is safer for the quota (about 4 calls per minute), but its no-scale-out margin in the sweep is 8 against
+  9 requests, and it would scale the service on almost any use. Target 5 leaves 6 against 5 at the calendar minutes
+  with 3 waves. **4 is the value.**
+
+**`d-query-scaling` (redesigned): 2 clients x 120 requests, `scaleInTailMinutes` 25, `maxDurationMinutes` 45.**
+The load lasts 60 x 15.8 = **948 s (15.8 min)**. Expected timing, with t = 0 at the first request. It rests on the
+UNVERIFIED alarm shape (3 of 3 high, 15 of 15 low) and infra-engineer's estimates in agent-report-04:
+
+| Event | Expected time |
+|---|---|
+| 3 full minutes above 4 per task | t = 3-4 min |
+| desired count 2 | t = 3-5 min |
+| second task running and healthy | t = 5-7 min |
+| both tasks serve | t = 5-7 min to 15.8 min, about 9-11 min |
+| during the load | no scale-in: 3-4 per task; removing one would give 6-8 > 4 |
+| load ends | t = 15.8 min |
+| desired count 1 | t = 32-34 min (load end + 16-18 min) |
+| running count 1 | t = 34-36 min |
+| end of the tail | t = 40.8 min, plus one metric period, about 5-7 min after running 1 |
+
+- The runner cuts the tail only if the load takes more than 19 minutes (45 - 25 - 1), which means a latency above
+  about 19 s. A cut of up to a minute leaves 4-6 minutes of margin.
+- **The second task adds no answer capacity.** The clients are a closed loop of 2 and the quota is account-wide,
+  so the rate stays 7.6 per minute. The run measures the scaling mechanism, its timing, the request split between
+  the tasks and the latency at 1 and at 2 tasks. It is not a capacity gain, and the write-up must say so.
+- **Bound:** 1 x 120 x USD 0.10 = **USD 12.00**, as accepted. **Expected:** 120 x USD 0.0125 = about **USD 1.50**
+  Bedrock, plus the second task for about 30 minutes (under USD 0.05).
+- **D total:** USD 3.20 + USD 12.00 = **USD 15.20**, within the accepted USD 18.40. Expected about USD 1.90.
+
+**Preconditions for `d-query-scaling`:**
+1. `service_autoscaling_request_target = 4` is applied, and the run record shows `request_target` 4. At 10 the run
+   is option (iii-b) and shows no scale-out.
+2. After the apply, read `describe-alarms` (read-only) and compare `DatapointsToAlarm` and `Threshold` with 3 of 3 at
+   4 (high) and 15 of 15 (low).
+3. `d-query-load` has run first (its level 2 has the same load shape). Go only if it showed no **BEDROCK
+   THROTTLED** and a level-2 answered p50 of at least 15 s (the quota side) and at most about 20 s (above it,
+   expect no scale-out: minutes with 2 waves break the 3-minute high-alarm run). Otherwise stop and report: any change of clients is a new
+   manifest version, never an adjustment during a run.
+4. query-api at 1 task after 5 quiet minutes, embed-work idle, no async query jobs, no other Haiku use in the
+   account.
+
+### Gate plan (which run shows what)
+
+| Gate evidence | Run | Fallback |
+|---|---|---|
+| ECS scale-out and scale-in (query-api 1 -> 2 -> 1), unthrottled | **`d-query-scaling`** with target 4 | `b0-emr-scaling-sample-07` (EMR core-node addition, already committed run) |
+| Latency and throughput at four concurrency levels at fixed capacity | `d-query-load` | none (its bound is the smallest of D) |
+| Bedrock quota behaviour | both: derive opens `summary.md` with BEDROCK THROTTLED and ABSTENTIONS if anything was throttled | reported, never re-tuned |
+
+## Experiment D design (step 1b)
+
+> **Superseded by step 1e** (the section above). Kept as history: it assumed a quota of at least 30.
+
+### Inputs
+
+- Runner rules (`scripts/lib/experiment.sh`): `requestsPerLevel` is at least the largest level and
+  at most 200. The cost bound is levels x requestsPerLevel x USD 0.10, and it may not exceed
+  USD 25. So levels x requestsPerLevel is at most 250.
+- Autoscaling (infra-engineer, work order 02 as repaired in repair 01, `infra/terraform/autoscaling.tf`
+  and `infra/terraform/README.md` "G2, ECS autoscaling"):
+  - query-api has min 1 and max 2 tasks.
+  - Request policy: target tracking on the metric math `FILL(RequestCountPerTarget, 0)` (Sum per
+    minute, query-api's own target group), target 10 requests per task per minute, **scale-in
+    enabled**.
+  - CPU policy: target 60 %, scale-in enabled.
+  - Application Auto Scaling scales in only when **both** policies are ready to scale in. While the
+    total load is above 10 requests per minute, the request policy keeps asking for 2 tasks, so the
+    service does not scale in during the load (the step 1b risk R1 is fixed).
+  - Cooldowns: 60 s out, 300 s in.
+  - The managed high alarm is assumed to need 3 of 3 one-minute datapoints above target, and the low
+    alarm 15 of 15 (both UNVERIFIED). Read them after the apply with `aws cloudwatch describe-alarms
+    --alarm-name-prefix TargetTracking-service/scholarchain-course-cluster/query-api` (read-only).
+  - The run record carries the output `service_autoscaling` as `resourceLimits.serviceAutoscaling`,
+    now with `follows_load` and `request_metric`. derive.py shows both in `queryLoad.scaling`.
+- Observed latency: the Phase 14 smoke query took **15.8 s** for the same question in SYNC mode
+  (`reports/deployments/20261119T062510Z-eff5f23a9e4b/deployment-report.md`). It made one Haiku
+  call of 11.7 s, with 5785 input and 1339 output tokens. That is one sample.
+- Service limits (`infra/config/scholarchain-config-course.yaml`):
+  - `operations.maxConcurrentLlmCalls` is 8, but **no runtime code enforces it** (step 1c
+    correction). It is parsed in `modules/core/.../config/ScholarChainConfig.scala` and read
+    nowhere in `modules/rag` or `modules/services` main code. The step 1b claims that "5 clients
+    stay under 8 concurrent LLM calls" and "level 16 makes 8 LLM calls at once" were wrong.
+  - `operations.synchronousDeadlineMs` is 21000. A slower workflow abstains at the deadline.
+  - Query `dependencyConcurrency` is 16, with `dependencyQueue` 64. This workflow bulkhead is
+    the real per-task limit on concurrent workflows, and so on concurrent Haiku calls.
+- Bedrock quotas, us-east-1 (read-only by the orchestrator, decision-02): see the next section.
+
+### Arithmetic
+
+Each client sends its requests one after another. With c clients and latency L seconds, the
+request rate is c x 60 / L per minute. A level of R requests lasts R x L / c seconds.
+
+**One run cannot do both jobs within the rules.** Four levels allow at most 62 requests per
+level. The ramp 1, 2, 4, 8 x 62 with no pause would keep the rate above target for about
+62 x 15.8 / 4 + 62 x 15.8 / 8 = 367 s, which is enough. But:
+
+- level 1 alone would take 62 x 15.8 = 980 s (16 minutes);
+- the cost bound would be USD 24.80, which is nearly the schema maximum;
+- removing the pauses blurs the per-level CloudWatch windows;
+- the last levels would run on 2 tasks, which mixes the concurrency effect with the scaling effect.
+
+So D is split into two manifests.
+
+**Part 1, `d-query-load` (sweep at fixed capacity):** levels 1, 4, 8, 16 x 16 requests, 120 s
+pauses.
+
+| Level | Requests per client | Expected duration | Rate |
+|---|---|---|---|
+| 1 | 16 | 16 x 15.8 = 253 s | 3.8 per minute |
+| 4 | 4 | about 64 s | about 15 per minute, for about one minute |
+| 8 | 2 | about 40 s | about 24 per minute |
+| 16 | 1 | about 21-25 s | 16 concurrent workflows and Haiku calls on one task; some may reach the 21 s deadline |
+
+- No scale-out can come from the request policy. A level sends 16 requests, so at most one minute
+  can exceed 10 requests (two minutes above 10 would need 22). The 120 s pauses separate the
+  levels.
+- Expected about 13 minutes. Worst case 29 minutes: 23 sequential requests at the 60 s client
+  limit, plus the pauses.
+- Bound: 4 x 16 x USD 0.10 = **USD 6.40**. Expected Bedrock cost: 64 x USD 0.0125 = **about
+  USD 0.80**.
+
+**Part 2, `d-query-scaling` (scale-out and scale-in):** one level of 5 clients x 120 requests, then
+`scaleInTailMinutes` 25.
+
+- Rate: 5 x 60 / 15.8 = **19.0 requests per minute**, 1.9 x the target.
+- Duration: 24 x 15.8 = **379 s** (6.3 min). That gives at least 5 full minutes above the target,
+  and the high alarm needs 3.
+- Robustness:
+  - If latency rises to the 21-25 s deadline cap, the rate is still 12-14 per minute for
+    8-10 minutes.
+  - 5 concurrent workflows are well under the bulkhead of 16, so none queues in the service.
+  - 4 clients would give only 9.6-11.4 per minute at the cap, which is too thin. 6 or more clients
+    would cost more requests for the same duration.
+- Expected timing under the repaired policy (infra-engineer, agent-report-04 and
+  `infra/terraform/README.md`; t = 0 at the first request; it rests on the UNVERIFIED alarm shape
+  3 of 3 and 15 of 15):
+
+  | Event | Expected time |
+  |---|---|
+  | desired count 2 | t = 3-5 min |
+  | second task running and healthy | t = 5-7 min, close to the end of the load at 6.3 min |
+  | during the load | no scale-in: at 2 tasks each serves 9.5 per minute, and removing one would give 19 > 10 |
+  | desired count 1 | t = 22-24 min (load end + 16-18 min) |
+  | running count 1 | t = 24-26 min |
+  | end of the tail | t = 31.3 min, plus one metric period: about 5-7 min of margin |
+
+  - **The second task may come up only as the load ends**, so it may serve little or no traffic.
+    desired 2 is still observed. derive.py's `scaleInDuringLoad` is expected to stay false.
+  - If the deployed low alarm needs more than 15 datapoints, the margin shrinks by the difference.
+    Check `describe-alarms` before the run.
+  - The 25 minute tail sends no request. maxDurationMinutes 45 holds the load, the tail and one
+    metric period. The runner cuts the tail only if the load takes more than 19 minutes.
+  - At the deadline-capped latency (21-25 s), 5 clients still send 12-14 per minute, so the same
+    sequence holds.
+- Bound: 1 x 120 x USD 0.10 = **USD 12.00**. Expected Bedrock cost: 120 x USD 0.0125 = **about
+  USD 1.50**.
+- Leaner option if the human wants a lower ceiling: 5 x 100 requests (5.3 min of load, bound
+  USD 10.00). With fewer than about 4 full minutes above target, a scale-out is not reliable.
+
+**Real cost versus the declared bound.** USD 0.10 per question is the runner's ceiling: 24000 input
+and 2048 output tokens, up to 3 Haiku calls. The expected cost per question uses the smoke query's
+tokens at the Claude Haiku 4.5 list prices of USD 1 and USD 5 per million tokens (UNVERIFIED for
+this account): 5785 x 1e-6 + 1339 x 5e-6 = **USD 0.0125**. Two retries per request would triple
+it. The question embedding (Titan V2, USD 0.02 per million tokens) and the DynamoDB, S3 Vectors,
+ALB and CloudWatch costs are each under USD 0.01 for a run. `derive.py` recomputes the Bedrock
+estimate from the run's `InputTokenCount` and `OutputTokenCount` sums. Those series are
+account-wide per model ID.
+
+## Bedrock quotas and experiment D (step 1c)
+
+### Quota values (decision-02)
+
+The orchestrator read these with Service Quotas ListServiceQuotas (bedrock, us-east-1). The
+listing was partial (NextToken present), and the in-region on-demand Haiku 4.5 quotas were not
+on the first page. infra-engineer then read L-CCA5DF70 with GetServiceQuota (read-only,
+2026-11-19, agent-report-04): the **applied** value in this account and Region is **10**.
+
+| Quota | Code | Value | Adjustable |
+|---|---|---|---|
+| Cross-region model inference requests per minute, Claude Haiku 4.5 | L-CCA5DF70 | 10 | yes |
+| Cross-region model inference tokens per minute, Claude Haiku 4.5 | L-58BE175A | 5,000,000 | yes |
+| Global cross-region requests per minute, Claude Haiku 4.5 | L-E5084BBA | 10 | yes |
+| Global cross-region tokens per minute, Claude Haiku 4.5 | L-9A11C666 | 5,000,000 | yes |
+| On-demand requests per minute, Titan Text Embeddings V2 | L-26C560CE | 60 | **no** |
+| On-demand tokens per minute, Titan Text Embeddings V2 | L-DE641971 | 300,000 | **no** |
+
+The synthesis model is `us.anthropic.claude-haiku-4-5-20251001-v1:0`, the US geographic
+cross-region profile (Phase 14 deployment report). It therefore counts against **L-CCA5DF70**.
+The global quotas apply to `global.` profiles, which ScholarChain does not use (inference).
+
+### Bedrock calls per SYNC query (from the code and the Phase 14 smoke evidence)
+
+| Call | Count per query | Source |
+|---|---|---|
+| Haiku 4.5 answer synthesis | 1 when it succeeds; at most 3 (`operations.maxWorkflowRetries` 2 + 1) | `modules/rag/.../workflow/Synthesis.scala` (the only `StructuredCaller`), `ModelPort.scala` `StructuredCaller.call` |
+| Haiku 4.5 claim verification | 0. Verification is deterministic (`ClaimVerifier.verify`); `models.verificationModel` is not invoked | config comment above `models:`; smoke: 1 invocation in total |
+| Titan V2 question embedding | 1 | `modules/rag/.../context/SemanticContextBuilder.scala` `retrieve` |
+| Query planner and other agents | 0 model calls | `CollaborationWorkflow.scala` builds one `AnswerSynthesisAgent` |
+
+Retries in detail:
+- The Bedrock SDK client has SDK retries disabled (`AwsRetryStrategy.doNotRetry()`,
+  `modules/storage/.../aws/AwsClients.scala`). Only the `StructuredCaller` retries.
+- `StructuredCaller` starts another attempt only while the time left before the 21 s workflow
+  deadline is at least as long as the attempt just made.
+  - After a normal attempt of about 11.7 s, starting about 1.8 s in, about 7.5 s are left. So an
+    invalid answer is not retried, and an answered query makes **exactly 1 Haiku call**. The smoke
+    query showed Invocations 1 and no throttles.
+  - A throttled attempt fails in milliseconds, so it **is** retried at once, with **no backoff**,
+    up to 3 attempts in total.
+- When all attempts fail, the workflow does not return an error. It persists an audited
+  abstention (`MODEL_TRANSIENT`), and the API answers **HTTP 200** (`CollaborationWorkflow.scala`
+  synthesis-failure branch, `AnswerPolicy.abstain`). The workflow circuit breaker does not count
+  it as a failure.
+- A Titan throttle fails the semantic retrieval only. The workflow continues without semantic
+  context and records the issue `SEMANTIC_UNAVAILABLE` (`Evidence.scala`).
+
+### Haiku demand versus 10 requests per minute
+
+This table describes the **step 1b manifests**, which step 1e replaced. For the current manifests, see the step 1e
+section: at most 8 first attempts in any minute, plus retries (step 1f).
+
+| Run | Haiku calls per minute when every query is answered | Fits under 10? |
+|---|---|---|
+| `d-query-scaling` (5 clients) | 19 at 15.8 s; 25 if latency falls to 12 s | **no** |
+| `d-query-load` level 1 | 3.8 | yes |
+| `d-query-load` level 4 | 16 calls in about 64 s | **no** |
+| `d-query-load` level 8 | 16 calls in about 40 s | **no** |
+| `d-query-load` level 16 | 16 calls within seconds | **no** |
+
+**A scale-out from answered queries alone is not possible at 10.** The request policy needs more
+than 10 ALB requests per task per minute for 3 consecutive minutes, which is at least 33 requests.
+Each answered query makes one Haiku call, and the quota allows 30 in 3 minutes. Any manifest that
+stays under 10 Haiku calls per minute also stays under the request target.
+
+### What a run at 10 requests per minute would measure
+
+The clients are a closed loop: each sends its next request as soon as the last one returns.
+- About 10 queries per minute are answered in about 15.8 s each.
+- The rest are throttled. They make 3 attempts without backoff and end in about 3-4 s as HTTP 200
+  abstentions. This time is an estimate: about 1.8 s before synthesis plus the audit and answer
+  writes (UNVERIFIED).
+- So throttling makes the clients **faster**, and the ALB request rate **rises**. Estimate for
+  `d-query-scaling`:
+  - 5 clients have 300 client-seconds per minute;
+  - 10 answers x 15.8 s = 158 s;
+  - the remaining 142 s / 3.5 s gives about 40 abstentions;
+  - so about 50 requests per minute, and the 120 requests last only about 2.4 minutes.
+  - With the repaired policy's timing (desired 2 at about 3-5 minutes, the second task healthy
+    about 2 minutes later), the second task would come up **after** a 2.4-minute load has ended,
+    so it would serve no load traffic (estimate).
+- **The ALB request rate still drives a scale-out.** ALB counts every request, whatever the
+  answer. A 2.4-minute load at about 50 per minute puts more than 10 requests into each of 3
+  consecutive one-minute datapoints, wherever it starts within the minute. The alarm can fire after
+  the load has ended, and desired 2 would still follow. The margin is thin, and the alarm shape is
+  UNVERIFIED.
+- But the data would mean something else:
+  - **Latency:** a mix of about 15.8 s answers and about 3.5 s abstentions. p50 would fall as the
+    load rises, so it describes the quota, not service capacity.
+  - **Errors:** about 0, because abstentions are HTTP 200. Since repair 01, `requests.csv` records
+    `abstained` and `abstention_code` per request (`scripts/run-experiment.sh` owns that format),
+    so derive.py v4 separates them: `answered`, `abstained`, `answered_p50_ms` ... in `levels.csv`,
+    and `abstention_codes.csv`. The summary opens with **BEDROCK THROTTLED** (AWS/Bedrock
+    `InvocationThrottles`), the applied quota (**BEDROCK QUOTAS**) and **ABSTENTIONS**, and
+    `bedrock_per_minute.csv` puts answered and abstained completions next to the throttles.
+  - **Throughput:** the all-request throughput is higher than at an adequate quota, because fast
+    abstentions are counted. `answered_throughput_rps` counts answers only.
+  - **The scale-out adds no answer capacity.** The quota is account-wide, so a second query-api
+    task cannot answer more queries.
+  - **Titan:** about 50 question embeddings per minute, near the 60 per minute limit that cannot be
+    raised. A Titan throttle silently drops the semantic context.
+  - **Bedrock cost:** throttled calls are not billed (UNVERIFIED), so the cost falls to at most
+    about 10 answers per minute.
+
+### Recommendation: (a) request a quota increase
+
+> **Not taken.** decision-03 ("the haiku quota is fine") and decision-04 (adapt D to the quota) keep L-CCA5DF70 at
+> 10. Step 1e above replaces this recommendation, b1 and b2. The text is kept as history.
+
+The human requests an increase of **L-CCA5DF70** (Cross-region model inference requests per minute
+for Anthropic Claude Haiku 4.5, us-east-1) to **50**.
+- **Minimum useful value: 30.** It covers the planned peaks: about 19-25 per minute for
+  `d-query-scaling`, and 16 calls within a minute for sweep levels 4 to 16.
+- **50 gives 2 x the 25 per minute peak.** That covers a lower-latency run, and a retry when a
+  first attempt is short.
+- **Tokens need no increase.** 50 x (24,000 input + 2,048 output tokens at most) = 1.3 million per
+  minute, under the 5,000,000 of L-58BE175A.
+- **Titan is not affected.** With answered queries, `d-query-scaling` makes about 19-25 embeddings
+  per minute, under 60.
+- **Run D only after Service Quotas shows the new value** (a read-only GetServiceQuota). Since
+  repair 01 the runner also reads the quotas named by the output `experiment_bedrock_quota_codes`
+  (default L-CCA5DF70) into `bedrock-quotas.json` and `resourceLimits.bedrockQuotas`. The read is
+  soft: a failure is a `collectionErrors` entry. derive.py shows the value, or why it is missing,
+  in the **BEDROCK QUOTAS** line at the top of `summary.md`. Record the confirmed value in the phase
+  evidence as well.
+- The increase is free, but AWS may take days or refuse it.
+- The accepted D bounds stay **unchanged**: USD 6.40 and USD 12.00. No manifest parameter changed.
+
+**If the increase is refused**, there are two choices. Both need a human decision, and neither is
+prepared as a manifest, so that nothing can be approved by mistake:
+- (b1) Re-size the sweep to stay under 10 calls in every minute: levels 1, 2, 4, 8 x 8 requests,
+  120 s pauses. Each level makes at most 8 Haiku calls, and the bound is USD 3.20 (lower than
+  accepted). This needs a new reviewed manifest version.
+- (b2) Run `d-query-scaling` unchanged and report it as a scale-out under Bedrock-throttled load.
+  It shows the request-count policy working, but the latency and throughput are not service
+  capacity (see above).
+
+A request target lowered to fit the quota would be an infrastructure change for infra-engineer and
+the human to decide. experiment-engineer does not propose tuning production configuration to
+produce a result.
+
+## Experiment-operator session (repair 01)
+
+Source: `infra/terraform/README.md` "Experiment-operator session", agent-report-04 R-a.
+- The runner cannot refresh an MFA session without a prompt, so **a run must finish inside one
+  session**.
+- The `experiment_operator` role's `max_session_duration` is now 7200 s (2 hours).
+- The manifest schema bounds `maxDurationMinutes` at **1..100** (it was 1..720). That leaves
+  20 minutes of the 2 hours for the gates, the final CloudWatch export and the record.
+  `failure-recovery` `observeMinutes` must not exceed `maxDurationMinutes`, so it is at most 100.
+- The AWS CLI profile must ask for the long session: `duration_seconds = 7200` (the CLI default is
+  3600), with `role_arn` = output `experiment_operator_role_arn`, `mfa_serial`, Region us-east-1.
+- **Role chaining caps any session at 1 hour.** The full 2 hours need a source profile with IAM
+  user credentials. With an IAM Identity Center (SSO) or other assumed-role source, the session is
+  1 hour.
+- The longest current manifest is 45 minutes (`d-query-scaling`); `d-query-load` is 30 minutes since step 1e. They
+  fit a 1-hour session only if it is fresh: **assume the role right before the run.** Every manifest is valid under
+  1..100.
+
+## derive.py v4 (step 1d)
+
+Changes for the repair 01 runner (agent-report-04, "SCHEMA AND RUNNER CHANGES"):
+
+| Runner change | derive.py v4 |
+|---|---|
+| `requests.csv` columns 10 and 11, `abstained` and `abstention_code` | The header must be exactly the 9-column or the 11-column format. Per level: `answered`, `abstained`, `outcome_unknown` (a 2xx reply without the boolean), answered and abstained percentiles, `answered_throughput_rps` and `abstained_throughput_rps`; `abstention_codes.csv`; answered and abstained per minute in `requests_per_minute.csv` and `bedrock_per_minute.csv`. A malformed abstention field stops the derivation |
+| Older 9-column files | Still read. Answered and abstained are empty (not recorded, never 0). `summary.md` opens with **REQUESTS.CSV FORMAT** and `notMeasured` names the gap |
+| `runIds.requestOutcomes` | Recomputed with the runner's definitions (http200 = status 200; answered and abstained by the column) and compared: `queryLoad.requestOutcomes.agree` |
+| `bedrock-quotas.json`, `resourceLimits.bedrockQuotas` | **BEDROCK QUOTAS** line at the top of `summary.md`, right after BEDROCK THROTTLED: each code, name and value, or the reason it is missing (read failed, or a runner older than repair 01). `queryLoad.bedrockQuotas` also says whether the raw file and the run record agree |
+| `runIds.mapreduceJobHistoryFilesAttempted` versus `mapreduceJobHistoryFiles` | `jobCounters.mapreduceJobHistory`: files kept, files attempted, not kept, job-history collection errors, and `totalsComplete`. False adds "part of the MapReduce job history" to `emr.notCollected`. Files skipped by the size or count bound are not attempted; they appear only in `collectionErrors` |
+| `job-counters.json` `hadoop.outputCounterPolicy`, per-stage `rejectedRecords` and `outputCounter` | derive recomputes each stage from `hadoop-pipeline-report.json` under `hadoop-stage-output-counters-v1` (the runner's patterns) and compares per stage (`runner_agrees` in `hadoop_stage_counters.csv`, `runnerHadoopStagesAgree`). **No dependence on `OUTPUT_RECORDS`** (no Hadoop job defines it). Rejected counts only `REJECTED` or `<dataset>.REJECTED`, not `DERIVED_REJECTED` |
+| `service_autoscaling` `follows_load`, `request_metric` | `queryLoad.scaling.followsLoad`, `followsLoadNote` and `requestMetric`. `requests_per_target.csv` still approximates the policy metric from ALB `RequestCount`, because the runner does not export `RequestCountPerTarget` |
+| `maxDurationMinutes` 1..100 | Not read by derive. Every manifest is within the bound |
+
+In step 1d derive v4 was also checked against the runner's own
+`sc_experiment_job_counters` and `sc_experiment_request_outcomes` on the same synthetic input. Those
+are pure jq and awk functions, run locally without AWS. All six stages and the outcome counts
+agreed.
+
+## derive.py v5 (Phase 15 repair 02)
+
+Fixes for review-report-02 findings M2 and M3. No raw format changed.
+
+| Finding | derive.py v5 |
+|---|---|
+| M2: `--out` inside another experiment's raw tree | Refused when the resolved output path (realpath, so through symlinks and `..`) has the components `experiments/<id>/raw` anywhere. Before v5 only the derived run's own experiment was refused. The refusal happens before anything is written |
+| M3: paired series | A sum or ratio of two CloudWatch series uses a timestamp only when **both** series have a datapoint. The skipped timestamps are counted, and a missing value is never read as 0 |
+| SQS backlog and drain (C) | backlog = Visible + NotVisible only where both are present (empty in `queue_timeline.csv` otherwise). Visible = 0 with no NotVisible datapoint no longer marks the queue drained. `embedding.backlogPairedTimestamps`, `backlogTimestampsSkippedOneSeriesMissing` |
+| Per-target request rate (D) | Empty, and never above target, when RunningTaskCount has no datapoint for the ALB minute or its level is 0 (before v5 such a minute counted as 1 task). `queryLoad.scaling.perTargetPeriodsComputed` and `perTargetPeriodsSkipped` (`albWithoutRunningTaskCount`, `runningTaskCountWithoutAlb`, `runningTaskLevelZero`) |
+| EMR cost integral (A, B) | Core + Task only at paired timestamps. `cost_estimate.json` gains `pairedTimestamps`, `timestampsSkippedOneSeriesMissing` and `integralIsLowerBound` (true when any timestamp was skipped, because its period is omitted; **replaced in v6** by `integralOmitsPeriods` and the coverage fields, see below). With no paired timestamp, for example an empty TaskNodesRunning series, the labelled fallback is used: the requested CORE/TASK count at collection x lifetime. `emr.costIntegralTimestampsSkippedOneSeriesMissing` |
+| EMR provisioned series fallback | When TotalNodesRunning is empty, the CoreNodesRunning + TaskNodesRunning scale events use paired timestamps only. `emr.provisionedTimestampsSkippedOneSeriesMissing` (null when TotalNodesRunning is used) |
+| Bedrock estimate (D) | `estimatedUsd` is empty unless both the InputTokenCount and the OutputTokenCount series have datapoints |
+
+The self-test has 24 cases: one for M2 and three gap tests for M3, each of which fails if its fix is
+reverted.
+
+## derive.py v6 (Phase 15 step 1e, review-report-03 N2)
+
+The v5 flag `integralIsLowerBound` was false when no timestamp was skipped, even if the paired periods covered only
+part of the cluster lifetime (for example a leading period before EMR publishes). It also claimed a lower bound that
+the per-period Maximum does not support. No raw format changed. The generator is now
+`scholarchain-experiment-derive-v6`.
+
+| `cost_estimate.json` field | Meaning |
+|---|---|
+| `clusterLifetimeSeconds` | EndDateTime - CreationDateTime |
+| `integralCoveredSeconds` | Seconds of the lifetime covered by the paired periods: the union of [t, t + period), each clipped to the lifetime |
+| `integralCoverageFraction` | covered / lifetime |
+| `integralOmitsPeriods` | **true** when a timestamp was skipped (only one series) **or** the coverage is below the lifetime. null for the labelled fallback (requested count x lifetime), where coverage does not apply |
+| `integralBoundNote` | The omission makes the integral lower only than the **Maximum-per-period integral** over the full lifetime. Each term is the period's CloudWatch Maximum held for the whole period, which can overstate node-seconds, so the figure is **not** a bound on the real worker-hours or cost. The `method` text says the same |
+| `integralIsLowerBound` | Removed |
+
+`summary.json` `emr` gains `costIntegralCoverageFraction` and `costIntegralOmitsPeriods`. Two new tests: the
+reviewer's failure input (paired datapoints only at T0+600, +900 and +1200 s of a 1500 s lifetime: covered 900 s,
+fraction 0.6, flag true with 0 skipped timestamps) and a full-coverage control (flag false, coverage 1). The gap test
+now also expects 900 of 1500 s covered. The fallback test expects null coverage fields. The self-test has
+**26 cases**. Three reverts in scratch copies were each caught: the v5 flag, coverage not clipped to the lifetime,
+and a fallback that claims completeness.
+
+This must be in place before experiment A's derived cost figures are reported (gate-summary, accepted residual N2).
+The independent `instanceTimelineEstimate` (emr-instances.json) is unchanged.
+
+## derive.py v7 (Phase 15 step 1f, review-report-05 finding 1)
+
+The D call bound counts first attempts: a reply rejected or a call failed in under about 9.6 s is retried at once,
+up to 2 times, so the Bedrock minutes can hold more than 8 calls without any manifest change. derive.py v7 makes
+that visible next to BEDROCK THROTTLED. No raw format changed. The generator is now
+`scholarchain-experiment-derive-v7`.
+
+| `summary.json` `queryLoad.bedrockSynthesis` field | Meaning |
+|---|---|
+| `firstAttemptBoundPerMinute` | 8, the D design value (`SYNTHESIS_FIRST_ATTEMPT_BOUND_PER_MINUTE`); not an environment value, the applied quota is in BEDROCK QUOTAS |
+| `maxInvocationsPerMinute` | Largest 60 s `Invocations` Sum of the synthesis model. null when the series is empty or its period is not 60 s |
+| `minutesAboveFirstAttemptBound`, `minutesAboveFirstAttemptBoundUtc` | Minutes whose Sum is above 8 (8 itself is within the bound). null under the same condition |
+| `firstAttemptBoundNote` | States the D design bound (8 first attempts per minute; retries of attempts rejected or failed in under about 9.6 s can add more) and the method: calendar-minute Sums, null unless the series has 60 s periods, so a minute at or below 8 does not prove every sliding 60 s window was; throttled attempts are in `InvocationThrottles`. It does not state the scope |
+| `scope` | States that the series is AWS/Bedrock per model ID for the whole account in the metric window (other callers count too), and that the cost is an estimate at list prices |
+
+`summary.md` adds a **SYNTHESIS CALLS ABOVE THE DESIGN BOUND** line after BEDROCK THROTTLED when any minute is above 8.
+That is a measured comparison, not a cause: retries, faster first attempts and other callers in the account can all add calls. One new test
+(8 within, 9 above, a 300 s series and an empty series both null) and assertions in the two existing Bedrock tests.
+The self-test has **27 cases**. Two reverts in scratch copies were each caught: `>=` instead of `>`, and dropping the
+60 s period check.
+
+Phase 15 repair 04 (review-report-06 finding 3) reworded the summary.md line only: it no longer says that retries
+or other callers *added* calls, but that "retries, faster first attempts or other callers can add calls; this is a
+measured comparison, not a cause". No `summary.json` field, CSV, plot or raw format changed, and no derived output
+had been produced under v7 yet (there are no raw runs), so the generator stays `scholarchain-experiment-derive-v7`.
+The Bedrock bound test now asserts the full line and that "added calls" is absent; still 27 cases.
+
+## Budget and which runs are essential
+
+- Month to date: USD 10.87 of the USD 25 budget. After the cycle-1 deploy the environment costs
+  about USD 6.65/day, so the standing environment is the main cost driver, not the experiments.
+- **Essential for the scale gate:** `d-query-scaling` with the request target 4 (step 1e). One run shows an ECS
+  scale-out and a scale-in with every query answered, for about USD 1.5 of expected spend.
+- **Backup scale evidence:** `b0-emr-scaling-sample-07`. It costs under USD 0.01 and needs only the
+  experiment-operator role.
+- **Needed for the spec, but not for the scale gate:** A, C, `d-query-load` and F. Together they
+  cost about USD 0.5 (`d-query-load` about USD 0.40 since step 1e), plus the baseline pipeline run of about
+  USD 0.20-0.30.
+- **Optional:** B (blocked by G6; needs a larger input and a deploy).
+- **Not runnable:** E (G9).
+- **No runnable experiment needs cycle 2** (graph-api to 1 and rebinding the services):
+  - query-api autoscaling, query-worker and the Neptune series all arrive with cycle 1;
+  - the runner calls no `/v1/graph` route;
+  - E stays blocked.
+  If the budget is tight, the human may run D, F, A, C and b0 in cycle 1 and decide on cycle 2
+  separately.
+
+## Gap status (step 1 gaps, updated after work order 02 and repair 01; nothing is applied yet)
+
+| Gap | Owner | Status |
+|---|---|---|
+| G1 runner principal | infra-engineer, human | **Authored, under review, not applied.** A Terraform `experiment_operator` role (MFA, read-only grants matching the runner, `kms:Decrypt` through Step Functions and S3). GetManagedScalingPolicy and every later read are now soft: a failure goes to `collectionErrors`, and the run is not discarded. Repair 01: `max_session_duration` 7200 s (see "Experiment-operator session"), and `servicequotas:GetServiceQuota` on the configured Bedrock quota codes only. The human creates the AWS CLI profile after the apply |
+| G2 ECS autoscaling | infra-engineer | **Authored for query-api (cycle 1)**, graph-api in cycle 2 (held at 0/0 until then). Min 1, max 2. Repair 01: the request policy (`FILL(RequestCountPerTarget, 0)`, target 10) and the CPU policy (60 %) both have scale-in enabled, so there is no scale-in while the load is above 10 per minute. Deploys no longer reset scaled counts, and deploy.sh waits for a desired count above 0 before its stability wait. **Step 1e:** `d-query-scaling` needs `service_autoscaling_request_target = 4` in course.tfvars (infra-engineer, human approval) |
+| G3 embedding backlog scaling | infra-engineer, rag-engineer | **Not implemented, justified** (infra/terraform/README.md, work order 02): the Bedrock quota is the binding limit. C measures the bounded design |
+| G4 latency alarms | infra-engineer | **Authored**: p95 `TargetResponseTime` alarms, 20 s for query-api and 2 s for the other APIs (3 of 5 minutes) |
+| G5 runner counters | infra-engineer, spark-engineer | **Authored**: ListInstances, the Hadoop pipeline report, the Spark run report, MapReduce job history, job counters, Neptune series, and D's scale-in tail. Repair 01: real Hadoop counter names (policy `hadoop-stage-output-counters-v1`), every skipped job-history file recorded in `collectionErrors`, files attempted versus kept, and per-request abstentions in D. **Still missing:** Spark task counts and shuffle bytes (spark-engineer, optional) |
+| G6 burst input or partitions | infra-engineer, dataset-engineer | **Design only** (`pipeline_profile` selector). The larger input belongs to dataset-engineer |
+| G7 deploy/run commit order | deploy-engineer, human | **Unchanged.** Commit `experiments/**` with the cycle-1 change set, and do not commit raw results until the baseline pipeline run has finished (raw results are outside `reports/**` and `docs/agent-runs/**`) |
+| G8 query-load question | infra-engineer | **Authored**: built from the latest `graph.windows` entry (2015-2026), worded as in the smoke test |
+| G9 retrieval-mode selector | rag-engineer, service-engineer, infra-engineer | **Open.** E stays blocked |
+| G10 dependency latency | service-engineer, infra-engineer | **Open** for vector queries. With `enable_neptune` the runner exports 8 AWS/Neptune series, but Neptune publishes no per-query latency |
+
+## Risks found in steps 1b and 1c (for the orchestrator to route)
+
+- **R1, scale-in during the load: fixed in repair 01 (review-report-01 finding 1).** The CPU policy
+  was the only one allowed to scale in, so idle CPU during I/O-bound load could remove the second
+  task again. Now the request policy also has scale-in enabled, and a scale-in needs both policies
+  ready. While the load is above 10 requests per minute there is no scale-in, whatever the CPU
+  does. `derive.py` still reports `scaleInDuringLoad` and the phase of every ECS scale event. The
+  run is reported as measured, never tuned during the run.
+- **R2, dead-letter behaviour for F: resolved.** infra-engineer confirmed it from the code in
+  repair 01; agent report 02's claim was wrong.
+  - `QueryJobQueue.receive` (`modules/storage`, `QueryJobQueue.scala` lines 182-205) copies a
+    malformed body to the dead-letter queue, deletes it from the job queue and writes a
+    `MALFORMED_MESSAGE` reject record.
+  - `QueryWorker.run` (`modules/services`, `QueryWorker.scala` lines 458-495) drains the
+    dead-letter queue after every poll: a malformed dead letter is recorded and deleted, never
+    re-sent.
+  - So **the worker empties the DLQ within seconds** (not yet observed in the cloud). The
+    `dlq_not_empty` alarm (`ApproximateNumberOfMessagesVisible` Maximum over 300 s, 1 of 1) may fire
+    for one 5-minute period or not at all, and returns to OK on the next period without a purge.
+  - Only when the copy or the delete fails does SQS redrive the message after maxReceiveCount 3.
+  - F's 15 s samples will probably miss the message, so `derive.py` adds the DLQ's CloudWatch Sent
+    and Deleted sums (`dlq_cloudwatch.csv`). Report the alarm state as observed: one ALARM period,
+    or none, are both consistent with the code.
+- **R3, Bedrock quota: resolved by redesign (step 1e, restated in step 1f).** L-CCA5DF70 stays at 10 (decision-03,
+  decision-04). Both D manifests keep **first attempts** at or under 8 Haiku calls in any minute; each attempt
+  rejected or failed in under about 9.6 s can add up to 2 immediate retries, and the 2-call margin absorbs at most 2
+  per minute. A throttle is reported as BEDROCK THROTTLED, not hidden (review-report-05 finding 1). The scale-out needs the request
+  target 4 (infra-engineer, human). Residual: Bedrock's enforcement granularity is UNVERIFIED, and a scaling-run
+  latency averaging 15 s or less over 4 requests would reach 10 calls in a minute (the quota, not above it).
+- **R5, abstentions not recorded: fixed in repair 01.** `requests.csv` now appends `abstained` and
+  `abstention_code`, and `runIds.requestOutcomes` counts them. derive.py v4 splits counts,
+  latencies and throughput into answered and abstained, and counts the codes.
+  - Remaining limitation: the response carries no structured code, so the runner reads it from the
+    answer summary (policy `abstention-from-summary-v1`; UNKNOWN when nothing matches). The audited
+    code is in the explain record of the queryId on the same line. derive.py names this in
+    `notMeasured`.
+  - Runs made with the older 9-column file stay readable, labelled in `summary.md`.
+- **R6, `operations.maxConcurrentLlmCalls`: implemented in `modules/rag`, pending the C1' commit and deploy
+  (rag-engineer).** Until step 1e no main code read it (8), and concurrent Haiku calls per task were bounded only by
+  the workflow bulkhead (`dependencyConcurrency` 16); that is the deployed Phase 14 state until C1' is deployed.
+  experiment-engineer only reports it and does not change it. **Implemented, pending deploy:** the human chose "fix
+  r6" (decision-03). rag-engineer implemented the limiter in `modules/rag` (`ModelCallLimiter`, policy
+  `model-call-limit-v1`, work order 03 and repair 03; review-report-05 APPROVE). It reaches the cloud only with the
+  C1' commit and deploy. A permit wait that misses the deadline abstains. The step 1e manifests assume it is
+  deployed. They never exceed 8 concurrent model calls per task: sweep level 8
+  is exactly 8, and the scaling run has at most 2.
+- **R4, query-api p95 alarm: unlikely since step 1e.** The sweep no longer has level 16. Level 8 lasts under a
+  minute, and the alarm needs 3 of 5 minutes above 20 s p95. If it fires, it is reported.
+
+## Proposed execution order (Neptune on, the human's decision)
+
+1. Commit the manifests and tools with the cycle-1 change set (G7), including the deletion of
+   `example-query-load/manifest.json`. Until that deletion is committed, gate G3 of
+   `./scripts/check.sh` fails with "JSON FAIL experiments/example-query-load/manifest.json"
+   (agent-report-04). Then the cycle-1 plan, its approval, and the deploy (deploy-engineer).
+2. The human creates the experiment-operator profile (`duration_seconds = 7200`; see
+   "Experiment-operator session"). After the apply, read the query-api managed alarms with the
+   read-only `describe-alarms` above, and compare `DatapointsToAlarm` with the assumed 3 and 15.
+3. deploy-engineer runs the baseline pipeline run with `neptune_load: true`. Commit its evidence.
+4. Collections: A and C on that run, and b0 (any time after step 2). Commit the raw results after
+   each run.
+5. `d-query-load` (step 1e), at either request target, with query-api at 1 task, no other query or async-job
+   traffic and embed-work idle. Assume the experiment-operator role right before the run. Check that `summary.md`
+   opens with neither BEDROCK THROTTLED nor ABSTENTIONS, that no ECS scale event occurred, and the level-2
+   answered p50.
+6. `d-query-scaling` (step 1e), only with `service_autoscaling_request_target = 4` applied (ideally in C1' before the
+   plan), after the `describe-alarms` check, and only if step 5 showed no throttle and a level-2 answered p50 of at
+   least 15 s and at most about 20 s. Start with query-api at 1 task after 5 quiet minutes. In the derived summary, check
+   `requestTargetPerTaskPerMinute` 4, `scaleOutObserved`, `scaleInObserved`, `scaleInDuringLoad` false, the BEDROCK
+   QUOTAS line (expected value 10), and that it opens with neither BEDROCK THROTTLED nor ABSTENTIONS.
+7. F with `failure_trigger: poison-message-then-stop-query-worker`. The human sends the malformed
+   message at about minute 2 and stops the query-worker task at about minute 8. The DLQ should
+   empty within seconds, so expect it in `dlq_cloudwatch.csv` rather than in the 15 s samples.
+8. Optional: cycle 2 (graph-api), then B last with `neptune_load: false`.
+
+A run that fails, or that shows no scale event, is kept and reported. A second attempt gets a new
+run ID and a new approval record, and any parameter change is a new reviewed manifest version,
+never a change made during a run.
+
+## `example-query-load` (deleted in step 1c)
+
+The human approved the deletion "if it is safe" (decision-02).
+- It was the Phase 13 schema example, committed in f5140ff and marked "NOT FOR EXECUTION". It held
+  only `manifest.json`: no raw results, no derived results.
+- Nothing outside `experiments/` referred to it, apart from the `docs/agent-runs/**` history. The
+  read-only searches covered `scripts/**` (including `scripts/tests/**`), `infra/**`, `docs/**`,
+  `build.sbt`, `project/**`, `packaging/**`, `tests/**`, `modules/**`, `README.md`, `CLAUDE.md`,
+  `.claude/**`, `datasets/**`, `load-tests/**`, `prompts/**` and `reports/**`.
+- The runner's only scan of `experiments/` looks for `raw/**/run-record.json`.
+- The deletion appears as a tracked change in the human's commit. Git history keeps the file.

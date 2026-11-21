@@ -1,0 +1,1247 @@
+#!/usr/bin/env python3
+"""Self-test of experiments/tools/derive.py on SYNTHETIC raw directories built in a temporary
+directory (never under experiments/). Owner: experiment-engineer.
+
+    python3 -I experiments/tools/test_derive.py
+
+Each case builds a run directory shaped like scripts/run-experiment.sh output (run-record.json
+with the sha256 of every raw file), derives it, and checks hand-computed values: nearest-rank
+percentiles, error rates, throughput, EMR scale-out and scale-in detection and the cost integral,
+SQS drain time and redeliveries, ECS time to recover and dead-letter changes. It also checks the
+refusals (output inside raw/, a changed raw file, a missing raw file), that raw files are never
+modified, and that a second derivation is byte-identical.
+
+Phase 15 work order 02 raw files: collectionErrors and {"error": ...} placeholders shown at the top
+of summary.md (also when every soft read failed, and for a record without the field); the EMR
+instance timeline, MapReduce job history (de-duplicated, cross-checked against job-counters.json),
+Hadoop sub-stage counters, Spark datasets and Neptune series inside the NeptuneLoad state; the
+query-api scale-out, scale-in tail, per-target request rate and Bedrock token estimate of D; and
+a dead letter that only CloudWatch saw in F.
+
+Phase 15 repair 01 runner changes (derive v4): the 11-column requests.csv (answered, abstained and
+outcome-unknown counts, latencies and throughput per level and per minute, abstention codes, the
+runIds.requestOutcomes cross-check in both directions) next to a labelled 9-column file; malformed
+abstention fields refused; the applied Bedrock quotas (recorded, read failed, not recorded) shown
+next to BEDROCK THROTTLED; Hadoop stage counters under hadoop-stage-output-counters-v1 with real
+counter names (an OUTPUT_RECORDS decoy is ignored, DERIVED_REJECTED is not a reject) compared per
+stage with job-counters.json; job history files kept versus attempted; service_autoscaling
+follows_load and request_metric.
+
+Phase 15 repair 02 (derive v5): an --out inside ANOTHER experiment's raw tree (directly, below it, its
+raw root, through '..' and through a symlink, and from the command line) is refused with nothing
+written; and the paired-series rule with a gap in each pair: SQS Visible + NotVisible (no early
+drain), ALB requests per running task level (missing or level 0 leaves the rate empty), the EMR
+Core + Task cost integral and provisioned fallback, and the Bedrock estimate with one token series
+missing. Skipped timestamps are counted.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import csv
+import hashlib
+import importlib.util
+import io
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+sys.dont_write_bytecode = True  # no __pycache__ under experiments/tools
+HERE = os.path.dirname(os.path.realpath(__file__))
+_spec = importlib.util.spec_from_file_location("derive", os.path.join(HERE, "derive.py"))
+derive = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(derive)
+
+T0 = 1795000000  # 2026-11-18T11:06:40Z, an arbitrary synthetic origin
+
+
+def iso(t):
+    return derive.iso(t)
+
+
+def tree_hashes(root):
+    out = {}
+    for d, _s, names in os.walk(root):
+        for n in names:
+            p = os.path.join(d, n)
+            with open(p, "rb") as f:
+                out[os.path.relpath(p, root)] = hashlib.sha256(f.read()).hexdigest()
+    return out
+
+
+def load_json(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def read_csv(path):
+    with open(path, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def cw_doc(series, period):
+    """series: [(label, namespace, metric, stat, [(t, v)])] -> cloudwatch-export-v1."""
+    queries, results = [], []
+    for i, (label, ns, metric, stat, pts) in enumerate(series, 1):
+        qid = f"m{i}"
+        queries.append({"Id": qid, "Label": label, "ReturnData": True,
+                        "MetricStat": {"Metric": {"Namespace": ns, "MetricName": metric, "Dimensions": []},
+                                       "Period": period, "Stat": stat}})
+        results.append({"Id": qid, "Label": label, "Timestamps": [iso(t) for t, _ in reversed(pts)],
+                        "Values": [v for _, v in reversed(pts)], "StatusCode": "Complete"})
+    return {"schemaVersion": "cloudwatch-export-v1", "window": {"start": iso(T0 - 600), "end": iso(T0 + 7200)},
+            "queries": queries, "results": results, "messages": []}
+
+
+class Fixture:
+    def __init__(self, base, exp_id, run_id, kind, status="SUCCEEDED", run_ids=None, record_extra=None):
+        self.repo = base
+        self.exp_id, self.run_id, self.kind, self.status = exp_id, run_id, kind, status
+        self.run_ids = run_ids or {"experimentRunId": run_id}
+        # Extra run-record.json fields (collectionErrors, resourceLimits); absent by default, as
+        # in records written before Phase 15 work order 02.
+        self.record_extra = record_extra or {}
+        self.raw = os.path.join(base, "experiments", exp_id, "raw", run_id)
+        os.makedirs(self.raw)
+
+    def write(self, name, content):
+        data = content if isinstance(content, str) else json.dumps(content, indent=2)
+        with open(os.path.join(self.raw, name), "w", encoding="utf-8") as f:
+            f.write(data)
+
+    def seal(self):
+        files = []
+        for n in sorted(os.listdir(self.raw)):
+            with open(os.path.join(self.raw, n), "rb") as f:
+                files.append({"path": f"experiments/{self.exp_id}/raw/{self.run_id}/{n}",
+                              "sha256": hashlib.sha256(f.read()).hexdigest()})
+        rec = {"schemaVersion": "scholarchain-experiment-run-v1", "experimentId": self.exp_id, "kind": self.kind,
+               "runId": self.run_id, "status": self.status, "reason": None if self.status == "SUCCEEDED" else "synthetic",
+               "commitSha": "0" * 40, "region": "us-east-1", "startedAt": iso(T0), "endedAt": iso(T0 + 3600),
+               "costBoundUsd": 0.1, "datasetSnapshots": {"dblp": "2026-10-03"}, "runIds": self.run_ids,
+               "resourceLimits": {}, "metricLocations": {"rawFiles": files, "cloudwatch": {"namespaces": [], "window": {}}}}
+        rec.update(self.record_extra)
+        self.write("run-record.json", rec)
+        return self
+
+
+def history(states):
+    """states: [(name, entered offset, exited offset, task attempts, failed)] -> get-execution-history."""
+    events, i = [], 0
+    for name, a, b, attempts, failed in states:
+        i += 1
+        events.append({"id": i, "type": "TaskStateEntered", "timestamp": iso(T0 + a), "stateEnteredEventDetails": {"name": name}})
+        for k in range(attempts):
+            i += 1
+            events.append({"id": i, "type": "TaskScheduled", "timestamp": iso(T0 + a + 1)})
+        if failed:
+            i += 1
+            events.append({"id": i, "type": "TaskFailed", "timestamp": iso(T0 + b - 1),
+                           "taskFailedEventDetails": {"error": "States.TaskFailed", "cause": "x" * 400}})
+        i += 1
+        events.append({"id": i, "type": "TaskStateExited", "timestamp": iso(T0 + b), "stateExitedEventDetails": {"name": name}})
+    return {"events": events}
+
+
+class DeriveTests(unittest.TestCase):
+    def setUp(self):
+        self.base = tempfile.mkdtemp(prefix="derive-selftest-")
+
+    def tearDown(self):
+        shutil.rmtree(self.base, ignore_errors=True)
+
+    # ----------------------------------------------------------------------------------------
+    def test_percentile_nearest_rank(self):
+        vals = list(range(100, 1700, 100))  # 16 values
+        self.assertEqual(derive.percentile(vals, 50), 800)
+        self.assertEqual(derive.percentile(vals, 95), 1600)
+        self.assertEqual(derive.percentile(vals, 99), 1600)
+        self.assertEqual(derive.percentile([5], 50), 5)
+        self.assertIsNone(derive.percentile([], 50))
+        self.assertEqual(derive.percentile(list(range(1, 101)), 95), 95)
+
+    def test_time_parsing_and_format(self):
+        self.assertEqual(derive.parse_time("2026-11-18T04:43:23Z"), derive.parse_time("2026-11-18T04:43:23+00:00"))
+        self.assertEqual(derive.iso(derive.parse_time("2026-11-18T04:43:23.681000+00:00")), "2026-11-18T04:43:23.681Z")
+        self.assertEqual(derive.iso(T0), "2026-11-18T11:06:40Z")
+        self.assertEqual(derive.parse_time(T0), float(T0))
+
+    # ----------------------------------------------------------------------------------------
+    def query_load_fixture(self):
+        fx = Fixture(self.base, "d-query-load", "selftest-d1", "query-load")
+        lines = ["level,client,seq,start_epoch_ms,end_epoch_ms,latency_ms,http_status,curl_exit,query_id_or_error"]
+        # Level 1: 16 sequential requests, latencies 100..1600 ms, all 200.
+        t = T0 * 1000
+        for i in range(16):
+            lat = 100 * (i + 1)
+            lines.append(f"1,1,{i + 1},{t},{t + lat},{lat},200,0,q-{i}")
+            t += lat
+        l1_end = t
+        # Level 4: 16 requests, 4 clients, latency 1000 ms each; one 503 and one transport failure.
+        t = l1_end + 120000
+        l4_start = t
+        for c in range(4):
+            for s in range(4):
+                st = t + s * 1000
+                code, ce = "200", 0
+                if c == 1 and s == 2:
+                    code = "503"
+                if c == 3 and s == 3:
+                    code, ce = "000", 28
+                lines.append(f"4,{c + 1},{s + 1},{st},{st + 1000},1000,{code},{ce},x")
+        l4_end = t + 4000
+        fx.write("requests.csv", "\n".join(lines) + "\n")
+        fx.write("levels.json", [{"level": 1, "start": iso(T0), "end": iso(l1_end / 1000)},
+                                 {"level": 4, "start": iso(l4_start / 1000), "end": iso(l4_end / 1000)}])
+        fx.write("request-body.json", {"question": "synthetic", "mode": "SYNC"})
+        m0 = (T0 // 60) * 60
+        fx.write("cloudwatch.json", cw_doc([
+            ("ecs query-api RunningTaskCount", "ECS/ContainerInsights", "RunningTaskCount", "Average",
+             [(m0 + 60 * k, 1.0 if k < 3 else 2.0) for k in range(6)]),
+            ("ecs query-api CPUUtilization", "AWS/ECS", "CPUUtilization", "Average", [(m0, 10.0), (m0 + 60, 55.5)]),
+            ("dynamodb t ReadThrottleEvents", "AWS/DynamoDB", "ReadThrottleEvents", "Sum", []),
+        ], 60))
+        return fx.seal()
+
+    def test_query_load_levels(self):
+        fx = self.query_load_fixture()
+        before = tree_hashes(fx.raw)
+        out = derive.derive(fx.raw)
+        self.assertEqual(tree_hashes(fx.raw), before, "raw files must not change")
+        self.assertTrue(out.endswith(os.path.join("experiments", "d-query-load", "derived", "selftest-d1")))
+        rows = {int(r["concurrency"]): r for r in read_csv(os.path.join(out, "levels.csv"))}
+        self.assertEqual(rows[1]["p50_ms"], "800")
+        self.assertEqual(rows[1]["p95_ms"], "1600")
+        self.assertEqual(rows[1]["errors"], "0")
+        self.assertEqual(rows[1]["duration_s"], "13.6")  # 100+...+1600 ms
+        self.assertEqual(rows[1]["throughput_rps"], str(round(16 / 13.6, 4)))
+        self.assertEqual(rows[4]["errors"], "2")
+        self.assertEqual(rows[4]["http_5xx"], "1")
+        self.assertEqual(rows[4]["transport_errors"], "1")
+        self.assertEqual(rows[4]["error_rate"], "0.125")
+        self.assertEqual(rows[4]["throughput_rps"], "4")  # 16 requests in 4 s
+        ss ={r["label"]: r for r in read_csv(os.path.join(out, "series_summary.csv"))}
+        self.assertEqual(ss["dynamodb t ReadThrottleEvents"]["datapoints"], "0", "empty series must stay visible")
+        s = load_json(os.path.join(out, "summary.json"))
+        self.assertEqual(s["queryLoad"]["maxRunningTasksQueryApi"], 2)
+        self.assertEqual(s["queryLoad"]["requests"], 32)
+        # A 9-column file (runner before Phase 15 repair 01): read, labelled, answered/abstained missing (not 0).
+        ql = s["queryLoad"]
+        self.assertEqual(ql["requestsCsv"]["format"], "requests-csv-9-columns")
+        self.assertEqual((ql["answered"], ql["abstained"], ql["abstentionCodes"], ql["ok"], ql["outcomeUnknown"]),
+                         (None, None, None, 30, 30))
+        self.assertEqual((rows[4]["answered"], rows[4]["abstained"], rows[4]["outcome_unknown"], rows[4]["answered_p50_ms"]),
+                         ("", "", "14", ""))
+        self.assertEqual(read_csv(os.path.join(out, "abstention_codes.csv")), [])
+        self.assertIsNone(ql["requestOutcomes"]["runner"])
+        self.assertIsNone(ql["requestOutcomes"]["agree"])
+        self.assertTrue(any("9-column requests.csv has no abstained field" in n for n in ql["notMeasured"]))
+        self.assertEqual(ql["bedrockQuotas"]["quotas"], [])
+        self.assertIn("older than Phase 15 repair 01", ql["bedrockQuotas"]["status"])
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertIn("**REQUESTS.CSV FORMAT: 9 columns", md)
+        self.assertIn("**BEDROCK QUOTAS (applied value read by the runner at run time): not recorded", md)
+        self.assertNotIn("ABSTENTIONS:", md)
+        self.assertEqual(read_csv(os.path.join(out, "requests_per_minute.csv"))[0]["answered"], "")
+        timeline = read_csv(os.path.join(out, "metrics_timeline.csv"))
+        self.assertEqual(len(timeline), 6)
+        self.assertTrue(all(r["timestamp_utc"].endswith("Z") for r in timeline))
+        for name in ("latency_by_level.svg", "throughput_by_level.svg", "requests_timeline.svg", "ecs_tasks.svg"):
+            with open(os.path.join(out, name), encoding="utf-8") as f:
+                self.assertTrue(f.read().startswith("<svg"))
+
+    def test_deterministic_output(self):
+        fx = self.query_load_fixture()
+        out = derive.derive(fx.raw)
+        first = tree_hashes(out)
+        out2 = derive.derive(fx.raw)
+        self.assertEqual(out, out2)
+        self.assertEqual(tree_hashes(out2), first)
+        man = load_json(os.path.join(out, "derived-manifest.json"))
+        self.assertEqual(len(man["inputs"]), 4)
+        self.assertEqual(man["unlistedRawFiles"], [])
+        self.assertEqual(man["generator"]["version"], "scholarchain-experiment-derive-v7")
+
+    def test_refuses_output_inside_raw(self):
+        fx = self.query_load_fixture()
+        with self.assertRaises(derive.DeriveError):
+            derive.derive(fx.raw, os.path.join(fx.raw, "derived"))
+        with self.assertRaises(derive.DeriveError):
+            derive.derive(fx.raw, os.path.join(self.base, "experiments", "d-query-load", "raw", "other"))
+        self.assertFalse(os.path.exists(os.path.join(fx.raw, "derived")))
+
+    def test_refuses_output_inside_another_experiments_raw_tree(self):
+        # Phase 15 repair 02, M2: --out in ANY experiments/<id>/raw tree is refused, after realpath.
+        fx = self.query_load_fixture()
+        other_exp = os.path.join(self.base, "experiments", "a-pipeline-baseline")
+        other_run = os.path.join(other_exp, "raw", "R0")
+        os.makedirs(other_run)
+        with open(os.path.join(other_run, "run-record.json"), "w", encoding="utf-8") as f:
+            f.write("{}\n")
+        before = tree_hashes(other_exp)
+        targets = [other_run,                                                    # another experiment's run directory
+                   os.path.join(other_run, "derived"),                           # below it, not yet existing
+                   os.path.join(other_exp, "raw"),                               # its raw root
+                   os.path.join(fx.raw, "..", "..", "..", "a-pipeline-baseline", "raw", "R0")]  # through '..'
+        link = os.path.join(self.base, "out-link")
+        os.symlink(other_run, link)
+        targets.append(link)                                                     # through a symlink
+        targets.append(os.path.join(link, "sub"))
+        for t in targets:
+            with self.assertRaisesRegex(derive.DeriveError, "immutable raw tree", msg=t):
+                derive.derive(fx.raw, t)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(derive.main([fx.raw, "--out", other_run]), 3)
+        self.assertIn("REFUSED", err.getvalue())
+        self.assertIn(os.path.realpath(os.path.join(other_exp, "raw")), err.getvalue())
+        self.assertEqual(tree_hashes(other_exp), before, "nothing was written into the other raw tree")
+        self.assertFalse(os.path.exists(os.path.join(other_run, "derived")))
+        self.assertFalse(os.path.exists(os.path.join(self.base, "experiments", "d-query-load", "derived")),
+                         "the refusal happens before anything is written")
+        # Controls: another experiment's derived/ and a directory merely named raw outside experiments/<id>/ are allowed.
+        ok1 = derive.derive(fx.raw, os.path.join(other_exp, "derived", "selftest-d1"))
+        self.assertTrue(os.path.isfile(os.path.join(ok1, "summary.json")))
+        ok2 = derive.derive(fx.raw, os.path.join(self.base, "scratch", "raw", "x"))
+        self.assertTrue(os.path.isfile(os.path.join(ok2, "summary.json")))
+        self.assertEqual(tree_hashes(os.path.join(other_exp, "raw")), {"R0/run-record.json": before["raw/R0/run-record.json"]})
+
+    def test_refuses_changed_or_missing_raw_file(self):
+        fx = self.query_load_fixture()
+        with open(os.path.join(fx.raw, "requests.csv"), "a") as f:
+            f.write("1,1,99,0,1,1,200,0,tampered\n")
+        with self.assertRaisesRegex(derive.DeriveError, "sha256 mismatch"):
+            derive.derive(fx.raw)
+        os.remove(os.path.join(fx.raw, "requests.csv"))
+        with self.assertRaisesRegex(derive.DeriveError, "missing"):
+            derive.derive(fx.raw)
+
+    def test_refuses_wrong_layout(self):
+        d = os.path.join(self.base, "elsewhere", "run1")
+        os.makedirs(d)
+        with self.assertRaises(derive.DeriveError):
+            derive.derive(d)
+
+    # ----------------------------------------------------------------------------------------
+    def test_pipeline_capacity_events_and_cost(self):
+        fx = Fixture(self.base, "b-pipeline-burst", "selftest-b1", "pipeline-burst", status="SUCCEEDED")
+        fx.write("execution.json", {"name": "run-x", "status": "SUCCEEDED", "startDate": iso(T0), "stopDate": iso(T0 + 1800)})
+        fx.write("execution-history.json", history([("CreateCluster", 0, 300, 1, False), ("HadoopStage", 300, 900, 1, False),
+                                                    ("SparkStage", 900, 1200, 2, True)]))
+        # Cluster lives T0 .. T0+1500. Capacity at 300 s: running core 1,2,2,1 ; requested 1,3,3,1.
+        fx.write("emr-cluster.json", {"Cluster": {"Id": "j-SYNTH", "NormalizedInstanceHours": 24,
+                                                  "Status": {"State": "TERMINATED", "StateChangeReason": {"Message": "Steps completed"},
+                                                             "Timeline": {"CreationDateTime": iso(T0), "ReadyDateTime": iso(T0 + 240),
+                                                                          "EndDateTime": iso(T0 + 1500)}}}})
+        fx.write("emr-steps.json", {"Steps": [
+            {"Name": "spark", "Status": {"State": "FAILED", "Timeline": {"StartDateTime": iso(T0 + 900), "EndDateTime": iso(T0 + 1200)},
+                                         "FailureDetails": {"Reason": "synthetic"}}},
+            {"Name": "hadoop", "Status": {"State": "COMPLETED", "Timeline": {"StartDateTime": iso(T0 + 300), "EndDateTime": iso(T0 + 900)}}}]})
+        fx.write("emr-instance-groups.json", {"InstanceGroups": [
+            {"Name": "core", "InstanceGroupType": "CORE", "Market": "ON_DEMAND", "InstanceType": "m5.xlarge", "RequestedInstanceCount": 1, "RunningInstanceCount": 0},
+            {"Name": "primary", "InstanceGroupType": "MASTER", "Market": "ON_DEMAND", "InstanceType": "m5.xlarge", "RequestedInstanceCount": 1, "RunningInstanceCount": 0}]})
+        fx.write("emr-managed-scaling.json", {"ManagedScalingPolicy": {"ComputeLimits": {"UnitType": "Instances", "MinimumCapacityUnits": 1, "MaximumCapacityUnits": 3}}})
+        ts = [T0 + 300 * k for k in range(4)]
+        fx.write("cloudwatch.json", cw_doc([
+            ("emr TotalNodesRunning", "AWS/ElasticMapReduce", "TotalNodesRunning", "Maximum", list(zip(ts, [1.0, 2.0, 2.0, 1.0]))),
+            ("emr TotalNodesRequested", "AWS/ElasticMapReduce", "TotalNodesRequested", "Maximum", list(zip(ts, [1.0, 3.0, 3.0, 1.0]))),
+            ("emr CoreNodesRunning", "AWS/ElasticMapReduce", "CoreNodesRunning", "Maximum", list(zip(ts, [1.0, 2.0, 2.0, 1.0]))),
+            ("emr ContainerPending", "AWS/ElasticMapReduce", "ContainerPending", "Maximum", list(zip(ts, [0.0, 12.0, 3.0, 0.0]))),
+            ("emr TaskNodesRunning", "AWS/ElasticMapReduce", "TaskNodesRunning", "Maximum", []),
+        ], 300))
+        fx.seal()
+        out = derive.derive(fx.raw)
+        ev = read_csv(os.path.join(out, "scale_events.csv"))
+        running = [e for e in ev if e["metric"] == "TotalNodesRunning"]
+        self.assertEqual([(e["direction"], e["delta"]) for e in running], [("scale-out", "1"), ("scale-in", "-1")])
+        self.assertEqual(running[0]["timestamp_utc"], iso(T0 + 300))
+        self.assertEqual(running[1]["timestamp_utc"], iso(T0 + 900))
+        requested = [e for e in ev if e["metric"] == "TotalNodesRequested"]
+        self.assertEqual([e["delta"] for e in requested], ["2", "-2"])
+        self.assertEqual(ev[-1]["event_type"], "termination")
+        s = load_json(os.path.join(out, "summary.json"))
+        self.assertEqual(s["emr"]["provisionedSeries"], "TotalNodesRunning")
+        self.assertEqual((s["emr"]["scaleOutEventsProvisioned"], s["emr"]["scaleInEventsProvisioned"]), (1, 1))
+        self.assertEqual((s["emr"]["scaleOutEventsRequested"], s["emr"]["scaleInEventsRequested"]), (1, 1))
+        self.assertEqual(s["emr"]["firstScaleOutUtc"], iso(T0 + 300))
+        self.assertEqual(s["emr"]["maxContainerPending"], 12)
+        cost = load_json(os.path.join(out, "cost_estimate.json"))
+        # TaskNodesRunning has no datapoint at all, so no timestamp has both series (Phase 15 repair 02, M3): the
+        # empty series is not read as 0 task nodes, and the integral falls back to the requested CORE count (1) x
+        # lifetime. Primary 1500 s + core 1 x 1500 s.
+        self.assertTrue(cost["method"].startswith("fallback"), cost["method"])
+        self.assertIn("no timestamp at which both CoreNodesRunning and TaskNodesRunning have a datapoint", cost["method"])
+        self.assertEqual((cost["pairedTimestamps"], cost["timestampsSkippedOneSeriesMissing"]), (0, 4))
+        # Fallback: the coverage fields do not apply (null), never a claim of completeness (review-report-03 N2).
+        self.assertIsNone(cost["integralOmitsPeriods"])
+        self.assertIsNone(cost["integralCoveredSeconds"])
+        self.assertIsNone(cost["integralCoverageFraction"])
+        self.assertIn("not applicable", cost["integralBoundNote"])
+        self.assertAlmostEqual(cost["instanceHours"], round((1500 + 1500) / 3600, 4))
+        self.assertAlmostEqual(cost["estimatedUsd"], round((1500 + 1500) / 3600 * 0.24, 4))
+        self.assertEqual(s["emr"]["costIntegralTimestampsSkippedOneSeriesMissing"], 4)
+        self.assertIsNone(s["emr"]["provisionedTimestampsSkippedOneSeriesMissing"])  # TotalNodesRunning is used
+        steps = read_csv(os.path.join(out, "emr_steps.csv"))
+        self.assertEqual([r["name"] for r in steps], ["hadoop", "spark"])
+        self.assertEqual(s["emr"]["failedSteps"], 1)
+        stages = read_csv(os.path.join(out, "stages.csv"))
+        self.assertEqual(stages[2]["task_attempts"], "2")
+        fails = read_csv(os.path.join(out, "failures.csv"))
+        self.assertEqual(len(fails), 1)
+        self.assertTrue(fails[0]["cause_truncated"].endswith("..."))
+
+    # ----------------------------------------------------------------------------------------
+    # Review-report-03 N2: periods with no datapoint in EITHER series (an uncovered leading period, for example while
+    # EMR has not published yet) are not "skipped" timestamps, but the integral still omits them.
+    def test_emr_cost_uncovered_leading_period(self):
+        fx = Fixture(self.base, "a-pipeline-baseline", "selftest-a-lead", "pipeline-baseline")
+        fx.write("execution.json", {"name": "run-x", "status": "SUCCEEDED", "startDate": iso(T0), "stopDate": iso(T0 + 1500)})
+        fx.write("execution-history.json", history([("CreateCluster", 0, 300, 1, False), ("HadoopStage", 300, 1400, 1, False)]))
+        fx.write("emr-cluster.json", {"Cluster": {"Id": "j-LEAD", "Status": {"State": "TERMINATED", "Timeline": {
+            "CreationDateTime": iso(T0), "ReadyDateTime": iso(T0 + 240), "EndDateTime": iso(T0 + 1500)}}}})
+        fx.write("emr-instance-groups.json", {"InstanceGroups": [
+            {"Name": "core", "InstanceGroupType": "CORE", "RequestedInstanceCount": 1},
+            {"Name": "task-spot", "InstanceGroupType": "TASK", "RequestedInstanceCount": 0},
+            {"Name": "primary", "InstanceGroupType": "MASTER", "RequestedInstanceCount": 1}]})
+        # The reviewer's failure input: both series only at T0+600, T0+900, T0+1200 (period 300), lifetime T0..T0+1500.
+        lead = [T0 + 600, T0 + 900, T0 + 1200]
+        fx.write("cloudwatch.json", cw_doc([
+            ("emr TotalNodesRunning", "AWS/ElasticMapReduce", "TotalNodesRunning", "Maximum", [(t, 2.0) for t in lead]),
+            ("emr CoreNodesRunning", "AWS/ElasticMapReduce", "CoreNodesRunning", "Maximum", [(t, 1.0) for t in lead]),
+            ("emr TaskNodesRunning", "AWS/ElasticMapReduce", "TaskNodesRunning", "Maximum", [(t, 0.0) for t in lead]),
+        ], 300))
+        fx.seal()
+        out = derive.derive(fx.raw)
+        cost = load_json(os.path.join(out, "cost_estimate.json"))
+        self.assertEqual((cost["pairedTimestamps"], cost["timestampsSkippedOneSeriesMissing"]), (3, 0))
+        # No timestamp is skipped, yet the leading 600 s of the 1500 s lifetime are not covered: the flag must say so.
+        self.assertIs(cost["integralOmitsPeriods"], True)
+        self.assertEqual(cost["integralCoveredSeconds"], 900)
+        self.assertEqual(cost["clusterLifetimeSeconds"], 1500)
+        self.assertEqual(cost["integralCoverageFraction"], 0.6)
+        self.assertIn("Maximum-per-period integral", cost["integralBoundNote"])
+        self.assertIn("not a bound on the real worker-hours", cost["method"])
+        # Workers 1 x 900 s, primary 1500 s.
+        self.assertAlmostEqual(cost["instanceHours"], round((1500 + 900) / 3600, 4))
+        s = load_json(os.path.join(out, "summary.json"))["emr"]
+        self.assertIs(s["costIntegralOmitsPeriods"], True)
+        self.assertEqual(s["costIntegralCoverageFraction"], 0.6)
+
+    def test_emr_cost_full_coverage_not_flagged(self):
+        # Control for N2: paired periods that cover the whole lifetime (the last one clipped at the end) are complete.
+        fx = Fixture(self.base, "a-pipeline-baseline", "selftest-a-full", "pipeline-baseline")
+        fx.write("execution.json", {"name": "run-x", "status": "SUCCEEDED", "startDate": iso(T0), "stopDate": iso(T0 + 1400)})
+        fx.write("execution-history.json", history([("CreateCluster", 0, 300, 1, False)]))
+        fx.write("emr-cluster.json", {"Cluster": {"Id": "j-FULL", "Status": {"State": "TERMINATED", "Timeline": {
+            "CreationDateTime": iso(T0 + 100), "ReadyDateTime": iso(T0 + 240), "EndDateTime": iso(T0 + 1400)}}}})
+        fx.write("emr-instance-groups.json", {"InstanceGroups": [
+            {"Name": "core", "InstanceGroupType": "CORE", "RequestedInstanceCount": 1},
+            {"Name": "primary", "InstanceGroupType": "MASTER", "RequestedInstanceCount": 1}]})
+        full = [T0 + 300 * k for k in range(5)]  # periods T0 .. T0+1500 cover the lifetime T0+100 .. T0+1400
+        fx.write("cloudwatch.json", cw_doc([
+            ("emr CoreNodesRunning", "AWS/ElasticMapReduce", "CoreNodesRunning", "Maximum", [(t, 1.0) for t in full]),
+            ("emr TaskNodesRunning", "AWS/ElasticMapReduce", "TaskNodesRunning", "Maximum", [(t, 0.0) for t in full]),
+        ], 300))
+        fx.seal()
+        out = derive.derive(fx.raw)
+        cost = load_json(os.path.join(out, "cost_estimate.json"))
+        self.assertIs(cost["integralOmitsPeriods"], False)
+        self.assertEqual((cost["integralCoveredSeconds"], cost["clusterLifetimeSeconds"]), (1300, 1300))
+        self.assertEqual(cost["integralCoverageFraction"], 1)
+        self.assertAlmostEqual(cost["instanceHours"], round((1300 + 1300) / 3600, 4))
+
+    # ----------------------------------------------------------------------------------------
+    def test_embedding_drain_and_retries(self):
+        fx = Fixture(self.base, "c-embedding-backlog", "selftest-c1", "embedding-backlog")
+        fx.write("execution.json", {"name": "run-x", "status": "SUCCEEDED", "startDate": iso(T0), "stopDate": iso(T0 + 3000)})
+        fx.write("execution-history.json", history([("EmbedEnqueue", 0, 50, 1, False), ("EmbedWork", 60, 210, 1, False),
+                                                    ("EmbedWork", 1410, 1460, 1, False)]))
+        ts = [T0 + 60 * k for k in range(26)]
+
+        def at(vals):
+            return [(ts[k], float(v)) for k, v in vals.items()]
+        q = "scholarchain-course-embedding"
+        fx.write("cloudwatch.json", cw_doc([
+            (f"sqs {q} ApproximateNumberOfMessagesVisible", "AWS/SQS", "ApproximateNumberOfMessagesVisible", "Maximum",
+             at({0: 0, 1: 222, 2: 100, 3: 2, 4: 2, 23: 2, 24: 0, 25: 0})),
+            (f"sqs {q} ApproximateNumberOfMessagesNotVisible", "AWS/SQS", "ApproximateNumberOfMessagesNotVisible", "Maximum",
+             at({0: 0, 1: 0, 2: 60, 3: 78, 4: 78, 23: 0, 24: 0, 25: 0})),
+            (f"sqs {q} NumberOfMessagesSent", "AWS/SQS", "NumberOfMessagesSent", "Sum", at({0: 0, 1: 222})),
+            (f"sqs {q} NumberOfMessagesReceived", "AWS/SQS", "NumberOfMessagesReceived", "Sum", at({2: 222, 23: 79})),
+            (f"sqs {q} NumberOfMessagesDeleted", "AWS/SQS", "NumberOfMessagesDeleted", "Sum", at({2: 100, 3: 43, 23: 79})),
+            (f"sqs {q}-dlq ApproximateNumberOfMessagesVisible", "AWS/SQS", "ApproximateNumberOfMessagesVisible", "Maximum", at({0: 0, 25: 0})),
+        ], 60))
+        fx.seal()
+        out = derive.derive(fx.raw)
+        s = load_json(os.path.join(out, "summary.json"))["embedding"]
+        self.assertEqual(s["queue"], q)
+        self.assertEqual(s["deadLetterQueue"], q + "-dlq")
+        self.assertEqual(s["messagesSent"], 222)
+        self.assertEqual(s["redeliveriesReceivedMinusDeleted"], 79)
+        self.assertEqual(s["peakBacklog"], 222)
+        self.assertEqual(s["drainTimeS_cloudwatch"], 23 * 60)  # first sent at ts[1], drained at ts[24]
+        self.assertEqual(s["drainTimeS_history_enqueueExit_to_lastSessionExit"], 1410)
+        self.assertEqual(s["embedWorkSessions"], 2)
+        self.assertEqual(s["sessionReruns"], 1)
+        self.assertEqual(s["embedWorkActiveSeconds"], 200)
+        self.assertEqual(s["throughputMessagesPerActiveSecond"], round(222 / 200, 4))
+        self.assertEqual(s["maxDeadLetterVisible"], 0)
+        rows = read_csv(os.path.join(out, "queue_timeline.csv"))
+        self.assertEqual(rows[2]["embed_work_sessions_active_history"], "1")  # [T0+120, T0+180) overlaps session 1
+        self.assertEqual(len(rows), 8)  # only timestamps with at least one datapoint
+        self.assertEqual(rows[4]["embed_work_sessions_active_history"], "0")  # T0+240: between sessions
+        self.assertEqual(rows[5]["timestamp_utc"], iso(T0 + 1380))
+        self.assertEqual(rows[5]["embed_work_sessions_active_history"], "1")  # session 2 starts at T0+1410
+
+    # ----------------------------------------------------------------------------------------
+    # Phase 15 repair 02, M3: paired series. A sum or ratio of two CloudWatch series uses a timestamp only when
+    # both have a datapoint; the others are counted, and a missing value is never read as 0.
+    def test_emr_paired_series_gap(self):
+        fx = Fixture(self.base, "a-pipeline-baseline", "selftest-a-gap", "pipeline-baseline")
+        fx.write("execution.json", {"name": "run-x", "status": "SUCCEEDED", "startDate": iso(T0), "stopDate": iso(T0 + 1500)})
+        fx.write("execution-history.json", history([("CreateCluster", 0, 300, 1, False), ("HadoopStage", 300, 1400, 1, False)]))
+        fx.write("emr-cluster.json", {"Cluster": {"Id": "j-GAP", "Status": {"State": "TERMINATED", "Timeline": {
+            "CreationDateTime": iso(T0), "ReadyDateTime": iso(T0 + 240), "EndDateTime": iso(T0 + 1500)}}}})
+        fx.write("emr-instance-groups.json", {"InstanceGroups": [
+            {"Name": "core", "InstanceGroupType": "CORE", "RequestedInstanceCount": 1},
+            {"Name": "task-spot", "InstanceGroupType": "TASK", "RequestedInstanceCount": 0},
+            {"Name": "primary", "InstanceGroupType": "MASTER", "RequestedInstanceCount": 1}]})
+        ts = [T0 + 300 * k for k in range(5)]
+        # k:     0    1    2     3     4
+        # core:  1    2    2     -     2
+        # task:  0    1    -     1     0      -> paired at k = 0, 1, 4 (sums 1, 3, 2); k = 2 and 3 skipped
+        fx.write("cloudwatch.json", cw_doc([
+            ("emr TotalNodesRunning", "AWS/ElasticMapReduce", "TotalNodesRunning", "Maximum", []),
+            ("emr CoreNodesRunning", "AWS/ElasticMapReduce", "CoreNodesRunning", "Maximum",
+             [(ts[0], 1.0), (ts[1], 2.0), (ts[2], 2.0), (ts[4], 2.0)]),
+            ("emr TaskNodesRunning", "AWS/ElasticMapReduce", "TaskNodesRunning", "Maximum",
+             [(ts[0], 0.0), (ts[1], 1.0), (ts[3], 1.0), (ts[4], 0.0)]),
+        ], 300))
+        fx.seal()
+        out = derive.derive(fx.raw)
+        cost = load_json(os.path.join(out, "cost_estimate.json"))
+        self.assertTrue(cost["method"].startswith("primary x lifetime + integral"), cost["method"])
+        self.assertEqual((cost["pairedTimestamps"], cost["timestampsSkippedOneSeriesMissing"]), (3, 2))
+        self.assertIs(cost["integralOmitsPeriods"], True)
+        # Paired periods k = 0, 1, 4 cover 900 of the 1500 lifetime seconds.
+        self.assertEqual((cost["integralCoveredSeconds"], cost["clusterLifetimeSeconds"]), (900, 1500))
+        self.assertEqual(cost["integralCoverageFraction"], 0.6)
+        # Workers 1x300 + 3x300 + 2x300 = 1800 s (filling the gaps with 0 would give 2700 s); primary 1500 s.
+        self.assertAlmostEqual(cost["instanceHours"], round((1500 + 1800) / 3600, 4))
+        self.assertAlmostEqual(cost["estimatedUsd"], round((1500 + 1800) / 3600 * 0.24, 4))
+        s = load_json(os.path.join(out, "summary.json"))["emr"]
+        self.assertEqual(s["costIntegralTimestampsSkippedOneSeriesMissing"], 2)
+        # Provisioned capacity falls back to Core + Task, also paired: 1 -> 3 -> 2 (gap-filled: 1, 3, 2, 1, 2).
+        self.assertEqual(s["provisionedSeries"], "CoreNodesRunning+TaskNodesRunning")
+        self.assertEqual(s["provisionedTimestampsSkippedOneSeriesMissing"], 2)
+        self.assertEqual((s["scaleOutEventsProvisioned"], s["scaleInEventsProvisioned"]), (1, 1))
+        self.assertEqual((s["firstScaleOutUtc"], s["firstScaleInUtc"]), (iso(ts[1]), iso(ts[4])))
+
+    def test_embedding_backlog_paired_series_gap(self):
+        fx = Fixture(self.base, "c-embedding-backlog", "selftest-c-gap", "embedding-backlog")
+        fx.write("execution.json", {"name": "run-x", "status": "SUCCEEDED", "startDate": iso(T0), "stopDate": iso(T0 + 600)})
+        fx.write("execution-history.json", history([("EmbedEnqueue", 0, 50, 1, False), ("EmbedWork", 60, 400, 1, False)]))
+        ts = [T0 + 60 * k for k in range(7)]
+        q = "scholarchain-course-embedding"
+        # k:        0    1    2    3    4    5    6
+        # visible:  0  100   50    0    -    0    0
+        # in flight 0    0   40    -   30    5    0   -> k = 3 (Visible 0, in-flight unknown) and k = 4 skipped
+        fx.write("cloudwatch.json", cw_doc([
+            (f"sqs {q} ApproximateNumberOfMessagesVisible", "AWS/SQS", "ApproximateNumberOfMessagesVisible", "Maximum",
+             [(ts[k], float(v)) for k, v in ((0, 0), (1, 100), (2, 50), (3, 0), (5, 0), (6, 0))]),
+            (f"sqs {q} ApproximateNumberOfMessagesNotVisible", "AWS/SQS", "ApproximateNumberOfMessagesNotVisible", "Maximum",
+             [(ts[k], float(v)) for k, v in ((0, 0), (1, 0), (2, 40), (4, 30), (5, 5), (6, 0))]),
+            (f"sqs {q} NumberOfMessagesSent", "AWS/SQS", "NumberOfMessagesSent", "Sum", [(ts[0], 0.0), (ts[1], 100.0)]),
+        ], 60))
+        fx.seal()
+        out = derive.derive(fx.raw)
+        s = load_json(os.path.join(out, "summary.json"))["embedding"]
+        self.assertEqual((s["peakBacklog"], s["peakBacklogUtc"]), (100, iso(ts[1])))
+        # Drained at k = 6, not at k = 3 where only Visible = 0 is known.
+        self.assertEqual(s["drainedUtc"], iso(ts[6]))
+        self.assertEqual(s["drainTimeS_cloudwatch"], 300)
+        self.assertEqual((s["backlogPairedTimestamps"], s["backlogTimestampsSkippedOneSeriesMissing"]), (5, 2))
+        rows = {r["timestamp_utc"]: r for r in read_csv(os.path.join(out, "queue_timeline.csv"))}
+        self.assertEqual((rows[iso(ts[3])]["visible"], rows[iso(ts[3])]["in_flight"], rows[iso(ts[3])]["backlog"]), ("0", "", ""))
+        self.assertEqual((rows[iso(ts[4])]["visible"], rows[iso(ts[4])]["in_flight"], rows[iso(ts[4])]["backlog"]), ("", "30", ""))
+        self.assertEqual(rows[iso(ts[2])]["backlog"], "90")
+        self.assertEqual(rows[iso(ts[6])]["backlog"], "0")
+
+    def test_per_target_rate_paired_series_gap(self):
+        m0 = (T0 // 60) * 60 + 60
+        limits = {"serviceAutoscaling": {"query-api": {"min_tasks": 1, "max_tasks": 2, "request_target": 10}}}
+        fx = Fixture(self.base, "d-query-scaling", "selftest-d-gap", "query-load",
+                     run_ids={"experimentRunId": "selftest-d-gap", "requestsSent": 4},
+                     record_extra={"collectionErrors": [], "resourceLimits": limits})
+        lines = ["level,client,seq,start_epoch_ms,end_epoch_ms,latency_ms,http_status,curl_exit,query_id_or_error"]
+        for i in range(4):
+            st = (m0 + 60 * i) * 1000
+            lines.append(f"5,1,{i + 1},{st},{st + 1000},1000,200,0,q")
+        fx.write("requests.csv", "\n".join(lines) + "\n")
+        fx.write("levels.json", [{"level": 5, "start": iso(m0), "end": iso(m0 + 181)}])
+        fx.write("request-body.json", {"question": "synthetic", "mode": "SYNC"})
+        mins = [m0 + 60 * k for k in range(6)]
+        # k:        0    1    2    3    4    5
+        # ALB:     30   30   30   30   10    -
+        # running: 1.0   -  2.0  0.2  2.0  1.0   -> per target 30, -, 15, - (level 0), 5; k = 5 has no ALB datapoint
+        fx.write("cloudwatch.json", cw_doc([
+            ("alb query-api RequestCount", "AWS/ApplicationELB", "RequestCount", "Sum",
+             [(mins[k], v) for k, v in enumerate([30.0, 30.0, 30.0, 30.0, 10.0])]),
+            ("ecs query-api RunningTaskCount", "ECS/ContainerInsights", "RunningTaskCount", "Average",
+             [(mins[0], 1.0), (mins[2], 2.0), (mins[3], 0.2), (mins[4], 2.0), (mins[5], 1.0)]),
+            ("bedrock synthesis InputTokenCount", "AWS/Bedrock", "InputTokenCount", "Sum", [(mins[0], 5000.0)]),
+            ("bedrock synthesis OutputTokenCount", "AWS/Bedrock", "OutputTokenCount", "Sum", []),
+        ], 60))
+        fx.seal()
+        out = derive.derive(fx.raw)
+        sc = load_json(os.path.join(out, "summary.json"))["queryLoad"]["scaling"]
+        # Gap-filled (missing or 0 tasks read as 1) this would be 4 periods above target, 4 consecutive.
+        self.assertEqual((sc["periodsAboveRequestTarget"], sc["longestConsecutivePeriodsAboveTarget"]), (2, 1))
+        self.assertEqual(sc["perTargetPeriodsComputed"], 3)
+        self.assertEqual(sc["perTargetPeriodsSkipped"], {"albWithoutRunningTaskCount": 1, "runningTaskCountWithoutAlb": 1,
+                                                         "runningTaskLevelZero": 1})
+        rpt = read_csv(os.path.join(out, "requests_per_target.csv"))
+        self.assertEqual([(r["running_tasks_avg"], r["running_task_level"], r["requests_per_target"], r["above_request_target"])
+                          for r in rpt], [("1", "1", "30", "true"), ("", "", "", ""), ("2", "2", "15", "true"),
+                                          ("0.2", "0", "", ""), ("2", "2", "5", "false")])
+        bd = load_json(os.path.join(out, "summary.json"))["queryLoad"]["bedrockSynthesis"]
+        self.assertEqual((bd["inputTokens"], bd["outputTokens"]), (5000, None))
+        self.assertIsNone(bd["estimatedUsd"], "a missing output-token series is not 0 tokens")
+
+    def test_failure_recovery_timeline(self):
+        fx = Fixture(self.base, "f-failure-recovery", "selftest-f1", "failure-recovery",
+                     run_ids={"experimentRunId": "selftest-f1", "failureTrigger": "stop-one-query-api-task", "samples": 12})
+        states = [(1, 1, 0)] * 4 + [(1, 0, 0)] * 2 + [(1, 0, 1)] * 3 + [(1, 1, 0)] * 3
+        lines = []
+        for k, (d, r, p) in enumerate(states):
+            dlq = "0" if k < 7 else "1"
+            lines.append(json.dumps({"at": iso(T0 + 15 * k),
+                                     "queues": {"q-dlq": {"ApproximateNumberOfMessages": dlq, "ApproximateNumberOfMessagesNotVisible": "0",
+                                                          "ApproximateNumberOfMessagesDelayed": "0"},
+                                                "q": {"error": "get-queue-attributes failed"} if k == 5 else
+                                                {"ApproximateNumberOfMessages": "0", "ApproximateNumberOfMessagesNotVisible": "0",
+                                                 "ApproximateNumberOfMessagesDelayed": "0"}},
+                                     "services": {"query-api": {"desired": d, "running": r, "pending": p, "taskDefinition": "arn:x/td:7"},
+                                                  "jobs-api": {"desired": 1, "running": 1, "pending": 0, "taskDefinition": "arn:x/j:3"}}}))
+        fx.write("observations.jsonl", "\n".join(lines) + "\n")
+        fx.write("service-events.json", {"query-api": [
+            {"id": "1", "createdAt": iso(T0 + 70), "message": "(service query-api) has started 1 tasks"},
+            {"id": "0", "createdAt": iso(T0 - 86400), "message": "(service query-api) has reached a steady state."}]})
+        fx.write("cloudwatch.json", cw_doc([], 60))
+        fx.seal()
+        out = derive.derive(fx.raw)
+        rec = read_csv(os.path.join(out, "recovery.csv"))
+        self.assertEqual(len(rec), 1)
+        self.assertEqual(rec[0]["service"], "query-api")
+        self.assertEqual(rec[0]["degraded_utc"], iso(T0 + 60))
+        self.assertEqual(rec[0]["recovered_utc"], iso(T0 + 135))
+        self.assertEqual(rec[0]["time_to_recover_s"], "75")
+        self.assertEqual(rec[0]["time_to_recover_upper_bound_s"], "90")
+        dlq = read_csv(os.path.join(out, "dlq_events.csv"))
+        self.assertEqual([(r["queue"], r["delta"], r["at_utc"]) for r in dlq], [("q-dlq", "1", iso(T0 + 105))])
+        s = load_json(os.path.join(out, "summary.json"))["failureRecovery"]
+        self.assertEqual(s["failureTrigger"], "stop-one-query-api-task")
+        self.assertEqual(s["sampleErrors"], 1)
+        self.assertEqual(s["serviceEventsInWindow"], 1)
+
+    def test_dead_letter_seen_only_in_cloudwatch(self):
+        # A malformed job message is dead-lettered and drained by query-worker between two samples:
+        # the samples never see it, the DLQ Sent/Deleted sums do.
+        fx = Fixture(self.base, "f-failure-recovery", "selftest-f3", "failure-recovery",
+                     run_ids={"experimentRunId": "selftest-f3", "failureTrigger": "poison-message-query-job"},
+                     record_extra={"collectionErrors": []})
+        lines = [json.dumps({"at": iso(T0 + 15 * k),
+                             "queues": {"x-query-job-dlq": {"ApproximateNumberOfMessages": "0",
+                                                            "ApproximateNumberOfMessagesNotVisible": "0",
+                                                            "ApproximateNumberOfMessagesDelayed": "0"}},
+                             "services": {"query-worker": {"desired": 1, "running": 1, "pending": 0}}}) for k in range(8)]
+        fx.write("observations.jsonl", "\n".join(lines) + "\n")
+        fx.write("service-events.json", {"query-worker": []})
+        q = "x-query-job-dlq"
+        fx.write("cloudwatch.json", cw_doc([
+            (f"sqs {q} NumberOfMessagesSent", "AWS/SQS", "NumberOfMessagesSent", "Sum", [(T0, 0.0), (T0 + 60, 1.0)]),
+            (f"sqs {q} NumberOfMessagesDeleted", "AWS/SQS", "NumberOfMessagesDeleted", "Sum", [(T0 + 60, 1.0)]),
+            (f"sqs {q} ApproximateNumberOfMessagesVisible", "AWS/SQS", "ApproximateNumberOfMessagesVisible", "Maximum",
+             [(T0, 0.0), (T0 + 60, 0.0)]),
+        ], 60))
+        fx.seal()
+        out = derive.derive(fx.raw)
+        self.assertEqual(read_csv(os.path.join(out, "dlq_events.csv")), [])
+        s = load_json(os.path.join(out, "summary.json"))["failureRecovery"]
+        self.assertEqual(s["deadLetterCloudWatch"][q]["sent"], 1)
+        self.assertEqual(s["deadLetterCloudWatch"][q]["deleted"], 1)
+        self.assertEqual(s["deadLetterCloudWatch"][q]["maxVisible"], 0)
+        self.assertEqual(s["deadLetterCloudWatch"][q]["firstSentUtc"], iso(T0 + 60))
+        rows = read_csv(os.path.join(out, "dlq_cloudwatch.csv"))
+        self.assertEqual([(r["queue"], r["sent_sum"], r["deleted_sum"]) for r in rows], [(q, "1", "1")])
+
+    # ----------------------------------------------------------------------------------------
+    def test_pipeline_counters_instances_and_collection_errors(self):
+        cerr = [{"file": "emr-managed-scaling.json", "error": "emr get-managed-scaling-policy failed"},
+                {"file": "mapreduce-job-events.jsonl", "error": "s3 get-object of job history job_3.jhist failed"}]
+        # Phase 15 repair 01 runner: 3 job history files read, 2 kept (job_3's get failed).
+        fx = Fixture(self.base, "a-pipeline-baseline", "selftest-a1", "pipeline-baseline", record_extra={"collectionErrors": cerr},
+                     run_ids={"experimentRunId": "selftest-a1", "mapreduceJobHistoryFiles": 2,
+                              "mapreduceJobHistoryFilesAttempted": 3})
+        fx.write("execution.json", {"name": "run-a", "status": "SUCCEEDED", "startDate": iso(T0), "stopDate": iso(T0 + 1900)})
+        fx.write("execution-history.json", history([("HadoopStage", 300, 900, 1, False), ("SparkStage", 900, 1200, 1, False),
+                                                    ("NeptuneLoad", 1500, 1800, 1, False)]))
+        fx.write("emr-cluster.json", {"Cluster": {"Id": "j-A", "Status": {"State": "TERMINATED", "Timeline": {
+            "CreationDateTime": iso(T0), "ReadyDateTime": iso(T0 + 240), "EndDateTime": iso(T0 + 1500)}}}})
+        fx.write("emr-steps.json", {"Steps": []})
+        fx.write("emr-instance-groups.json", {"InstanceGroups": [
+            {"Id": "ig-M", "Name": "primary", "InstanceGroupType": "MASTER", "InstanceType": "m5.xlarge", "RequestedInstanceCount": 1},
+            {"Id": "ig-C", "Name": "core", "InstanceGroupType": "CORE", "InstanceType": "m5.xlarge", "RequestedInstanceCount": 1}]})
+        fx.write("emr-managed-scaling.json", {"error": "emr get-managed-scaling-policy failed"})
+
+        def inst(i, g, c, r, e, code):
+            return {"Id": i, "InstanceGroupId": g, "InstanceType": "m5.xlarge", "Market": "ON_DEMAND",
+                    "PrivateIpAddress": "10.0.0.1",
+                    "Status": {"State": "TERMINATED", "StateChangeReason": {"Code": code, "Message": "synthetic"},
+                               "Timeline": {"CreationDateTime": iso(T0 + c), "ReadyDateTime": iso(T0 + r), "EndDateTime": iso(T0 + e)}}}
+        fx.write("emr-instances.json", {"Instances": [
+            inst("ci-primary", "ig-M", 0, 240, 1500, "CLUSTER_TERMINATED"),
+            inst("ci-core1", "ig-C", 0, 240, 1500, "CLUSTER_TERMINATED"),
+            inst("ci-core2", "ig-C", 400, 500, 1000, "INSTANCE_FAILURE")]})
+        # Real counter names (modules/hadoop JobSupport.scala Counters; the driver keeps scholarchain.* groups as
+        # "<group>/<name>"). written.OUTPUT_RECORDS is a decoy: no job defines it, and derive must not read it.
+        fx.write("hadoop-pipeline-report.json", {"runId": "hrun-1", "stages": [
+            {"stage": "normalize", "status": "RAN", "counters": {"scholarchain.normalize/dblp.INPUT_RECORDS": 100,
+                                                                 "scholarchain.normalize/openalex.INPUT_RECORDS": 50,
+                                                                 "scholarchain.normalize/dblp.ACCEPTED": 92,
+                                                                 "scholarchain.normalize/openalex.ACCEPTED": 48,
+                                                                 "scholarchain.normalize/dblp.REJECTED": 8,
+                                                                 "scholarchain.normalize/openalex.REJECTED": 2,
+                                                                 "scholarchain.normalize/dblp.DERIVED_REJECTED": 3,
+                                                                 "scholarchain.normalize/written.rejects": 10,
+                                                                 "scholarchain.normalize/written.OUTPUT_RECORDS": 999}},
+            {"stage": "identifiers", "status": "SKIPPED_ALREADY_COMPLETE", "counters": {}},
+            {"stage": "teams", "status": "RAN", "counters": {"scholarchain.teams/INPUT_RECORDS": 140,
+                                                             "scholarchain.teams/EMITTED_PAIR": 30,
+                                                             "scholarchain.teams/TEAMS": 12,
+                                                             "scholarchain.teams/AUTHORSHIPS": 55}},
+            {"stage": "exports", "status": "RAN", "counters": {"scholarchain.exports/INPUT_RECORDS": 7}}]})
+        fx.write("spark-run-report.json", {"schemaVersion": "spark-run-report-v1", "runId": "srun-1",
+                                           "partitioning": {"shufflePartitions": 8, "graphPartitions": 8, "outputPartitions": 2},
+                                           "integrityViolations": {"total": 0},
+                                           "datasets": [{"name": "researchers", "schemaVersion": "r1", "recordCount": 12},
+                                                        {"name": "edges", "schemaVersion": "e1", "recordCount": 30}]})
+        counters = {"groups": [
+            {"name": "org.apache.hadoop.mapreduce.JobCounter", "counts": [{"name": "TOTAL_LAUNCHED_MAPS", "value": 5},
+                                                                         {"name": "TOTAL_LAUNCHED_REDUCES", "value": 2}]},
+            {"name": "org.apache.hadoop.mapreduce.TaskCounter", "counts": [{"name": "MAP_INPUT_RECORDS", "value": 150},
+                                                                          {"name": "REDUCE_SHUFFLE_BYTES", "value": 2048},
+                                                                          {"name": "REDUCE_OUTPUT_RECORDS", "value": 140}]}]}
+        sub = "org.apache.hadoop.mapreduce.jobhistory."
+        finished = {"type": "JOB_FINISHED", "event": {sub + "JobFinished": {
+            "jobid": "job_1", "finishTime": (T0 + 400) * 1000, "finishedMaps": 4, "finishedReduces": 2, "failedMaps": 0,
+            "failedReduces": 0, "killedMaps": 1, "killedReduces": 0, "totalCounters": counters}}}
+        events = [
+            {"type": "JOB_SUBMITTED", "event": {sub + "JobSubmitted": {"jobid": "job_1", "jobName": "normalize",
+                                                                       "submitTime": (T0 + 310) * 1000}}},
+            finished,
+            finished,  # the same job history copied twice under the log prefix
+            {"type": "JOB_SUBMITTED", "event": {sub + "JobSubmitted": {"jobid": "job_2", "jobName": {"string": "identifiers"},
+                                                                       "submitTime": (T0 + 420) * 1000}}},
+            {"type": "JOB_FAILED", "event": {sub + "JobUnsuccessfulCompletion": {
+                "jobid": "job_2", "finishTime": (T0 + 480) * 1000, "finishedMaps": 1, "finishedReduces": 0, "jobStatus": "FAILED"}}},
+        ]
+        fx.write("mapreduce-job-events.jsonl", "".join(json.dumps(e) + "\n" for e in events))
+        # What sc_experiment_job_counters computes from these events: the duplicate counts twice.
+        # The hadoop part as sc_experiment_job_counters writes it, except teams, whose outputRecords differs (31),
+        # so the per-stage comparison is exercised in both directions.
+        acc, grp, pair = "^[A-Za-z0-9_-]+[.]ACCEPTED$", "^GROUPS$", "^EMITTED_PAIR$"
+        fx.write("job-counters.json", {"schemaVersion": "experiment-job-counters-v1", "mapreduce": {"available": True, "totals": {
+            "jobs": 3, "failedJobs": 1, "launchedMaps": 10, "launchedReduces": 4, "failedMaps": 0, "failedReduces": 0,
+            "shuffleBytes": 4096, "mapInputRecords": 300, "reduceOutputRecords": 280}},
+            "hadoop": {"available": True, "runId": "hrun-1", "outputCounterPolicy": "hadoop-stage-output-counters-v1", "stages": [
+                {"stage": "normalize", "status": "RAN", "inputRecords": 150, "rejectedRecords": 10, "outputRecords": 140,
+                 "outputCounter": acc, "counters": {}},
+                {"stage": "identifiers", "status": "SKIPPED_ALREADY_COMPLETE", "inputRecords": None, "rejectedRecords": None,
+                 "outputRecords": None, "outputCounter": grp, "counters": {}},
+                {"stage": "teams", "status": "RAN", "inputRecords": 140, "rejectedRecords": None, "outputRecords": 31,
+                 "outputCounter": pair, "counters": {}},
+                {"stage": "exports", "status": "RAN", "inputRecords": 7, "rejectedRecords": None, "outputRecords": None,
+                 "outputCounter": None, "counters": {}}]}})
+        ts = [T0 + 300 * k for k in range(8)]
+        fx.write("cloudwatch.json", cw_doc([
+            ("emr TotalNodesRunning", "AWS/ElasticMapReduce", "TotalNodesRunning", "Maximum", list(zip(ts[:5], [1.0, 2.0, 2.0, 1.0, 1.0]))),
+            ("neptune TotalRequestsPerSec", "AWS/Neptune", "TotalRequestsPerSec", "Average",
+             [(T0 + 1200, 0.0), (T0 + 1500, 5.0), (T0 + 1800, 12.0), (T0 + 2100, 0.0)]),
+            ("neptune CPUUtilization", "AWS/Neptune", "CPUUtilization", "Average", []),
+        ], 300))
+        fx.seal()
+        before = tree_hashes(fx.raw)
+        out = derive.derive(fx.raw)
+        self.assertEqual(tree_hashes(fx.raw), before, "raw files must not change")
+        s = load_json(os.path.join(out, "summary.json"))
+
+        # Collection errors: counted, listed, and shown at the top of summary.md.
+        ce = s["collectionErrors"]
+        self.assertTrue(ce["recordedByRunner"])
+        self.assertEqual(ce["count"], 2)
+        self.assertEqual(ce["placeholderFilesNotInRunRecord"], [])
+        self.assertEqual(len(read_csv(os.path.join(out, "collection_errors.csv"))), 2)
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertIn("INCOMPLETE COLLECTION: 2 read(s) failed", md)
+        self.assertLess(md.index("## Collection errors"), md.index("## execution"))
+        self.assertIn("emr get-managed-scaling-policy failed", md)
+        self.assertIn("job_3.jhist", md)
+        self.assertIsNone(s["emr"]["managedScalingComputeLimits"], "a placeholder is never read as data")
+
+        # Instance timeline.
+        inst = s["emr"]["instances"]
+        self.assertEqual((inst["instances"], inst["coreTaskInstances"], inst["maxConcurrentCoreTask"]), (3, 2, 2))
+        self.assertEqual((inst["addedAfterClusterReady"], inst["removedBeforeTermination"]), (1, 1))
+        self.assertEqual(inst["removalReasonCodes"], ["INSTANCE_FAILURE"])
+        ev = read_csv(os.path.join(out, "emr_instance_events.csv"))
+        self.assertEqual([(r["timestamp_utc"], r["event"], r["core_task_instances_after"]) for r in ev], [
+            (iso(T0 + 240), "instance-ready", "1"), (iso(T0 + 500), "instance-ready", "2"),
+            (iso(T0 + 1000), "instance-ended", "1"), (iso(T0 + 1500), "instance-ended", "0")])
+        rows = {r["instance_id"]: r for r in read_csv(os.path.join(out, "emr_instances.csv"))}
+        self.assertEqual(rows["ci-core2"]["lifetime_s"], "600")
+        with open(os.path.join(out, "emr_instances.csv"), encoding="utf-8") as f:
+            self.assertNotIn("10.0.0.1", f.read(), "addresses are not copied into derived tables")
+        cost = load_json(os.path.join(out, "cost_estimate.json"))
+        # 1500 + 1500 + 600 instance-seconds = 1 instance-hour.
+        self.assertEqual(cost["instanceTimelineEstimate"]["instanceHours"], 1)
+        self.assertEqual(cost["instanceTimelineEstimate"]["estimatedUsd"], 0.24)
+
+        # MapReduce jobs from the history events (duplicate skipped), cross-checked with the runner.
+        jobs = {r["job_id"]: r for r in read_csv(os.path.join(out, "mapreduce_jobs.csv"))}
+        self.assertEqual(jobs["job_1"]["duration_s"], "90")
+        self.assertEqual((jobs["job_1"]["launched_maps"], jobs["job_1"]["shuffle_bytes"], jobs["job_1"]["killed_maps"]),
+                         ("5", "2048", "1"))
+        self.assertEqual((jobs["job_2"]["job_name"], jobs["job_2"]["status"], jobs["job_2"]["duration_s"],
+                          jobs["job_2"]["launched_maps"]), ("identifiers", "FAILED", "60", ""))
+        jc = s["jobCounters"]
+        self.assertEqual(jc["mapreduceTotals"], {"jobs": 2, "failedJobs": 1, "launchedMaps": 5, "launchedReduces": 2,
+                                                 "shuffleBytes": 2048, "mapInputRecords": 150, "reduceOutputRecords": 140})
+        self.assertEqual(jc["mapreduceDuplicateEventsSkipped"], 1)
+        self.assertIs(jc["runnerJobCountersAgree"], False)
+        # Hadoop stages under hadoop-stage-output-counters-v1: output from ACCEPTED (140, not the 999 decoy),
+        # rejected from <dataset>.REJECTED only (DERIVED_REJECTED and written.rejects excluded), missing never 0.
+        st = {r["stage"]: r for r in read_csv(os.path.join(out, "hadoop_stage_counters.csv"))}
+        self.assertEqual([r["stage"] for r in read_csv(os.path.join(out, "hadoop_stage_counters.csv"))],
+                         ["normalize", "identifiers", "teams", "exports"])
+        self.assertEqual((st["normalize"]["input_records"], st["normalize"]["rejected_records"], st["normalize"]["output_records"],
+                          st["normalize"]["output_counter"], st["normalize"]["counters"], st["normalize"]["runner_agrees"]),
+                         ("150", "10", "140", acc, "9", "true"))
+        self.assertEqual((st["identifiers"]["input_records"], st["identifiers"]["output_records"], st["identifiers"]["output_counter"],
+                          st["identifiers"]["runner_agrees"]), ("", "", grp, "true"))
+        self.assertEqual((st["teams"]["input_records"], st["teams"]["rejected_records"], st["teams"]["output_records"],
+                          st["teams"]["output_counter"], st["teams"]["runner_agrees"]), ("140", "", "30", pair, "false"))
+        self.assertEqual((st["exports"]["output_records"], st["exports"]["output_counter"], st["exports"]["runner_agrees"]),
+                         ("", "", "true"))
+        self.assertEqual(jc["hadoopOutputCounterPolicy"], "hadoop-stage-output-counters-v1")
+        self.assertEqual(jc["runnerHadoopOutputCounterPolicy"], "hadoop-stage-output-counters-v1")
+        self.assertIs(jc["runnerHadoopStagesAgree"], False)
+        self.assertEqual(jc["hadoopStagesWithoutOutputCounter"], ["identifiers", "exports"])
+        # Job history: 3 read, 2 kept, 1 collection error, so the MapReduce totals are incomplete.
+        self.assertEqual(jc["mapreduceJobHistory"]["filesKept"], 2)
+        self.assertEqual(jc["mapreduceJobHistory"]["filesAttempted"], 3)
+        self.assertEqual(jc["mapreduceJobHistory"]["filesNotKept"], 1)
+        self.assertEqual(jc["mapreduceJobHistory"]["collectionErrors"], 1)
+        self.assertIs(jc["mapreduceJobHistory"]["totalsComplete"], False)
+        self.assertEqual([(r["dataset"], r["record_count"]) for r in read_csv(os.path.join(out, "spark_datasets.csv"))],
+                         [("edges", "30"), ("researchers", "12")])
+        self.assertEqual((jc["sparkRecordsTotal"], jc["sparkIntegrityViolations"]), (42, 0))
+        self.assertEqual(s["emr"]["notCollected"], ["part of the MapReduce job history (jobCounters.mapreduceJobHistory)",
+                                                    "Spark task counts and shuffle bytes"])
+
+        # Neptune: series summary and the maximum inside the NeptuneLoad state.
+        nep = s["neptune"]
+        self.assertEqual(nep["series"]["TotalRequestsPerSec"]["max"], 12)
+        self.assertEqual(nep["series"]["CPUUtilization"]["datapoints"], 0)
+        self.assertEqual(nep["stateWindows"][0]["state"], "NeptuneLoad")
+        self.assertEqual(nep["stateWindows"][0]["maxInsideState"]["TotalRequestsPerSec"], 12)
+        self.assertTrue(os.path.isfile(os.path.join(out, "neptune.svg")))
+
+    def test_pipeline_soft_reads_all_failed(self):
+        # Every G5 read failed: the derivation still completes and says so, never inventing zeros.
+        names = ["emr-instances.json", "hadoop-pipeline-report.json", "spark-run-report.json", "job-counters.json"]
+        fx = Fixture(self.base, "b-pipeline-burst", "selftest-b2", "pipeline-burst",
+                     record_extra={"collectionErrors": [{"file": n, "error": n + " read failed"} for n in names[:3]]})
+        fx.write("execution.json", {"name": "run-b", "status": "FAILED", "startDate": iso(T0), "stopDate": iso(T0 + 600)})
+        fx.write("execution-history.json", history([("HadoopStage", 0, 300, 1, True)]))
+        fx.write("emr-cluster.json", {"Cluster": {"Id": "j-B", "Status": {"State": "TERMINATED_WITH_ERRORS", "Timeline": {
+            "CreationDateTime": iso(T0), "ReadyDateTime": iso(T0 + 200), "EndDateTime": iso(T0 + 500)}}}})
+        fx.write("emr-steps.json", {"Steps": []})
+        fx.write("emr-instance-groups.json", {"InstanceGroups": []})
+        fx.write("emr-managed-scaling.json", {"ManagedScalingPolicy": {"ComputeLimits": {"MinimumCapacityUnits": 1, "MaximumCapacityUnits": 3}}})
+        for n in names:
+            fx.write(n, {"error": n + " read failed"})
+        fx.write("mapreduce-job-events.jsonl", "")
+        fx.seal()
+        out = derive.derive(fx.raw)
+        s = load_json(os.path.join(out, "summary.json"))
+        self.assertEqual(s["collectionErrors"]["count"], 4)
+        self.assertEqual(s["collectionErrors"]["placeholderFilesNotInRunRecord"], ["job-counters.json"])
+        self.assertEqual(s["emr"]["instances"], "emr-instances.json holds a collection error")
+        self.assertEqual(s["jobCounters"]["hadoop"], "raw file holds a collection error")
+        self.assertEqual(s["jobCounters"]["mapreduce"], "no MapReduce job history events in the raw results")
+        self.assertIsNone(s["jobCounters"]["mapreduceTotals"])
+        self.assertIsNone(s["jobCounters"]["runnerJobCountersAgree"])
+        self.assertIsNone(s["jobCounters"]["runnerHadoopStagesAgree"])
+        self.assertIsNone(s["jobCounters"]["runnerHadoopOutputCounterPolicy"])
+        # A record without mapreduceJobHistoryFilesAttempted (older runner) and no job-history error: unknown.
+        jh = s["jobCounters"]["mapreduceJobHistory"]
+        self.assertEqual((jh["filesKept"], jh["filesAttempted"], jh["filesNotKept"], jh["totalsComplete"]),
+                         (None, None, None, None))
+        self.assertIn("older than Phase 15 repair 01", jh["meaning"])
+        self.assertEqual(read_csv(os.path.join(out, "hadoop_stage_counters.csv")), [])
+        self.assertEqual(s["emr"]["managedScalingComputeLimits"]["MaximumCapacityUnits"], 3)
+        self.assertEqual(s["emr"]["notCollected"], ["MapReduce task counts and shuffle bytes", "Hadoop sub-stage record counts",
+                                                    "Spark task counts and shuffle bytes"])
+        self.assertNotIn("instanceTimelineEstimate", load_json(os.path.join(out, "cost_estimate.json")))
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertIn("INCOMPLETE COLLECTION: 4 read(s) failed", md)
+        self.assertIn("does not name: job-counters.json", md)
+
+    # ----------------------------------------------------------------------------------------
+    def test_query_load_scaling_tail_and_bedrock(self):
+        m0 = (T0 // 60) * 60 + 60
+        limits = {"serviceAutoscaling": {"query-api": {"min_tasks": 1, "max_tasks": 2, "request_target": 10, "cpu_target": 60,
+                                                       "scale_out_cooldown_sec": 60, "scale_in_cooldown_sec": 300}}}
+        fx = Fixture(self.base, "d-query-scaling", "selftest-d2", "query-load",
+                     run_ids={"experimentRunId": "selftest-d2", "requestsSent": 120, "scaleInTailSeconds": 1500,
+                              "observationEnd": iso(m0 + 360 + 1500),
+                              "queryLoadQuestion": "Who are the top 5 researchers with the most distinct coauthors between 2015 and 2026?"},
+                     record_extra={"collectionErrors": [], "resourceLimits": limits})
+        lines = ["level,client,seq,start_epoch_ms,end_epoch_ms,latency_ms,http_status,curl_exit,query_id_or_error"]
+        for c in range(5):
+            for i in range(24):
+                st = (m0 + 15 * i) * 1000
+                lines.append(f"5,{c + 1},{i + 1},{st},{st + 15000},15000,200,0,q")
+        fx.write("requests.csv", "\n".join(lines) + "\n")
+        fx.write("levels.json", [{"level": 5, "start": iso(m0), "end": iso(m0 + 360)}])
+        fx.write("request-body.json", {"question": "synthetic", "mode": "SYNC"})
+        mins = [m0 + 60 * k for k in range(31)]
+        desired = [1.0] * 4 + [2.0] * 18 + [1.0] * 9                      # out at k=4, in at k=22
+        running = [1.0] * 5 + [1.4] + [2.0] * 16 + [1.6] + [1.0] * 8      # out at k=6, in at k=23
+        fx.write("cloudwatch.json", cw_doc([
+            ("alb query-api RequestCount", "AWS/ApplicationELB", "RequestCount", "Sum", [(mins[k], 20.0) for k in range(6)]),
+            ("ecs query-api DesiredTaskCount", "ECS/ContainerInsights", "DesiredTaskCount", "Average", list(zip(mins, desired))),
+            ("ecs query-api RunningTaskCount", "ECS/ContainerInsights", "RunningTaskCount", "Average", list(zip(mins, running))),
+            ("ecs jobs-api RunningTaskCount", "ECS/ContainerInsights", "RunningTaskCount", "Average", [(t, 1.0) for t in mins]),
+            ("bedrock synthesis Invocations", "AWS/Bedrock", "Invocations", "Sum", [(mins[k], 20.0) for k in range(6)]),
+            ("bedrock synthesis InputTokenCount", "AWS/Bedrock", "InputTokenCount", "Sum", [(mins[k], 20.0 * 5785) for k in range(6)]),
+            ("bedrock synthesis OutputTokenCount", "AWS/Bedrock", "OutputTokenCount", "Sum", [(mins[k], 20.0 * 1339) for k in range(6)]),
+            ("bedrock synthesis InvocationThrottles", "AWS/Bedrock", "InvocationThrottles", "Sum", []),
+            ("bedrock synthesis InvocationLatency p95", "AWS/Bedrock", "InvocationLatency", "p95", [(mins[1], 11686.0), (mins[2], 12000.0)]),
+        ], 60))
+        fx.seal()
+        out = derive.derive(fx.raw)
+        s = load_json(os.path.join(out, "summary.json"))
+        ql = s["queryLoad"]
+        self.assertTrue(ql["question"].endswith("between 2015 and 2026?"))
+        sc = ql["scaling"]
+        self.assertEqual(sc["requestTargetPerTaskPerMinute"], 10)
+        # service_autoscaling output older than Phase 15 repair 01: no follows_load, no request_metric.
+        self.assertIsNone(sc["followsLoad"])
+        self.assertIn("not recorded", sc["followsLoadNote"])
+        self.assertIsNone(sc["requestMetric"])
+        self.assertEqual((sc["loadStartUtc"], sc["loadEndUtc"]), (iso(m0), iso(m0 + 360)))
+        self.assertEqual((sc["periodsAboveRequestTarget"], sc["longestConsecutivePeriodsAboveTarget"]), (6, 6))
+        self.assertEqual(sc["firstScaleOutUtc_desired"], iso(m0 + 240))
+        self.assertEqual(sc["scaleOutAfterLoadStartS"], 240)
+        self.assertEqual(sc["firstScaleInAfterScaleOutUtc_desired"], iso(m0 + 1320))
+        self.assertEqual(sc["scaleInAfterLoadEndS"], 960)
+        self.assertIs(sc["scaleInDuringLoad"], False)
+        self.assertEqual((sc["firstScaleOutUtc_running"], sc["firstScaleInAfterScaleOutUtc_running"]), (iso(m0 + 360), iso(m0 + 1380)))
+        self.assertEqual((sc["maxDesiredTaskLevel"], sc["maxRunningTaskLevel"]), (2, 2))
+        self.assertEqual(sc["scaleInTailSeconds"], 1500)
+        self.assertTrue(sc["scaleOutObserved"] and sc["scaleInObserved"])
+        ev = read_csv(os.path.join(out, "ecs_scale_events.csv"))
+        self.assertEqual([(r["timestamp_utc"], r["service"], r["metric"], r["direction"], r["phase"]) for r in ev], [
+            (iso(m0 + 240), "query-api", "DesiredTaskCount", "scale-out", "during load"),
+            (iso(m0 + 360), "query-api", "RunningTaskCount", "scale-out", "during load"),
+            (iso(m0 + 1320), "query-api", "DesiredTaskCount", "scale-in", "after load (tail)"),
+            (iso(m0 + 1380), "query-api", "RunningTaskCount", "scale-in", "after load (tail)")])
+        rpt = read_csv(os.path.join(out, "requests_per_target.csv"))
+        self.assertEqual(len(rpt), 6)
+        self.assertEqual((rpt[5]["running_tasks_avg"], rpt[5]["running_task_level"], rpt[5]["requests_per_target"]), ("1.4", "1", "20"))
+        bd = ql["bedrockSynthesis"]
+        self.assertEqual((bd["invocations"], bd["inputTokens"], bd["outputTokens"]), (120, 694200, 160680))
+        self.assertIsNone(bd["throttles"], "an empty series is missing data, not zero")
+        self.assertIsNone(bd["periodsWithThrottles"])
+        self.assertEqual(bd["maxInvocationsPerPeriod"], 20)
+        self.assertEqual((bd["firstAttemptBoundPerMinute"], bd["maxInvocationsPerMinute"],
+                          bd["minutesAboveFirstAttemptBound"]), (8, 20, 6))
+        self.assertEqual(bd["latencyP95MaxMs"], 12000)
+        self.assertEqual(bd["estimatedUsd"], round(0.6942 * 1.0 + 0.16068 * 5.0, 4))
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertIn("### queryLoad.scaling", md)
+        self.assertIn("None recorded.", md)
+        self.assertNotIn("INCOMPLETE COLLECTION", md)
+        self.assertNotIn("BEDROCK THROTTLED", md)
+        self.assertIn("**SYNTHESIS CALLS ABOVE THE DESIGN BOUND: 6 minute(s) with more than 8 synthesis Invocations "
+                      "(maximum 20;", md)
+        self.assertTrue(any("abstained field" in n for n in ql["notMeasured"]))
+        self.assertTrue(os.path.isfile(os.path.join(out, "scaling.svg")))
+        # Other token prices change only the estimate, and are recorded in derived-manifest.json.
+        out2 = derive.derive(fx.raw, os.path.join(self.base, "alt"), usd_per_m_input=2.0, usd_per_m_output=10.0)
+        self.assertEqual(load_json(os.path.join(out2, "summary.json"))["queryLoad"]["bedrockSynthesis"]["estimatedUsd"],
+                         round(0.6942 * 2.0 + 0.16068 * 10.0, 4))
+        self.assertEqual(load_json(os.path.join(out2, "derived-manifest.json"))["generator"]["usdPerMillionInputTokens"], 2.0)
+
+    def test_bedrock_throttles_flagged_per_minute(self):
+        # Quota L-CCA5DF70 (10 requests per minute): answered queries take 15 s, throttled ones end fast as HTTP 200
+        # abstentions. derive cannot tell them apart from requests.csv, so it must flag the throttled periods.
+        m0 = (T0 // 60) * 60 + 60
+        fx = Fixture(self.base, "d-query-scaling", "selftest-d3", "query-load",
+                     run_ids={"experimentRunId": "selftest-d3", "requestsSent": 6},
+                     record_extra={"collectionErrors": []})
+        lines = ["level,client,seq,start_epoch_ms,end_epoch_ms,latency_ms,http_status,curl_exit,query_id_or_error"]
+        for i, (st, lat) in enumerate([(0, 15000), (16, 15000), (32, 3500), (36, 3500), (60, 3500), (64, 15000)]):
+            lines.append(f"5,1,{i + 1},{(m0 + st) * 1000},{(m0 + st) * 1000 + lat},{lat},200,0,q")
+        fx.write("requests.csv", "\n".join(lines) + "\n")
+        fx.write("levels.json", [{"level": 5, "start": iso(m0), "end": iso(m0 + 79)}])
+        fx.write("request-body.json", {"question": "synthetic", "mode": "SYNC"})
+        fx.write("cloudwatch.json", cw_doc([
+            ("alb query-api RequestCount", "AWS/ApplicationELB", "RequestCount", "Sum", [(m0, 4.0), (m0 + 60, 2.0)]),
+            ("bedrock synthesis Invocations", "AWS/Bedrock", "Invocations", "Sum", [(m0, 2.0), (m0 + 60, 1.0)]),
+            ("bedrock synthesis InvocationThrottles", "AWS/Bedrock", "InvocationThrottles", "Sum", [(m0, 6.0), (m0 + 60, 0.0)]),
+        ], 60))
+        fx.seal()
+        out = derive.derive(fx.raw)
+        bd = load_json(os.path.join(out, "summary.json"))["queryLoad"]["bedrockSynthesis"]
+        self.assertEqual((bd["throttles"], bd["periodsWithThrottles"], bd["maxThrottlesPerPeriod"]), (6, 1, 6))
+        rows = read_csv(os.path.join(out, "bedrock_per_minute.csv"))
+        self.assertEqual([(r["minute_utc"], r["alb_request_count"], r["client_completed"], r["client_p50_ms"],
+                           r["bedrock_invocations"], r["bedrock_throttles"]) for r in rows], [
+            (iso(m0), "4", "4", "3500", "2", "6"),            # ends at +15, +31, +35.5, +39.5
+            (iso(m0 + 60), "2", "2", "3500", "1", "0")])      # ends at +63.5, +79
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertIn("**BEDROCK THROTTLED: 6 synthesis call(s) throttled in 1 period(s)", md)
+        self.assertEqual(load_json(os.path.join(out, "summary.json"))["queryLoad"]["errors"], 0,
+                         "abstentions are HTTP 200, so they are not errors")
+        self.assertEqual((bd["maxInvocationsPerMinute"], bd["minutesAboveFirstAttemptBound"]), (2, 0))
+        self.assertNotIn("SYNTHESIS CALLS ABOVE THE DESIGN BOUND", md)
+
+    def test_synthesis_invocations_compared_with_first_attempt_bound(self):
+        # derive v7 (step 1f, review-report-05 finding 1): D allows 8 FIRST synthesis attempts per minute, and retries
+        # can add more. A minute of exactly 8 is within the bound, 9 is above it; the comparison needs 60 s periods.
+        m0 = (T0 // 60) * 60 + 60
+        start_ms, end_ms = m0 * 1000, m0 * 1000 + 15000
+
+        def run(run_id, period, inv):
+            fx = Fixture(self.base, "d-query-load", run_id, "query-load",
+                         run_ids={"experimentRunId": run_id, "requestsSent": 2}, record_extra={"collectionErrors": []})
+            fx.write("requests.csv", "level,client,seq,start_epoch_ms,end_epoch_ms,latency_ms,http_status,curl_exit,"
+                     f"query_id_or_error\n8,1,1,{start_ms},{end_ms},15000,200,0,q\n"
+                     f"8,2,1,{start_ms},{end_ms},15000,200,0,q\n")
+            fx.write("levels.json", [{"level": 8, "start": iso(m0), "end": iso(m0 + 15)}])
+            fx.write("request-body.json", {"question": "synthetic", "mode": "SYNC"})
+            fx.write("cloudwatch.json", cw_doc([
+                ("bedrock synthesis Invocations", "AWS/Bedrock", "Invocations", "Sum", inv)], period))
+            fx.seal()
+            out = derive.derive(fx.raw)
+            with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+                return load_json(os.path.join(out, "summary.json"))["queryLoad"]["bedrockSynthesis"], f.read()
+
+        bd, md = run("selftest-d5", 60, [(m0, 8.0), (m0 + 60, 9.0), (m0 + 120, 3.0)])
+        self.assertEqual((bd["firstAttemptBoundPerMinute"], bd["maxInvocationsPerMinute"], bd["minutesAboveFirstAttemptBound"],
+                          bd["minutesAboveFirstAttemptBoundUtc"]), (8, 9, 1, [iso(m0 + 60)]))
+        self.assertIn("**SYNTHESIS CALLS ABOVE THE DESIGN BOUND: 1 minute(s) with more than 8 synthesis Invocations "
+                      "(maximum 9;", md)
+        # The line compares, it does not attribute a cause (review-report-06 finding 3).
+        self.assertIn("(maximum 9; the D design allows 8 first attempts per minute; retries, faster first attempts or "
+                      "other callers can add calls; this is a measured comparison, not a cause). "
+                      "See bedrock_per_minute.csv.**", md)
+        self.assertNotIn("added calls", md)
+        self.assertIn("retries", bd["firstAttemptBoundNote"])
+        bd, md = run("selftest-d6", 60, [(m0, 8.0), (m0 + 60, 8.0)])
+        self.assertEqual((bd["maxInvocationsPerMinute"], bd["minutesAboveFirstAttemptBound"],
+                          bd["minutesAboveFirstAttemptBoundUtc"]), (8, 0, []))
+        self.assertNotIn("SYNTHESIS CALLS ABOVE THE DESIGN BOUND", md)
+        # A 300 s Sum is not a per-minute count: not compared (null), even though 12 > 8.
+        bd, md = run("selftest-d7", 300, [(m0, 12.0)])
+        self.assertEqual(bd["maxInvocationsPerPeriod"], 12)
+        self.assertEqual((bd["maxInvocationsPerMinute"], bd["minutesAboveFirstAttemptBound"],
+                          bd["minutesAboveFirstAttemptBoundUtc"]), (None, None, None))
+        self.assertNotIn("SYNTHESIS CALLS ABOVE THE DESIGN BOUND", md)
+        # No Invocations datapoints: missing, not zero.
+        bd, _md = run("selftest-d8", 60, [])
+        self.assertEqual((bd["maxInvocationsPerMinute"], bd["minutesAboveFirstAttemptBound"]), (None, None))
+
+    # ----------------------------------------------------------------------------------------
+    HAIKU_QUOTA = [{"code": "L-CCA5DF70", "name": "Cross-region model inference requests per minute for Anthropic Claude Haiku 4.5",
+                    "value": 10.0, "unit": "None", "adjustable": True}]
+
+    def abstention_fixture(self, run_id, outcomes, quotas_file, limits, cerr):
+        """11-column requests.csv (Phase 15 repair 01). Level 1: 3 answers and 1 MODEL_TRANSIENT, sequential.
+        Level 4: 8 requests started together: 2 answers, 3 MODEL_TRANSIENT, 1 DEADLINE_EXCEEDED, a 503 and a
+        2xx reply without an abstained value."""
+        m0 = (T0 // 60) * 60 + 60
+        fx = Fixture(self.base, "d-query-load", run_id, "query-load",
+                     run_ids={"experimentRunId": run_id, "requestsSent": 12, **({"requestOutcomes": outcomes} if outcomes else {})},
+                     record_extra={"collectionErrors": cerr, "resourceLimits": limits})
+        lines = ["level,client,seq,start_epoch_ms,end_epoch_ms,latency_ms,http_status,curl_exit,query_id_or_error,abstained,abstention_code"]
+        t = m0 * 1000
+        for i, (lat, a, code) in enumerate([(15000, "false", ""), (16000, "false", ""), (17000, "false", ""),
+                                            (3000, "true", "MODEL_TRANSIENT")]):
+            lines.append(f"1,1,{i + 1},{t},{t + lat},{lat},200,0,q{i},{a},{code}")
+            t += lat
+        l1_end = t
+        s4 = l1_end + 120000
+        for c, q, lat, st, a, code in [(1, 1, 20000, "200", "false", ""), (1, 2, 21000, "200", "false", ""),
+                                       (2, 1, 3500, "200", "true", "MODEL_TRANSIENT"), (2, 2, 3500, "200", "true", "MODEL_TRANSIENT"),
+                                       (3, 1, 3500, "200", "true", "MODEL_TRANSIENT"), (3, 2, 21500, "200", "true", "DEADLINE_EXCEEDED"),
+                                       (4, 1, 100, "503", "", ""), (4, 2, 900, "200", "", "")]:
+            lines.append(f"4,{c},{q},{s4},{s4 + lat},{lat},{st},0,x,{a},{code}")
+        fx.write("requests.csv", "\n".join(lines) + "\n")
+        fx.write("levels.json", [{"level": 1, "start": iso(m0), "end": iso(l1_end / 1000)},
+                                 {"level": 4, "start": iso(s4 / 1000), "end": iso(s4 / 1000 + 21.5)}])
+        fx.write("request-body.json", {"question": "synthetic", "mode": "SYNC"})
+        if quotas_file is not None:
+            fx.write("bedrock-quotas.json", quotas_file)
+        fx.write("cloudwatch.json", cw_doc([
+            ("alb query-api RequestCount", "AWS/ApplicationELB", "RequestCount", "Sum", [(m0, 3.0), (m0 + 60, 1.0)]),
+            ("bedrock synthesis Invocations", "AWS/Bedrock", "Invocations", "Sum", [(m0, 3.0), (m0 + 60, 2.0)]),
+            ("bedrock synthesis InvocationThrottles", "AWS/Bedrock", "InvocationThrottles", "Sum", [(m0, 0.0), (m0 + 60, 3.0)]),
+        ], 60))
+        return fx.seal(), m0
+
+    def test_query_load_answered_abstained_and_quotas(self):
+        outcomes = {"abstained": 5, "abstentionCodes": {"DEADLINE_EXCEEDED": 1, "MODEL_TRANSIENT": 4}, "answered": 5,
+                    "http200": 11, "requests": 12}
+        limits = {"bedrockQuotas": self.HAIKU_QUOTA,
+                  "serviceAutoscaling": {"query-api": {"min_tasks": 1, "max_tasks": 2, "follows_load": True, "request_target": 10,
+                                                       "request_metric": "FILL(AWS/ApplicationELB RequestCountPerTarget Sum per minute, 0)",
+                                                       "cpu_target": 60, "scale_out_cooldown_sec": 60, "scale_in_cooldown_sec": 300,
+                                                       "policies": ["req", "cpu"]}}}
+        fx, m0 = self.abstention_fixture("selftest-d4", outcomes, self.HAIKU_QUOTA, limits, [])
+        before = tree_hashes(fx.raw)
+        out = derive.derive(fx.raw)
+        self.assertEqual(tree_hashes(fx.raw), before, "raw files must not change")
+        s = load_json(os.path.join(out, "summary.json"))
+        ql = s["queryLoad"]
+        self.assertEqual(ql["requestsCsv"]["format"], "requests-csv-11-columns")
+        self.assertEqual((ql["requests"], ql["errors"], ql["ok"], ql["answered"], ql["abstained"], ql["outcomeUnknown"]),
+                         (12, 1, 11, 5, 5, 1))
+        self.assertEqual(ql["abstentionCodes"], {"DEADLINE_EXCEEDED": 1, "MODEL_TRANSIENT": 4})
+        self.assertIs(ql["requestOutcomes"]["agree"], True)
+        self.assertEqual(ql["requestOutcomes"]["recomputed"], outcomes)
+        rows = {int(r["concurrency"]): r for r in read_csv(os.path.join(out, "levels.csv"))}
+        # Level 1: 4 requests in 51 s; answered latencies 15, 16, 17 s.
+        self.assertEqual((rows[1]["answered"], rows[1]["abstained"], rows[1]["outcome_unknown"]), ("3", "1", "0"))
+        self.assertEqual((rows[1]["answered_p50_ms"], rows[1]["answered_p95_ms"], rows[1]["abstained_p50_ms"]),
+                         ("16000", "17000", "3000"))
+        self.assertEqual(rows[1]["throughput_rps"], str(round(4 / 51, 4)))
+        self.assertEqual(rows[1]["answered_throughput_rps"], str(round(3 / 51, 4)))
+        # Level 4: ok p50 3500 (abstentions dominate), answered p50 20000; the 503 is an error, the bare 2xx unknown.
+        self.assertEqual((rows[4]["ok"], rows[4]["errors"], rows[4]["answered"], rows[4]["abstained"], rows[4]["outcome_unknown"]),
+                         ("7", "1", "2", "4", "1"))
+        self.assertEqual((rows[4]["ok_p50_ms"], rows[4]["answered_p50_ms"], rows[4]["answered_p95_ms"],
+                          rows[4]["abstained_p50_ms"], rows[4]["abstained_p95_ms"]), ("3500", "20000", "21000", "3500", "21500"))
+        self.assertEqual((rows[4]["duration_s"], rows[4]["answered_throughput_rps"], rows[4]["abstained_throughput_rps"]),
+                         ("21.5", str(round(2 / 21.5, 4)), str(round(4 / 21.5, 4))))
+        self.assertEqual([(r["concurrency"], r["abstention_code"], r["count"]) for r in read_csv(os.path.join(out, "abstention_codes.csv"))],
+                         [("1", "MODEL_TRANSIENT", "1"), ("4", "DEADLINE_EXCEEDED", "1"), ("4", "MODEL_TRANSIENT", "3")])
+        rpm = read_csv(os.path.join(out, "requests_per_minute.csv"))
+        self.assertEqual((sum(int(r["answered"]) for r in rpm), sum(int(r["abstained"]) for r in rpm)), (5, 5))
+        bpm = {r["minute_utc"]: r for r in read_csv(os.path.join(out, "bedrock_per_minute.csv"))}
+        # Minute m0: level 1 ends at +15, +31, +48 (answers); +51 is the MODEL_TRANSIENT.
+        self.assertEqual((bpm[iso(m0)]["client_completed"], bpm[iso(m0)]["client_answered"], bpm[iso(m0)]["client_abstained"],
+                          bpm[iso(m0)]["client_answered_p50_ms"]), ("4", "3", "1", "16000"))
+        self.assertTrue(any("abstention-from-summary-v1" in n for n in ql["notMeasured"]))
+        self.assertFalse(any("9-column" in n for n in ql["notMeasured"]))
+        bq = ql["bedrockQuotas"]
+        self.assertEqual((bq["status"], bq["source"], bq["rawFileAndRunRecordAgree"]), ("recorded", "bedrock-quotas.json", True))
+        self.assertEqual([(q["code"], q["value"]) for q in bq["quotas"]], [("L-CCA5DF70", 10)])
+        sc = ql["scaling"]
+        self.assertIs(sc["followsLoad"], True)
+        self.assertEqual(sc["requestMetric"], "FILL(AWS/ApplicationELB RequestCountPerTarget Sum per minute, 0)")
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertIn("**BEDROCK THROTTLED: 3 synthesis call(s) throttled in 1 period(s)", md)
+        self.assertIn("5 of 11 2xx replies were abstentions", md)
+        self.assertIn("**BEDROCK QUOTAS (applied value read by the runner at run time): L-CCA5DF70 (Cross-region model "
+                      "inference requests per minute for Anthropic Claude Haiku 4.5) = 10 [bedrock-quotas.json]**", md)
+        self.assertLess(md.index("BEDROCK THROTTLED"), md.index("BEDROCK QUOTAS"))
+        self.assertLess(md.index("BEDROCK QUOTAS"), md.index("| Field | Value |"))
+        self.assertIn('**ABSTENTIONS: 5 of 11 2xx replies were audited abstentions (codes {"DEADLINE_EXCEEDED": 1, '
+                      '"MODEL_TRANSIENT": 4}', md)
+        self.assertNotIn("REQUESTS.CSV FORMAT", md)
+        self.assertIn("| 4 | 8 | 1 | 0.125 | 3500 | 21500 | 21500 | 0.3721 | 2 | 4 | 20000 | 21000 | 0.093 |", md)
+        first = tree_hashes(out)
+        out2 = derive.derive(fx.raw)
+        self.assertEqual(tree_hashes(out2), first, "byte-identical on a re-run")
+
+    def test_runner_outcome_mismatch_and_quota_read_failure(self):
+        wrong = {"abstained": 4, "abstentionCodes": {"MODEL_TRANSIENT": 4}, "answered": 6, "http200": 11, "requests": 12}
+        err = "service-quotas get-service-quota failed"
+        fx, _m0 = self.abstention_fixture("selftest-d5", wrong, {"error": err}, {"bedrockQuotas": None},
+                                          [{"file": "bedrock-quotas.json", "error": err}])
+        out = derive.derive(fx.raw)
+        s = load_json(os.path.join(out, "summary.json"))
+        ql = s["queryLoad"]
+        self.assertIs(ql["requestOutcomes"]["agree"], False)
+        self.assertEqual(ql["requestOutcomes"]["runner"], wrong)
+        self.assertEqual(ql["bedrockQuotas"]["status"], f"read failed: {err}")
+        self.assertEqual((ql["bedrockQuotas"]["quotas"], ql["bedrockQuotas"]["source"]), ([], None))
+        self.assertEqual(s["collectionErrors"]["count"], 1)
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertIn(f"**BEDROCK QUOTAS (applied value read by the runner at run time): read failed: {err}**", md)
+        self.assertIn("INCOMPLETE COLLECTION: 1 read(s) failed", md)
+
+    def test_requests_csv_malformed_refused(self):
+        header11 = "level,client,seq,start_epoch_ms,end_epoch_ms,latency_ms,http_status,curl_exit,query_id_or_error,abstained,abstention_code"
+        cases = [
+            ("bad-header", "level,client,seq,start_epoch_ms,end_epoch_ms,latency_ms,http_status,curl_exit,query_id\n1,1,1,0,1,1,200,0,q\n",
+             "neither the 9-column nor the 11-column"),
+            ("short-line", header11 + "\n1,1,1,0,1,1,200,0,q\n", "has 9 fields, the header has 11"),
+            ("no-code", header11 + "\n1,1,1,0,1,1,200,0,q,true,\n", "abstained 'true' with abstention_code ''"),
+            ("bad-flag", header11 + "\n1,1,1,0,1,1,200,0,q,maybe,\n", "abstained 'maybe'"),
+            ("code-on-answer", header11 + "\n1,1,1,0,1,1,200,0,q,false,MODEL_TRANSIENT\n", "abstained 'false'"),
+            ("lower-code", header11 + "\n1,1,1,0,1,1,200,0,q,true,model_transient\n", "abstained 'true'"),
+        ]
+        for run_id, content, msg in cases:
+            fx = Fixture(self.base, "d-query-load", f"selftest-bad-{run_id}", "query-load")
+            fx.write("requests.csv", content)
+            fx.seal()
+            with self.assertRaisesRegex(derive.DeriveError, msg, msg=run_id):
+                derive.derive(fx.raw)
+            self.assertFalse(os.path.exists(os.path.join(self.base, "experiments", "d-query-load", "derived", f"selftest-bad-{run_id}")),
+                             "a refused derivation writes nothing")
+
+    def test_record_without_collection_errors_field(self):
+        fx = self.query_load_fixture()  # record written like a pre-work-order-02 runner: no field
+        out = derive.derive(fx.raw)
+        s = load_json(os.path.join(out, "summary.json"))
+        self.assertFalse(s["collectionErrors"]["recordedByRunner"])
+        self.assertEqual(s["collectionErrors"]["count"], 0)
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertIn("run-record.json has no collectionErrors field", md)
+        self.assertIsNone(s["queryLoad"]["scaling"]["requestTargetPerTaskPerMinute"])
+        self.assertFalse(s["queryLoad"]["scaling"]["scaleInObserved"])
+
+    def test_unrecovered_episode_is_reported(self):
+        fx = Fixture(self.base, "f-failure-recovery", "selftest-f2", "failure-recovery", status="FAILED")
+        lines = [json.dumps({"at": iso(T0 + 15 * k), "queues": {},
+                             "services": {"query-api": {"desired": 1, "running": 1 if k < 2 else 0, "pending": 0}}})
+                 for k in range(5)]
+        fx.write("observations.jsonl", "\n".join(lines) + "\n")
+        fx.seal()  # a failed run may lack service-events.json and cloudwatch.json
+        out = derive.derive(fx.raw)
+        rec = read_csv(os.path.join(out, "recovery.csv"))
+        self.assertEqual(rec[0]["recovered_utc"], "")
+        self.assertIn("NOT RECOVERED", rec[0]["note"])
+        s = load_json(os.path.join(out, "summary.json"))
+        self.assertEqual(s["status"], "FAILED")
+        self.assertFalse(s["cloudwatch"]["present"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

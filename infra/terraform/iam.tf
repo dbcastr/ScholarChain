@@ -1342,6 +1342,171 @@ resource "aws_iam_role_policy" "pipeline_operator" {
 }
 
 # ---------------------------------------------------------------------------------------------
+# Experiment operator (Phase 15 work order 02, G1): the principal scripts/run-experiment.sh runs
+# under. Read-only, and exactly the calls the runner and scripts/lib/metrics.sh make:
+#   A, B, C  stepfunctions DescribeExecution, GetExecutionHistory (pipeline executions; the state
+#            machine is encrypted with the data key, so kms:Decrypt through Step Functions with
+#            the documented encryption context aws:states:stateMachineArn = the pipeline state
+#            machine, https://docs.aws.amazon.com/step-functions/latest/dg/encryption-at-rest.html);
+#            emr ListClusters, DescribeCluster, ListSteps, ListInstanceGroups, ListInstances,
+#            GetManagedScalingPolicy (clusters tagged Project = this project); s3 GetObject of the
+#            Hadoop pipeline report (curated/hadoop/run=*/.../reports/pipeline-report.json; the
+#            run directories come from the committed run manifest's stage records), the Spark run report
+#            (graph/spark-graph-analytics/run=*/reports/spark-run-report.json) and the EMR logs
+#            (logs/emr/*, ListBucket on that prefix) for the job counters, with kms:Decrypt
+#            through S3 only
+#   D, F     sqs GetQueueAttributes (the four stack queues); ecs DescribeServices (this cluster)
+#   D        servicequotas GetServiceQuota on the Bedrock quotas in experiment_bedrock_quota_codes
+#   all      cloudwatch GetMetricData (no resource-level permissions exist for it)
+# No write, no data-plane secret read, no DynamoDB, no Neptune, no Bedrock. sts:GetCallerIdentity
+# needs no permission. Assumed with MFA by a deployer principal, like the other operator roles
+# (MANUAL ACTION: an AWS CLI profile with role_arn = output experiment_operator_role_arn and
+# duration_seconds = 7200).
+# Session length (Phase 15 repair 01, reviewer risk R-a): 7200 s, so a run of up to
+# maxDurationMinutes 100 (the schema bound in scripts/lib/experiment.sh) plus its gates, final
+# CloudWatch export and record fits in one MFA session; the runner cannot refresh an MFA session
+# without a prompt. A read-only role, so the longer session adds no write capability. Role
+# chaining caps any session at one hour whatever this value
+# (https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_switch-role-console.html), so the
+# full 2 hours need a source profile with an IAM user's credentials and mfa_serial; an IAM Identity
+# Center (SSO) or other assumed-role source is role chaining and gets 1 hour, which still covers
+# every manifest of up to 45 minutes when the session is fresh (infra/terraform/README.md
+# "Experiment-operator session").
+# ---------------------------------------------------------------------------------------------
+locals {
+  experiment_operator_session_seconds = 7200
+}
+
+resource "aws_iam_role" "experiment_operator" {
+  name                 = "${local.prefix}-experiment-operator"
+  description          = "Read-only collection for scripts/run-experiment.sh"
+  assume_role_policy   = data.aws_iam_policy_document.deployer_trust.json
+  max_session_duration = local.experiment_operator_session_seconds
+}
+
+data "aws_iam_policy_document" "experiment_operator" {
+  statement {
+    sid       = "ReadPipelineExecutions"
+    actions   = ["states:DescribeExecution", "states:GetExecutionHistory"]
+    resources = ["arn:${local.partition}:states:${local.region}:${local.account_id}:execution:${local.state_machine_names.pipeline}:*"]
+  }
+
+  statement {
+    sid       = "DecryptExecutionDataThroughStepFunctions"
+    actions   = ["kms:Decrypt"]
+    resources = [aws_kms_key.data.arn]
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["states.${local.region}.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "kms:EncryptionContext:aws:states:stateMachineArn"
+      values   = [local.state_machine_arns.pipeline]
+    }
+  }
+
+  # ListClusters has no resource-level permission (resource "*" only).
+  statement {
+    sid       = "ListEmrClusters"
+    actions   = ["elasticmapreduce:ListClusters"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid = "ReadProjectEmrClusters"
+    actions = [
+      "elasticmapreduce:DescribeCluster",
+      "elasticmapreduce:ListSteps",
+      "elasticmapreduce:ListInstanceGroups",
+      "elasticmapreduce:ListInstances",
+      "elasticmapreduce:GetManagedScalingPolicy",
+    ]
+    resources = ["arn:${local.partition}:elasticmapreduce:${local.region}:${local.account_id}:cluster/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Project"
+      values   = [var.project]
+    }
+  }
+
+  statement {
+    sid     = "ReadRunReports"
+    actions = ["s3:GetObject"]
+    resources = [
+      "${aws_s3_bucket.data["curated"].arn}/curated/hadoop/run=*/reports/pipeline-report.json",
+      "${aws_s3_bucket.data["graph"].arn}/${local.graph_run_prefix}*/reports/spark-run-report.json",
+      "${aws_s3_bucket.data["logs"].arn}/logs/emr/*",
+    ]
+  }
+
+  statement {
+    sid       = "ListEmrLogs"
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.data["logs"].arn]
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["logs/emr/*"]
+    }
+  }
+
+  statement {
+    sid       = "DecryptRunReportsThroughS3"
+    actions   = ["kms:Decrypt"]
+    resources = [aws_kms_key.data.arn]
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["s3.${local.region}.amazonaws.com"]
+    }
+  }
+
+  statement {
+    sid       = "ReadQueueDepth"
+    actions   = ["sqs:GetQueueAttributes"]
+    resources = [for q in values(local.all_queues) : q.arn]
+  }
+
+  statement {
+    sid       = "ReadServices"
+    actions   = ["ecs:DescribeServices"]
+    resources = ["arn:${local.partition}:ecs:${local.region}:${local.account_id}:service/${aws_ecs_cluster.main.name}/*"]
+    condition {
+      test     = "ArnEquals"
+      variable = "ecs:cluster"
+      values   = [aws_ecs_cluster.main.arn]
+    }
+  }
+
+  # GetMetricData supports no resource-level permission (resource "*" only).
+  statement {
+    sid       = "ReadMetrics"
+    actions   = ["cloudwatch:GetMetricData"]
+    resources = ["*"]
+  }
+
+  # D (Phase 15 repair 01): the applied Bedrock quotas of the synthesis model, read-only and
+  # limited to the listed quota resources (Service Quotas resource type "quota",
+  # https://docs.aws.amazon.com/service-authorization/latest/reference/list_service-quotas.html).
+  dynamic "statement" {
+    for_each = length(var.experiment_bedrock_quota_codes) > 0 ? [1] : []
+    content {
+      sid       = "ReadModelQuotas"
+      actions   = ["servicequotas:GetServiceQuota"]
+      resources = [for c in var.experiment_bedrock_quota_codes : "arn:${local.partition}:servicequotas:${local.region}:${local.account_id}:bedrock/${c}"]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "experiment_operator" {
+  name   = "experiment"
+  role   = aws_iam_role.experiment_operator.id
+  policy = data.aws_iam_policy_document.experiment_operator.json
+}
+
+# ---------------------------------------------------------------------------------------------
 # Service-rollback state machine role (workflow.tf aws_sfn_state_machine.service_rollback). It may
 # call UpdateService on each of this cluster's services only with a task definition of that
 # service's own family (repair 33). UpdateService supports the ecs:cluster and ecs:task-definition condition keys,

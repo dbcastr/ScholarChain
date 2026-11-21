@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "scholarchain-experiment-manifest-v1",
+  "experimentId": "b-pipeline-burst",
+  "kind": "pipeline-burst",
+  "environment": "course",
+  "region": "us-east-1",
+  "costBoundUsd": 0.25,
+  "maxDurationMinutes": 30,
+  "parameters": {
+    "metricPeriodSeconds": 300
+  },
+  "notes": "Experiment B (Hadoop and Spark burst: larger input or higher partition count, observe EMR managed scaling). DRAFT by experiment-engineer, Phase 15 steps 1 and 1b; not approved; BLOCKED until a burst pipeline run exists. Optional for the gate: b0-emr-scaling-sample-07 and d-query-scaling cover the scale events. The scale knob is not a manifest value. G6 is a design only (infra-engineer: a pipeline_profile baseline or burst selector between two configuration objects, to land with the cycle-2 deploy). Partitions alone on the 256 KiB corpus very likely show no managed-scaling response, so B needs a larger input chosen by dataset-engineer and uploaded by the human, then a reviewed deploy (the configuration checksum binds the pipeline run), then a pipeline run by deploy-engineer with neptune_load false, last in the order. The runner then collects that run like A: execution history, EMR steps, instance groups, managed scaling limits (1..3 instances), the ListInstances timeline (exact instance add and remove times), Hadoop and MapReduce counters, the Spark run report, and the EMR capacity and YARN series at 300 s. Spark task counts and shuffle bytes are not collected. Failed soft reads are listed in collectionErrors. Cost bound USD 0.25 covers the collection (as in A: worst-case job-history egress about USD 0.23, expected under USD 0.01). The burst run itself: primary plus up to 3 core m5.xlarge, about USD 0.99 per hour (infra/terraform/README.md Cost), about USD 0.50-1.00 for 30-60 minutes, bounded by its own approval record. A scale-out is not guaranteed; a run without a capacity change is still reported."
+}
