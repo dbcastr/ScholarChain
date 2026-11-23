@@ -207,7 +207,7 @@ target-group health check would be a reviewed network-exposure change.
 test makes an AWS call, and every test is offline except `test-terraform-tags.sh`,
 `test-terraform-state-machine-kms.sh`, `test-terraform-emr-release.sh`,
 `test-terraform-emr-network.sh`, `test-terraform-ingress.sh`, `test-terraform-scaling.sh`,
-`test-terraform-service-rollback-passrole.sh` and `test-terraform-course-inputs.sh` (shared helpers in
+`test-terraform-service-rollback-passrole.sh`, `test-terraform-course-inputs.sh` and `test-terraform-dashboard.sh` (shared helpers in
 `scripts/tests/lib/terraform-copy.sh` and, for policy-document mutations,
 `scripts/tests/lib/tf-mutate.sh`):
 they need the pinned Terraform provider, and when neither `TF_PLUGIN_CACHE_DIR` nor an
@@ -310,6 +310,15 @@ resolve. The tests cover:
   guard or the tftest (scale-in disabled on the request policy, FILL removed, another service's
   target group, a [min, max] target at count 0, a write action on the experiment role, another
   trust document, an extra StepScaling policy on query-api, which only the guard catches).
+- `test-terraform-dashboard.sh` (Phase 15 work order 19, after deploy 1 failed at PutDashboard):
+  `infra/terraform/tests/dashboard_body.tftest.hcl` with `course.tfvars` and a mocked provider
+  (1 run) checks the rendered dashboard body against the CloudWatch dashboard body structure:
+  every `metrics` entry is an array of strings with an optional final rendering object, only
+  documented rendering keys, unique ids, at most one Metrics Insights query per metrics array,
+  widget grid bounds, Region, view, period and stat, and no overlapping widgets. Five mutations
+  must fail it: `flatten()` restored on the autoscaled-services rows (the deploy 1 defect), two
+  Metrics Insights queries in one widget, an overlapping widget, `yAxis = "middle"` and a 90 s
+  period.
 - `scripts/lib/repo-json.sh` (`test-repo-json.sh`, Phase 15 repair 02, finding M4), gate G3 of
   `check.sh`: every `*.json` file that is tracked or untracked and not ignored is parsed from the
   work tree; a tracked file deleted in the work tree is reported as skipped, not failed. A

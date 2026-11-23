@@ -146,12 +146,18 @@ locals {
         type = "metric", x = 12, y = 12, width = 12, height = 6
         properties = {
           title = "LLM usage (Amazon Bedrock tokens, invocations, throttles, latency)", region = local.region, period = 300, view = "timeSeries"
+          # Search expressions, one series per ModelId. Not Metrics Insights queries: "One metrics
+          # array can include no more than one Metrics Insights query"
+          # (https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Dashboard-Body-Structure.html),
+          # while one graph may hold up to 100 search expressions
+          # (https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/search-expression-syntax.html).
+          # $${LABEL} is the CloudWatch dynamic label of each returned metric (HCL escape of ${LABEL}).
           metrics = [
-            [{ expression = "SELECT SUM(InputTokenCount) FROM SCHEMA(\"AWS/Bedrock\", ModelId) GROUP BY ModelId", id = "tin", label = "input tokens" }],
-            [{ expression = "SELECT SUM(OutputTokenCount) FROM SCHEMA(\"AWS/Bedrock\", ModelId) GROUP BY ModelId", id = "tout", label = "output tokens" }],
-            [{ expression = "SELECT SUM(Invocations) FROM SCHEMA(\"AWS/Bedrock\", ModelId) GROUP BY ModelId", id = "inv", label = "invocations" }],
-            [{ expression = "SELECT SUM(InvocationThrottles) FROM SCHEMA(\"AWS/Bedrock\", ModelId) GROUP BY ModelId", id = "thr", label = "throttles" }],
-            [{ expression = "SELECT AVG(InvocationLatency) FROM SCHEMA(\"AWS/Bedrock\", ModelId) GROUP BY ModelId", id = "lat", label = "latency ms", yAxis = "right" }],
+            [{ expression = "SEARCH('{AWS/Bedrock,ModelId} MetricName=\"InputTokenCount\"', 'Sum')", id = "tin", label = "input tokens $${LABEL}" }],
+            [{ expression = "SEARCH('{AWS/Bedrock,ModelId} MetricName=\"OutputTokenCount\"', 'Sum')", id = "tout", label = "output tokens $${LABEL}" }],
+            [{ expression = "SEARCH('{AWS/Bedrock,ModelId} MetricName=\"Invocations\"', 'Sum')", id = "inv", label = "invocations $${LABEL}" }],
+            [{ expression = "SEARCH('{AWS/Bedrock,ModelId} MetricName=\"InvocationThrottles\"', 'Sum')", id = "thr", label = "throttles $${LABEL}" }],
+            [{ expression = "SEARCH('{AWS/Bedrock,ModelId} MetricName=\"InvocationLatency\"', 'Average')", id = "lat", label = "latency ms $${LABEL}", yAxis = "right" }],
           ]
         }
       },
@@ -159,10 +165,12 @@ locals {
         type = "metric", x = 0, y = 18, width = 12, height = 6
         properties = {
           title = "EMR clusters (all ScholarChain clusters, by JobFlowId)", region = local.region, period = 300, view = "timeSeries"
+          # Search expressions, one series per JobFlowId (see the LLM usage widget: at most one
+          # Metrics Insights query per metrics array).
           metrics = [
-            [{ expression = "SELECT AVG(YARNMemoryAvailablePercentage) FROM SCHEMA(\"AWS/ElasticMapReduce\", JobFlowId) GROUP BY JobFlowId", id = "mem", label = "YARN memory available %" }],
-            [{ expression = "SELECT MAX(ContainerPending) FROM SCHEMA(\"AWS/ElasticMapReduce\", JobFlowId) GROUP BY JobFlowId", id = "pend", label = "containers pending" }],
-            [{ expression = "SELECT MAX(AppsFailed) FROM SCHEMA(\"AWS/ElasticMapReduce\", JobFlowId) GROUP BY JobFlowId", id = "fail", label = "apps failed" }],
+            [{ expression = "SEARCH('{AWS/ElasticMapReduce,JobFlowId} MetricName=\"YARNMemoryAvailablePercentage\"', 'Average')", id = "mem", label = "YARN memory available % $${LABEL}" }],
+            [{ expression = "SEARCH('{AWS/ElasticMapReduce,JobFlowId} MetricName=\"ContainerPending\"', 'Maximum')", id = "pend", label = "containers pending $${LABEL}" }],
+            [{ expression = "SEARCH('{AWS/ElasticMapReduce,JobFlowId} MetricName=\"AppsFailed\"', 'Maximum')", id = "fail", label = "apps failed $${LABEL}" }],
           ]
         }
       },
@@ -218,12 +226,18 @@ locals {
         type = "metric", x = 12, y = 33, width = 12, height = 6
         properties = {
           title = "Autoscaled services: running and desired tasks (Container Insights)", region = local.region, stat = "Average", period = 60, view = "timeSeries"
-          metrics = flatten([
+          # One level of nesting removed, never more: each entry of `metrics` must stay an array
+          # of strings with an optional final rendering object. flatten() removes every level
+          # and turned these 4 rows into 28 loose values, which PutDashboard refused in deploy 1
+          # of Phase 15 ("Should be array" at /widgets/11/properties/metrics/0..27; work order 19).
+          # concat(<list of row lists>...) joins the per-service row lists only. Guarded by
+          # tests/dashboard_body.tftest.hcl.
+          metrics = concat([], [
             for s in local.scaled_services : [
               ["ECS/ContainerInsights", "RunningTaskCount", "ClusterName", aws_ecs_cluster.main.name, "ServiceName", s, { label = "${s} running" }],
               ["ECS/ContainerInsights", "DesiredTaskCount", "ClusterName", aws_ecs_cluster.main.name, "ServiceName", s, { label = "${s} desired" }],
             ]
-          ])
+          ]...)
         }
       },
     ] : []

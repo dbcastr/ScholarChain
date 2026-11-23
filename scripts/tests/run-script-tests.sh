@@ -5,7 +5,7 @@
 # operational script. Called by scripts/check.sh (gate G9). No test makes an AWS call. All are
 # offline except test-terraform-tags.sh, test-terraform-state-machine-kms.sh,
 # test-terraform-emr-release.sh, test-terraform-emr-network.sh, test-terraform-ingress.sh,
-# test-terraform-scaling.sh,
+# test-terraform-scaling.sh, test-terraform-dashboard.sh,
 # test-terraform-service-rollback-passrole.sh and test-terraform-course-inputs.sh,
 # which need registry access for the pinned Terraform
 # provider when no cache holds it (it then downloads into a private temporary cache).
