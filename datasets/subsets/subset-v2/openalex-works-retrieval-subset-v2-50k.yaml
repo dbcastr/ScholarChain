@@ -1,0 +1,139 @@
+# Written by datasets/scripts (datasets/scripts/fetch-openalex.sh --bulk). Do not hand-edit.
+schema: scholarchain-return-v1
+kind: bulk-retrieval
+generator: datasets/scripts/fetch-openalex.sh --bulk
+script_commit: 5c4c1dd52191b84f50849066529447d9498cc8e8
+tree_state: clean
+started_at_utc: '2026-11-23T04:52:42Z'
+ended_at_utc: '2026-11-23T17:33:17Z'
+tools:
+  python: 3.15.2
+  pyyaml: 6.0.3
+  os: Linux 6.18.58.1-microsoft-standard-WSL2
+  bash: GNU bash, version 5.3.9(1)-release (x86_64-pc-linux-gnu)
+  gzip: gzip 1.14
+  curl: curl 8.18.0 (x86_64-pc-linux-gnu) libcurl/8.18.0 OpenSSL/3.5.5 zlib/1.3.1 brotli/1.2.0 zstd/1.5.7 libidn2/2.3.8 libpsl/0
+  sha256sum: sha256sum (uutils coreutils) 0.10.0
+  md5sum: md5sum (uutils coreutils) 0.10.0
+  git: git version 2.53.0
+parameters:
+  source: openalex-works
+  label: subset-v2-50k
+  pool: keyless
+  concurrency: 3
+  rate_per_second: 8.0
+  batch_filter: false
+  entity_batch_filter: false
+  max_retries: 6
+  batch_records: 200000
+  keep_abstracts: false
+  accept_failures: false
+dataset: openalex
+label: subset-v2-50k
+snapshot_date: '2026-11-23'
+api_base: https://api.openalex.org
+contact_address_recorded: false
+runs: 2
+retrieval:
+  first_request_at_utc: '2026-11-23T04:52:47Z'
+  last_request_at_utc: '2026-11-23T06:35:02Z'
+  requests_total: 48956
+  requests_this_run: 0
+  request_runs:
+  - runs:
+    - 1
+    - 1
+    started_at_utc: '2026-11-23T04:52:42Z'
+    ended_at_utc: '2026-11-23T06:35:19Z'
+    requests: 48956
+    outcome: unknown
+    script_commit: ae04d884c978f60674f491582ce4fca28973e9a8
+    parameters:
+      pool: keyless
+      concurrency: 3
+      rate_per_second: 8.0
+      batch_filter: false
+      entity_batch_filter: false
+      max_retries: 6
+    note: Run 1 predates per-run logging. parameters are the settings its return file recorded.
+  snapshot_date_rule: 'snapshot_date is the UTC date on which this job first started (work/bulk/<source>/<label>/state.json; the OpenAlex entities take the date of their works). It never changes when the job is resumed or re-assembled: responses cached by an earlier run are reused without a request, and requests_this_run counts only the requests this run sent. first_request_at_utc and last_request_at_utc span every request of the job, from its attempts logs. parameters describe this run; request_runs lists every run that sent requests, with its own settings.'
+abstract_policy: abstract-drop-v1
+prefix: openalex/snapshot_date=2026-11-23/subset-v2-50k/
+entities:
+  works:
+    requested: 48953
+    invalid_skipped: 0
+    ok: 48930
+    not_found: 23
+    failed: 0
+    failed_keys_sha256: null
+    http:
+      requests: 48956
+      status_200: 48930
+      status_404: 23
+      status_429: 0
+      status_5xx: 0
+      status_other: 0
+      network_errors: 3
+      retries: 3
+      batch_requests: 0
+    records_written: 48920
+    duplicate_ids_merged: 10
+    identity_mismatches: 0
+    abstracts_removed: 48930
+    requests_list_sha256: e759480c20e4dd7d53cf5d71539ef90e6a375c3985c2c0f092e6e87490b4f0d8
+    status_tsv_sha256: dc5a22d254689ffbc31f6bd652b97673f0e688259cf2a22b99a0a74fcae6125b
+    index_tsv_sha256: acbe2420cf550733937d738caa7840d4f6eeb311db65d76261b5a24dcaed5b67
+    batches:
+    - name: works-00000.jsonl
+      records: 3595
+      bytes: 63981235
+      sha256: 101df796e7ca64179cf2187e24a1833d9279ae5a81e163d9676ff8b05be29729
+    - name: works-00001.jsonl
+      records: 3982
+      bytes: 63983156
+      sha256: 1ccad08fd1f55f16d2f94f714ce4c560c3d483a20cfaf5ef6af8b08685eaf640
+    - name: works-00002.jsonl
+      records: 4049
+      bytes: 63997211
+      sha256: 2ae8aa10d71f97391a4427e49f1578bd5faae6f8a623053e8eb8eb997a886133
+    - name: works-00003.jsonl
+      records: 4071
+      bytes: 63999771
+      sha256: e89f9c0fbf0cac4e65813930ead778c20f55ae87a5866bc92a2424215cebc94b
+    - name: works-00004.jsonl
+      records: 3400
+      bytes: 63990326
+      sha256: daf12a30526b339bf8ee5d723db82819a89b4f9a435a612b8a7bdeb2e5759412
+    - name: works-00005.jsonl
+      records: 4328
+      bytes: 63997042
+      sha256: 91baed0876dface62b756791631c714d75f640ffef420620d9946ac09f400e67
+    - name: works-00006.jsonl
+      records: 4221
+      bytes: 63988398
+      sha256: 58a1409c5b7679915782b7ee3f2f09e52bd5fdcce02e0dc366a3e0eb3c61560a
+    - name: works-00007.jsonl
+      records: 3925
+      bytes: 63983129
+      sha256: 5bbf2da981cd80590e3cf5d8c359068e3abb16597cec9f8a8c96001a315fd92a
+    - name: works-00008.jsonl
+      records: 3753
+      bytes: 63985281
+      sha256: cde19d3c49b65b085ce937ae2da3d56b219d1d3338c301a1371398299599bea0
+    - name: works-00009.jsonl
+      records: 3571
+      bytes: 63998335
+      sha256: 5ab6b32400cad2d48e1917b9f4979cec458fa787456a6038b26280595eeb6faf
+    - name: works-00010.jsonl
+      records: 3482
+      bytes: 63990559
+      sha256: 20204ddaf87f39c75f0917c0f8b05157cbac05b4a7c8c5b35984a25ad5107a12
+    - name: works-00011.jsonl
+      records: 3735
+      bytes: 63987471
+      sha256: f0055fde14b29e834f389eb5fd666a64f16bc20aedd7953fe9c9e9fe2d8edd19
+    - name: works-00012.jsonl
+      records: 2808
+      bytes: 41856668
+      sha256: 8cf7799b583da1841e928ee8a1fcc4e01c8740445089f15716a4a38a7bb29c20

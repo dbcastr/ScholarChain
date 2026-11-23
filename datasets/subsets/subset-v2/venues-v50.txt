@@ -1,0 +1,15 @@
+conf/cikm
+conf/edbt
+conf/icde
+conf/icdm
+conf/kdd
+conf/sigmod
+conf/wsdm
+journals/datamine
+journals/is
+journals/pacmmod
+journals/pvldb
+journals/tkdd
+journals/tkde
+journals/tods
+journals/vldb

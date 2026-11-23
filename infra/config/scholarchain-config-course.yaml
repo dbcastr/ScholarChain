@@ -1,4 +1,4 @@
-# ScholarChain deployment configuration for the `course` environment, input samples (configVersion
+# ScholarChain deployment configuration for the `course` environment, input 10k (configVersion
 # scholarchain-config-v1). Owner: infra-engineer (decision D1, Phase 12 repair 05; course inputs,
 # Phase 15 work order 13).
 #
@@ -12,10 +12,13 @@
 # is therefore a copy, one variable, a reviewed plan and a new services image
 # (infra/terraform/README.md "Course inputs").
 #
-# This is input samples: the committed bounded samples (datasets/samples/), which the operator
-# uploads under a samples/ directory of each snapshot prefix. scripts/run-bounded-pipeline.sh
-# --local reads this file from infra/config/inputs/ by default, whatever input is deployed,
-# because the local raw zone (modules/hadoop/local-raw-zone) holds only the samples.
+# This is input 10k: dblp-subset-v2 with its DOI-driven OpenAlex and Crossref subsets and its
+# ORCID records. The two dblp-subset-v2 inputs share every value except the hadoop.inputs globs
+# (and the input name in these comments). scripts/tests/test-config-course-inputs.sh checks that
+# replacing 10k with the other input's name gives the other input file exactly, and that this
+# file differs from the samples input only in hadoop.snapshots, hadoop.inputs, hadoop.partitions
+# and storageRuntime.load.maxRecords (the opencitations snapshot removed), so every other value
+# is one that core's loader accepts in the samples input.
 #
 # The deployed copy serves every consumer of the environment:
 #   - the services image: build-engineer copies it to
@@ -105,8 +108,15 @@ storageRuntime:
     baseDelayMs: 100
     maxDelayMs: 5000
     maxElapsedMs: 60000
+  # 1,000,000 (Phase 15 agent-report-21; was 100000): one load accepts at most this many records.
+  # It covers the Neptune planner of the smaller course input (its four inputs counted together, at
+  # most about 800k rows) and the metrics, researcher and assignment loads of the larger one (at
+  # most about 230k, 100k and 750k rows; estimates). embed-enqueue reads five export datasets at
+  # once and takes its own bound, --max-export-records (Terraform
+  # embedding_max_export_records_by_input). http.maxConnections stays at least 8, so the loaders'
+  # bounded write concurrency is 8 (min(8, maxConnections)).
   load:
-    maxRecords: 100000
+    maxRecords: 1000000
   neptune:
     csvRowsPerFile: 100000
   metrics:
@@ -180,6 +190,11 @@ graph:
 # The Spark graph-analytics section (scholarchain.spark.config.SparkAnalyticsConfig), bounded-run
 # values from modules/spark/config/spark-local-bounded.yaml. metricVersion must equal
 # servicesRuntime.binding.metricVersion.
+# shufflePartitions and graphPartitions stay 8 on both dblp-subset-v2 inputs: the per-window
+# coauthor edges of the larger input are estimated at under 1M rows, about 100k rows per
+# partition, and with managed scaling at most 3 m5.xlarge core or task nodes run the executors,
+# so more partitions would add task overhead, not parallelism. The same values on both inputs
+# keep the runs different in input size only (decision-08).
 sparkAnalytics:
   metricVersion: "graph-metrics-v1"
   summaryVersion: "graph-summary-v2"
@@ -389,37 +404,44 @@ servicesRuntime:
 # Hadoop raw layout raw-layout-v1 (decision D2): every dataset is read from
 # <inputRoot>/<dataset_id>/snapshot_date=<snapshots[dataset_id]>/, the dataset manifest's
 # raw_prefix_pattern. SCHOLARCHAIN_HADOOP_INPUT_ROOT is the raw bucket root s3://<raw-bucket>/ (no
-# key prefix; locally modules/hadoop/local-raw-zone); SCHOLARCHAIN_DBLP_DTD_DIR is exactly the dblp
-# snapshot prefix, which holds dblp-2023-06-28.dtd.
-# Input scope: the committed bounded samples, which the operator uploads under a samples/
-# directory of each snapshot prefix (infra/terraform/README.md, "Raw-zone inputs"); the same globs
-# match modules/hadoop/local-raw-zone, so a local and a cloud run read the same records.
-# orcidSummaries is empty: the full ORCID input is a tar.gz that the Hadoop input format cannot
-# read (Phase 12 repair 07), so ORCID is not ingested in the course environment.
-# crossref's manifest snapshot is TBD-at-retrieval; the samples were retrieved on 2026-10-21.
+# key prefix); SCHOLARCHAIN_DBLP_DTD_DIR is exactly the dblp snapshot prefix, which holds
+# dblp-2023-06-28.dtd.
+# Input scope: subset-v2-10k (datasets/dataset-manifest.yaml conventions.subset_v2, rule
+# dblp-subset-v2): about 10k real dblp works, the DOI-driven OpenAlex and Crossref API subsets of
+# those works, and the ORCID records of their iDs from the ORCID 2026 public data file (decisions
+# 07 and 08). The globs are the manifest's hadoop_globs_recommended under each dataset's
+# storage.course_run_prefix, never its raw_prefix (which holds the committed samples).
+# Snapshots: dblp 2026-10-03 and orcid 2026-10-22 (decision-08) are fixed. openalex and crossref
+# are 2026-11-23, the UTC date their API retrievals started: snapshot_date of the return set's
+# crossref-retrieval, openalex-works-retrieval and openalex-entities-retrieval records and of the
+# uploaded openalex/ and crossref/ prefixes (datasets/subsets/subset-v2/raw-zone-upload.yaml;
+# Phase 15 work order 17). Until filled in they were RETRIEVAL-DATE-UNSET, which core's loader
+# and infra/terraform/config.tf both refuse, so an input cannot be deployed with a date missing.
+# OpenCitations is not ingested in course runs (decision-08): its inputs are empty and it has no
+# snapshot.
 hadoop:
   inputRoot: "${SCHOLARCHAIN_HADOOP_INPUT_ROOT}"
   outputRoot: "${SCHOLARCHAIN_HADOOP_OUTPUT_ROOT}"
   dblpDtdDirectory: "${SCHOLARCHAIN_DBLP_DTD_DIR}"
   snapshots:
     dblp: "2026-10-03"
-    openalex: "2026-10-14"
-    orcid: "2025-10-20"
-    crossref: "2026-10-21"
-    opencitations: "2026-09-08"
+    openalex: "2026-11-23"
+    orcid: "2026-10-22"
+    crossref: "2026-11-23"
   # Globs relative to <inputRoot>/<dataset_id>/snapshot_date=<snapshots[dataset_id]>/; they never
   # start with a dataset ID, name a snapshot_date= segment, or contain '..', ':', braces or
   # backslashes.
   inputs:
-    dblp: ["samples/*.xml"]
-    openalexWorks: ["samples/works-linked-to-dblp-sample.jsonl", "samples/snapshot-*-works-sample.jsonl"]
-    openalexAuthors: ["samples/snapshot-*-authors-sample.jsonl"]
-    openalexInstitutions: ["samples/snapshot-*-institutions-sample.jsonl"]
-    openalexSources: ["samples/snapshot-*-sources-sample.jsonl"]
-    openalexTopics: ["samples/snapshot-*-topics-sample.jsonl"]
-    crossrefWorks: ["samples/*.jsonl"]
-    orcidSummaries: []
-    opencitations: ["samples/*.jsonl"]
+    dblp: ["subset-v2-10k/*.xml"]
+    openalexWorks: ["subset-v2-10k/works/*.jsonl"]
+    openalexAuthors: ["subset-v2-10k/authors/*.jsonl"]
+    openalexInstitutions: ["subset-v2-10k/institutions/*.jsonl"]
+    openalexSources: ["subset-v2-10k/sources/*.jsonl"]
+    openalexTopics: ["subset-v2-10k/topics/*.jsonl"]
+    crossrefWorks: ["subset-v2-10k/works/*.jsonl"]
+    # <last 3 characters of the iD>/<iD>.xml; meta/ holds no .xml (manifest orcid layout).
+    orcidSummaries: ["subset-v2-10k/*/*.xml"]
+    opencitations: []
   dblp:
     recordElements: [article, inproceedings, proceedings, book, incollection, phdthesis, mastersthesis, www, person, data]
     retainedRecordTypes: [article, inproceedings, incollection]
@@ -444,12 +466,16 @@ hadoop:
     maxSourceRecordIds: 100
   rejects:
     maxExcerptChars: 2000
+  # Reducers per job (decision-08, hadoop-engineer's advice in agent-report-20; the same on both
+  # dblp-subset-v2 inputs): an m5.xlarge runs about 2 reducers at once and managed scaling reaches
+  # 3 nodes, so 6 is one wave at full scale and leaves YARN work pending (which managed scaling
+  # reacts to) on one node; identifiers groups exact IDs only and is light.
   partitions:
-    normalize: 4
-    identifiers: 2
-    blocking: 4
-    candidates: 2
-    teams: 4
+    normalize: 6
+    identifiers: 3
+    blocking: 6
+    candidates: 6
+    teams: 6
   mapreduce:
     intermediateCompressionCodec: "org.apache.hadoop.io.compress.DefaultCodec"
     outputCompressionCodec: "none"

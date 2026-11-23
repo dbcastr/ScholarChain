@@ -107,16 +107,16 @@ services_er_run_id    = "run-19fac4e6bd8f7f78cba4208025ac8dcb8d27a11f6ef09f0a3a4
 api_hosted_zone_name = "scholarchaindcast24.click"
 api_domain_name      = "api.scholarchaindcast24.click"
 
-# Course inputs (Phase 15 work order 13; decisions 07 and 08; infra/terraform/README.md "Course
-# inputs"). The deployed file infra/config/scholarchain-config-course.yaml is a byte-identical
-# copy of infra/config/inputs/scholarchain-config-course-samples.yaml (the committed samples). The
-# 10K and 50K input files are infra/config/inputs/scholarchain-config-course-{10k,50k}.yaml; their
-# OpenAlex and Crossref snapshot dates are the fail-closed placeholder RETRIEVAL-DATE-UNSET until
-# the return set (datasets/subsets/subset-v2/) exists. Deploy 1 (10K baseline): fill in those
-# dates in both input files, copy the 10k file byte for byte over the deployed file and set "10k"
-# here. Deploy 2 (50K burst): copy the 50k file and set "50k". config.tf refuses a plan whose
-# deployed file is not the named input's file or still holds the placeholder.
-pipeline_input = "samples"
+# Course inputs (Phase 15 work orders 13 and 17; decisions 07 and 08; infra/terraform/README.md
+# "Course inputs"). DEPLOY 1 (10K baseline) is selected: the deployed file
+# infra/config/scholarchain-config-course.yaml is a byte-identical copy of
+# infra/config/inputs/scholarchain-config-course-10k.yaml. The OpenAlex and Crossref snapshot
+# dates of both dblp-subset-v2 input files are filled in (2026-11-23, the retrieval date recorded
+# in the return set datasets/subsets/subset-v2/). Deploy 2 (50K burst): copy the 50k file byte for
+# byte over the deployed file and set "50k". The samples input stays the default of
+# scripts/run-bounded-pipeline.sh --local. config.tf refuses a plan whose deployed file is not the
+# named input's file or holds a snapshot that is not a date.
+pipeline_input = "10k"
 
 # Embedding unit selection at embed-enqueue (agent-report-19, decision-08: 9,000-9,500 real
 # vectors per run, at most 10,000): the target and candidate cap are the variables.tf defaults

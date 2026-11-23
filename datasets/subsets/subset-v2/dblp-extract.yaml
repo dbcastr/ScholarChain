@@ -1,0 +1,141 @@
+# Written by datasets/scripts (datasets/scripts/subset-dblp.sh --extract). Do not hand-edit.
+schema: scholarchain-return-v1
+kind: dblp-extract
+generator: datasets/scripts/subset-dblp.sh --extract
+script_commit: 5c4c1dd52191b84f50849066529447d9498cc8e8
+tree_state: clean
+started_at_utc: '2026-11-23T17:19:23Z'
+ended_at_utc: '2026-11-23T17:29:03Z'
+tools:
+  python: 3.15.2
+  pyyaml: 6.0.3
+  os: Linux 6.18.58.1-microsoft-standard-WSL2
+  bash: GNU bash, version 5.3.9(1)-release (x86_64-pc-linux-gnu)
+  gzip: gzip 1.14
+  curl: curl 8.18.0 (x86_64-pc-linux-gnu) libcurl/8.18.0 OpenSSL/3.5.5 zlib/1.3.1 brotli/1.2.0 zstd/1.5.7 libidn2/2.3.8 libpsl/0
+  sha256sum: sha256sum (uutils coreutils) 0.10.0
+  md5sum: md5sum (uutils coreutils) 0.10.0
+  git: git version 2.53.0
+parameters:
+  rule: dblp-subset-v2
+  years:
+    start: 2010
+    end: 2026
+  record_types:
+  - article
+  - inproceedings
+  excluded_streams:
+  - journals/corr
+  venues_v50_sha256: 7bf0f734c802a19feefb69683a5b5ee4b901a10fe66d7d2b90b09f91b4c5be84
+  venues_v10_sha256: 3958324585dffa8cb26660781179089f635a0eee6418eeb4a2af77ea597420ea
+  venues_v50_count: 15
+  venues_v10_count: 5
+source:
+  snapshot_id: dblp-2026-10-03
+  url: https://drops.dagstuhl.de/storage/artifacts/dblp/xml/2026/dblp-2026-10-03.xml.gz
+  file: dblp-2026-10-03.xml.gz
+  bytes: 1107081001
+  md5_published: cbd329100ea1bbb2873fa2f6d414ea00
+  md5_computed: cbd329100ea1bbb2873fa2f6d414ea00
+  sha256: 20e45961bec5610dc07b8e932ccd27a2387534cfa12c92a24289fe873aebe969
+dtd_system_id: dblp-2023-06-28.dtd
+rule: dblp-subset-v2
+rule_text: Keep article and inproceedings records whose key is under an approved journals/<x> or conf/<x> stream and whose year is in the window; journals/corr is always excluded; each record is copied byte for byte with the release prolog and DOCTYPE into one uncompressed XML file; records without a year are excluded and counted; a key seen twice is kept once.
+venues:
+  v50:
+  - conf/cikm
+  - conf/edbt
+  - conf/icde
+  - conf/icdm
+  - conf/kdd
+  - conf/sigmod
+  - conf/wsdm
+  - journals/datamine
+  - journals/is
+  - journals/pacmmod
+  - journals/pvldb
+  - journals/tkdd
+  - journals/tkde
+  - journals/tods
+  - journals/vldb
+  v10:
+  - conf/sigmod
+  - journals/pacmmod
+  - journals/pvldb
+  - journals/tods
+  - journals/vldb
+nested_check:
+  v10_streams_subset_of_v50: true
+  v10_records_subset_of_v50: true
+excluded:
+  no_year: 0
+  excluded_streams: 984937
+  duplicate_keys: 0
+warnings: []
+tiers:
+  subset-v2-50k:
+    object: dblp/snapshot_date=2026-10-03/subset-v2-50k/dblp-subset-v2-50k.xml
+    records: 50781
+    bytes: 30630066
+    sha256: 1b8260d96598e203e2355e9b0d4d2803d78778b76fa1ca4ef1af6e522a84096e
+    records_by_type:
+      article: 16652
+      inproceedings: 34129
+    records_per_stream:
+      conf/cikm: 8246
+      conf/edbt: 2119
+      conf/icde: 5075
+      conf/icdm: 5549
+      conf/kdd: 7648
+      conf/sigmod: 3321
+      conf/wsdm: 2171
+      journals/datamine: 1114
+      journals/is: 1492
+      journals/pacmmod: 1160
+      journals/pvldb: 4917
+      journals/tkdd: 1356
+      journals/tkde: 5390
+      journals/tods: 389
+      journals/vldb: 834
+    empty_streams: []
+    year_min: 2010
+    year_max: 2026
+    author_mentions: 228263
+    mentions_with_orcid: 96188
+    records_with_doi: 48953
+    records_with_multiple_dois: 0
+    doi_count: 48953
+    doi_list_sha256: e759480c20e4dd7d53cf5d71539ef90e6a375c3985c2c0f092e6e87490b4f0d8
+    doi_list_returned: request-lists/dois-subset-v2-50k.txt.gz
+    dblp_orcid_count: 40781
+    dblp_orcid_list_sha256: bcdbca2330e415029253372eb4c8837fea058fd0b53a2701d3d2b7069004a4bb
+    invalid_orcid_attributes: 0
+    keys_list_sha256: 97fbef3f98757b016ecd35a4a9c158e10c7014fd80ddb18655618c5f3fcd2257
+  subset-v2-10k:
+    object: dblp/snapshot_date=2026-10-03/subset-v2-10k/dblp-subset-v2-10k.xml
+    records: 10621
+    bytes: 6593261
+    sha256: 8f58a4032003c3d4b23a112cf748dbec8d7ce0c9cc60dae7c4d1f827e5b28e5f
+    records_by_type:
+      article: 7300
+      inproceedings: 3321
+    records_per_stream:
+      conf/sigmod: 3321
+      journals/pacmmod: 1160
+      journals/pvldb: 4917
+      journals/tods: 389
+      journals/vldb: 834
+    empty_streams: []
+    year_min: 2010
+    year_max: 2026
+    author_mentions: 49064
+    mentions_with_orcid: 15621
+    records_with_doi: 9802
+    records_with_multiple_dois: 0
+    doi_count: 9802
+    doi_list_sha256: 7b50204fa2e87780c0b0017eb11ae18f81d9317356359a48161b98a6c54aaf0f
+    doi_list_returned: request-lists/dois-subset-v2-10k.txt.gz
+    dblp_orcid_count: 6602
+    dblp_orcid_list_sha256: 95ce6381eb2506c77f2c89b43874189371da409d8e78e3552eef4242a90535e3
+    invalid_orcid_attributes: 0
+    keys_list_sha256: a11483b240e921a81b20dcc67945bbda17d5d0692179b96b4b209a0ebbbfaf7d

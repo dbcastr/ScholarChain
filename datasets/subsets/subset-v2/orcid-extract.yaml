@@ -1,0 +1,77 @@
+# Written by datasets/scripts (datasets/scripts/fetch-orcid.sh --extract-ids). Do not hand-edit.
+schema: scholarchain-return-v1
+kind: orcid-extract
+generator: datasets/scripts/fetch-orcid.sh --extract-ids
+script_commit: 5c4c1dd52191b84f50849066529447d9498cc8e8
+tree_state: clean
+started_at_utc: '2026-11-23T17:37:26Z'
+ended_at_utc: '2026-11-23T19:11:28Z'
+tools:
+  python: 3.15.2
+  pyyaml: 6.0.3
+  os: Linux 6.18.58.1-microsoft-standard-WSL2
+  bash: GNU bash, version 5.3.9(1)-release (x86_64-pc-linux-gnu)
+  gzip: gzip 1.14
+  curl: curl 8.18.0 (x86_64-pc-linux-gnu) libcurl/8.18.0 OpenSSL/3.5.5 zlib/1.3.1 brotli/1.2.0 zstd/1.5.7 libidn2/2.3.8 libpsl/0
+  sha256sum: sha256sum (uutils coreutils) 0.10.0
+  md5sum: md5sum (uutils coreutils) 0.10.0
+  git: git version 2.53.0
+parameters:
+  labels:
+  - subset-v2-10k
+  - subset-v2-50k
+  max_record_bytes: 16777216
+  max_rss_mib: 2048
+  member_pattern: <root>/<last3>/<iD>.xml
+  output_layout: orcid/snapshot_date=<d>/<label>/<last 3 characters of the iD>/<iD>.xml
+archive:
+  file: ORCID_2026_10_summaries.tar.gz
+  source_url: https://ndownloader.figshare.com/files/70342863
+  doi: 10.23640/07243.34697766.v1
+  snapshot_date: '2026-10-22'
+  bytes: 57290954546
+  md5_published: a55a16fe0b292bda03cc6016546c8984
+  md5_computed: a55a16fe0b292bda03cc6016546c8984
+  sha256: 9862de6bfcbc5f7f31f0baa7868db2eb33cf0637be4336535f1d453cbc90c680
+members_read: 31152265
+peak_rss_mib: 235
+duplicate_members_ignored: 0
+oversize_records: 1
+redaction:
+  rule: orcid-redact-v1
+  rule_text: Remove every email:email element ({http://www.orcid.org/ns/email}email) with its leading whitespace; the email:emails container is kept. The result must parse as XML and contain no email:email element, else the record is not written (redaction_failed).
+  records_redacted: 5226
+  email_entries_removed: 7176
+  before_digest_sha256: 8be15a0551116b2e7a35754188f68bc8faebccdbbd5f1f652a4a1ea1d66af06e
+  after_digest_sha256: f07489a4344ae985e92390155a9b256917dd1c36dc29e3bf2266a3e7f0883db3
+  digest_definition: SHA-256 over the sorted lines '<iD>\t<sha256 of the record before|after redaction>\n' of the redacted records
+  per_record_log_sha256: c06eebaf384e1ebc10402a96ed641cea0f6b7b6aad43bdfa8594496c9963e8c6
+  per_record_log_returned: false
+  residual_email_like_records: 83
+tiers:
+  subset-v2-50k:
+    prefix: orcid/snapshot_date=2026-10-22/subset-v2-50k/
+    requested: 65005
+    ids_list_sha256: 30d9cc79ea1c3ea79184cda34201b09e9eed3c0deaffd5c65c4fbd95af96a932
+    found_records: 64877
+    found_error_documents: 0
+    missing: 22
+    missing_list_sha256: 0caaff97e2b86fc968aaf86cb9332eae16a05adf21d9207cf5bc1abff55e04c1
+    malformed: 106
+    redaction_failed: 0
+    records_redacted: 5226
+    objects: 64877
+    bytes: 9836992398
+  subset-v2-10k:
+    prefix: orcid/snapshot_date=2026-10-22/subset-v2-10k/
+    requested: 12438
+    ids_list_sha256: 63b0fb92c18030e458711d3776ae0e7b751c58b57f10dc75449d9ecb98acb5f8
+    found_records: 12416
+    found_error_documents: 0
+    missing: 1
+    missing_list_sha256: ab32a56df2d61a3698b5532fcbb4297c99b7ecbca4c71e0adc90d28bf6de651f
+    malformed: 21
+    redaction_failed: 0
+    records_redacted: 939
+    objects: 12416
+    bytes: 1753021665

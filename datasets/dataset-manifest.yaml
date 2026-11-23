@@ -5,6 +5,11 @@
 # the snapshot is actually retrieved (observed size, SHA-256 of the full file) is written as
 # "TBD-at-retrieval". No placeholder value imitates a real one.
 #
+# Course-run facts (retrieval dates, observed sizes, SHA-256 values, counts, upload bytes) are
+# copied from the returned provenance set datasets/subsets/subset-v2/ only (C2.1 run at commit
+# 5c4c1dd, validate-return OK on 2026-11-23); each names the return file it comes from. They are
+# never estimates. tests/test_acquire.py checks them against the returned files.
+#
 # Validate:  datasets/scripts/validate-datasets.sh
 # S3: raw-zone prefixes are patterns. The bucket comes from configuration
 #     (${SCHOLARCHAIN_RAW_BUCKET}). This manifest and the dataset scripts never upload anything.
@@ -37,7 +42,7 @@ conventions:
   subset_v2:
     # Course-run inputs decided on 2026-11-22 (docs/agent-runs/phase-15/decision-07, decision-08).
     decision_records: ["docs/agent-runs/phase-15/decision-07-10k-50k-orcid.md", "docs/agent-runs/phase-15/decision-08-orcid-file-redaction-timeouts.md"]
-    inputs: {subset-v2-10k: "about 10,000 dblp works (V10 venue streams)", subset-v2-50k: "about 50,000 dblp works (V50 venue streams); V10 is a subset of V50, so the 10K input is a strict subset of the 50K input"}
+    inputs: {subset-v2-10k: "10,621 dblp works (V10: 5 venue streams, 2010-2026; dblp-extract.yaml)", subset-v2-50k: "50,781 dblp works (V50: 15 venue streams, 2010-2026; dblp-extract.yaml); V10 is a subset of V50, so the 10K input is a strict subset of the 50K input (nested_check passed)"}
     enrichment: "OpenAlex and Crossref are DOI-driven API subsets of the 50K DOIs; the 10K files are a deterministic byte-for-byte filter of the 50K files. ORCID records are extracted from the 2026 Public Data File for the iDs found in the selected dblp, OpenAlex and Crossref records. OpenCitations is not ingested."
     workdir: "${SCHOLARCHAIN_SUBSET_WORKDIR:-${SCHOLARCHAIN_DATASET_CACHE}/subset-v2} (outside the repository): upload/ holds exact raw-zone keys, work/ local-only intermediates, return/subset-v2/ the provenance files that come back"
     raw_zone_layout: "<dataset>/snapshot_date=<d>/subset-v2-{10k,50k}/ per dataset: dblp (d = 2026-10-03) dblp-subset-v2-<tier>.xml; crossref and openalex (d = API retrieval date) <entity>/<entity>-NNNNN.jsonl; orcid (d = 2026-10-22) <last 3 characters of the iD>/<iD>.xml; every prefix also holds meta/ (request lists, status, index, provenance, SHA256SUMS)"
@@ -46,6 +51,36 @@ conventions:
     return_caps: {per_file_bytes: 1048576, per_set_bytes: 4194304}
     return_privacy: "No absolute local path, host name, user name, e-mail address, AWS profile, account, ARN or bucket name; the bucket appears only as ${SCHOLARCHAIN_RAW_BUCKET}. ORCID iD lists are not returned (their SHA-256 is); the DOI request lists are returned gzipped."
     runbook: "datasets/README.md, section 'subset-v2 runbook'"
+    course_run:
+      # The 2026-11-23 acquisition, recorded from the returned set only. Per-dataset detail is under
+      # datasets.<id>.course_run.
+      return_set: "datasets/subsets/subset-v2/ (11 provenance files, venue lists, top-1500 stream summary, gzipped DOI request lists; 326,085 bytes)"
+      return_set_commit: "5c4c1dd52191b84f50849066529447d9498cc8e8"
+      return_set_tree_state: "clean"
+      validated: "validate-return OK and validate-datasets OK (acquisition-record-01, steps 7 and 8; re-run by dataset-engineer on 2026-11-23)"
+      evidence: ["datasets/subsets/subset-v2/", "docs/agent-runs/phase-15/acquisition-record-01.md"]
+      first_api_request_utc: "2026-11-23T04:52:32Z"
+      last_api_request_utc: "2026-11-23T09:37:23Z"
+      upload_manifest_written_utc: "2026-11-23T19:32:35Z"
+      raw_zone_upload:
+        source: "raw-zone-upload.yaml totals"
+        prefixes: 8
+        objects: 77400
+        bytes: 14408497959
+        human: "14.41 GB (13.42 GiB)"
+        full_object_list_sha256: "977cc818cf0da5346d91ac1c27a9d11854996871d63209d6d1477c5c420b347f"
+        per_dataset:
+          dblp: {objects: 4, bytes: 37223505}
+          crossref: {objects: 21, bytes: 655349030}
+          openalex: {objects: 74, bytes: 2117089571}
+          orcid: {objects: 77301, bytes: 11598835853}
+      raw_zone_check:
+        source: "raw-zone-check.yaml"
+        status: "pass"
+        method: "read-only list-objects-v2 on all 8 prefixes (listed objects and bytes equal the upload manifest; 0 missing, 0 unexpected, 0 size mismatches) and head-object on every object of the six small prefixes and on 20 objects of each ORCID prefix"
+        server_side_encryption: "aws:kms"
+        dtd_present: "dblp/snapshot_date=2026-10-03/dblp-2023-06-28.dtd, 13134 bytes (checked, not re-uploaded)"
+      upload_note: "One OpenAlex batch (authors-00009.jsonl) failed its multipart completion with InvalidPart and was retried; the read-only check then passed (acquisition-record-01)."
 
 portfolio:
   selected: [dblp, openalex, orcid, crossref, opencitations]
@@ -112,7 +147,9 @@ datasets:
       snapshot_id: "dblp-2026-10-03"
       snapshot_date: "2026-10-03"
       doi: "10.4230/dblp.xml.2026-10-03"
-      retrieval_date: "TBD-at-retrieval"
+      retrieval_date: "UNVERIFIED: https://drops.dagstuhl.de/storage/artifacts/dblp/xml/2026/dblp-2026-10-03.xml.gz"
+      retrieval_date_note: "The download date is not in the return set (fetch-dblp.sh --full writes no return file). The release was on the acquisition machine and verified on local_verification_date: size, published MD5 and SHA-256 recomputed by subset-dblp.sh --count, started 2026-11-23T17:08:53Z (dblp-count.yaml)."
+      local_verification_date: "2026-11-23"
       metadata_checked_on: "2026-10-21"
       notes: "Pinned to the persistent October 2026 monthly release. Newer releases are adopted through a manifest change."
     retrieval:
@@ -134,14 +171,24 @@ datasets:
         source: "HTTP Content-Length of the data_url (HEAD request, 2026-10-21)"
         human: "1.03 GiB compressed (the landing page shows 1.03 GB)"
       observed:
-        bytes: "TBD-at-retrieval"
-        decompressed_bytes: "TBD-at-retrieval"
-      selected_subset_estimate: "Course runs ingest the two dblp-subset-v2 files, not the whole release: about 10,000 and about 50,000 article/inproceedings works (instructor-approved scale below the spec minimum of 100,000; decision-07). Uncompressed size UNVERIFIED until the extract: roughly 10-60 MB for 50K (the head-sample ratio of about 1.2 KB per record is an estimate). The decompressed release is about 6.2 GB (UNVERIFIED: ratio of the cached 6 MiB head, agent-report-16) and is streamed, never written to disk."
+        bytes: 1107081001
+        source: "datasets/subsets/subset-v2/dblp-count.yaml source.bytes (file size of the local dblp-2026-10-03.xml.gz, read 2026-11-23; equals size.expected; md5_computed equals the published MD5)"
+        sha256: "20e45961bec5610dc07b8e932ccd27a2387534cfa12c92a24289fe873aebe969"
+        decompressed_bytes: "not recorded: the release is streamed and never written decompressed (an estimate of about 6.2 GB is UNVERIFIED, agent-report-16)"
+      selected_subset_estimate: "Observed (dblp-extract.yaml): the course runs ingest the two dblp-subset-v2 files, not the whole release: 10,621 works in 6,593,261 bytes and 50,781 works in 30,630,066 bytes of uncompressed XML (about 620 and 600 bytes per record; instructor-approved scale below the spec minimum of 100,000, decision-07). Correction: the earlier head-sample ratio of about 1.2 KB per record was about twice the observed value; the 50K total stayed inside the estimated 10-60 MB."
+      selected_subset_observed:
+        subset-v2-10k: {records: 10621, bytes: 6593261, source: "dblp-extract.yaml tiers.subset-v2-10k"}
+        subset-v2-50k: {records: 50781, bytes: 30630066, source: "dblp-extract.yaml tiers.subset-v2-50k"}
     storage:
       raw_prefix: "s3://${SCHOLARCHAIN_RAW_BUCKET}/dblp/snapshot_date=2026-10-03/"
       objects: ["dblp-2023-06-28.dtd", "dblp-2023-06-28.dtd.md5", "dblp-2023-06-28.dtd.sha256", "subset-v2-50k/dblp-subset-v2-50k.xml", "subset-v2-50k/meta/SHA256SUMS", "subset-v2-10k/dblp-subset-v2-10k.xml", "subset-v2-10k/meta/SHA256SUMS"]
       objects_note: "The DTD is already in the raw zone (Phase 14) and is checked, not re-uploaded. The full release dblp-2026-10-03.xml.gz stays on the acquisition machine; its MD5 and SHA-256 are recorded in the return set (dblp-count.yaml, dblp-extract.yaml). The subsets are uncompressed .xml so that Hadoop can split them (DblpRecordInputFormat reads a gzip file with one mapper)."
       hadoop_globs_recommended: {subset-v2-10k: "subset-v2-10k/*.xml", subset-v2-50k: "subset-v2-50k/*.xml"}
+      hadoop_globs_note: "Consistent with the uploaded prefixes (raw-zone-upload.yaml): each subset-v2 prefix holds exactly one .xml (the subset) and meta/SHA256SUMS."
+      uploaded:
+        # raw-zone-upload.yaml; the raw-zone check passed for both prefixes (raw-zone-check.yaml).
+        subset-v2-10k: {prefix: "dblp/snapshot_date=2026-10-03/subset-v2-10k/", objects: 2, bytes: 6593350, sha256sums_sha256: "5d7e86b7afaa72734c498eb69d26b9d3aeb438207fde42dd28e3b2f4383fad75"}
+        subset-v2-50k: {prefix: "dblp/snapshot_date=2026-10-03/subset-v2-50k/", objects: 2, bytes: 30630155, sha256sums_sha256: "16aa89a6d0c6f3cd418fe4dab1116fa0f940b3a7ae310bd0be4cdf2da63aa38a"}
     integrity:
       published_checksums:
         - algorithm: "md5"
@@ -152,7 +199,8 @@ datasets:
           value: "96e4283e71886dec2173718957293648"
           file: "dblp-2023-06-28.dtd"
           source_url: "https://drops.dagstuhl.de/storage/artifacts/dblp/xml/2023/dblp-2023-06-28.dtd.md5"
-      sha256: "TBD-at-retrieval"
+      sha256: "20e45961bec5610dc07b8e932ccd27a2387534cfa12c92a24289fe873aebe969"
+      sha256_of: "dblp-2026-10-03.xml.gz, computed over the compressed bytes in the streaming count and extract passes (dblp-count.yaml and dblp-extract.yaml agree), with md5_computed equal to the published MD5"
       etag_policy: "Record the HTTP ETag (\"41fcb729-65d1396c59225\" observed 2026-10-21) and Last-Modified (Mon, 05 Oct 2026 08:22:55 GMT) for change detection only. The ETag is a server validator, not a content hash. Integrity means the published MD5 matches and the SHA-256 is computed by fetch-dblp.sh --full."
     schema:
       schema_version: "dblp-dtd-2023-06-28"
@@ -181,9 +229,9 @@ datasets:
       - kind: "dblp_person_name"
         field: "author, editor text (with optional ' NNNN' homonym suffix)"
     subset:
-      rule: "dblp-subset-v2: keep article and inproceedings records whose key lies under an approved venue stream (journals/<x> or conf/<x>) and whose year lies in the approved window. journals/corr is always excluded (arXiv preprints with DataCite DOIs duplicate published papers and would inflate edges). Two nested inputs come from one pass: V10 (about 10,000 works) is a subset of V50 (about 50,000 works), so every 10K record is in the 50K file. Each record is copied byte for byte, in file order, with the release prolog and DOCTYPE, into one uncompressed XML file per input. Records without a year are excluded and counted; a key seen twice is kept once. No hash or random sampling (it removes edges roughly with the square of the rate)."
-      parameters: ["venue list V50", "venue list V10 (a subset of V50)", "year window (proposed 2010-2026)"]
-      status: "implemented (datasets/scripts/subset-dblp.sh); the venue lists and the year window are approved by the human after the count pass (open question DQ-10)"
+      rule: "dblp-subset-v2: keep article and inproceedings records whose key lies under an approved venue stream (journals/<x> or conf/<x>) and whose year lies in the approved window. journals/corr is always excluded (arXiv preprints with DataCite DOIs duplicate published papers and would inflate edges). Two nested inputs come from one pass: V10 (about 10,000 works; 10,621 in the 2026-11-23 run) is a subset of V50 (about 50,000 works; 50,781), so every 10K record is in the 50K file. Each record is copied byte for byte, in file order, with the release prolog and DOCTYPE, into one uncompressed XML file per input. Records without a year are excluded and counted; a key seen twice is kept once. No hash or random sampling (it removes edges roughly with the square of the rate)."
+      parameters: ["venue list V50 (15 streams, datasets/subsets/subset-v2/venues-v50.txt)", "venue list V10 (5 streams, a subset of V50, datasets/subsets/subset-v2/venues-v10.txt)", "year window 2010-2026"]
+      status: "implemented (datasets/scripts/subset-dblp.sh) and run on 2026-11-23; the venue lists and the 2010-2026 window were approved by the human (decision-08; DQ-10 resolved)"
       outputs: "upload/dblp/snapshot_date=2026-10-03/subset-v2-{50k,10k}/dblp-subset-v2-{50k,10k}.xml; sorted DOI lists (every valid resolver-form ee DOI, normalised per identifiers.yaml) and dblp author@orcid lists; return/subset-v2/dblp-count.yaml, dblp-stream-summary-top.tsv, dblp-extract.yaml, venues-v50.txt, venues-v10.txt, request-lists/dois-subset-v2-{50k,10k}.txt.gz"
       count_pass: "subset-dblp.sh --count: one streaming pass; per venue stream and year: works, works with a DOI, author mentions, mentions with an orcid= attribute; per stream the DOI and ORCID shares. Returned: the top 1500 streams."
       superseded_rule_v1: "dblp-subset-v1 (Phase 03) proposed config.yearStart/yearEnd/maxTeamSize and 'the first config.functionalRunMaxWorks matching records in file order'. Correction: functionalRunMaxWorks was never implemented (docs/agent-runs/phase-04/agent-report.md:145: it needs global file order; 'size the input instead'), and no configuration key of that name exists. The input files decide how many works go in; dblp-subset-v2 sizes them."
@@ -200,6 +248,63 @@ datasets:
         hard_cases: "Not hand-picked. The rank ignores names, so common names, dblp homonym numbers (2 of 85 dblp mentions), initial-only forms (16 of 85), ORCID attributes (26 attributes) and authors present in only one source (85 dblp, 106 Crossref, 106 OpenAlex mentions over 46 works) occur at their natural rate."
         limits: "The prefix holds only reference/ (encyclopedia chapters) and series/ (book-series chapters) records among the eligible types (observed: the 46 selected keys are all reference/... or series/...; none is under journals/ or conf/), years 2003-2025, so the sample is not representative of the whole of dblp. This is what a bounded range request on a gzip stream can reach. Say so when quoting results."
         reproduce: "datasets/scripts/make-samples.sh --only er-gold (opt-in; never in the default run; about 3 MB transfer; cached outside the repository; byte-identical on a second run from the cache)"
+    course_run:
+      # From datasets/subsets/subset-v2/dblp-count.yaml and dblp-extract.yaml (script_commit 5c4c1dd, clean tree).
+      rule: "dblp-subset-v2"
+      years: {start: 2010, end: 2026}
+      record_types: ["article", "inproceedings"]
+      excluded_streams: ["journals/corr"]
+      count_pass:
+        started_at_utc: "2026-11-23T17:08:53Z"
+        records: 12998506
+        eligible_works_all_years: 8444512
+        eligible_works_in_window: 6389132
+        excluded_stream_works_in_window: 965295
+        no_year: 0
+        streams_in_window: 6923
+        stream_summary_top: {file: "datasets/subsets/subset-v2/dblp-stream-summary-top.tsv", rows: 1500, sha256: "9de432bb43f2892df292f9e62508a8049868e9ebf299eb81a52c6d18eae2fbf1"}
+      venues:
+        v50: {file: "datasets/subsets/subset-v2/venues-v50.txt", count: 15, sha256: "7bf0f734c802a19feefb69683a5b5ee4b901a10fe66d7d2b90b09f91b4c5be84", streams: ["conf/cikm", "conf/edbt", "conf/icde", "conf/icdm", "conf/kdd", "conf/sigmod", "conf/wsdm", "journals/datamine", "journals/is", "journals/pacmmod", "journals/pvldb", "journals/tkdd", "journals/tkde", "journals/tods", "journals/vldb"]}
+        v10: {file: "datasets/subsets/subset-v2/venues-v10.txt", count: 5, sha256: "3958324585dffa8cb26660781179089f635a0eee6418eeb4a2af77ea597420ea", streams: ["conf/sigmod", "journals/pacmmod", "journals/pvldb", "journals/tods", "journals/vldb"]}
+      extract:
+        started_at_utc: "2026-11-23T17:19:23Z"
+        excluded: {no_year: 0, excluded_streams: 984937, duplicate_keys: 0}
+        nested_check: {v10_streams_subset_of_v50: true, v10_records_subset_of_v50: true}
+        warnings: []
+      tiers:
+        subset-v2-50k:
+          object: "dblp/snapshot_date=2026-10-03/subset-v2-50k/dblp-subset-v2-50k.xml"
+          records: 50781
+          bytes: 30630066
+          sha256: "1b8260d96598e203e2355e9b0d4d2803d78778b76fa1ca4ef1af6e522a84096e"
+          records_by_type: {article: 16652, inproceedings: 34129}
+          year_min: 2010
+          year_max: 2026
+          author_mentions: 228263
+          mentions_with_orcid: 96188
+          records_with_doi: 48953
+          doi_count: 48953
+          doi_list: {file: "datasets/subsets/subset-v2/request-lists/dois-subset-v2-50k.txt.gz", sha256_uncompressed: "e759480c20e4dd7d53cf5d71539ef90e6a375c3985c2c0f092e6e87490b4f0d8"}
+          dblp_orcid_count: 40781
+          dblp_orcid_list_sha256: "bcdbca2330e415029253372eb4c8837fea058fd0b53a2701d3d2b7069004a4bb"
+          keys_list_sha256: "97fbef3f98757b016ecd35a4a9c158e10c7014fd80ddb18655618c5f3fcd2257"
+        subset-v2-10k:
+          object: "dblp/snapshot_date=2026-10-03/subset-v2-10k/dblp-subset-v2-10k.xml"
+          records: 10621
+          bytes: 6593261
+          sha256: "8f58a4032003c3d4b23a112cf748dbec8d7ce0c9cc60dae7c4d1f827e5b28e5f"
+          records_by_type: {article: 7300, inproceedings: 3321}
+          year_min: 2010
+          year_max: 2026
+          author_mentions: 49064
+          mentions_with_orcid: 15621
+          records_with_doi: 9802
+          doi_count: 9802
+          doi_list: {file: "datasets/subsets/subset-v2/request-lists/dois-subset-v2-10k.txt.gz", sha256_uncompressed: "7b50204fa2e87780c0b0017eb11ae18f81d9317356359a48161b98a6c54aaf0f"}
+          dblp_orcid_count: 6602
+          dblp_orcid_list_sha256: "95ce6381eb2506c77f2c89b43874189371da409d8e78e3552eef4242a90535e3"
+          keys_list_sha256: "a11483b240e921a81b20dcc67945bbda17d5d0692179b96b4b209a0ebbbfaf7d"
+      doi_share_note: "96.4% (50K) and 92.3% (10K) of the selected works carry a DOI (records_with_doi / records); no record carries more than one DOI."
     linkage_fields: ["dblp_key", "doi", "orcid (author@orcid)", "normalized_title", "normalized_author_sequence", "year", "venue (journal or booktitle)"]
     update:
       cadence: "monthly persistent releases (collection lists monthly DOIs, e.g. 2026-08-01, 2026-09-01, 2026-10-03); the rolling dump updates daily"
@@ -271,10 +376,11 @@ datasets:
     snapshot:
       snapshot_id: "openalex-2026-10-14"
       snapshot_date: "2026-10-14"
-      retrieval_date: "TBD-at-retrieval"
+      retrieval_date: "2026-11-23"
+      retrieval_date_note: "The course-run API retrieval (subset-v2): first request 2026-11-23T04:52:47Z, last 2026-11-23T09:37:23Z (openalex-works- and openalex-entities-retrieval-subset-v2-50k.yaml). The 2026-10-14 snapshot itself was never downloaded in full; its samples carry their own retrieval dates in their sidecars."
       metadata_checked_on: "2026-10-21"
-      notes: "Date field of data/jsonl/manifest.json. The public bucket holds only the current release, so fetch-openalex.sh refuses a different manifest date unless --accept-new-snapshot is given. This snapshot is the source of the snapshot-format samples only. Course-run data (subset-v2) is live API data whose snapshot_date is the retrieval date (TBD-at-retrieval), recorded in return/subset-v2/openalex-*-retrieval-subset-v2-50k.yaml; hadoop.snapshots.openalex must then be that date (infra-engineer)."
-      course_run_snapshot_date: "TBD-at-retrieval"
+      notes: "Date field of data/jsonl/manifest.json. The public bucket holds only the current release, so fetch-openalex.sh refuses a different manifest date unless --accept-new-snapshot is given. This snapshot is the source of the snapshot-format samples only. Course-run data (subset-v2) is live API data whose snapshot_date is the retrieval date 2026-11-23 (course_run_snapshot_date), recorded in datasets/subsets/subset-v2/openalex-*-retrieval-subset-v2-50k.yaml; hadoop.snapshots.openalex must be that date (infra-engineer)."
+      course_run_snapshot_date: "2026-11-23"
     retrieval:
       script: "datasets/scripts/fetch-openalex.sh"
       metadata_command: "datasets/scripts/fetch-openalex.sh --metadata"
@@ -306,18 +412,25 @@ datasets:
         full_command_selection_bytes: 749992351931
         full_command_selection_source: "sum of content_length for works, authors, institutions, sources, and topics in the 2026-10-14 manifest (printed by fetch-openalex.sh --full before refusing)"
       observed:
-        bytes: "TBD-at-retrieval"
-      selected_subset_estimate: "Works matching DBLP-subset DOIs: about 1,453 compressed bytes per work on average (675298563638 / 464765485). 100,000 works is therefore about 145 MB compressed, plus the authors, institutions, and topics they reference. Filtering the snapshot locally needs one pass over works (675 GB compressed)."
+        bytes: 2117089571
+        source: "datasets/subsets/subset-v2/raw-zone-upload.yaml: bytes of the two course-run prefixes openalex/snapshot_date=2026-11-23/subset-v2-{10k,50k}/ (1,743,484,993 + 373,604,578; uncompressed API JSONL plus meta/). The full snapshot was not downloaded."
+      selected_subset_estimate: "Snapshot route (not used): about 1,453 compressed bytes per work on average (675298563638 / 464765485), so 100,000 works is about 145 MB compressed, after one pass over works (675 GB compressed). Observed API route (openalex-works-retrieval-subset-v2-50k.yaml): 48,920 works in 809,738,582 bytes of uncompressed JSONL (about 16.6 KB per work, abstract_inverted_index removed), plus 78,710 authors (774,519,058 bytes), 4,658 institutions, 759 sources and 1,398 topics; the 50K prefix totals 1,743,484,993 bytes and the 10K prefix 373,604,578."
     storage:
       raw_prefix: "s3://${SCHOLARCHAIN_RAW_BUCKET}/openalex/snapshot_date=2026-10-14/"
-      course_run_prefix: "s3://${SCHOLARCHAIN_RAW_BUCKET}/openalex/snapshot_date=YYYY-MM-DD/subset-v2-{10k,50k}/"
-      raw_prefix_note: "raw_prefix is the snapshot prefix of the committed samples (samples/), mirrored by modules/hadoop/local-raw-zone and checked by LocalRawZoneSuite. course_run_prefix is the subset-v2 API subset: YYYY-MM-DD is the UTC date its retrieval started (kept on resume; TBD-at-retrieval). The two are never mixed under one snapshot date."
+      course_run_prefix: "s3://${SCHOLARCHAIN_RAW_BUCKET}/openalex/snapshot_date=2026-11-23/subset-v2-{10k,50k}/"
+      raw_prefix_note: "raw_prefix is the snapshot prefix of the committed samples (samples/), mirrored by modules/hadoop/local-raw-zone and checked by LocalRawZoneSuite. course_run_prefix is the subset-v2 API subset: 2026-11-23 is the UTC date its retrieval started (kept on resume; openalex-works-retrieval-subset-v2-50k.yaml). The two are never mixed under one snapshot date."
       layout: "subset-v2-{50k,10k}/{works,authors,institutions,sources,topics}/<entity>-NNNNN.jsonl (one API record per line, keys sorted, abstract_inverted_index removed by abstract-drop-v1 unless --keep-abstracts; each file at most 64,000,000 bytes and a few files per entity) plus meta/ (requests-<entity>.txt, status-<entity>.tsv, index-<entity>.tsv, openalex-works-retrieval.yaml, openalex-entities-retrieval.yaml, filter.yaml for 10K, SHA256SUMS). Full snapshot route (not used in course runs): <entity>/updated_date=YYYY-MM-DD/part_NNNN.gz plus manifest.json."
       hadoop_globs_recommended: {openalexWorks: "subset-v2-<tier>/works/*.jsonl", openalexAuthors: "subset-v2-<tier>/authors/*.jsonl", openalexInstitutions: "subset-v2-<tier>/institutions/*.jsonl", openalexSources: "subset-v2-<tier>/sources/*.jsonl", openalexTopics: "subset-v2-<tier>/topics/*.jsonl"}
+      hadoop_globs_note: "Consistent with the uploaded prefixes (raw-zone-upload.yaml): every .jsonl lies in one of the five entity directories; meta/ holds only .tsv, .txt, .yaml and SHA256SUMS. 50K: 13 works, 13 authors, 2 institutions, 1 sources, 1 topics files; 10K: 3, 3, 1, 1, 1. Every file is at most 64,000,000 bytes."
+      uploaded:
+        # raw-zone-upload.yaml; the raw-zone check passed for both prefixes (raw-zone-check.yaml).
+        subset-v2-10k: {prefix: "openalex/snapshot_date=2026-11-23/subset-v2-10k/", objects: 26, bytes: 373604578, sha256sums_sha256: "c027f85fdd5ec972124fa635f7e997a8bdeed0868b1caacca52b5509fc0071ae"}
+        subset-v2-50k: {prefix: "openalex/snapshot_date=2026-11-23/subset-v2-50k/", objects: 48, bytes: 1743484993, sha256sums_sha256: "69d28834157099e6997358af41b3b2e40067c373bf7fd8e9ab92726cdc357577"}
     integrity:
       published_checksums: []
       per_file_size_check: "content_length per part in each entity manifest.json; fetch-openalex.sh rejects any size mismatch"
-      sha256: "TBD-at-retrieval"
+      sha256: "69d28834157099e6997358af41b3b2e40067c373bf7fd8e9ab92726cdc357577"
+      sha256_of: "meta/SHA256SUMS of the course-run prefix openalex/snapshot_date=2026-11-23/subset-v2-50k/ (it lists the SHA-256 of every other object of the prefix; raw-zone-upload.yaml). The 10K prefix's SHA256SUMS is storage.uploaded.subset-v2-10k.sha256sums_sha256; per-batch SHA-256 values are under course_run."
       etag_policy: "Record each object's S3 ETag (single-part example: \"79b4b04ee09b1079346cbb37a609212d\" for works/updated_date=2025-10-30/part_0000.gz) and Content-Length. OpenAlex publishes no per-file checksum. Whether ETags equal the MD5 for every part is UNVERIFIED: https://help.openalex.org/tutorials/download-the-snapshot/. SHA-256 is computed by the pipeline at copy time."
     schema:
       schema_version: "openalex-jsonl-2026-10-14"
@@ -335,10 +448,113 @@ datasets:
     subset:
       rule: "openalex-subset-v2: API works for every normalized DOI of the dblp-subset-v2 50K DOI list (single lookup /works/doi:<doi>, or with a key an OR filter of up to 50 DOIs; DOIs a batch does not return and DOIs with characters outside [a-z0-9._/()-:;] fall back to a single lookup). Then the authors (authorships[].author.id), institutions (authorships[].institutions[].id), sources (primary_location, best_oa_location, locations[].source.id) and topics (primary_topic, topics[].id) those works reference, one lookup per ID. The 10K files are the 50K lines whose request key is in the 10K set (DOIs; entity IDs referenced by the kept 10K works), copied byte for byte. Works without a DOI are not linked by this rule; title and author matching belongs to entity resolution."
       parameters: ["the dblp-subset-v2 50K and 10K DOI lists", "retrieval date (snapshot_date)", "abstract policy (abstract-drop-v1 by default)"]
-      status: "implemented (fetch-openalex.sh --bulk-dois/--bulk-entities, filter-subset.sh); decided 2026-11-22 (decision-07): DOI-driven API subsets, no snapshot download"
+      status: "implemented (fetch-openalex.sh --bulk-dois/--bulk-entities, filter-subset.sh); decided 2026-11-22 (decision-07): DOI-driven API subsets, no snapshot download; run 2026-11-23 (course_run)"
       rates_and_cost: "Keyless: 10 requests/s, single lookups USD 0, list (filter) requests USD 0.0001 each, keyless daily budget about USD 0.10 (implied: a free key is '10x the keyless budget' of USD 1/day). Free key: 30 requests/s. At most 100 OR values per filter, per_page at most 100; a comma inside a value separates filters; the key may be sent as a bearer header (the scripts do; it is never logged). Source: https://help.openalex.org/how-to-use-the-api/rate-limits-and-authentication (updated 2026-11-22) and https://help.openalex.org/how-to-use-the-api/get-lists-of-entities/filter-entity-lists, checked 2026-11-22. The scripts use at most 3 concurrent requests and 8/s keyless or 20/s keyed by default."
       entity_batch_filter: "UNVERIFIED: https://help.openalex.org/how-to-use-the-api/get-lists-of-entities/filter-entity-lists (no documented ID-list filter for authors, institutions, sources or topics; --entity-batch uses filter=openalex:<id>|<id> and falls back to single lookups for any ID it does not return). Default: single lookups."
       abstract_policy: "abstract-drop-v1 removes abstract_inverted_index from every written line and counts the removals (abstracts_removed). The Hadoop OpenAlexNormalizer would rebuild an abstract if the field were present; keeping it (--keep-abstracts) waits on DQ-05."
+    course_run:
+      # From datasets/subsets/subset-v2/openalex-works-retrieval-subset-v2-50k.yaml,
+      # openalex-entities-retrieval-subset-v2-50k.yaml and filter-subset-v2-10k.yaml (script_commit 5c4c1dd).
+      snapshot_date: "2026-11-23"
+      api_base: "https://api.openalex.org"
+      abstract_policy: "abstract-drop-v1"
+      retrieval:
+        works: {first_request_at_utc: "2026-11-23T04:52:47Z", last_request_at_utc: "2026-11-23T06:35:02Z", requests_total: 48956}
+        entities: {first_request_at_utc: "2026-11-23T06:38:27Z", last_request_at_utc: "2026-11-23T09:37:23Z", requests_total: 85532}
+        requests_total: 134488
+        settings: "keyless, concurrency 3, 8 requests/s, single lookups only (batch_requests 0), max 6 retries (recorded by the run that sent every request, script_commit ae04d88; that run predates per-run logging). The C2.1 re-assembly at 5c4c1dd sent 0 requests (requests_this_run 0)."
+        cost_note: "Every request was a single-entity lookup, which the rate-limit page lists at USD 0 (subset.rates_and_cost); no list (filter) request was sent."
+      subset-v2-50k:
+        prefix: "openalex/snapshot_date=2026-11-23/subset-v2-50k/"
+        entities:
+          works:
+            counts: {requested: 48953, ok: 48930, not_found: 23, failed: 0, records_written: 48920, duplicate_ids_merged: 10, identity_mismatches: 0, abstracts_removed: 48930}
+            http: {requests: 48956, status_200: 48930, status_404: 23, status_429: 0, status_5xx: 0, network_errors: 3, retries: 3, batch_requests: 0}
+            requests_list_sha256: "e759480c20e4dd7d53cf5d71539ef90e6a375c3985c2c0f092e6e87490b4f0d8"
+            batches:
+              works-00000.jsonl: {records: 3595, bytes: 63981235, sha256: "101df796e7ca64179cf2187e24a1833d9279ae5a81e163d9676ff8b05be29729"}
+              works-00001.jsonl: {records: 3982, bytes: 63983156, sha256: "1ccad08fd1f55f16d2f94f714ce4c560c3d483a20cfaf5ef6af8b08685eaf640"}
+              works-00002.jsonl: {records: 4049, bytes: 63997211, sha256: "2ae8aa10d71f97391a4427e49f1578bd5faae6f8a623053e8eb8eb997a886133"}
+              works-00003.jsonl: {records: 4071, bytes: 63999771, sha256: "e89f9c0fbf0cac4e65813930ead778c20f55ae87a5866bc92a2424215cebc94b"}
+              works-00004.jsonl: {records: 3400, bytes: 63990326, sha256: "daf12a30526b339bf8ee5d723db82819a89b4f9a435a612b8a7bdeb2e5759412"}
+              works-00005.jsonl: {records: 4328, bytes: 63997042, sha256: "91baed0876dface62b756791631c714d75f640ffef420620d9946ac09f400e67"}
+              works-00006.jsonl: {records: 4221, bytes: 63988398, sha256: "58a1409c5b7679915782b7ee3f2f09e52bd5fdcce02e0dc366a3e0eb3c61560a"}
+              works-00007.jsonl: {records: 3925, bytes: 63983129, sha256: "5bbf2da981cd80590e3cf5d8c359068e3abb16597cec9f8a8c96001a315fd92a"}
+              works-00008.jsonl: {records: 3753, bytes: 63985281, sha256: "cde19d3c49b65b085ce937ae2da3d56b219d1d3338c301a1371398299599bea0"}
+              works-00009.jsonl: {records: 3571, bytes: 63998335, sha256: "5ab6b32400cad2d48e1917b9f4979cec458fa787456a6038b26280595eeb6faf"}
+              works-00010.jsonl: {records: 3482, bytes: 63990559, sha256: "20204ddaf87f39c75f0917c0f8b05157cbac05b4a7c8c5b35984a25ad5107a12"}
+              works-00011.jsonl: {records: 3735, bytes: 63987471, sha256: "f0055fde14b29e834f389eb5fd666a64f16bc20aedd7953fe9c9e9fe2d8edd19"}
+              works-00012.jsonl: {records: 2808, bytes: 41856668, sha256: "8cf7799b583da1841e928ee8a1fcc4e01c8740445089f15716a4a38a7bb29c20"}
+          authors:
+            counts: {requested: 78710, ok: 78710, not_found: 0, failed: 0, records_written: 78710, duplicate_ids_merged: 0, identity_mismatches: 0, abstracts_removed: 0}
+            http: {requests: 78717, status_200: 78710, status_404: 0, status_429: 0, status_5xx: 0, network_errors: 7, retries: 7, batch_requests: 0}
+            requests_list_sha256: "72cb5c5ccb29693b5ad88720b0c2ec2b48450f267e092ab7d4ce7d8b0cd4b1d4"
+            batches:
+              authors-00000.jsonl: {records: 6792, bytes: 63999272, sha256: "cf7962571630a6d349d843781da030da6702050bfc05b733a0590947813b073a"}
+              authors-00001.jsonl: {records: 6837, bytes: 63994993, sha256: "503aca8631cf2e45070dd4ec3530a44ac9ece3ca4ae9060a3563bb26a6ea6938"}
+              authors-00002.jsonl: {records: 6825, bytes: 63997969, sha256: "87daee0d2b5276ffc29b707d6c0c37b5c41c95459c9bd2b6f61cb9416c4c25aa"}
+              authors-00003.jsonl: {records: 6939, bytes: 63999339, sha256: "053a765e45946ae6d2870a679349dffea5fda98cd31a23349c9c81f45f2bd493"}
+              authors-00004.jsonl: {records: 6860, bytes: 63985744, sha256: "3bcbb4d104df2257fffbe74dbbea59177a3e923a97c12577379bde47fb0c97c6"}
+              authors-00005.jsonl: {records: 6812, bytes: 63990944, sha256: "af3d055541d15f1da500bfe4da8ab90ed1a9d3e61e60b05a6b9f1e651bba3acf"}
+              authors-00006.jsonl: {records: 6833, bytes: 63998925, sha256: "3d10b69b885b9d80f54223e4a3cbf427d6e3fa5e3c648f2532614b79317ce4ea"}
+              authors-00007.jsonl: {records: 5238, bytes: 63973419, sha256: "79625b2ffd621154c0187f14f8838f050f9f7c820f3c2ec0cb9247dd6cc70110"}
+              authors-00008.jsonl: {records: 3584, bytes: 63994319, sha256: "67f4641b8ad276207dfb7d63722f91c43310f40777f579dd81019139db948ef2"}
+              authors-00009.jsonl: {records: 5220, bytes: 63996500, sha256: "f3f439eb0528ea8d209ce7a76804a822c76739c0a589ea7cbb36cc0a2ad72cee"}
+              authors-00010.jsonl: {records: 6625, bytes: 63986345, sha256: "c03a79a1026b79933a9c59c63b3a1f6418735f3c78176dd7479273dc0a253dcc"}
+              authors-00011.jsonl: {records: 8820, bytes: 63998243, sha256: "49b5d16ce9b089c5183199a7a8b955f04eee248edf7af44e1bb1e22c6e646c69"}
+              authors-00012.jsonl: {records: 1325, bytes: 6603046, sha256: "5e4335850caabcf95ee707a74424634e6ed1ff6dd6dfa800a8be906bc1b03a11"}
+          institutions:
+            counts: {requested: 4658, ok: 4658, not_found: 0, failed: 0, records_written: 4658, duplicate_ids_merged: 0, identity_mismatches: 0, abstracts_removed: 0}
+            http: {requests: 4658, status_200: 4658, status_404: 0, status_429: 0, status_5xx: 0, network_errors: 0, retries: 0, batch_requests: 0}
+            requests_list_sha256: "865b89059922ded42fc225874d95616c92650a7cdbae8f5c4144a933ee55a354"
+            batches:
+              institutions-00000.jsonl: {records: 2591, bytes: 63991700, sha256: "f07aa595d51df7420007cd019916a16ce9f6f07b030b0ebd75f7e4e749bcb1fe"}
+              institutions-00001.jsonl: {records: 2067, bytes: 49692254, sha256: "3a03b4a1e9696d09fa25e26b7a545a4a410af6d8ee9453bd9ee7faf2d6803a72"}
+          sources:
+            counts: {requested: 759, ok: 759, not_found: 0, failed: 0, records_written: 759, duplicate_ids_merged: 0, identity_mismatches: 0, abstracts_removed: 0}
+            http: {requests: 759, status_200: 759, status_404: 0, status_429: 0, status_5xx: 0, network_errors: 0, retries: 0, batch_requests: 0}
+            requests_list_sha256: "e2f3f5483d5200515247ad6919af4da425f04f59920f9ee1b4a204d86a54cd0a"
+            batches:
+              sources-00000.jsonl: {records: 759, bytes: 20526665, sha256: "64aa520d8b082e53f705447c82fa826e52e4da2c21a862eaadf94192119baa8c"}
+          topics:
+            counts: {requested: 1398, ok: 1398, not_found: 0, failed: 0, records_written: 1398, duplicate_ids_merged: 0, identity_mismatches: 0, abstracts_removed: 0}
+            http: {requests: 1398, status_200: 1398, status_404: 0, status_429: 0, status_5xx: 0, network_errors: 0, retries: 0, batch_requests: 0}
+            requests_list_sha256: "aff8c68c8d9d3884566ab5a142493ba4b464d11ce8e6d3c65c648a5a0c928c4c"
+            batches:
+              topics-00000.jsonl: {records: 1398, bytes: 11488043, sha256: "b0fea34e4aa13a768f221524dd6f7f0f04d70eba2d37ffea586dd54df25cf6df"}
+      subset-v2-10k:
+        prefix: "openalex/snapshot_date=2026-11-23/subset-v2-10k/"
+        derived_by: "filter-subset.sh from the 50K files above (byte-for-byte line copies; filter-subset-v2-10k.yaml); no API request"
+        entities:
+          works:
+            counts: {requested: 9802, ok: 9801, not_found: 1, failed: 0, records_written: 9801}
+            requests_list_sha256: "7b50204fa2e87780c0b0017eb11ae18f81d9317356359a48161b98a6c54aaf0f"
+            batches:
+              works-00000.jsonl: {records: 3997, bytes: 63982014, sha256: "92434fb0226dfbb2957f54c0f1a31af9ed0d9fc38c3d081146520a647489a987"}
+              works-00001.jsonl: {records: 3850, bytes: 63993502, sha256: "6b6bf24ab4e7e0d90c6a210167effd425626f37f64f6c1ce4bbec335eed4d19c"}
+              works-00002.jsonl: {records: 1954, bytes: 31926677, sha256: "3e09f33253be35302a2a73d7be9366df7a4745ffe7b183c2d6d00d5e5da10891"}
+          authors:
+            counts: {requested: 16402, ok: 16402, not_found: 0, failed: 0, records_written: 16402}
+            requests_list_sha256: "6424ebc6afcbab04016e95aff44a6ff7ee4e582f97ca2ca04ce858b06329d8a5"
+            batches:
+              authors-00000.jsonl: {records: 7080, bytes: 63997136, sha256: "7bf60248d70b097c5e2422d0ba3622925818b82924f6f2a9f49c3cc5e6de8191"}
+              authors-00001.jsonl: {records: 5560, bytes: 63994878, sha256: "d2f973daa82db039f4552c89238baaf04cae6ea54a472961fac328b94cb1bfcc"}
+              authors-00002.jsonl: {records: 3762, bytes: 34230707, sha256: "4b4c96d207e49820d96a98ece10d3c10cdf0b42cfe73342cc150b00ba7bfb0c5"}
+          institutions:
+            counts: {requested: 1397, ok: 1397, not_found: 0, failed: 0, records_written: 1397}
+            requests_list_sha256: "ba0ba8c952a184a4c78e1267afc0c306f4488f5cbe36c020f3bc88d7e9e7725e"
+            batches:
+              institutions-00000.jsonl: {records: 1397, bytes: 35461777, sha256: "ca5c180bfa9d879def8848534cf3616913e98d55d32c7f627813996d9337f465"}
+          sources:
+            counts: {requested: 350, ok: 350, not_found: 0, failed: 0, records_written: 350}
+            requests_list_sha256: "8aa0dcce779a6e1e1029b009902122dfc1ddbbe87d217e7b8a040c9e2a0f3d7f"
+            batches:
+              sources-00000.jsonl: {records: 350, bytes: 9793637, sha256: "cfda1686999b0ca3cab8ece2261f381cd88dca957119c9c4401d8d7096dfc75e"}
+          topics:
+            counts: {requested: 419, ok: 419, not_found: 0, failed: 0, records_written: 419}
+            requests_list_sha256: "a32db8b696fa18052a83b2de3c510712d341a8cf45bd63a457871a667a61913b"
+            batches:
+              topics-00000.jsonl: {records: 419, bytes: 3409534, sha256: "b86b8c851483ab743c3118facff47e9d71d366f3b6c26df589da5e6d74b41e2b"}
     linkage_fields: ["doi", "openalex_work_id", "openalex_author_id", "orcid", "title", "publication_year", "authorships[].author_position", "authorships[].raw_author_name", "institution ror"]
     update:
       cadence: "Release notes say public releases land on the second Wednesday of January, April, July and October (UTC). RELEASE_NOTES.txt also lists intermediate releases (e.g. 2026-09-23, 2026-10-14)."
@@ -432,7 +648,9 @@ datasets:
       snapshot_id: "ORCID_2026_10"
       snapshot_date: "2026-10-22"
       doi: "10.23640/07243.34697766.v1"
-      retrieval_date: "TBD-at-retrieval"
+      retrieval_date: "UNVERIFIED: https://ndownloader.figshare.com/files/70342863"
+      retrieval_date_note: "The download date is not in the return set (fetch-orcid.sh --full writes no return file; acquisition-record-01 places the download in the C2 run at ae04d88). The archive was on the acquisition machine and verified on local_verification_date: size, published MD5 (md5_computed equal) and SHA-256 recomputed by fetch-orcid.sh --extract-ids, started 2026-11-23T17:37:26Z (orcid-extract.yaml)."
+      local_verification_date: "2026-11-23"
       metadata_checked_on: "2026-11-22"
       notes: "snapshot_date is the figshare published_date (2026-10-22T08:03:59Z, https://api.figshare.com/v2/articles/34697766, checked 2026-11-22); hadoop.snapshots.orcid is this date (decision-08). The committed samples come from ORCID_2025_10 (2025-10-20, DOI 10.23640/07243.30375589.v1); the element paths the parser reads are the same (agent-report-17)."
       samples_snapshot: {snapshot_id: "ORCID_2025_10", snapshot_date: "2025-10-20", doi: "10.23640/07243.30375589.v1"}
@@ -459,8 +677,14 @@ datasets:
         samples_file_bytes: 46328319190
         samples_file_source: "size of ORCID_2025_10_summaries.tar.gz in https://api.figshare.com/v2/articles/30375589"
       observed:
-        bytes: "TBD-at-retrieval"
-      selected_subset_estimate: "Only summaries are downloaded (57.3 GB compressed, once, on the acquisition machine) and read in one streaming pass. The kept subset is the iDs collected from the selected dblp, OpenAlex and Crossref records: about 7,000-18,000 (10K) and 25,000-65,000 (50K) iDs at about 15 KB each, 0.4-1.6 GB (UNVERIFIED estimates, agent-report-17). Peak local disk about 62-64 GB."
+        bytes: 57290954546
+        source: "datasets/subsets/subset-v2/orcid-extract.yaml archive.bytes (file size of the local ORCID_2026_10_summaries.tar.gz, read 2026-11-23; equals size.expected; md5_computed equals the published MD5)"
+        sha256: "9862de6bfcbc5f7f31f0baa7868db2eb33cf0637be4336535f1d453cbc90c680"
+      selected_subset_estimate: "Observed (orcid-extract.yaml): only summaries were downloaded (57.3 GB compressed, once, on the acquisition machine) and read in one streaming pass (31,152,265 members, peak memory 235 MiB). The kept subset is 12,416 records (10K, 1,753,021,665 bytes) and 64,877 records (50K, 9,836,992,398 bytes), about 141 KB and 152 KB per redacted record. Correction: the earlier estimate of about 15 KB per record and 0.4-1.6 GB in total (agent-report-17) was about 10x too low per record; the iD counts (12,438 and 65,005 requested) were inside the 10K range and just above the 50K range (25,000-65,000). Peak local disk (estimated 62-64 GB) is not recorded in the return set."
+      selected_subset_observed:
+        subset-v2-10k: {records: 12416, bytes: 1753021665, source: "orcid-extract.yaml tiers.subset-v2-10k"}
+        subset-v2-50k: {records: 64877, bytes: 9836992398, source: "orcid-extract.yaml tiers.subset-v2-50k"}
+        hadoop_split_note: "At 64 MiB per split the extracted records fill about 27 (10K) and 147 (50K) splits by bytes (ceiling of bytes / 67,108,864; hadoop-engineer H-1 had assumed 15-40 KB records)."
     storage:
       raw_prefix: "s3://${SCHOLARCHAIN_RAW_BUCKET}/orcid/snapshot_date=2025-10-20/"
       course_run_prefix: "s3://${SCHOLARCHAIN_RAW_BUCKET}/orcid/snapshot_date=2026-10-22/subset-v2-{10k,50k}/"
@@ -469,6 +693,11 @@ datasets:
       objects_note: "Only the extracted, redacted per-iD records are uploaded; the 57.3 GB archive is never uploaded (decision-08). <last3> is the last 3 characters of the iD, as in the archive. Hadoop combines the per-iD files into bounded splits (hadoop-engineer H-1)."
       archive_uploaded: false
       hadoop_globs_recommended: {orcidSummaries: "subset-v2-<tier>/*/*.xml (matches <last3>/<iD>.xml; meta/ holds no .xml)"}
+      hadoop_globs_note: "Consistent with the uploaded prefixes: each holds the extracted records (12,416 and 64,877, orcid-extract.yaml objects) plus 4 meta/ objects (raw-zone-upload.yaml objects 12,420 and 64,881), none of which is .xml."
+      uploaded:
+        # raw-zone-upload.yaml; the raw-zone check passed for both prefixes (list of every object, head-object on 20 each).
+        subset-v2-10k: {prefix: "orcid/snapshot_date=2026-10-22/subset-v2-10k/", objects: 12420, bytes: 1754441013, sha256sums_sha256: "ecd2ac282a74668dce73f3a5ab416f2efb5b40c42f82c162e462ee99f89b0dd5"}
+        subset-v2-50k: {prefix: "orcid/snapshot_date=2026-10-22/subset-v2-50k/", objects: 64881, bytes: 9844394840, sha256sums_sha256: "c44fd1de87a595513aa55fb12596cbdf723b116b9a88c613ea9b5722b31363f4"}
     integrity:
       published_checksums:
         - algorithm: "md5"
@@ -479,7 +708,8 @@ datasets:
           value: "210edf71f4a2bb44dd33aaa3037b3f17"
           file: "ORCID_2025_10_summaries.tar.gz"
           source_url: "https://api.figshare.com/v2/articles/30375589 (supplied_md5; computed_md5 is empty for this file; source of the committed samples)"
-      sha256: "TBD-at-retrieval"
+      sha256: "9862de6bfcbc5f7f31f0baa7868db2eb33cf0637be4336535f1d453cbc90c680"
+      sha256_of: "ORCID_2026_10_summaries.tar.gz, computed over the compressed bytes in the extract pass (orcid-extract.yaml archive.sha256), with md5_computed equal to the published MD5 a55a16fe0b292bda03cc6016546c8984"
       etag_policy: "figshare supplied_md5 and size are the integrity record. fetch-orcid.sh --full verifies both and writes SHA-256; fetch-orcid.sh --extract-ids recomputes MD5 and SHA-256 in its streaming pass and refuses to promote anything on a mismatch. Each uploaded record's SHA-256 is in meta/SHA256SUMS; the SHA-256 of that file is in return/subset-v2/raw-zone-upload.yaml."
     schema:
       schema_version: "orcid-message-v3.0-summaries-2026"
@@ -494,13 +724,59 @@ datasets:
       rule: "orcid-subset-v2: summary records of the 2026 file whose member basename is <iD>.xml for an iD in the union of (a) dblp author@orcid in the dblp-subset-v2 input, (b) OpenAlex authorships[].author.orcid and (c) Crossref author[].ORCID of its API works; iDs normalised (https://orcid.org/ prefix removed, final x upper-cased), check digit validated, sorted. One streaming pass serves the 50K and 10K iD sets (10K is a subset of 50K). A record whose own iD (common:path, or the URI of an error document) differs from the member name is counted as malformed and not written. Locked records (error:error) are kept, so the parser rejects them with a reason. Activities files are not used."
       redaction_rule: "orcid-redact-v1 (decision-08): remove every email:email element (namespace http://www.orcid.org/ns/email; an entry wraps an inner email:email holding the address, observed 2026-11-22) with its leading whitespace, before upload; the email:emails container (same namespace) is kept. The result must parse as XML and contain no email:email element ({http://www.orcid.org/ns/email}email, under any prefix), else the record is not written (redaction_failed). Recorded per run: records redacted, entries removed, SHA-256 digests over the per-record before and after hashes, and the count of records still holding an e-mail-like string elsewhere (residual_email_like_records; not removed by this rule). The per-record before/after log stays on the acquisition machine and is not returned (a before-hash could confirm a guessed address)."
       parameters: ["the collected iD lists of subset-v2-50k and subset-v2-10k"]
-      status: "implemented (collect-orcid-ids.sh, fetch-orcid.sh --extract-ids); decided 2026-11-22 (decision-08)"
+      status: "implemented (collect-orcid-ids.sh, fetch-orcid.sh --extract-ids); decided 2026-11-22 (decision-08); run 2026-11-23 at 5c4c1dd"
+    course_run:
+      # From datasets/subsets/subset-v2/orcid-ids-subset-v2-{50k,10k}.yaml and orcid-extract.yaml (script_commit 5c4c1dd).
+      snapshot_date: "2026-10-22"
+      id_collection:
+        subset-v2-50k:
+          per_source:
+            dblp: {values_seen: 40781, invalid: 0, unique_valid: 40781, only_in_this_source: 1214}
+            openalex: {values_seen: 183709, invalid: 0, unique_valid: 62913, only_in_this_source: 23575}
+            crossref: {values_seen: 64811, invalid: 0, unique_valid: 34146, only_in_this_source: 43}
+          union_count: 65005
+          list_sha256: "30d9cc79ea1c3ea79184cda34201b09e9eed3c0deaffd5c65c4fbd95af96a932"
+        subset-v2-10k:
+          per_source:
+            dblp: {values_seen: 6602, invalid: 0, unique_valid: 6602, only_in_this_source: 242}
+            openalex: {values_seen: 35719, invalid: 0, unique_valid: 12078, only_in_this_source: 5735}
+            crossref: {values_seen: 9141, invalid: 0, unique_valid: 5214, only_in_this_source: 0}
+          union_count: 12438
+          list_sha256: "63b0fb92c18030e458711d3776ae0e7b751c58b57f10dc75449d9ecb98acb5f8"
+          superset_check: {ids_not_in_superset: 0, passed: true}
+        snapshots_read: {openalex: "2026-11-23", crossref: "2026-11-23"}
+      extract:
+        started_at_utc: "2026-11-23T17:37:26Z"
+        ended_at_utc: "2026-11-23T19:11:28Z"
+        members_read: 31152265
+        peak_rss_mib: 235
+        max_rss_mib: 2048
+        max_record_bytes: 16777216
+        duplicate_members_ignored: 0
+        oversize_records: 1
+        archive_md5_matches_published: true
+      tiers:
+        subset-v2-50k: {prefix: "orcid/snapshot_date=2026-10-22/subset-v2-50k/", requested: 65005, found_records: 64877, found_error_documents: 0, missing: 22, malformed: 106, redaction_failed: 0, records_redacted: 5226, objects: 64877, bytes: 9836992398, ids_list_sha256: "30d9cc79ea1c3ea79184cda34201b09e9eed3c0deaffd5c65c4fbd95af96a932", missing_list_sha256: "0caaff97e2b86fc968aaf86cb9332eae16a05adf21d9207cf5bc1abff55e04c1"}
+        subset-v2-10k: {prefix: "orcid/snapshot_date=2026-10-22/subset-v2-10k/", requested: 12438, found_records: 12416, found_error_documents: 0, missing: 1, malformed: 21, redaction_failed: 0, records_redacted: 939, objects: 12416, bytes: 1753021665, ids_list_sha256: "63b0fb92c18030e458711d3776ae0e7b751c58b57f10dc75449d9ecb98acb5f8", missing_list_sha256: "ab32a56df2d61a3698b5532fcbb4297c99b7ecbca4c71e0adc90d28bf6de651f"}
+      tiers_note: "Malformed records are counted, not written. The 50K malformed count includes the 1 oversize record (above max_record_bytes; acquisition-record-01). requested = found_records + found_error_documents + missing + malformed + redaction_failed in both tiers."
+      redaction:
+        rule: "orcid-redact-v1"
+        records_redacted: 5226
+        email_entries_removed: 7176
+        redaction_failed: 0
+        before_digest_sha256: "8be15a0551116b2e7a35754188f68bc8faebccdbbd5f1f652a4a1ea1d66af06e"
+        after_digest_sha256: "f07489a4344ae985e92390155a9b256917dd1c36dc29e3bf2266a3e7f0883db3"
+        per_record_log_sha256: "c06eebaf384e1ebc10402a96ed641cea0f6b7b6aad43bdfa8594496c9963e8c6"
+        per_record_log_returned: false
+        residual_email_like_records: 83
+        residual_decision: "Accepted (acquisition-record-01, 'Human decisions in this step'): the 83 records still hold e-mail-like strings in free-text fields, which orcid-redact-v1 does not touch (it removes only email:email elements). The pipeline does not read those fields, the data is public CC0 ORCID data in the private KMS-encrypted raw bucket, and the count is in the provenance. The orchestrator treated this as accepted and the human proceeded to the upload without objection; the human may still override (a stricter orcid-redact-v2 would need a full re-run). The write-up must state it."
     linkage_fields: ["orcid", "given_names", "family_name", "other_names", "work external-id doi", "employment organization disambiguated-organization-identifier and source"]
     update:
       cadence: "annual (bulk-data page: 'the annual public data file')"
       incremental_strategy: "Replace with the next annual file under a new snapshot_date prefix. Between files, freshness for specific iDs would need the ORCID sync mechanism or Public API, which is not used in this phase (see open_questions)."
     privacy:
-      - "Records describe living people. Public e-mail elements exist in some summaries (4 of the first 181 records in the 512 KiB sampled 2025 prefix). Course-run records are redacted by orcid-redact-v1 before upload, so no e-mail element reaches storage; the parser also never reads e-mail, address, or researcher-url contact elements."
+      - "Records describe living people. Public e-mail elements exist in some summaries (4 of the first 181 records in the 512 KiB sampled 2025 prefix). Course-run records are redacted by orcid-redact-v1 before upload, so no e-mail element reaches storage (2026-11-23 run: 7,176 entries removed from 5,226 records, 0 redaction failures); the parser also never reads e-mail, address, or researcher-url contact elements."
+      - "Residual: 83 uploaded records still contain e-mail-like strings in free-text fields that orcid-redact-v1 does not touch (residual_email_like_records, orcid-extract.yaml). Recorded as accepted in acquisition-record-01 (course_run.redaction.residual_decision); the human may override. The pipeline does not read those fields (acquisition-record-01)."
       - "Respect privacy and publicity rights (use policy). Never use the data for contact or spam."
       - "Records can hide the name (observed: 0000-0001-5148-9000 has no person:name element). Absence is not evidence of a different person."
     limitations:
@@ -580,12 +856,13 @@ datasets:
       attribution: "Not required."
       sample_redistribution: "permitted for bibliographic fields; samples remove abstract"
     snapshot:
-      snapshot_id: "crossref-rest-api-TBD-at-retrieval"
-      snapshot_date: "TBD-at-retrieval"
-      retrieval_date: "TBD-at-retrieval"
+      snapshot_id: "crossref-rest-api-2026-11-23"
+      snapshot_date: "2026-11-23"
+      retrieval_date: "2026-11-23"
+      retrieval_date_note: "Course-run API retrieval (subset-v2): first request 2026-11-23T04:52:32Z, last 2026-11-23T09:01:36Z (crossref-retrieval-subset-v2-50k.yaml). The committed samples carry their own retrieval dates in their sidecars."
       metadata_checked_on: "2026-10-21"
       full_corpus_release: "2026 Public Data File (blog dated 2026-03-17; 'all Crossref records registered up to and including part of March 2026')"
-      notes: "The API is live data. The snapshot is the date the DOI batch is fetched; record each response's indexed.date-time."
+      notes: "The API is live data. The snapshot is the UTC date the DOI batch job first started (2026-11-23, kept on resume); each response keeps its indexed.date-time. hadoop.snapshots.crossref must be that date (infra-engineer)."
     retrieval:
       script: "datasets/scripts/fetch-crossref.sh"
       metadata_command: "datasets/scripts/fetch-crossref.sh --metadata"
@@ -606,15 +883,24 @@ datasets:
         bytes: "UNVERIFIED: https://www.crossref.org/blog/2026-public-data-file-now-available/ (states '208 GB' compressed and 'nearly 180 million records'; exact byte count not published there)"
         source: "Crossref 2026 public data file announcement"
       observed:
-        bytes: "TBD-at-retrieval"
-      selected_subset_estimate: "About 10 KB per work JSON (observed: 8 sample works = 79,811 bytes after abstract removal). The 50K input has about 42,000-47,500 DOIs (UNVERIFIED: 85-95% of works carry a DOI; the count pass measures it), so about 0.4-0.5 GB, and about 1.5-2 hours at 8 requests/s in the polite pool or 3-4 hours at 4/s in the public pool (estimates, not measurements)."
+        bytes: 655349030
+        source: "datasets/subsets/subset-v2/raw-zone-upload.yaml: bytes of the two course-run prefixes crossref/snapshot_date=2026-11-23/subset-v2-{10k,50k}/ (533,182,292 + 122,166,738; uncompressed API JSONL plus meta/). The Public Data File was not downloaded."
+      selected_subset_estimate: "Observed (dblp-extract.yaml, crossref-retrieval-subset-v2-50k.yaml): the 50K input has 48,953 DOIs (96.4% of 50,781 works); Crossref returned 47,793 (1,160 not found) and 47,792 records were written in 527,211,479 bytes of works JSONL (about 11.0 KB per work after abstract removal); 49,591 requests between 04:52:32Z and 09:01:36Z (4 h 09 min, including 633 HTTP 429 responses and their retries). Corrections: the DOI count was estimated at 42,000-47,500 (85-95% of works) and the size at about 10 KB per work and 0.4-0.5 GB; the request window (spanning runs 1 and 2, any pause between them included) was about twice the estimated 1.5-2 hours for the polite pool."
     storage:
       raw_prefix: "s3://${SCHOLARCHAIN_RAW_BUCKET}/crossref/snapshot_date=YYYY-MM-DD/"
+      course_run_prefix: "s3://${SCHOLARCHAIN_RAW_BUCKET}/crossref/snapshot_date=2026-11-23/subset-v2-{10k,50k}/"
+      raw_prefix_note: "raw_prefix keeps the YYYY-MM-DD pattern, which LocalRawZoneSuite and test_acquire.py allow for crossref only (API data has no fixed snapshot; modules/hadoop/local-raw-zone dates the committed samples 2026-10-21). course_run_prefix is the subset-v2 API subset retrieved on 2026-11-23; the two are never mixed under one snapshot date."
       layout: "subset-v2-{50k,10k}/works/works-NNNNN.jsonl (one API message per line, keys sorted, abstract removed by abstract-drop-v1 unless --keep-abstracts; each file at most 64,000,000 bytes, a few files in total) plus meta/ (requests-works.txt, status-works.tsv, index-works.tsv, crossref-retrieval.yaml, filter.yaml for 10K, SHA256SUMS); snapshot_date is the UTC date the bulk retrieval started"
       hadoop_globs_recommended: {crossrefWorks: "subset-v2-<tier>/works/*.jsonl"}
+      hadoop_globs_note: "Consistent with the uploaded prefixes (raw-zone-upload.yaml): 9 (50K) and 2 (10K) works/*.jsonl files, each at most 64,000,000 bytes; meta/ holds the request list, status and index TSVs, the retrieval record (50K) or filter record (10K), and SHA256SUMS."
+      uploaded:
+        # raw-zone-upload.yaml; the raw-zone check passed for both prefixes (raw-zone-check.yaml).
+        subset-v2-10k: {prefix: "crossref/snapshot_date=2026-11-23/subset-v2-10k/", objects: 7, bytes: 122166738, sha256sums_sha256: "0cd9b4559e2330167c8ea5c8c020ae419eacc6874ab2e50d0cb40da7f2084a3c"}
+        subset-v2-50k: {prefix: "crossref/snapshot_date=2026-11-23/subset-v2-50k/", objects: 14, bytes: 533182292, sha256sums_sha256: "8d833e4524cc5cb548386d78e65fe54232d89a1bb6345544be964d1b72738355"}
     integrity:
       published_checksums: []
-      sha256: "TBD-at-retrieval"
+      sha256: "8d833e4524cc5cb548386d78e65fe54232d89a1bb6345544be964d1b72738355"
+      sha256_of: "meta/SHA256SUMS of the course-run prefix crossref/snapshot_date=2026-11-23/subset-v2-50k/ (it lists the SHA-256 of every other object of the prefix; raw-zone-upload.yaml). The 10K prefix's SHA256SUMS is storage.uploaded.subset-v2-10k.sha256sums_sha256; per-batch SHA-256 values are under course_run."
       etag_policy: "API responses carry no content hash. The pipeline computes SHA-256 per batch file and keeps message.indexed.date-time per record. Public Data File integrity comes from BitTorrent piece hashes; a published per-file checksum is UNVERIFIED: https://www.crossref.org/services/metadata-retrieval/public-data-file/"
     schema:
       schema_version: "crossref-rest-api-message-version-1.0.0"
@@ -632,7 +918,45 @@ datasets:
       implementation: "fetch-crossref.sh --bulk-dois (resumable per-DOI cache; polite pool with SCHOLARCHAIN_CONTACT_EMAIL at most 3 concurrent and 10/s, default 8/s; public pool 1 concurrent and at most 5/s, default 4/s; the address goes only into the mailto query parameter and is never written to any output or log), filter-subset.sh. Decided 2026-11-22 (decision-07)."
       abstract_policy: "abstract-drop-v1 removes abstract (publisher copyright) from every written line and counts the removals."
       parameters: ["the dblp-subset-v2 50K and 10K DOI lists", "pool (polite or public), concurrency, rate", "retrieval date (snapshot_date)"]
-      status: "implemented; runs on the human's machine after the dblp extract"
+      status: "implemented; run on the human's machine on 2026-11-23 after the dblp extract"
+    course_run:
+      # From datasets/subsets/subset-v2/crossref-retrieval-subset-v2-50k.yaml and filter-subset-v2-10k.yaml (script_commit 5c4c1dd).
+      snapshot_date: "2026-11-23"
+      api_base: "https://api.crossref.org"
+      abstract_policy: "abstract-drop-v1"
+      contact_address_recorded: false
+      retrieval:
+        first_request_at_utc: "2026-11-23T04:52:32Z"
+        last_request_at_utc: "2026-11-23T09:01:36Z"
+        requests_total: 49591
+        settings: "polite pool, concurrency 3, 8 requests/s, max 6 retries, as recorded by the return file of run 2; runs 1-2 sent every request (script_commit ae04d88) and predate per-run logging, so other settings in run 1 are not logged. The C2.1 re-assembly at 5c4c1dd sent 0 requests (requests_this_run 0); its header parameters (public pool, concurrency 1, 4/s) describe that request-free run."
+      subset-v2-50k:
+        prefix: "crossref/snapshot_date=2026-11-23/subset-v2-50k/"
+        entities:
+          works:
+            counts: {requested: 48953, ok: 47793, not_found: 1160, failed: 0, records_written: 47792, duplicate_ids_merged: 1, identity_mismatches: 2, abstracts_removed: 7322}
+            http: {requests: 49591, status_200: 47793, status_404: 1160, status_429: 633, status_5xx: 0, network_errors: 5, retries: 638, batch_requests: 0}
+            requests_list_sha256: "e759480c20e4dd7d53cf5d71539ef90e6a375c3985c2c0f092e6e87490b4f0d8"
+            batches:
+              works-00000.jsonl: {records: 3629, bytes: 63996855, sha256: "bfe354eaf13c50cdef1d04b4252c747049fe7baa6c3dac10cab94b283e4c93f5"}
+              works-00001.jsonl: {records: 10214, bytes: 63999527, sha256: "a57403b5f88204a54e3eea1dc176143f029d8426f9012505e2d8da6ceba82f1d"}
+              works-00002.jsonl: {records: 7084, bytes: 63996996, sha256: "818e0bed6b0351f369cada7268cd8ffe51d715626d4dbc8ccd86a1e4fd8650ed"}
+              works-00003.jsonl: {records: 7976, bytes: 63997411, sha256: "ea0daa921d4c61e6c1752714d8d364b570f1850e0896a3bd4e2fd4afc2fc3466"}
+              works-00004.jsonl: {records: 4823, bytes: 63984746, sha256: "cd02aba8fa2966103ba15b7f9366ecf977fa9cd1b65c0f48828f823f4a22a5de"}
+              works-00005.jsonl: {records: 4056, bytes: 63986901, sha256: "edce7c895d4028cb4952235f6ed5b52752e177bdddc2517d75e390ea40241760"}
+              works-00006.jsonl: {records: 3997, bytes: 63971812, sha256: "cae9b8b5d0cd7b21e01a430a58e5a3e51fe5d85bb89f3f3110e50824c3c7ae42"}
+              works-00007.jsonl: {records: 5039, bytes: 63995328, sha256: "45916fe7f379fd7a98eba0a44fcf2d5d6468a5439332741693707902dbf2305a"}
+              works-00008.jsonl: {records: 974, bytes: 15281903, sha256: "d46bc1ef9164c89bb08677d4854dab79cb4aa625391452370ac8ff5e14ab475d"}
+      subset-v2-10k:
+        prefix: "crossref/snapshot_date=2026-11-23/subset-v2-10k/"
+        derived_by: "filter-subset.sh from the 50K files above (byte-for-byte line copies; filter-subset-v2-10k.yaml); no API request"
+        entities:
+          works:
+            counts: {requested: 9802, ok: 9801, not_found: 1, failed: 0, records_written: 9801}
+            requests_list_sha256: "7b50204fa2e87780c0b0017eb11ae18f81d9317356359a48161b98a6c54aaf0f"
+            batches:
+              works-00000.jsonl: {records: 5097, bytes: 63990774, sha256: "54e2635e359bbd93f6ab196a4d5aca64c9f9496d7465ab682657d23e041d3224"}
+              works-00001.jsonl: {records: 4704, bytes: 56986996, sha256: "ad5a6a7776f1e88716f1088e5fb056b5239549e3825cc793d62ca11ada0efce0"}
     linkage_fields: ["doi", "title", "container-title", "issued.date-parts year", "author[].given/family/sequence", "author[].ORCID", "author[].affiliation"]
     update:
       cadence: "API is continuously updated; Public Data File annual (2026 release March 2026)"
@@ -777,14 +1101,6 @@ open_questions:
     question: "Human confirmation of the sources and licenses of the er-gold-v1 sample: dblp (CC0 1.0), OpenAlex API works (CC0 1.0), Crossref API works (facts, not subject to copyright; abstracts removed). No new source or endpoint was added. Also confirm that the 46-work, reference-work-heavy sample is acceptable for gold labeling."
     blocking: true
     evidence: "datasets/licenses/license-records.md; dataset-manifest.yaml dblp.subset.er_sample_rule"
-  - id: "DQ-10"
-    question: "Approve the dblp-subset-v2 venue lists V50 (about 50,000 works) and V10 (about 10,000 works, a subset of V50) and the year window (proposed 2010-2026), from the count pass (return/subset-v2/dblp-stream-summary-top.tsv). subset-dblp.sh --extract waits on this."
-    blocking: true
-    evidence: "docs/agent-runs/phase-15/decision-08-orcid-file-redaction-timeouts.md ('Still open: the venue lists, after the count pass')"
-  - id: "DQ-11"
-    question: "Abstracts in the API subsets: abstract-drop-v1 removes Crossref abstract and OpenAlex abstract_inverted_index by default, although the Hadoop normalizers would use them (CrossrefNormalizer keeps abstract text, OpenAlexNormalizer rebuilds it). Keep the default, or re-assemble with --keep-abstracts for OpenAlex (CC0) only? Linked to DQ-05."
-    blocking: false
-    evidence: "modules/hadoop/src/main/scala/scholarchain/hadoop/sources/CrossrefNormalizer.scala:21; OpenAlexNormalizer.scala:43; https://www.crossref.org/documentation/retrieve-metadata/ (abstracts keep their license)"
   - id: "DQ-12"
     question: "OpenAlex ID-list filter for authors, institutions, sources and topics (used only by the optional --entity-batch): the filter name 'openalex' is not documented. Default single lookups need no answer."
     blocking: false
@@ -806,7 +1122,7 @@ open_questions:
     blocking: false
     evidence: "UNVERIFIED: https://dblp.org/faq/16154937.html"
   - id: "DQ-08"
-    question: "Raw-zone storage cost. Course runs upload only subsets (estimated under 5 GB in total: dblp subsets, API JSONL, extracted ORCID records; the 57.3 GB ORCID archive and the full dblp release stay local), about USD 0.10/month at list price (UNVERIFIED). Full snapshots (OpenAlex about 750 GB, OpenCitations 38.3 GB) are not planned and would need a human cost approval."
+    question: "Raw-zone storage cost. Course runs upload only subsets: observed 14,408,497,959 bytes (14.41 GB) in 77,400 objects (raw-zone-upload.yaml; ORCID records 11.60 GB, OpenAlex 2.12 GB, Crossref 0.66 GB, dblp 0.04 GB). The 57.3 GB ORCID archive and the full dblp release stay local. Correction: the earlier estimate was under 5 GB, at about USD 0.10/month; at the same unverified rate the observed volume is about USD 0.33/month (UNVERIFIED). Full snapshots (OpenAlex about 750 GB, OpenCitations 38.3 GB) are not planned and would need a human cost approval."
     blocking: false
     evidence: "UNVERIFIED: https://aws.amazon.com/s3/pricing/"
 
@@ -823,7 +1139,7 @@ resolved_questions:
     evidence: "https://api.figshare.com/v2/articles/34697766; docs/agent-runs/phase-15/decision-08-orcid-file-redaction-timeouts.md"
   - id: "DQ-07"
     question: "Subset parameter values (yearStart, yearEnd, maxTeamSize, functionalRunMaxWorks)."
-    resolution: "Superseded by dblp-subset-v2: the inputs are sized by approved venue lists and a year window (open question DQ-10). functionalRunMaxWorks was never implemented and no longer appears in any rule (dblp.subset.superseded_rule_v1)."
+    resolution: "Superseded by dblp-subset-v2: the inputs are sized by approved venue lists and a year window (DQ-10, resolved 2026-11-23). functionalRunMaxWorks was never implemented and no longer appears in any rule (dblp.subset.superseded_rule_v1)."
     resolved_on: "2026-11-22"
     evidence: "docs/agent-runs/phase-04/agent-report.md:145; docs/agent-runs/phase-15/decision-07-10k-50k-orcid.md"
   - id: "DQ-13"
@@ -833,6 +1149,21 @@ resolved_questions:
     evidence: "docs/agent-runs/phase-15/decision-08-orcid-file-redaction-timeouts.md"
   - id: "DQ-14"
     question: "E-mail elements in ORCID records."
-    resolution: "Removed before upload by the versioned rule orcid-redact-v1, with SHA-256 digests before and after and the count recorded (decision-08)."
+    resolution: "Removed before upload by the versioned rule orcid-redact-v1, with SHA-256 digests before and after and the count recorded (decision-08). 2026-11-23 run: 7,176 entries removed from 5,226 records, 0 redaction failures (orcid-extract.yaml)."
     resolved_on: "2026-11-22"
-    evidence: "docs/agent-runs/phase-15/decision-08-orcid-file-redaction-timeouts.md"
+    evidence: "docs/agent-runs/phase-15/decision-08-orcid-file-redaction-timeouts.md; datasets/subsets/subset-v2/orcid-extract.yaml"
+  - id: "DQ-10"
+    question: "Approve the dblp-subset-v2 venue lists V50 and V10 (a subset of V50) and the year window, from the count pass."
+    resolution: "Adopted: V50 (15 streams, venues-v50.txt sha256 7bf0f734c802a19feefb69683a5b5ee4b901a10fe66d7d2b90b09f91b4c5be84) and V10 (5 streams, venues-v10.txt sha256 3958324585dffa8cb26660781179089f635a0eee6418eeb4a2af77ea597420ea), selection window 2010-2026 (decision-08). The extract used exactly these lists (dblp-extract.yaml parameters) and produced 50,781 and 10,621 works (dblp.course_run)."
+    resolved_on: "2026-11-23"
+    evidence: "docs/agent-runs/phase-15/decision-08-orcid-file-redaction-timeouts.md; docs/agent-runs/phase-15/agent-report-35.md; datasets/subsets/subset-v2/dblp-extract.yaml"
+  - id: "DQ-11"
+    question: "Abstracts in the API subsets: keep abstract-drop-v1 (removes Crossref abstract and OpenAlex abstract_inverted_index, which the Hadoop normalizers would otherwise use), or re-assemble with --keep-abstracts for OpenAlex (CC0) only?"
+    resolution: "Default kept: the uploaded course-run data was assembled with abstract-drop-v1 (Crossref 50K: 7,322 abstracts removed; OpenAlex 50K works: 48,930 removed). decision-08 keeps the default unless the human decides otherwise; the human has not. Re-assembling with --keep-abstracts would need a new upload under the same prefixes, which is a human data decision. Whether abstracts may be embedded at all stays open as DQ-05."
+    resolved_on: "2026-11-23"
+    evidence: "docs/agent-runs/phase-15/decision-08-orcid-file-redaction-timeouts.md (Abstracts (DQ-11)); datasets/subsets/subset-v2/crossref-retrieval-subset-v2-50k.yaml; openalex-works-retrieval-subset-v2-50k.yaml"
+  - id: "DQ-15"
+    question: "ORCID records that still hold e-mail-like strings in free-text fields after orcid-redact-v1."
+    resolution: "83 records (residual_email_like_records, orcid-extract.yaml). Recorded as accepted: the orchestrator recommended acceptance (the pipeline does not read those fields; public CC0 data in the private KMS-encrypted raw bucket; count in the provenance) and the human proceeded to the upload without objection. The human may still override; a stricter orcid-redact-v2 would need a full re-run. The write-up must state it."
+    resolved_on: "2026-11-23"
+    evidence: "docs/agent-runs/phase-15/acquisition-record-01.md ('Human decisions in this step'); datasets/subsets/subset-v2/orcid-extract.yaml"

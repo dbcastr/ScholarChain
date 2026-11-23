@@ -486,20 +486,28 @@ resolve. The tests cover:
   samples input only in `hadoop.snapshots`, `hadoop.inputs`, `hadoop.partitions` and
   `storageRuntime.load.maxRecords`, with the snapshot values and placeholder, the dataset
   manifest's recommended globs, partitions 6/3/6/6/6, maxRecords 1000000, maxConnections >= 8 and
-  equal Spark partitions and retrieval dates; seven mutated copies are reported, and filled-in
-  equal dates are accepted.
+  equal Spark partitions and retrieval dates; seven mutated copies are reported. Since Phase 15
+  work order 17 also `lib/config-upload.py` (read-only Python) against the return set
+  `datasets/subsets/subset-v2/`: the snapshot dates are the return set's (openalex and crossref
+  2026-11-23, dblp 2026-10-03, orcid 2026-10-22), and each of the 8 globs per input names a prefix
+  of `raw-zone-upload.yaml` and matches uploaded data objects, never `meta/` (ORCID against the
+  ORCID extract's layout and record count); the placeholder put back, a date that is not the
+  return set's, a prefix that was not uploaded and a glob over `meta/` are reported.
 - `test-terraform-course-inputs.sh` (Phase 15 work order 13): `infra/terraform/tests/course_inputs.tftest.hcl`
-  (mocked provider, `course.tfvars`): the course values (samples input; embed-enqueue 900 s and
+  (mocked provider, `course.tfvars`): the course values (the 10k input selected for deploy 1, work
+  order 17, with snapshots dblp 2026-10-03, orcid 2026-10-22, openalex and crossref 2026-11-23;
+  embed-enqueue 900 s and
   embed-work 4860 s bounds; worst case 719 minutes with Neptune within `pipeline_timeout_minutes`
   720, the variable's own validation bound, and 666 without;
-  selection flags 9250/400000; no export limit for samples; 8192 MiB storage-loader and
+  selection flags 9250/400000; no export limit for 10k; 8192 MiB storage-loader and
   embed-enqueue; `--split-max-bytes 33554432`; `--jvm-max-heap 10g`), the per-input maps, a larger
   primary node only, and ten refusals (target 10001 and 0, target above `embedding_max_units`,
   candidate cap below the target, export limit above 5,000,000, heap above the primary's memory
   minus 4 GiB, an unrecorded instance type, an unknown input, an input declared while another is
-  deployed). In private copies whose deployed file is the committed 10k or 50k input:
-  `course_inputs_unfilled.tftest.hcl` (refused by exactly `terraform_data.config_dates`, the
-  placeholder); with only the two dates filled in: `course_inputs_filled.tftest.hcl` passes. Three
+  deployed). In private copies whose deployed file is the 10k or 50k input: with the two retrieval
+  dates put back to the placeholder (exactly two lines differ from the committed file),
+  `course_inputs_unfilled.tftest.hcl` (refused by exactly `terraform_data.config_dates`); as
+  committed (dates 2026-11-23), `course_inputs_filled.tftest.hcl` passes. Three
   mutations (a deployed copy one line longer, the `config_dates` condition disabled, a samples glob
   in the 10k input) make the tests fail.
 - `test-terraform-tags.sh` (Phase 14 repairs 05 and 06): every resource `tags` in

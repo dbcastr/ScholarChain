@@ -298,6 +298,59 @@ def orcid_extract_stops_at_the_memory_cap_and_promotes_nothing():
 
 
 @case
+def orcid_extract_early_break_reads_fewer_members_and_still_hashes_the_whole_archive():
+    """review-report-11 (minor): the early-break path. Every requested iD is present and sits at the
+    front of the archive, so the tar pass stops after the last one ("every requested iD was seen")
+    and the raw drain loop hashes the rest without decompressing. Asserts: fewer members read than
+    the archive holds, every compressed byte read exactly once, and md5/sha256 equal to the archive's.
+    The incompressible filler makes the compressed tail several 4 MiB reads long, so the drain loop
+    runs after GunzipReader has already buffered part of the file."""
+    import contextlib
+    import tarfile
+    import yaml
+
+    wanted = [fx.oid(1), fx.oid(2), fx.oid(3)]
+    members = [(f"ORCID_2026_10_summaries/{o[-3:]}/{o}.xml", fx.orcid_record(o, email=(o == wanted[1]))) for o in wanted]
+    members += [(f"ORCID_2026_10_summaries/{i:03d}/0009-0000-{i:04d}-0000.xml",
+                 hashlib.shake_256(f"filler-{i}".encode()).digest(1 << 20)) for i in range(12)]
+    archive = fx.orcid_tar_gz(members)
+    assert len(archive) > 3 * (1 << 22), f"the compressed tail must span several drain reads ({len(archive)} bytes)"
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tf:
+        file_members = sum(1 for m in tf if m.isfile())
+    assert file_members == 15, file_members
+
+    real_reader = acq.DropCacheReader
+    served = []
+
+    class CountingReader(real_reader):
+        def read(self, n=-1):
+            b = super().read(n)
+            served.append(len(b))
+            return b
+
+    with tempfile.TemporaryDirectory() as td:
+        a = _orcid_extract_args(Path(td), archive, wanted)
+        err = io.StringIO()
+        acq.DropCacheReader = CountingReader
+        try:
+            with contextlib.redirect_stderr(err):
+                rc = _with_dirty_tree_allowed(lambda: acq.cmd_orcid_extract(a))
+        finally:
+            acq.DropCacheReader = real_reader
+        assert rc == 0, rc
+        assert "every requested iD was seen" in err.getvalue(), "the early-break branch was not taken"
+        y = yaml.safe_load((Path(td) / "wd" / "return" / "subset-v2" / "orcid-extract.yaml").read_text())
+        t = y["tiers"]["subset-v2-50k"]
+        assert y["members_read"] == 3 and y["members_read"] < file_members, (y["members_read"], file_members)
+        assert sum(served) == len(archive), f"read {sum(served)} of {len(archive)} compressed bytes"
+        assert y["archive"]["md5_computed"] == hashlib.md5(archive).hexdigest() == y["archive"]["md5_published"]
+        assert y["archive"]["sha256"] == hashlib.sha256(archive).hexdigest()
+        assert (t["requested"], t["found_records"], t["missing"], t["malformed"], t["records_redacted"]) == (3, 3, 0, 0, 1), t
+        out = Path(td) / "wd" / "upload" / "orcid" / "snapshot_date=2026-10-22" / "subset-v2-50k"
+        assert sorted(p.name for p in out.rglob("*.xml")) == sorted(f"{o}.xml" for o in wanted)
+
+
+@case
 def drop_cache_reader_returns_the_bytes_unchanged():
     data = bytes(range(256)) * 4000
     with tempfile.TemporaryDirectory() as td:
@@ -493,7 +546,160 @@ def manifest_raw_prefixes_match_the_local_raw_zone():
             assert dirs == [f"snapshot_date={d}"], (i, d, dirs)
     m = acq.load_yaml(acq.MANIFEST)["datasets"]
     assert m["orcid"]["storage"]["course_run_prefix"].endswith("/orcid/snapshot_date=2026-10-22/subset-v2-{10k,50k}/")
-    assert "/openalex/snapshot_date=YYYY-MM-DD/" in m["openalex"]["storage"]["course_run_prefix"]
+    # The API subsets carry the retrieval date of the returned set (2026-11-23), never the placeholder.
+    for ds in ("openalex", "crossref"):
+        assert m[ds]["storage"]["course_run_prefix"].endswith(f"/{ds}/snapshot_date=2026-11-23/subset-v2-{{10k,50k}}/"), ds
+
+
+def _mirrors(manifest_part, returned, where: str) -> list[str]:
+    """Every key the manifest records under manifest_part must equal the returned value (recursively)."""
+    errs = []
+    if isinstance(manifest_part, dict):
+        if not isinstance(returned, dict):
+            return [f"{where}: the returned value is not a mapping"]
+        for k, v in manifest_part.items():
+            if k not in returned:
+                errs.append(f"{where}.{k}: not in the returned file")
+            else:
+                errs.extend(_mirrors(v, returned[k], f"{where}.{k}"))
+    elif manifest_part != returned:
+        errs.append(f"{where}: manifest {manifest_part!r} != returned {returned!r}")
+    return errs
+
+
+@case
+def manifest_course_run_facts_match_the_returned_set():
+    """The manifest's course-run facts come from datasets/subsets/subset-v2/ only: every recorded
+    date, count, size and SHA-256 must equal the returned value. A transcription error, or an
+    estimate written where an observation belongs, fails here. No-op before the set is returned."""
+    rs = acq.REPO_ROOT / "datasets" / "subsets" / "subset-v2"
+    if not rs.is_dir():
+        return
+    y = {p.name: acq.load_yaml(p) for p in rs.glob("*.yaml")}
+    man = acq.load_yaml(acq.MANIFEST)
+    m = man["datasets"]
+    errs: list[str] = []
+    batches = lambda bl: {b["name"]: {k: b[k] for k in ("records", "bytes", "sha256")} for b in bl}  # noqa: E731
+    up = {p["prefix"]: p for p in y["raw-zone-upload.yaml"]["prefixes"]}
+    commits = {v["script_commit"] for v in y.values()}
+    cr_conv = man["conventions"]["subset_v2"]["course_run"]
+    if commits != {cr_conv["return_set_commit"]}:
+        errs.append(f"return_set_commit {cr_conv['return_set_commit']} vs returned {sorted(commits)}")
+    errs += _mirrors({k: v for k, v in cr_conv["raw_zone_upload"].items() if k in ("prefixes", "objects", "bytes")},
+                     y["raw-zone-upload.yaml"]["totals"], "conventions.subset_v2.course_run.raw_zone_upload")
+    if cr_conv["raw_zone_upload"]["full_object_list_sha256"] != y["raw-zone-upload.yaml"]["full_object_list_sha256"]:
+        errs.append("full_object_list_sha256 differs")
+    for ds, agg in cr_conv["raw_zone_upload"]["per_dataset"].items():
+        ps = [p for p in up.values() if p["dataset"] == ds]
+        if agg != {"objects": sum(p["objects"] for p in ps), "bytes": sum(p["bytes"] for p in ps)}:
+            errs.append(f"per_dataset.{ds}: {agg} differs from raw-zone-upload.yaml")
+    if y["raw-zone-check.yaml"]["status"] != cr_conv["raw_zone_check"]["status"]:
+        errs.append("raw_zone_check.status differs")
+    # Uploaded prefixes, per dataset.
+    for ds in ("dblp", "crossref", "openalex", "orcid"):
+        for tier, u in m[ds]["storage"]["uploaded"].items():
+            errs += _mirrors({k: v for k, v in u.items()}, up.get(u["prefix"], {}), f"{ds}.storage.uploaded.{tier}")
+    for ds in ("crossref", "openalex"):
+        total = sum(p["bytes"] for p in up.values() if p["dataset"] == ds)
+        if m[ds]["size"]["observed"]["bytes"] != total:
+            errs.append(f"{ds}.size.observed.bytes {m[ds]['size']['observed']['bytes']} != uploaded {total}")
+        p50 = f"{ds}/snapshot_date=2026-11-23/subset-v2-50k/"
+        if m[ds]["integrity"]["sha256"] != up[p50]["sha256sums_sha256"]:
+            errs.append(f"{ds}.integrity.sha256 is not the 50K SHA256SUMS hash")
+    # dblp.
+    dc, dx = y["dblp-count.yaml"], y["dblp-extract.yaml"]
+    d = m["dblp"]
+    for src in (dc["source"], dx["source"]):
+        if (d["integrity"]["sha256"], d["size"]["observed"]["bytes"], d["size"]["observed"]["sha256"]) != (src["sha256"], src["bytes"], src["sha256"]):
+            errs.append("dblp integrity.sha256 or size.observed differs from the returned source record")
+    dcr = d["course_run"]
+    errs += _mirrors({k: v for k, v in dcr["count_pass"].items() if k not in ("started_at_utc", "stream_summary_top")},
+                     {**dc["totals"], "streams_in_window": dc["streams_in_window"]}, "dblp.course_run.count_pass")
+    top = dc["outputs"]["dblp-stream-summary-top.tsv"]
+    if (dcr["count_pass"]["stream_summary_top"]["rows"], dcr["count_pass"]["stream_summary_top"]["sha256"]) != (top["rows"], top["sha256"]):
+        errs.append("dblp stream_summary_top differs from dblp-count.yaml")
+    if (dcr["count_pass"]["started_at_utc"], dcr["extract"]["started_at_utc"]) != (dc["started_at_utc"], dx["started_at_utc"]):
+        errs.append("dblp count or extract start time differs")
+    errs += _mirrors(dcr["extract"]["excluded"], dx["excluded"], "dblp.course_run.extract.excluded")
+    errs += _mirrors(dcr["extract"]["nested_check"], dx["nested_check"], "dblp.course_run.extract.nested_check")
+    for v in ("v50", "v10"):
+        mv = dcr["venues"][v]
+        if (mv["sha256"], mv["count"], mv["streams"]) != (dx["parameters"][f"venues_{v}_sha256"], dx["parameters"][f"venues_{v}_count"], dx["venues"][v]):
+            errs.append(f"dblp venues {v} differ from dblp-extract.yaml")
+    for tier, t in dcr["tiers"].items():
+        rt = dx["tiers"][tier]
+        errs += _mirrors({k: v for k, v in t.items() if k != "doi_list"}, rt, f"dblp.course_run.tiers.{tier}")
+        if t["doi_list"]["sha256_uncompressed"] != rt["doi_list_sha256"]:
+            errs.append(f"dblp {tier} doi_list sha256 differs")
+        so = d["size"]["selected_subset_observed"][tier]
+        if (so["records"], so["bytes"]) != (rt["records"], rt["bytes"]):
+            errs.append(f"dblp size.selected_subset_observed.{tier} differs")
+    # Crossref and OpenAlex API subsets (50K retrievals, 10K filter).
+    fl = y["filter-subset-v2-10k.yaml"]["datasets"]
+    sources = {"crossref": [y["crossref-retrieval-subset-v2-50k.yaml"]],
+               "openalex": [y["openalex-works-retrieval-subset-v2-50k.yaml"], y["openalex-entities-retrieval-subset-v2-50k.yaml"]]}
+    for ds, recs in sources.items():
+        mc = m[ds]["course_run"]
+        snap = {r["snapshot_date"] for r in recs}
+        if {mc["snapshot_date"], m[ds]["snapshot"]["retrieval_date"]} != snap:
+            errs.append(f"{ds}: snapshot/retrieval date {mc['snapshot_date']} vs returned {snap}")
+        if ds == "crossref" and m[ds]["snapshot"]["snapshot_date"] not in snap:
+            errs.append("crossref.snapshot.snapshot_date differs from the retrieval")
+        if ds == "openalex" and m[ds]["snapshot"]["course_run_snapshot_date"] not in snap:
+            errs.append("openalex.snapshot.course_run_snapshot_date differs from the retrieval")
+        ents = {e: r for rec in recs for e, r in rec["entities"].items()}
+        if set(mc["subset-v2-50k"]["entities"]) != set(ents) or set(mc["subset-v2-10k"]["entities"]) != set(fl[ds]["entities"]):
+            errs.append(f"{ds}: entity sets differ from the returned files")
+        for e, me in mc["subset-v2-50k"]["entities"].items():
+            r = ents.get(e, {})
+            errs += _mirrors(me["counts"], r, f"{ds}.50k.{e}.counts")
+            errs += _mirrors(me["http"], r.get("http", {}), f"{ds}.50k.{e}.http")
+            if me["requests_list_sha256"] != r.get("requests_list_sha256") or me["batches"] != batches(r.get("batches", [])):
+                errs.append(f"{ds}.50k.{e}: request list or batches differ")
+        for e, me in mc["subset-v2-10k"]["entities"].items():
+            r = fl[ds]["entities"].get(e, {})
+            errs += _mirrors(me["counts"], r, f"{ds}.10k.{e}.counts")
+            if me["requests_list_sha256"] != r.get("requests_list_sha256") or me["batches"] != batches(r.get("batches", [])):
+                errs.append(f"{ds}.10k.{e}: request list or batches differ")
+        if ds == "crossref":
+            rv = recs[0]["retrieval"]
+            errs += _mirrors({k: mc["retrieval"][k] for k in ("first_request_at_utc", "last_request_at_utc", "requests_total")}, rv, "crossref.course_run.retrieval")
+        else:
+            for part, rec in zip(("works", "entities"), recs):
+                errs += _mirrors(mc["retrieval"][part], rec["retrieval"], f"openalex.course_run.retrieval.{part}")
+            if mc["retrieval"]["requests_total"] != sum(r["retrieval"]["requests_total"] for r in recs):
+                errs.append("openalex.course_run.retrieval.requests_total differs")
+    # ORCID.
+    ox = y["orcid-extract.yaml"]
+    o = m["orcid"]
+    oc = o["course_run"]
+    if (o["integrity"]["sha256"], o["size"]["observed"]["bytes"], o["size"]["observed"]["sha256"]) != (ox["archive"]["sha256"], ox["archive"]["bytes"], ox["archive"]["sha256"]):
+        errs.append("orcid integrity.sha256 or size.observed differs from orcid-extract.yaml archive")
+    if oc["snapshot_date"] != ox["archive"]["snapshot_date"] or o["snapshot"]["snapshot_date"] != ox["archive"]["snapshot_date"]:
+        errs.append("orcid snapshot_date differs from orcid-extract.yaml")
+    errs += _mirrors({k: v for k, v in oc["extract"].items() if k not in ("archive_md5_matches_published", "max_rss_mib", "max_record_bytes")},
+                     ox, "orcid.course_run.extract")
+    if (oc["extract"]["max_rss_mib"], oc["extract"]["max_record_bytes"]) != (ox["parameters"]["max_rss_mib"], ox["parameters"]["max_record_bytes"]):
+        errs.append("orcid extract parameters differ")
+    if oc["extract"]["archive_md5_matches_published"] != (ox["archive"]["md5_computed"] == ox["archive"]["md5_published"]):
+        errs.append("orcid archive_md5_matches_published is wrong")
+    errs += _mirrors(oc["tiers"], ox["tiers"], "orcid.course_run.tiers")
+    errs += _mirrors({k: v for k, v in oc["redaction"].items() if k not in ("residual_decision", "redaction_failed")}, ox["redaction"], "orcid.course_run.redaction")
+    if oc["redaction"]["redaction_failed"] != sum(t["redaction_failed"] for t in ox["tiers"].values()):
+        errs.append("orcid redaction_failed differs")
+    for tier, so in o["size"]["selected_subset_observed"].items():
+        if tier.startswith("subset-v2-") and (so["records"], so["bytes"]) != (ox["tiers"][tier]["objects"], ox["tiers"][tier]["bytes"]):
+            errs.append(f"orcid size.selected_subset_observed.{tier} differs")
+    for tier, ic in oc["id_collection"].items():
+        if not tier.startswith("subset-v2-"):
+            continue
+        r = y[f"orcid-ids-{tier}.yaml"]
+        errs += _mirrors(ic["per_source"], r["per_source"], f"orcid.course_run.id_collection.{tier}.per_source")
+        if (ic["union_count"], ic["list_sha256"]) != (r["union_count"], r["list_sha256"]):
+            errs.append(f"orcid id_collection.{tier} union differs")
+        if "superset_check" in ic:
+            errs += _mirrors(ic["superset_check"], r["superset_check"] or {}, f"orcid.course_run.id_collection.{tier}.superset_check")
+    assert not errs, "manifest differs from the returned set:\n  " + "\n  ".join(errs[:20])
 
 
 @case

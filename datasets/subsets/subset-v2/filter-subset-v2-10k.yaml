@@ -1,0 +1,225 @@
+# Written by datasets/scripts (datasets/scripts/filter-subset.sh). Do not hand-edit.
+schema: scholarchain-return-v1
+kind: filter
+generator: datasets/scripts/filter-subset.sh
+script_commit: 5c4c1dd52191b84f50849066529447d9498cc8e8
+tree_state: clean
+started_at_utc: '2026-11-23T17:35:15Z'
+ended_at_utc: '2026-11-23T17:35:22Z'
+tools:
+  python: 3.15.2
+  pyyaml: 6.0.3
+  os: Linux 6.18.58.1-microsoft-standard-WSL2
+  bash: GNU bash, version 5.3.9(1)-release (x86_64-pc-linux-gnu)
+  gzip: gzip 1.14
+  curl: curl 8.18.0 (x86_64-pc-linux-gnu) libcurl/8.18.0 OpenSSL/3.5.5 zlib/1.3.1 brotli/1.2.0 zstd/1.5.7 libidn2/2.3.8 libpsl/0
+  sha256sum: sha256sum (uutils coreutils) 0.10.0
+  md5sum: md5sum (uutils coreutils) 0.10.0
+  git: git version 2.53.0
+parameters:
+  from: subset-v2-50k
+  to: subset-v2-10k
+  dois_sha256: 7b50204fa2e87780c0b0017eb11ae18f81d9317356359a48161b98a6c54aaf0f
+  doi_count: 9802
+rule: 'Keep the 50K lines whose request key is in the 10K request set (works: the dblp 10K DOIs; OpenAlex entities: the IDs the kept 10K works reference). Lines are copied byte for byte in 50K order.'
+from: subset-v2-50k
+to: subset-v2-10k
+datasets:
+  crossref:
+    snapshot_date: '2026-11-23'
+    prefix: crossref/snapshot_date=2026-11-23/subset-v2-10k/
+    source_prefix: crossref/snapshot_date=2026-11-23/subset-v2-50k/
+    entities:
+      works:
+        requested: 9802
+        ok: 9801
+        not_found: 1
+        failed: 0
+        records_written: 9801
+        requests_list_sha256: 7b50204fa2e87780c0b0017eb11ae18f81d9317356359a48161b98a6c54aaf0f
+        status_tsv_sha256: 1943f3c1e1393a9d3c797c28337cee1b7151a05c019307583d8b53af74a4dce0
+        index_tsv_sha256: e4b3e7dff7a18ae81ca34c6f03e3f0e9cb910e9d9cf95f9ae086893c0e412996
+        source_batches:
+        - name: works-00000.jsonl
+          sha256: bfe354eaf13c50cdef1d04b4252c747049fe7baa6c3dac10cab94b283e4c93f5
+        - name: works-00001.jsonl
+          sha256: a57403b5f88204a54e3eea1dc176143f029d8426f9012505e2d8da6ceba82f1d
+        - name: works-00002.jsonl
+          sha256: 818e0bed6b0351f369cada7268cd8ffe51d715626d4dbc8ccd86a1e4fd8650ed
+        - name: works-00003.jsonl
+          sha256: ea0daa921d4c61e6c1752714d8d364b570f1850e0896a3bd4e2fd4afc2fc3466
+        - name: works-00004.jsonl
+          sha256: cd02aba8fa2966103ba15b7f9366ecf977fa9cd1b65c0f48828f823f4a22a5de
+        - name: works-00005.jsonl
+          sha256: edce7c895d4028cb4952235f6ed5b52752e177bdddc2517d75e390ea40241760
+        - name: works-00006.jsonl
+          sha256: cae9b8b5d0cd7b21e01a430a58e5a3e51fe5d85bb89f3f3110e50824c3c7ae42
+        - name: works-00007.jsonl
+          sha256: 45916fe7f379fd7a98eba0a44fcf2d5d6468a5439332741693707902dbf2305a
+        - name: works-00008.jsonl
+          sha256: d46bc1ef9164c89bb08677d4854dab79cb4aa625391452370ac8ff5e14ab475d
+        batches:
+        - name: works-00000.jsonl
+          records: 5097
+          bytes: 63990774
+          sha256: 54e2635e359bbd93f6ab196a4d5aca64c9f9496d7465ab682657d23e041d3224
+        - name: works-00001.jsonl
+          records: 4704
+          bytes: 56986996
+          sha256: ad5a6a7776f1e88716f1088e5fb056b5239549e3825cc793d62ca11ada0efce0
+  openalex:
+    snapshot_date: '2026-11-23'
+    prefix: openalex/snapshot_date=2026-11-23/subset-v2-10k/
+    source_prefix: openalex/snapshot_date=2026-11-23/subset-v2-50k/
+    entities:
+      works:
+        requested: 9802
+        ok: 9801
+        not_found: 1
+        failed: 0
+        records_written: 9801
+        requests_list_sha256: 7b50204fa2e87780c0b0017eb11ae18f81d9317356359a48161b98a6c54aaf0f
+        status_tsv_sha256: 3eedcd0c0c9fcbd6751e1a0e1873824a2cea286851458d801bc114facbe499d0
+        index_tsv_sha256: ae8bbfa485948bbb5732ba471e1a2914eeb301a1545d9ba61cc1dd9f047a7b57
+        source_batches:
+        - name: works-00000.jsonl
+          sha256: 101df796e7ca64179cf2187e24a1833d9279ae5a81e163d9676ff8b05be29729
+        - name: works-00001.jsonl
+          sha256: 1ccad08fd1f55f16d2f94f714ce4c560c3d483a20cfaf5ef6af8b08685eaf640
+        - name: works-00002.jsonl
+          sha256: 2ae8aa10d71f97391a4427e49f1578bd5faae6f8a623053e8eb8eb997a886133
+        - name: works-00003.jsonl
+          sha256: e89f9c0fbf0cac4e65813930ead778c20f55ae87a5866bc92a2424215cebc94b
+        - name: works-00004.jsonl
+          sha256: daf12a30526b339bf8ee5d723db82819a89b4f9a435a612b8a7bdeb2e5759412
+        - name: works-00005.jsonl
+          sha256: 91baed0876dface62b756791631c714d75f640ffef420620d9946ac09f400e67
+        - name: works-00006.jsonl
+          sha256: 58a1409c5b7679915782b7ee3f2f09e52bd5fdcce02e0dc366a3e0eb3c61560a
+        - name: works-00007.jsonl
+          sha256: 5bbf2da981cd80590e3cf5d8c359068e3abb16597cec9f8a8c96001a315fd92a
+        - name: works-00008.jsonl
+          sha256: cde19d3c49b65b085ce937ae2da3d56b219d1d3338c301a1371398299599bea0
+        - name: works-00009.jsonl
+          sha256: 5ab6b32400cad2d48e1917b9f4979cec458fa787456a6038b26280595eeb6faf
+        - name: works-00010.jsonl
+          sha256: 20204ddaf87f39c75f0917c0f8b05157cbac05b4a7c8c5b35984a25ad5107a12
+        - name: works-00011.jsonl
+          sha256: f0055fde14b29e834f389eb5fd666a64f16bc20aedd7953fe9c9e9fe2d8edd19
+        - name: works-00012.jsonl
+          sha256: 8cf7799b583da1841e928ee8a1fcc4e01c8740445089f15716a4a38a7bb29c20
+        batches:
+        - name: works-00000.jsonl
+          records: 3997
+          bytes: 63982014
+          sha256: 92434fb0226dfbb2957f54c0f1a31af9ed0d9fc38c3d081146520a647489a987
+        - name: works-00001.jsonl
+          records: 3850
+          bytes: 63993502
+          sha256: 6b6bf24ab4e7e0d90c6a210167effd425626f37f64f6c1ce4bbec335eed4d19c
+        - name: works-00002.jsonl
+          records: 1954
+          bytes: 31926677
+          sha256: 3e09f33253be35302a2a73d7be9366df7a4745ffe7b183c2d6d00d5e5da10891
+      authors:
+        requested: 16402
+        ok: 16402
+        not_found: 0
+        failed: 0
+        records_written: 16402
+        requests_list_sha256: 6424ebc6afcbab04016e95aff44a6ff7ee4e582f97ca2ca04ce858b06329d8a5
+        status_tsv_sha256: cab377439c5095849f83256c5eae3d9b79c06caaf7b7bd9f0ead45230aba9050
+        index_tsv_sha256: 0e0225f282fbc2cd1303c1ccce4582d603a42eb90095e8a6adac205eec934b68
+        source_batches:
+        - name: authors-00000.jsonl
+          sha256: cf7962571630a6d349d843781da030da6702050bfc05b733a0590947813b073a
+        - name: authors-00001.jsonl
+          sha256: 503aca8631cf2e45070dd4ec3530a44ac9ece3ca4ae9060a3563bb26a6ea6938
+        - name: authors-00002.jsonl
+          sha256: 87daee0d2b5276ffc29b707d6c0c37b5c41c95459c9bd2b6f61cb9416c4c25aa
+        - name: authors-00003.jsonl
+          sha256: 053a765e45946ae6d2870a679349dffea5fda98cd31a23349c9c81f45f2bd493
+        - name: authors-00004.jsonl
+          sha256: 3bcbb4d104df2257fffbe74dbbea59177a3e923a97c12577379bde47fb0c97c6
+        - name: authors-00005.jsonl
+          sha256: af3d055541d15f1da500bfe4da8ab90ed1a9d3e61e60b05a6b9f1e651bba3acf
+        - name: authors-00006.jsonl
+          sha256: 3d10b69b885b9d80f54223e4a3cbf427d6e3fa5e3c648f2532614b79317ce4ea
+        - name: authors-00007.jsonl
+          sha256: 79625b2ffd621154c0187f14f8838f050f9f7c820f3c2ec0cb9247dd6cc70110
+        - name: authors-00008.jsonl
+          sha256: 67f4641b8ad276207dfb7d63722f91c43310f40777f579dd81019139db948ef2
+        - name: authors-00009.jsonl
+          sha256: f3f439eb0528ea8d209ce7a76804a822c76739c0a589ea7cbb36cc0a2ad72cee
+        - name: authors-00010.jsonl
+          sha256: c03a79a1026b79933a9c59c63b3a1f6418735f3c78176dd7479273dc0a253dcc
+        - name: authors-00011.jsonl
+          sha256: 49b5d16ce9b089c5183199a7a8b955f04eee248edf7af44e1bb1e22c6e646c69
+        - name: authors-00012.jsonl
+          sha256: 5e4335850caabcf95ee707a74424634e6ed1ff6dd6dfa800a8be906bc1b03a11
+        batches:
+        - name: authors-00000.jsonl
+          records: 7080
+          bytes: 63997136
+          sha256: 7bf60248d70b097c5e2422d0ba3622925818b82924f6f2a9f49c3cc5e6de8191
+        - name: authors-00001.jsonl
+          records: 5560
+          bytes: 63994878
+          sha256: d2f973daa82db039f4552c89238baaf04cae6ea54a472961fac328b94cb1bfcc
+        - name: authors-00002.jsonl
+          records: 3762
+          bytes: 34230707
+          sha256: 4b4c96d207e49820d96a98ece10d3c10cdf0b42cfe73342cc150b00ba7bfb0c5
+      institutions:
+        requested: 1397
+        ok: 1397
+        not_found: 0
+        failed: 0
+        records_written: 1397
+        requests_list_sha256: ba0ba8c952a184a4c78e1267afc0c306f4488f5cbe36c020f3bc88d7e9e7725e
+        status_tsv_sha256: 6fc18bfc305942ddb592c3e79c7876eb9334781e332c2e370aa136711e3622e7
+        index_tsv_sha256: 6d1ed2008aa3035c8e3bc94070c72c2902e81ba1de8627fcc8a8294d5ba4bac3
+        source_batches:
+        - name: institutions-00000.jsonl
+          sha256: f07aa595d51df7420007cd019916a16ce9f6f07b030b0ebd75f7e4e749bcb1fe
+        - name: institutions-00001.jsonl
+          sha256: 3a03b4a1e9696d09fa25e26b7a545a4a410af6d8ee9453bd9ee7faf2d6803a72
+        batches:
+        - name: institutions-00000.jsonl
+          records: 1397
+          bytes: 35461777
+          sha256: ca5c180bfa9d879def8848534cf3616913e98d55d32c7f627813996d9337f465
+      sources:
+        requested: 350
+        ok: 350
+        not_found: 0
+        failed: 0
+        records_written: 350
+        requests_list_sha256: 8aa0dcce779a6e1e1029b009902122dfc1ddbbe87d217e7b8a040c9e2a0f3d7f
+        status_tsv_sha256: e09089ed8d974233503bb47d1c4391bd844dce72a56110e0980c20cc26996723
+        index_tsv_sha256: 1229a13d505c3e5488035397b65c83f65636c5b4978dc6b09a10a98db76d1377
+        source_batches:
+        - name: sources-00000.jsonl
+          sha256: 64aa520d8b082e53f705447c82fa826e52e4da2c21a862eaadf94192119baa8c
+        batches:
+        - name: sources-00000.jsonl
+          records: 350
+          bytes: 9793637
+          sha256: cfda1686999b0ca3cab8ece2261f381cd88dca957119c9c4401d8d7096dfc75e
+      topics:
+        requested: 419
+        ok: 419
+        not_found: 0
+        failed: 0
+        records_written: 419
+        requests_list_sha256: a32db8b696fa18052a83b2de3c510712d341a8cf45bd63a457871a667a61913b
+        status_tsv_sha256: b595ac3c9496359ffa19c307c3064af439ec527b408f5ace15f5ad2ede6f3114
+        index_tsv_sha256: da041caf09b261ed1505e9b61108fef65387480c29197aaa2b4d679c60742b4a
+        source_batches:
+        - name: topics-00000.jsonl
+          sha256: b0fea34e4aa13a768f221524dd6f7f0f04d70eba2d37ffea586dd54df25cf6df
+        batches:
+        - name: topics-00000.jsonl
+          records: 419
+          bytes: 3409534
+          sha256: b86b8c851483ab743c3118facff47e9d71d366f3b6c26df589da5e6d74b41e2b

@@ -150,9 +150,10 @@ resource "terraform_data" "config_guards" {
 }
 
 # Course inputs, part 1 (Phase 15 work order 13): every snapshot date is filled in. The OpenAlex and
-# Crossref subsets are retrieved after this change was written, so their dates are the placeholder
-# RETRIEVAL-DATE-UNSET in the input files until the return set (datasets/subsets/subset-v2/) gives
-# the UTC date each retrieval started. A deployed file that still holds the placeholder, or any
+# Crossref subsets were retrieved after this guard was written, so their dates were the placeholder
+# RETRIEVAL-DATE-UNSET in the input files until the return set (datasets/subsets/subset-v2/) gave
+# the UTC date each retrieval started (2026-11-23, filled in by work order 17). The guard stays for
+# every later input or re-retrieval. A deployed file that still holds the placeholder, or any
 # snapshot that is not a YYYY-MM-DD date, refuses the plan here (core's loader and sbt check's
 # checkDeployConfig refuse it as well). A separate checkable object, so a test can name exactly
 # this refusal (tests/course_inputs_unfilled.tftest.hcl).

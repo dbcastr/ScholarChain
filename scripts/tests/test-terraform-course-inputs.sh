@@ -4,30 +4,33 @@
 # export-limit, heap and split variables, and the embedding rebalance). Owner: infra-engineer.
 #
 #   T1 rules: tests/course_inputs.tftest.hcl passes with environments/course.tfvars on the
-#      repository files: the course values (samples input, embed-enqueue 900 s and embed-work
+#      repository files: the course values (10k input selected for deploy 1 with the retrieval
+#      date 2026-11-23 (work order 17), embed-enqueue 900 s and embed-work
 #      3600 s bounds, 719-minute worst case with Neptune within pipeline_timeout_minutes 720 (the
 #      variable's own validation bound) and 666 without, the
-#      selection flags 9250/400000, no export limit for samples, 8192 MiB storage-loader and
+#      selection flags 9250/400000, no export limit for 10k, 8192 MiB storage-loader and
 #      embed-enqueue, --split-max-bytes 33554432, --jvm-max-heap 10g, m5.xlarge), the per-input
 #      maps, a larger primary node only, and the refusals: target 10001 and 0 (variable
 #      validation), target above embedding_max_units and candidate cap below the target (toggle
 #      guards), export limit above 5,000,000, a heap above the primary's memory minus 4 GiB and an
 #      unrecorded instance type (toggle guards), an unknown input, and an input declared while the
 #      deployed file is another (config_input_binding).
-#   T2 the placeholder refusal: for 10k and 50k, in a private copy whose deployed file is a
-#      byte-identical copy of the committed input file (with RETRIEVAL-DATE-UNSET) and whose extra
-#      variable file sets pipeline_input, tests/course_inputs_unfilled.tftest.hcl passes, so the
-#      plan is refused by exactly terraform_data.config_dates.
-#   T3 the later edit: for 10k and 50k, in a private copy where only the two placeholder values of
-#      the input file are replaced by a date (the diff to the committed file is exactly those two
-#      lines) and the deployed file is a copy of it, tests/course_inputs_filled.tftest.hcl passes.
+#   T2 the placeholder refusal: for 10k and 50k, in a private copy where the two filled retrieval
+#      dates of the committed input file are put back to RETRIEVAL-DATE-UNSET (the diff to the
+#      committed file is exactly those two lines), the deployed file is a byte-identical copy of it
+#      and an extra variable file sets pipeline_input, tests/course_inputs_unfilled.tftest.hcl
+#      passes, so the plan is refused by exactly terraform_data.config_dates.
+#   T3 the committed inputs (work order 17): for 10k and 50k, the committed input file holds no
+#      placeholder outside comments and its openalex and crossref snapshots are the return set's
+#      retrieval date (2026-11-23); in a private copy whose deployed file is a copy of it,
+#      tests/course_inputs_filled.tftest.hcl passes.
 #   T4 mutations, each in a private copy, each must make a test fail:
-#      a. the deployed file differs from the filled 10k input by one comment line: the filled test
-#         fails on the binding ("must be a byte-identical copy");
+#      a. the deployed file differs from the 10k input by one comment line: the filled test fails
+#         on the binding ("must be a byte-identical copy");
 #      b. the config_dates precondition is made always true: the unfilled test fails (the expected
 #         refusal does not happen);
-#      c. the filled 10k input with one glob moved under samples/: the filled test fails on the
-#         binding's glob rule.
+#      c. the 10k input with one glob moved under samples/: the filled test fails on the binding's
+#         glob rule.
 #
 # Runs under sc_t_isolate (stub aws and curl, no AWS credentials, AWS config files /dev/null).
 # Terraform runs in private copies of the allowlisted root-module paths with private TF_DATA_DIRs
@@ -48,7 +51,8 @@ RULES="tests/course_inputs.tftest.hcl"
 UNFILLED="tests/course_inputs_unfilled.tftest.hcl"
 FILLED="tests/course_inputs_filled.tftest.hcl"
 PH="RETRIEVAL-DATE-UNSET"
-FILL_DATE="2026-11-25"
+# The retrieval date of the return set (datasets/subsets/subset-v2/), filled in by work order 17.
+FILL_DATE="2026-11-23"
 
 # expect_pass <label> <copy> <test file> <var files...>
 expect_pass() {
@@ -80,14 +84,16 @@ expect_fail() {
   fi
 }
 
-# input_copy <name> <input> <filled: yes|no>: a private copy whose deployed file is a copy of the
-# input file (filled with FILL_DATE when asked) and whose environments/zz-input.tfvars sets
-# pipeline_input; prints the copy's infra path.
+# input_copy <name> <input> <unfilled: yes|no>: a private copy whose deployed file is a copy of the
+# input file (with its openalex and crossref snapshot values put back to the placeholder when
+# asked) and whose environments/zz-input.tfvars sets pipeline_input; prints the copy's infra path.
 input_copy() {
   local copy f
   copy="$(infra_copy "$1")"
   f="${copy}/config/inputs/scholarchain-config-course-$2.yaml"
-  [[ "$3" == "yes" ]] && sed -i "s/\"${PH}\"/\"${FILL_DATE}\"/" "$f"
+  if [[ "$3" == "yes" ]]; then
+    sed -i -E "s/^    (openalex|crossref): \"${FILL_DATE}\"\$/    \1: \"${PH}\"/" "$f"
+  fi
   cp -- "$f" "${copy}/config/scholarchain-config-course.yaml"
   printf 'pipeline_input = "%s"\n' "$2" >"${copy}/terraform/environments/zz-input.tfvars"
   printf '%s' "$copy"
@@ -104,27 +110,33 @@ expect_pass t1 "$copy" "$RULES" course.tfvars
 
 echo "T2 the placeholder refuses the plan (config_dates)"
 for input in 10k 50k; do
-  copy="$(input_copy "unfilled-${input}" "$input" no)"
+  copy="$(input_copy "unfilled-${input}" "$input" yes)"
+  sc_t_eq "${input}: the unfilled copy differs from the committed file in exactly the two date lines" \
+    "$(printf '<     crossref: "%s"\n<     openalex: "%s"\n>     crossref: "%s"\n>     openalex: "%s"' "$FILL_DATE" "$FILL_DATE" "$PH" "$PH")" \
+    "$(diff "${SC_T_REPO}/infra/config/inputs/scholarchain-config-course-${input}.yaml" "${copy}/config/inputs/scholarchain-config-course-${input}.yaml" | grep '^[<>]' | LC_ALL=C sort || true)"
   sc_t_eq "${input}: the deployed copy holds the placeholder twice outside comments" 2 \
     "$(grep -v '^[[:space:]]*#' "${copy}/config/scholarchain-config-course.yaml" | grep -c "$PH" || true)"
   expect_pass "t2-${input}" "$copy" "$UNFILLED" course.tfvars zz-input.tfvars
 done
 
-echo "T3 filling in the two dates is the only edit needed"
+echo "T3 the committed inputs carry the return set's retrieval date"
 for input in 10k 50k; do
-  copy="$(input_copy "filled-${input}" "$input" yes)"
-  sc_t_eq "${input}: the filled input differs from the committed file in exactly the two date lines" \
-    "$(printf '<     crossref: "%s"\n<     openalex: "%s"\n>     crossref: "%s"\n>     openalex: "%s"' "$PH" "$PH" "$FILL_DATE" "$FILL_DATE")" \
-    "$(diff "${SC_T_REPO}/infra/config/inputs/scholarchain-config-course-${input}.yaml" "${copy}/config/inputs/scholarchain-config-course-${input}.yaml" | grep '^[<>]' | LC_ALL=C sort || true)"
+  f="${SC_T_REPO}/infra/config/inputs/scholarchain-config-course-${input}.yaml"
+  sc_t_eq "${input}: the committed input holds no placeholder outside comments" 0 \
+    "$(grep -v '^[[:space:]]*#' "$f" | grep -c "$PH" || true)"
+  sc_t_eq "${input}: openalex and crossref are ${FILL_DATE}" \
+    "$(printf '    crossref: "%s"\n    openalex: "%s"' "$FILL_DATE" "$FILL_DATE")" \
+    "$(grep -E '^    (openalex|crossref): ' "$f" | LC_ALL=C sort)"
+  copy="$(input_copy "filled-${input}" "$input" no)"
   expect_pass "t3-${input}" "$copy" "$FILLED" course.tfvars zz-input.tfvars
 done
 
 echo "T4 mutations"
-copy="$(input_copy mutated-a 10k yes)"
+copy="$(input_copy mutated-a 10k no)"
 printf '# one more line\n' >>"${copy}/config/scholarchain-config-course.yaml"
 expect_fail t4a "$copy" "$FILLED" "must be a byte-identical copy of" course.tfvars zz-input.tfvars
 
-copy="$(input_copy mutated-b 10k no)"
+copy="$(input_copy mutated-b 10k yes)"
 sed -i 's/^      condition     = length(local\.config_unfilled_dates) == 0 && length(local\.config_placeholder_lines) == 0$/      condition     = length(local.config_unfilled_dates) >= 0/' "${copy}/terraform/config.tf"
 if grep -q '^      condition     = length(local\.config_unfilled_dates) >= 0$' "${copy}/terraform/config.tf"; then
   sc_t_pass "mutation b applied: config_dates always true"
@@ -135,7 +147,7 @@ fi
 
 copy="$(infra_copy mutated-c)"
 f="${copy}/config/inputs/scholarchain-config-course-10k.yaml"
-sed -i "s/\"${PH}\"/\"${FILL_DATE}\"/; s#^    crossrefWorks: \[\"subset-v2-10k/works/\*\.jsonl\"\]\$#    crossrefWorks: [\"samples/*.jsonl\"]#" "$f"
+sed -i "s#^    crossrefWorks: \[\"subset-v2-10k/works/\*\.jsonl\"\]\$#    crossrefWorks: [\"samples/*.jsonl\"]#" "$f"
 cp -- "$f" "${copy}/config/scholarchain-config-course.yaml"
 printf 'pipeline_input = "10k"\n' >"${copy}/terraform/environments/zz-input.tfvars"
 if grep -q 'crossrefWorks: \["samples/\*\.jsonl"\]' "$f"; then

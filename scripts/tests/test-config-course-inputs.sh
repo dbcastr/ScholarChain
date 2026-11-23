@@ -16,11 +16,19 @@
 #      placeholder, the manifest's recommended globs, partitions 6/3/6/6/6, maxRecords 1000000,
 #      maxConnections >= 8, equal Spark partitions and equal retrieval dates on both inputs.
 #   C4 the input files are complete scholarchain-config-v1 documents with the placeholder only
-#      where a retrieval date belongs (both input files hold it twice today).
+#      where a retrieval date belongs (filled in since work order 17: no placeholder left).
+#   C5 scripts/tests/lib/config-upload.py passes on the two dblp-subset-v2 inputs and the return
+#      set datasets/subsets/subset-v2/ (Phase 15 work order 17): the snapshot dates are the
+#      return set's (openalex and crossref 2026-11-23, the retrieval date; dblp 2026-10-03; orcid
+#      2026-10-22), and every glob names an uploaded prefix (raw-zone-upload.yaml) and matches
+#      uploaded data objects, never meta/ (the ORCID glob against the ORCID extract's layout).
 #   M  mutated copies, each must be reported by config-inputs.py: a changed value outside the
 #      allowed sections, a samples glob in an input, the opencitations snapshot re-added, a glob
 #      that is not the manifest's, the placeholder in another key, different retrieval dates on
-#      the two inputs, partitions 4/2/4/2/4; and a filled-in pair of equal dates is accepted.
+#      the two inputs, partitions 4/2/4/2/4; the placeholder put back on both inputs is accepted
+#      by config-inputs.py (a structural check) and reported by config-upload.py; and, reported by
+#      config-upload.py: a retrieval date that is not the return set's on both inputs, a glob of a
+#      prefix that was not uploaded, and a glob that matches only meta/ objects.
 set -euo pipefail
 IFS=$'\n\t'
 # shellcheck source=scripts/tests/lib/harness.sh
@@ -39,7 +47,11 @@ MANIFEST="${R}/datasets/dataset-manifest.yaml"
 CHECKER="${SC_T_DIR}/lib/config-inputs.py"
 PH="RETRIEVAL-DATE-UNSET"
 
+RETURN_SET="${R}/datasets/subsets/subset-v2"
+UPLOAD_CHECKER="${SC_T_DIR}/lib/config-upload.py"
+
 check() { python3 -I -B "$CHECKER" "$1" "$2" "$3" "$MANIFEST"; }
+check_upload() { python3 -I -B "$UPLOAD_CHECKER" "$1" "$2" "$RETURN_SET"; }
 
 echo "== C1: the two dblp-subset-v2 inputs differ only in the input name"
 sc_t_eq "replacing 10k with 50k in the 10k file gives the 50k file exactly" "" \
@@ -78,6 +90,15 @@ for f in "$K10" "$K50"; do
   fi
 done
 
+echo "== C5: dates and globs against the uploaded raw zone (return set)"
+if out="$(check_upload "$K10" "$K50" 2>&1)"; then
+  sc_t_pass "config-upload.py passes ($(grep -c '^CHECKED ' <<<"$out") rules)"
+  sc_t_eq "config-upload.py checked 8 globs per input" 16 "$(grep -cE '^CHECKED (10k|50k): [A-Za-z]+ glob ' <<<"$out" || true)"
+else
+  sc_t_fail "config-upload.py reports violations"
+  printf '%s\n' "$out"
+fi
+
 echo "== M: mutated copies must be reported"
 M="${SC_T_TMP}/m"
 mkdir -p "$M"
@@ -115,14 +136,43 @@ mut m6 "different retrieval dates on the two inputs" 50k \
   's/^    openalex: "[^"]*"$/    openalex: "2026-11-30"/' 'hadoop.snapshots.openalex differs'
 mut m7 "partitions 4/2/4/2/4 (the samples values)" 10k \
   's/^    normalize: 6$/    normalize: 4/' 'hadoop.partitions'
-cp -- "$K10" "${M}/filled-10k.yaml"
-cp -- "$K50" "${M}/filled-50k.yaml"
-sed -i "s/\"${PH}\"/\"2026-11-25\"/" "${M}/filled-10k.yaml" "${M}/filled-50k.yaml"
-if out="$(check "$S" "${M}/filled-10k.yaml" "${M}/filled-50k.yaml" 2>&1)"; then
-  sc_t_pass "filled-in, equal retrieval dates on both inputs are accepted"
+# umut <name> <description> <sed -E script applied to both inputs> <expected VIOLATION fragment>:
+# config-upload.py must report the mutated pair.
+umut() {
+  local name="$1" desc="$2" script="$3" frag="$4" out rc=0
+  cp -- "$K10" "${M}/${name}-10k.yaml"
+  cp -- "$K50" "${M}/${name}-50k.yaml"
+  sed -i -E "$script" "${M}/${name}-10k.yaml" "${M}/${name}-50k.yaml"
+  if cmp -s "${M}/${name}-10k.yaml" "$K10" || cmp -s "${M}/${name}-50k.yaml" "$K50"; then
+    sc_t_fail "${name} not applied (${desc}; update this test)"
+    return 0
+  fi
+  out="$(check_upload "${M}/${name}-10k.yaml" "${M}/${name}-50k.yaml" 2>&1)" || rc=$?
+  if [[ "$rc" -eq 1 ]] && grep -F -- "$frag" <<<"$out" | grep -q '^VIOLATION '; then
+    sc_t_pass "${name} ${desc} is reported by config-upload.py"
+  else
+    sc_t_fail "${name} ${desc} is reported by config-upload.py (exit ${rc})"
+    printf '%s\n' "$out"
+  fi
+}
+UNFILL="s/^    (openalex|crossref): \"[0-9]{4}-[0-9]{2}-[0-9]{2}\"\$/    \\1: \"${PH}\"/"
+cp -- "$K10" "${M}/unfilled-10k.yaml"
+cp -- "$K50" "${M}/unfilled-50k.yaml"
+sed -i -E "$UNFILL" "${M}/unfilled-10k.yaml" "${M}/unfilled-50k.yaml"
+out=""
+if [[ "$(grep -v '^[[:space:]]*#' "${M}/unfilled-10k.yaml" | grep -c "$PH" || true)" == 2 ]] &&
+  out="$(check "$S" "${M}/unfilled-10k.yaml" "${M}/unfilled-50k.yaml" 2>&1)"; then
+  sc_t_pass "the placeholder put back on both inputs is structurally accepted by config-inputs.py"
 else
-  sc_t_fail "filled-in, equal retrieval dates on both inputs are accepted"
+  sc_t_fail "the placeholder put back on both inputs is structurally accepted by config-inputs.py"
   printf '%s\n' "$out"
 fi
+umut u1 "the placeholder put back on both inputs" "$UNFILL" 'hadoop.snapshots.openalex'
+umut u2 "a retrieval date that is not the return set's (both inputs)" \
+  's/^    crossref: "[^"]*"$/    crossref: "2026-11-25"/' 'hadoop.snapshots.crossref'
+umut u3 "a glob of a prefix that was not uploaded" \
+  's#^    openalexTopics: \["subset-v2-(10k|50k)/topics/\*\.jsonl"\]$#    openalexTopics: ["subset-v3-\1/topics/*.jsonl"]#' 'was not uploaded'
+umut u4 "a glob that matches only meta/ objects" \
+  's#^    crossrefWorks: \["subset-v2-(10k|50k)/works/\*\.jsonl"\]$#    crossrefWorks: ["subset-v2-\1/meta/*"]#' 'matches meta/ objects'
 
 sc_t_done "test-config-course-inputs"

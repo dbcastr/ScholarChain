@@ -1,0 +1,400 @@
+# Written by datasets/scripts (datasets/scripts/upload-set.sh --manifest). Do not hand-edit.
+schema: scholarchain-return-v1
+kind: raw-zone-upload
+generator: datasets/scripts/upload-set.sh --manifest
+script_commit: 5c4c1dd52191b84f50849066529447d9498cc8e8
+tree_state: clean
+started_at_utc: '2026-11-23T19:31:42Z'
+ended_at_utc: '2026-11-23T19:32:35Z'
+tools:
+  python: 3.15.2
+  pyyaml: 6.0.3
+  os: Linux 6.18.58.1-microsoft-standard-WSL2
+  bash: GNU bash, version 5.3.9(1)-release (x86_64-pc-linux-gnu)
+  gzip: gzip 1.14
+  curl: curl 8.18.0 (x86_64-pc-linux-gnu) libcurl/8.18.0 OpenSSL/3.5.5 zlib/1.3.1 brotli/1.2.0 zstd/1.5.7 libidn2/2.3.8 libpsl/0
+  sha256sum: sha256sum (uutils coreutils) 0.10.0
+  md5sum: md5sum (uutils coreutils) 0.10.0
+  git: git version 2.53.0
+parameters:
+  inline_objects_max: 200
+bucket: ${SCHOLARCHAIN_RAW_BUCKET}
+upload_tree: <workdir>/upload/ maps one to one onto the bucket root
+prefixes:
+- prefix: crossref/snapshot_date=2026-11-23/subset-v2-10k/
+  dataset: crossref
+  snapshot_date: '2026-11-23'
+  label: subset-v2-10k
+  objects: 7
+  bytes: 122166738
+  sha256sums_key: crossref/snapshot_date=2026-11-23/subset-v2-10k/meta/SHA256SUMS
+  sha256sums_sha256: 0cd9b4559e2330167c8ea5c8c020ae419eacc6874ab2e50d0cb40da7f2084a3c
+  objects_inline:
+  - key: meta/filter.yaml
+    bytes: 10631
+    sha256: 3528e867ba79a2ffaa30058bc3b1b0ab2de13c48f9dd83579170ac5fb890a68a
+  - key: meta/index-works.tsv
+    bytes: 453178
+    sha256: e4b3e7dff7a18ae81ca34c6f03e3f0e9cb910e9d9cf95f9ae086893c0e412996
+  - key: meta/requests-works.txt
+    bytes: 229970
+    sha256: 7b50204fa2e87780c0b0017eb11ae18f81d9317356359a48161b98a6c54aaf0f
+  - key: meta/status-works.tsv
+    bytes: 494661
+    sha256: 1943f3c1e1393a9d3c797c28337cee1b7151a05c019307583d8b53af74a4dce0
+  - key: works/works-00000.jsonl
+    bytes: 63990774
+    sha256: 54e2635e359bbd93f6ab196a4d5aca64c9f9496d7465ab682657d23e041d3224
+  - key: works/works-00001.jsonl
+    bytes: 56986996
+    sha256: ad5a6a7776f1e88716f1088e5fb056b5239549e3825cc793d62ca11ada0efce0
+  - key: meta/SHA256SUMS
+    bytes: 528
+    sha256: 0cd9b4559e2330167c8ea5c8c020ae419eacc6874ab2e50d0cb40da7f2084a3c
+- prefix: crossref/snapshot_date=2026-11-23/subset-v2-50k/
+  dataset: crossref
+  snapshot_date: '2026-11-23'
+  label: subset-v2-50k
+  objects: 14
+  bytes: 533182292
+  sha256sums_key: crossref/snapshot_date=2026-11-23/subset-v2-50k/meta/SHA256SUMS
+  sha256sums_sha256: 8d833e4524cc5cb548386d78e65fe54232d89a1bb6345544be964d1b72738355
+  objects_inline:
+  - key: meta/crossref-retrieval.yaml
+    bytes: 4634
+    sha256: 77a7959425204afb4cef79270cc46f092a78103c106747ed7b37e70255e021f7
+  - key: meta/index-works.tsv
+    bytes: 2255623
+    sha256: 511cd1325ef5c520d6d36ba233a519d1f1930b9f8e54bdce7bca243ab0cedeb5
+  - key: meta/requests-works.txt
+    bytes: 1193809
+    sha256: e759480c20e4dd7d53cf5d71539ef90e6a375c3985c2c0f092e6e87490b4f0d8
+  - key: meta/status-works.tsv
+    bytes: 2515577
+    sha256: 5420447963adb29965bdca5675612b35487acc93c8f715b53988867cde3aacfc
+  - key: works/works-00000.jsonl
+    bytes: 63996855
+    sha256: bfe354eaf13c50cdef1d04b4252c747049fe7baa6c3dac10cab94b283e4c93f5
+  - key: works/works-00001.jsonl
+    bytes: 63999527
+    sha256: a57403b5f88204a54e3eea1dc176143f029d8426f9012505e2d8da6ceba82f1d
+  - key: works/works-00002.jsonl
+    bytes: 63996996
+    sha256: 818e0bed6b0351f369cada7268cd8ffe51d715626d4dbc8ccd86a1e4fd8650ed
+  - key: works/works-00003.jsonl
+    bytes: 63997411
+    sha256: ea0daa921d4c61e6c1752714d8d364b570f1850e0896a3bd4e2fd4afc2fc3466
+  - key: works/works-00004.jsonl
+    bytes: 63984746
+    sha256: cd02aba8fa2966103ba15b7f9366ecf977fa9cd1b65c0f48828f823f4a22a5de
+  - key: works/works-00005.jsonl
+    bytes: 63986901
+    sha256: edce7c895d4028cb4952235f6ed5b52752e177bdddc2517d75e390ea40241760
+  - key: works/works-00006.jsonl
+    bytes: 63971812
+    sha256: cae9b8b5d0cd7b21e01a430a58e5a3e51fe5d85bb89f3f3110e50824c3c7ae42
+  - key: works/works-00007.jsonl
+    bytes: 63995328
+    sha256: 45916fe7f379fd7a98eba0a44fcf2d5d6468a5439332741693707902dbf2305a
+  - key: works/works-00008.jsonl
+    bytes: 15281903
+    sha256: d46bc1ef9164c89bb08677d4854dab79cb4aa625391452370ac8ff5e14ab475d
+  - key: meta/SHA256SUMS
+    bytes: 1170
+    sha256: 8d833e4524cc5cb548386d78e65fe54232d89a1bb6345544be964d1b72738355
+- prefix: dblp/snapshot_date=2026-10-03/subset-v2-10k/
+  dataset: dblp
+  snapshot_date: '2026-10-03'
+  label: subset-v2-10k
+  objects: 2
+  bytes: 6593350
+  sha256sums_key: dblp/snapshot_date=2026-10-03/subset-v2-10k/meta/SHA256SUMS
+  sha256sums_sha256: 5d7e86b7afaa72734c498eb69d26b9d3aeb438207fde42dd28e3b2f4383fad75
+  objects_inline:
+  - key: dblp-subset-v2-10k.xml
+    bytes: 6593261
+    sha256: 8f58a4032003c3d4b23a112cf748dbec8d7ce0c9cc60dae7c4d1f827e5b28e5f
+  - key: meta/SHA256SUMS
+    bytes: 89
+    sha256: 5d7e86b7afaa72734c498eb69d26b9d3aeb438207fde42dd28e3b2f4383fad75
+- prefix: dblp/snapshot_date=2026-10-03/subset-v2-50k/
+  dataset: dblp
+  snapshot_date: '2026-10-03'
+  label: subset-v2-50k
+  objects: 2
+  bytes: 30630155
+  sha256sums_key: dblp/snapshot_date=2026-10-03/subset-v2-50k/meta/SHA256SUMS
+  sha256sums_sha256: 16aa89a6d0c6f3cd418fe4dab1116fa0f940b3a7ae310bd0be4cdf2da63aa38a
+  objects_inline:
+  - key: dblp-subset-v2-50k.xml
+    bytes: 30630066
+    sha256: 1b8260d96598e203e2355e9b0d4d2803d78778b76fa1ca4ef1af6e522a84096e
+  - key: meta/SHA256SUMS
+    bytes: 89
+    sha256: 16aa89a6d0c6f3cd418fe4dab1116fa0f940b3a7ae310bd0be4cdf2da63aa38a
+- prefix: openalex/snapshot_date=2026-11-23/subset-v2-10k/
+  dataset: openalex
+  snapshot_date: '2026-11-23'
+  label: subset-v2-10k
+  objects: 26
+  bytes: 373604578
+  sha256sums_key: openalex/snapshot_date=2026-11-23/subset-v2-10k/meta/SHA256SUMS
+  sha256sums_sha256: c027f85fdd5ec972124fa635f7e997a8bdeed0868b1caacca52b5509fc0071ae
+  objects_inline:
+  - key: authors/authors-00000.jsonl
+    bytes: 63997136
+    sha256: 7bf60248d70b097c5e2422d0ba3622925818b82924f6f2a9f49c3cc5e6de8191
+  - key: authors/authors-00001.jsonl
+    bytes: 63994878
+    sha256: d2f973daa82db039f4552c89238baaf04cae6ea54a472961fac328b94cb1bfcc
+  - key: authors/authors-00002.jsonl
+    bytes: 34230707
+    sha256: 4b4c96d207e49820d96a98ece10d3c10cdf0b42cfe73342cc150b00ba7bfb0c5
+  - key: institutions/institutions-00000.jsonl
+    bytes: 35461777
+    sha256: ca5c180bfa9d879def8848534cf3616913e98d55d32c7f627813996d9337f465
+  - key: meta/filter.yaml
+    bytes: 10631
+    sha256: 3528e867ba79a2ffaa30058bc3b1b0ab2de13c48f9dd83579170ac5fb890a68a
+  - key: meta/index-authors.tsv
+    bytes: 603568
+    sha256: 0e0225f282fbc2cd1303c1ccce4582d603a42eb90095e8a6adac205eec934b68
+  - key: meta/index-institutions.tsv
+    bytes: 56271
+    sha256: 6d1ed2008aa3035c8e3bc94070c72c2902e81ba1de8627fcc8a8294d5ba4bac3
+  - key: meta/index-sources.tsv
+    bytes: 12497
+    sha256: 1229a13d505c3e5488035397b65c83f65636c5b4978dc6b09a10a98db76d1377
+  - key: meta/index-topics.tsv
+    bytes: 12477
+    sha256: da041caf09b261ed1505e9b61108fef65387480c29197aaa2b4d679c60742b4a
+  - key: meta/index-works.tsv
+    bytes: 452071
+    sha256: ae8bbfa485948bbb5732ba471e1a2914eeb301a1545d9ba61cc1dd9f047a7b57
+  - key: meta/requests-authors.txt
+    bytes: 196824
+    sha256: 6424ebc6afcbab04016e95aff44a6ff7ee4e582f97ca2ca04ce858b06329d8a5
+  - key: meta/requests-institutions.txt
+    bytes: 15453
+    sha256: ba0ba8c952a184a4c78e1267afc0c306f4488f5cbe36c020f3bc88d7e9e7725e
+  - key: meta/requests-sources.txt
+    bytes: 4190
+    sha256: 8aa0dcce779a6e1e1029b009902122dfc1ddbbe87d217e7b8a040c9e2a0f3d7f
+  - key: meta/requests-topics.txt
+    bytes: 2933
+    sha256: a32db8b696fa18052a83b2de3c510712d341a8cf45bd63a457871a667a61913b
+  - key: meta/requests-works.txt
+    bytes: 229970
+    sha256: 7b50204fa2e87780c0b0017eb11ae18f81d9317356359a48161b98a6c54aaf0f
+  - key: meta/status-authors.tsv
+    bytes: 639715
+    sha256: cab377439c5095849f83256c5eae3d9b79c06caaf7b7bd9f0ead45230aba9050
+  - key: meta/status-institutions.tsv
+    bytes: 53209
+    sha256: 6fc18bfc305942ddb592c3e79c7876eb9334781e332c2e370aa136711e3622e7
+  - key: meta/status-sources.tsv
+    bytes: 13677
+    sha256: e09089ed8d974233503bb47d1c4391bd844dce72a56110e0980c20cc26996723
+  - key: meta/status-topics.tsv
+    bytes: 14283
+    sha256: b595ac3c9496359ffa19c307c3064af439ec527b408f5ace15f5ad2ede6f3114
+  - key: meta/status-works.tsv
+    bytes: 494661
+    sha256: 3eedcd0c0c9fcbd6751e1a0e1873824a2cea286851458d801bc114facbe499d0
+  - key: sources/sources-00000.jsonl
+    bytes: 9793637
+    sha256: cfda1686999b0ca3cab8ece2261f381cd88dca957119c9c4401d8d7096dfc75e
+  - key: topics/topics-00000.jsonl
+    bytes: 3409534
+    sha256: b86b8c851483ab743c3118facff47e9d71d366f3b6c26df589da5e6d74b41e2b
+  - key: works/works-00000.jsonl
+    bytes: 63982014
+    sha256: 92434fb0226dfbb2957f54c0f1a31af9ed0d9fc38c3d081146520a647489a987
+  - key: works/works-00001.jsonl
+    bytes: 63993502
+    sha256: 6b6bf24ab4e7e0d90c6a210167effd425626f37f64f6c1ce4bbec335eed4d19c
+  - key: works/works-00002.jsonl
+    bytes: 31926677
+    sha256: 3e09f33253be35302a2a73d7be9366df7a4745ffe7b183c2d6d00d5e5da10891
+  - key: meta/SHA256SUMS
+    bytes: 2286
+    sha256: c027f85fdd5ec972124fa635f7e997a8bdeed0868b1caacca52b5509fc0071ae
+- prefix: openalex/snapshot_date=2026-11-23/subset-v2-50k/
+  dataset: openalex
+  snapshot_date: '2026-11-23'
+  label: subset-v2-50k
+  objects: 48
+  bytes: 1743484993
+  sha256sums_key: openalex/snapshot_date=2026-11-23/subset-v2-50k/meta/SHA256SUMS
+  sha256sums_sha256: 69d28834157099e6997358af41b3b2e40067c373bf7fd8e9ab92726cdc357577
+  objects_inline:
+  - key: authors/authors-00000.jsonl
+    bytes: 63999272
+    sha256: cf7962571630a6d349d843781da030da6702050bfc05b733a0590947813b073a
+  - key: authors/authors-00001.jsonl
+    bytes: 63994993
+    sha256: 503aca8631cf2e45070dd4ec3530a44ac9ece3ca4ae9060a3563bb26a6ea6938
+  - key: authors/authors-00002.jsonl
+    bytes: 63997969
+    sha256: 87daee0d2b5276ffc29b707d6c0c37b5c41c95459c9bd2b6f61cb9416c4c25aa
+  - key: authors/authors-00003.jsonl
+    bytes: 63999339
+    sha256: 053a765e45946ae6d2870a679349dffea5fda98cd31a23349c9c81f45f2bd493
+  - key: authors/authors-00004.jsonl
+    bytes: 63985744
+    sha256: 3bcbb4d104df2257fffbe74dbbea59177a3e923a97c12577379bde47fb0c97c6
+  - key: authors/authors-00005.jsonl
+    bytes: 63990944
+    sha256: af3d055541d15f1da500bfe4da8ab90ed1a9d3e61e60b05a6b9f1e651bba3acf
+  - key: authors/authors-00006.jsonl
+    bytes: 63998925
+    sha256: 3d10b69b885b9d80f54223e4a3cbf427d6e3fa5e3c648f2532614b79317ce4ea
+  - key: authors/authors-00007.jsonl
+    bytes: 63973419
+    sha256: 79625b2ffd621154c0187f14f8838f050f9f7c820f3c2ec0cb9247dd6cc70110
+  - key: authors/authors-00008.jsonl
+    bytes: 63994319
+    sha256: 67f4641b8ad276207dfb7d63722f91c43310f40777f579dd81019139db948ef2
+  - key: authors/authors-00009.jsonl
+    bytes: 63996500
+    sha256: f3f439eb0528ea8d209ce7a76804a822c76739c0a589ea7cbb36cc0a2ad72cee
+  - key: authors/authors-00010.jsonl
+    bytes: 63986345
+    sha256: c03a79a1026b79933a9c59c63b3a1f6418735f3c78176dd7479273dc0a253dcc
+  - key: authors/authors-00011.jsonl
+    bytes: 63998243
+    sha256: 49b5d16ce9b089c5183199a7a8b955f04eee248edf7af44e1bb1e22c6e646c69
+  - key: authors/authors-00012.jsonl
+    bytes: 6603046
+    sha256: 5e4335850caabcf95ee707a74424634e6ed1ff6dd6dfa800a8be906bc1b03a11
+  - key: institutions/institutions-00000.jsonl
+    bytes: 63991700
+    sha256: f07aa595d51df7420007cd019916a16ce9f6f07b030b0ebd75f7e4e749bcb1fe
+  - key: institutions/institutions-00001.jsonl
+    bytes: 49692254
+    sha256: 3a03b4a1e9696d09fa25e26b7a545a4a410af6d8ee9453bd9ee7faf2d6803a72
+  - key: meta/index-authors.tsv
+    bytes: 2897894
+    sha256: 74b8879cc745261cd57f9c5668c1bcaf2f9715275ee3aabe3b38fc6c89d4f6a4
+  - key: meta/index-institutions.tsv
+    bytes: 189741
+    sha256: ca9ac341d9e33f79fe2f50e8aadeeaebc7d51a860e69305e41070507e282e8a1
+  - key: meta/index-sources.tsv
+    bytes: 27206
+    sha256: 74b2947f9e2d6813e2b5ae337acdf7982fef01c5c2622130fd0d1e4614e7a6cf
+  - key: meta/index-topics.tsv
+    bytes: 42246
+    sha256: 48ba6246562179db3a10a993270835bb761d43425336db1bc42417f9b771bf1f
+  - key: meta/index-works.tsv
+    bytes: 2304276
+    sha256: acbe2420cf550733937d738caa7840d4f6eeb311db65d76261b5a24dcaed5b67
+  - key: meta/openalex-entities-retrieval.yaml
+    bytes: 7935
+    sha256: a9fb3d2506da5c1f5174e688369ef106e212e8c634e7c7c636557e591d3e5c4c
+  - key: meta/openalex-works-retrieval.yaml
+    bytes: 5154
+    sha256: 15d9d63141f6b43ef7dc8b6970b9a5d4ffe640cf438406c33a2851a092b5fa9f
+  - key: meta/requests-authors.txt
+    bytes: 944520
+    sha256: 72cb5c5ccb29693b5ad88720b0c2ec2b48450f267e092ab7d4ce7d8b0cd4b1d4
+  - key: meta/requests-institutions.txt
+    bytes: 52200
+    sha256: 865b89059922ded42fc225874d95616c92650a7cdbae8f5c4144a933ee55a354
+  - key: meta/requests-sources.txt
+    bytes: 9083
+    sha256: e2f3f5483d5200515247ad6919af4da425f04f59920f9ee1b4a204d86a54cd0a
+  - key: meta/requests-topics.txt
+    bytes: 9786
+    sha256: aff8c68c8d9d3884566ab5a142493ba4b464d11ce8e6d3c65c648a5a0c928c4c
+  - key: meta/requests-works.txt
+    bytes: 1193809
+    sha256: e759480c20e4dd7d53cf5d71539ef90e6a375c3985c2c0f092e6e87490b4f0d8
+  - key: meta/status-authors.tsv
+    bytes: 3069727
+    sha256: a47b4f7e33bbe71393a8649fb4c83c48dbfe80c9879375aee492ec5f041052f1
+  - key: meta/status-institutions.tsv
+    bytes: 178003
+    sha256: 1c92919350c931c4b0871ac86b4fd42581837a57f2beae295150982c2da60ee8
+  - key: meta/status-sources.tsv
+    bytes: 29613
+    sha256: cb42e92ed1d138cc883089d6f2405462c6406e0856910a39a093d34fc87e7ff6
+  - key: meta/status-topics.tsv
+    bytes: 47569
+    sha256: 4890b42bd2aaac8bb47e530b3081d67eaa1409ac5bb5e0685b7a53b8c90857a2
+  - key: meta/status-works.tsv
+    bytes: 2515577
+    sha256: dc5a22d254689ffbc31f6bd652b97673f0e688259cf2a22b99a0a74fcae6125b
+  - key: sources/sources-00000.jsonl
+    bytes: 20526665
+    sha256: 64aa520d8b082e53f705447c82fa826e52e4da2c21a862eaadf94192119baa8c
+  - key: topics/topics-00000.jsonl
+    bytes: 11488043
+    sha256: b0fea34e4aa13a768f221524dd6f7f0f04d70eba2d37ffea586dd54df25cf6df
+  - key: works/works-00000.jsonl
+    bytes: 63981235
+    sha256: 101df796e7ca64179cf2187e24a1833d9279ae5a81e163d9676ff8b05be29729
+  - key: works/works-00001.jsonl
+    bytes: 63983156
+    sha256: 1ccad08fd1f55f16d2f94f714ce4c560c3d483a20cfaf5ef6af8b08685eaf640
+  - key: works/works-00002.jsonl
+    bytes: 63997211
+    sha256: 2ae8aa10d71f97391a4427e49f1578bd5faae6f8a623053e8eb8eb997a886133
+  - key: works/works-00003.jsonl
+    bytes: 63999771
+    sha256: e89f9c0fbf0cac4e65813930ead778c20f55ae87a5866bc92a2424215cebc94b
+  - key: works/works-00004.jsonl
+    bytes: 63990326
+    sha256: daf12a30526b339bf8ee5d723db82819a89b4f9a435a612b8a7bdeb2e5759412
+  - key: works/works-00005.jsonl
+    bytes: 63997042
+    sha256: 91baed0876dface62b756791631c714d75f640ffef420620d9946ac09f400e67
+  - key: works/works-00006.jsonl
+    bytes: 63988398
+    sha256: 58a1409c5b7679915782b7ee3f2f09e52bd5fdcce02e0dc366a3e0eb3c61560a
+  - key: works/works-00007.jsonl
+    bytes: 63983129
+    sha256: 5bbf2da981cd80590e3cf5d8c359068e3abb16597cec9f8a8c96001a315fd92a
+  - key: works/works-00008.jsonl
+    bytes: 63985281
+    sha256: cde19d3c49b65b085ce937ae2da3d56b219d1d3338c301a1371398299599bea0
+  - key: works/works-00009.jsonl
+    bytes: 63998335
+    sha256: 5ab6b32400cad2d48e1917b9f4979cec458fa787456a6038b26280595eeb6faf
+  - key: works/works-00010.jsonl
+    bytes: 63990559
+    sha256: 20204ddaf87f39c75f0917c0f8b05157cbac05b4a7c8c5b35984a25ad5107a12
+  - key: works/works-00011.jsonl
+    bytes: 63987471
+    sha256: f0055fde14b29e834f389eb5fd666a64f16bc20aedd7953fe9c9e9fe2d8edd19
+  - key: works/works-00012.jsonl
+    bytes: 41856668
+    sha256: 8cf7799b583da1841e928ee8a1fcc4e01c8740445089f15716a4a38a7bb29c20
+  - key: meta/SHA256SUMS
+    bytes: 4352
+    sha256: 69d28834157099e6997358af41b3b2e40067c373bf7fd8e9ab92726cdc357577
+- prefix: orcid/snapshot_date=2026-10-22/subset-v2-10k/
+  dataset: orcid
+  snapshot_date: '2026-10-22'
+  label: subset-v2-10k
+  objects: 12420
+  bytes: 1754441013
+  sha256sums_key: orcid/snapshot_date=2026-10-22/subset-v2-10k/meta/SHA256SUMS
+  sha256sums_sha256: ecd2ac282a74668dce73f3a5ab416f2efb5b40c42f82c162e462ee99f89b0dd5
+- prefix: orcid/snapshot_date=2026-10-22/subset-v2-50k/
+  dataset: orcid
+  snapshot_date: '2026-10-22'
+  label: subset-v2-50k
+  objects: 64881
+  bytes: 9844394840
+  sha256sums_key: orcid/snapshot_date=2026-10-22/subset-v2-50k/meta/SHA256SUMS
+  sha256sums_sha256: c44fd1de87a595513aa55fb12596cbdf723b116b9a88c613ea9b5722b31363f4
+must_exist:
+- key: dblp/snapshot_date=2026-10-03/dblp-2023-06-28.dtd
+  bytes: 13134
+  sha256: 03ec35cb34a4227572a0e89da407b06b6e44a6cc23e19cabc3b49b702a5f897d
+  note: already in the raw zone; not part of this upload
+totals:
+  prefixes: 8
+  objects: 77400
+  bytes: 14408497959
+full_object_list_sha256: 977cc818cf0da5346d91ac1c27a9d11854996871d63209d6d1477c5c420b347f

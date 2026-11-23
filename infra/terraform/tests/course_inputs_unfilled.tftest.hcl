@@ -1,7 +1,8 @@
 # The fail-closed retrieval-date placeholder (Phase 15 work order 13). Run by
-# scripts/tests/test-terraform-course-inputs.sh only in a private copy in which the deployed file is
-# a byte-identical copy of the committed 10k or 50k input file (openalex and crossref snapshot
-# RETRIEVAL-DATE-UNSET) and an extra variable file sets pipeline_input to that input. The binding
+# scripts/tests/test-terraform-course-inputs.sh only in a private copy in which the 10k or 50k input
+# file has its two filled retrieval dates put back to RETRIEVAL-DATE-UNSET (openalex and crossref
+# snapshot; the committed files hold 2026-11-23 since work order 17), the deployed file is a
+# byte-identical copy of it, and an extra variable file sets pipeline_input to that input. The binding
 # holds (same bytes, globs under subset-v2-<input>/), so the plan must be refused by exactly
 # terraform_data.config_dates and nothing else. A mocked AWS provider: no credentials, no AWS call.
 

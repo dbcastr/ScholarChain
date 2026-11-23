@@ -10,7 +10,7 @@ Owner: dataset-engineer. This directory holds the dataset manifest, bounded retr
 | `licenses/license-records.md` | Verbatim license evidence with source URLs. |
 | `samples/<dataset>/` | Real samples, byte-identical or minimally cleaned, plus files labeled SYNTHETIC. Every sample has a `.provenance.yaml` sidecar. |
 | `subsets/templates/` | The shape of every subset-v2 return file (`validate-return --templates` keeps them in step with the validator). |
-| `subsets/subset-v2/` | The returned provenance files of the acquisition run. This directory does not exist until the human returns the files. |
+| `subsets/subset-v2/` | The returned provenance files of the acquisition run (returned 2026-11-23 from the C2.1 run at commit 5c4c1dd). The manifest's course-run facts are copied from these files only, and `scripts/tests/test_acquire.py` checks them against the files. |
 | `scripts/` | `fetch-<dataset>.sh`, `subset-dblp.sh`, `filter-subset.sh`, `collect-orcid-ids.sh`, `upload-set.sh`, `make-samples.sh`, `validate-datasets.sh`, `verify-upstream.sh`, `lib/sc_datasets.py`, and `lib/sc_acquire.py`. |
 
 ## Portfolio
@@ -18,9 +18,9 @@ Owner: dataset-engineer. This directory holds the dataset manifest, bounded retr
 | Dataset | Course runs | License | Snapshot |
 |---|---|---|---|
 | dblp | seed: dblp-subset-v2, 10K and 50K inputs | CC0 1.0 | dblp-2026-10-03 |
-| OpenAlex | DOI-driven API subset | CC0 1.0 | API retrieval date (the 2026-10-14 snapshot is the source of the snapshot-format samples) |
+| OpenAlex | DOI-driven API subset | CC0 1.0 | API retrieval date 2026-11-23 (the 2026-10-14 snapshot is the source of the snapshot-format samples) |
 | ORCID Public Data File | iD extract from the 2026 file, e-mail entries redacted | CC0 1.0 | ORCID_2026_10 (2026-10-22). The samples come from ORCID_2025_10. |
-| Crossref (REST API by DOI) | DOI-driven API subset | facts, not subject to copyright; abstracts excluded | API retrieval date |
+| Crossref (REST API by DOI) | DOI-driven API subset | facts, not subject to copyright; abstracts excluded | API retrieval date 2026-11-23 |
 | OpenCitations Index | not ingested in course runs | CC0 | figshare v8 (2026-09-08) |
 
 ## Commands
@@ -59,6 +59,7 @@ Decided on 2026-11-22 in `docs/agent-runs/phase-15/decision-07-10k-50k-orcid.md`
 
 - Peak local disk is about 64 GB, mostly the 57.3 GB ORCID archive. About 282 GB is free on C:.
 - Expected transfer: dblp 1.1 GB, ORCID 57.3 GB, and about 1-2 GB of API responses.
+- Observed in the 2026-11-23 run: the raw-zone upload was 14.41 GB in 77,400 objects, 11.60 GB of it ORCID records at about 150 KB each (about 10x the earlier per-record estimate). The figures are under `conventions.subset_v2.course_run` and `datasets.<id>.course_run` in the manifest.
 - Every step is resumable: re-run the same command after an interruption.
 
 **0. Setup.**
@@ -83,7 +84,7 @@ datasets/scripts/fetch-dblp.sh --full --confirm-full-download   # 1.1 GB; verifi
 datasets/scripts/subset-dblp.sh --count                          # streaming; writes $W/return/subset-v2/dblp-count.yaml
 ```
 
-**STOP: venue-list approval (open question DQ-10).** Send `$W/return/subset-v2/dblp-count.yaml` and `dblp-stream-summary-top.tsv` to the orchestrator. The human approves two files, one `journals/<x>` or `conf/<x>` stream per line: `venues-v50.txt` (about 50,000 works) and `venues-v10.txt` (about 10,000 works, every line also in V50). Save both under the workdir, as `$W/venues-v50.txt` and `$W/venues-v10.txt`, not in the checkout. The human also approves the year window, by default 2010-2026. `journals/corr` is refused.
+**STOP: venue-list approval (DQ-10; resolved 2026-11-23 in decision-08: 15 and 5 streams, 2010-2026).** Send `$W/return/subset-v2/dblp-count.yaml` and `dblp-stream-summary-top.tsv` to the orchestrator. The human approves two files, one `journals/<x>` or `conf/<x>` stream per line: `venues-v50.txt` (about 50,000 works) and `venues-v10.txt` (about 10,000 works, every line also in V50). Save both under the workdir, as `$W/venues-v50.txt` and `$W/venues-v10.txt`, not in the checkout. The human also approves the year window, by default 2010-2026. `journals/corr` is refused.
 
 **2. Extract both inputs (one pass).**
 
@@ -104,7 +105,7 @@ datasets/scripts/filter-subset.sh                                               
 ```
 
 - If keys still fail after the retries, the assembly stops and lists them. Re-run later to resume. If the failures persist (for example HTTP 400 for a malformed DOI), add `--accept-failures` to record them.
-- Abstracts are removed by rule abstract-drop-v1 (open question DQ-11).
+- Abstracts are removed by rule abstract-drop-v1 (DQ-11: the default was kept for the 2026-11-23 run).
 - Output is a few JSONL files per entity, each at most 64,000,000 bytes, as Hadoop requires.
 
 **4. ORCID.**
@@ -192,7 +193,7 @@ python3 -I -B datasets/scripts/lib/sc_acquire.py validate-return "$W/return/subs
 
 The check uses the session's credentials. Any principal with read access works, for example the read-only profile.
 
-**8. Return.** Copy `$W/return/subset-v2/` into the repository as `datasets/subsets/subset-v2/`. That is about 1-2 MB:
+**8. Return.** Copy `$W/return/subset-v2/` into the repository as `datasets/subsets/subset-v2/`. That is well under 1 MB (the 2026-11-23 set is 326,085 bytes):
 
 - YAML provenance files;
 - the top-1500 stream summary;
@@ -201,7 +202,7 @@ The check uses the session's credentials. Any principal with read access works, 
 
 It holds no data, no iD lists (only their SHA-256), no absolute paths, no host or user names, no e-mail addresses, no profile, account or bucket name.
 
-Then run `datasets/scripts/validate-datasets.sh`. dataset-engineer records the retrieval dates, observed sizes and SHA-256 values in the manifest. infra-engineer writes the two configurations from the recommended globs (`hadoop_globs_recommended` in the manifest) and the snapshot dates.
+Then run `datasets/scripts/validate-datasets.sh`. dataset-engineer records the retrieval dates, observed sizes and SHA-256 values in the manifest (done for the 2026-11-23 set). infra-engineer writes the two configurations from the recommended globs (`hadoop_globs_recommended` in the manifest) and the snapshot dates.
 
 **9. Free the disk.** First `rm "$SCHOLARCHAIN_DATASET_CACHE/orcid/figshare-34697766/ORCID_2026_10_summaries.tar.gz"`. Optionally also delete the dblp release and `$W/work/`, but keep `$W/upload/` until the runs succeed. Deleting files does not shrink the WSL virtual disk. To compact it:
 

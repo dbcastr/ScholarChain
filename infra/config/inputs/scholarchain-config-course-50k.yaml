@@ -412,9 +412,11 @@ servicesRuntime:
 # 07 and 08). The globs are the manifest's hadoop_globs_recommended under each dataset's
 # storage.course_run_prefix, never its raw_prefix (which holds the committed samples).
 # Snapshots: dblp 2026-10-03 and orcid 2026-10-22 (decision-08) are fixed. openalex and crossref
-# are the UTC dates their API retrievals started, recorded in datasets/subsets/subset-v2/ once the
-# return set exists; until then they are RETRIEVAL-DATE-UNSET, which core's loader and
-# infra/terraform/config.tf both refuse, so the input cannot be deployed with a date missing.
+# are 2026-11-23, the UTC date their API retrievals started: snapshot_date of the return set's
+# crossref-retrieval, openalex-works-retrieval and openalex-entities-retrieval records and of the
+# uploaded openalex/ and crossref/ prefixes (datasets/subsets/subset-v2/raw-zone-upload.yaml;
+# Phase 15 work order 17). Until filled in they were RETRIEVAL-DATE-UNSET, which core's loader
+# and infra/terraform/config.tf both refuse, so an input cannot be deployed with a date missing.
 # OpenCitations is not ingested in course runs (decision-08): its inputs are empty and it has no
 # snapshot.
 hadoop:
@@ -423,9 +425,9 @@ hadoop:
   dblpDtdDirectory: "${SCHOLARCHAIN_DBLP_DTD_DIR}"
   snapshots:
     dblp: "2026-10-03"
-    openalex: "RETRIEVAL-DATE-UNSET"
+    openalex: "2026-11-23"
     orcid: "2026-10-22"
-    crossref: "RETRIEVAL-DATE-UNSET"
+    crossref: "2026-11-23"
   # Globs relative to <inputRoot>/<dataset_id>/snapshot_date=<snapshots[dataset_id]>/; they never
   # start with a dataset ID, name a snapshot_date= segment, or contain '..', ':', braces or
   # backslashes.

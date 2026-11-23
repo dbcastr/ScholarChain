@@ -1,0 +1,48 @@
+# Written by datasets/scripts (datasets/scripts/collect-orcid-ids.sh). Do not hand-edit.
+schema: scholarchain-return-v1
+kind: orcid-ids
+generator: datasets/scripts/collect-orcid-ids.sh
+script_commit: 5c4c1dd52191b84f50849066529447d9498cc8e8
+tree_state: clean
+started_at_utc: '2026-11-23T17:35:31Z'
+ended_at_utc: '2026-11-23T17:35:46Z'
+tools:
+  python: 3.15.2
+  pyyaml: 6.0.3
+  os: Linux 6.18.58.1-microsoft-standard-WSL2
+  bash: GNU bash, version 5.3.9(1)-release (x86_64-pc-linux-gnu)
+  gzip: gzip 1.14
+  curl: curl 8.18.0 (x86_64-pc-linux-gnu) libcurl/8.18.0 OpenSSL/3.5.5 zlib/1.3.1 brotli/1.2.0 zstd/1.5.7 libidn2/2.3.8 libpsl/0
+  sha256sum: sha256sum (uutils coreutils) 0.10.0
+  md5sum: md5sum (uutils coreutils) 0.10.0
+  git: git version 2.53.0
+parameters:
+  label: subset-v2-50k
+  sources:
+  - dblp author@orcid
+  - openalex authorships[].author.orcid
+  - crossref author[].ORCID
+label: subset-v2-50k
+snapshots:
+  openalex: '2026-11-23'
+  crossref: '2026-11-23'
+per_source:
+  dblp:
+    values_seen: 40781
+    invalid: 0
+    unique_valid: 40781
+    only_in_this_source: 1214
+  openalex:
+    values_seen: 183709
+    invalid: 0
+    unique_valid: 62913
+    only_in_this_source: 23575
+  crossref:
+    values_seen: 64811
+    invalid: 0
+    unique_valid: 34146
+    only_in_this_source: 43
+union_count: 65005
+list_sha256: 30d9cc79ea1c3ea79184cda34201b09e9eed3c0deaffd5c65c4fbd95af96a932
+superset_check: null
+normalisation: strip the https://orcid.org/ prefix, upper-case a final x, keep only iDs whose ISO 7064 MOD 11-2 check character is valid; sorted, unique

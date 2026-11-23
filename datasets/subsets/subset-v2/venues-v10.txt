@@ -1,0 +1,5 @@
+conf/sigmod
+journals/pacmmod
+journals/pvldb
+journals/tods
+journals/vldb

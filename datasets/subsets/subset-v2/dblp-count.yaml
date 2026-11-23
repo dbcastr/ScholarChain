@@ -1,0 +1,68 @@
+# Written by datasets/scripts (datasets/scripts/subset-dblp.sh --count). Do not hand-edit.
+schema: scholarchain-return-v1
+kind: dblp-count
+generator: datasets/scripts/subset-dblp.sh --count
+script_commit: 5c4c1dd52191b84f50849066529447d9498cc8e8
+tree_state: clean
+started_at_utc: '2026-11-23T17:08:53Z'
+ended_at_utc: '2026-11-23T17:19:09Z'
+tools:
+  python: 3.15.2
+  pyyaml: 6.0.3
+  os: Linux 6.18.58.1-microsoft-standard-WSL2
+  bash: GNU bash, version 5.3.9(1)-release (x86_64-pc-linux-gnu)
+  gzip: gzip 1.14
+  curl: curl 8.18.0 (x86_64-pc-linux-gnu) libcurl/8.18.0 OpenSSL/3.5.5 zlib/1.3.1 brotli/1.2.0 zstd/1.5.7 libidn2/2.3.8 libpsl/0
+  sha256sum: sha256sum (uutils coreutils) 0.10.0
+  md5sum: md5sum (uutils coreutils) 0.10.0
+  git: git version 2.53.0
+parameters:
+  years:
+    start: 2010
+    end: 2026
+  top: 1500
+  record_types:
+  - article
+  - inproceedings
+  excluded_streams:
+  - journals/corr
+source:
+  snapshot_id: dblp-2026-10-03
+  url: https://drops.dagstuhl.de/storage/artifacts/dblp/xml/2026/dblp-2026-10-03.xml.gz
+  file: dblp-2026-10-03.xml.gz
+  bytes: 1107081001
+  md5_published: cbd329100ea1bbb2873fa2f6d414ea00
+  md5_computed: cbd329100ea1bbb2873fa2f6d414ea00
+  sha256: 20e45961bec5610dc07b8e932ccd27a2387534cfa12c92a24289fe873aebe969
+dtd_system_id: dblp-2023-06-28.dtd
+totals:
+  records: 12998506
+  by_type:
+    incollection: 71215
+    book: 21645
+    proceedings: 65657
+    mastersthesis: 27
+    data: 27810
+    article: 4465337
+    inproceedings: 3980085
+    phdthesis: 157869
+    www: 4208861
+  eligible_works_all_years: 8444512
+  eligible_works_in_window: 6389132
+  no_year: 0
+  excluded_stream_works_in_window: 965295
+  other_prefix_records: 910
+streams_in_window: 6923
+outputs:
+  dblp-stream-summary-top.tsv:
+    rows: 1500
+    sha256: 9de432bb43f2892df292f9e62508a8049868e9ebf299eb81a52c6d18eae2fbf1
+    returned: true
+  dblp-stream-summary.tsv:
+    rows: 6923
+    sha256: 38444f075d1526de41297b5543822fa7a33e1c8d2b18cddb8d6e4f843e44b7aa
+    returned: false
+  dblp-stream-year.tsv:
+    rows: 57549
+    sha256: 8820a5d2f752e58e7887d2d2fa2f8993de629ea16f1c1cf54b0d514ffc2cf8b9
+    returned: false

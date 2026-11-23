@@ -29,8 +29,8 @@ before deploy-engineer applies it with `scripts/deploy.sh`. Nothing here is appl
 | `bootstrap/state-backend/` | Separate root module that creates the state bucket (run once by a human) |
 | `../emr/` | EMR bootstrap action and the stage script run by the state machine |
 | `../config/scholarchain-config-<env>.yaml` | The deployment configuration of the environment (decision D1): a byte-identical copy of one course input file; `local-pipeline.env.example` holds the local placeholder values |
-| `../config/inputs/scholarchain-config-<env>-<input>.yaml` | The course input files (Phase 15 work order 13): `samples`, `10k`, `50k` ("Course inputs" below) |
-| `tests/course_inputs.tftest.hcl`, `tests/course_inputs_unfilled.tftest.hcl`, `tests/course_inputs_filled.tftest.hcl` | Phase 15 work order 13: the course values (input binding, embedding rebalance and worst case, selection and export flags, task memory, ER heap, dblp split size) and their refusals; the retrieval-date placeholder refused by exactly `terraform_data.config_dates`; a filled-in input accepted. Mocked-provider plans (no AWS call) run by `scripts/tests/test-terraform-course-inputs.sh`, which also mutation-checks them |
+| `../config/inputs/scholarchain-config-<env>-<input>.yaml` | The course input files (Phase 15 work order 13): `samples`, `10k`, `50k` ("Course inputs" below); `10k` is deployed (work order 17) |
+| `tests/course_inputs.tftest.hcl`, `tests/course_inputs_unfilled.tftest.hcl`, `tests/course_inputs_filled.tftest.hcl` | Phase 15 work orders 13 and 17: the course values (the 10k input deployed with the return set's dates, input binding, embedding rebalance and worst case, selection and export flags, task memory, ER heap, dblp split size) and their refusals; the retrieval-date placeholder (put back in a private copy) refused by exactly `terraform_data.config_dates`; each committed dblp-subset-v2 input accepted. Mocked-provider plans (no AWS call) run by `scripts/tests/test-terraform-course-inputs.sh`, which also mutation-checks them |
 
 Every derived value cites its source in a comment: table keys from
 `modules/storage/.../dynamodb/TableDesigns.scala`, vector index specs from
@@ -61,7 +61,8 @@ runs that a pipeline run produces, and a constant value keeps the resolved confi
 placeholder, a `configVersion` other than `scholarchain-config-v1`, a `hadoop.snapshots` key that is
 not a raw-zone dataset ID or a dataset with `hadoop.inputs` globs but no snapshot, a malformed
 `hadoop.snapshots.dblp`, a deployed file that is not the course input `pipeline_input` names or a
-snapshot date that is still `RETRIEVAL-DATE-UNSET` ("Course inputs" below), or a difference in the
+snapshot date that is not a date (such as the placeholder `RETRIEVAL-DATE-UNSET`; "Course inputs"
+below), or a difference in the
 vector dimension, distance metric or index names, the embedding and query-job queue visibility
 timeouts, redrive counts and long-poll waits, the five service ports, or the Neptune port.
 
@@ -81,10 +82,12 @@ prefix), and `SCHOLARCHAIN_DBLP_DTD_DIR` is `s3://<raw-bucket>/dblp/snapshot_dat
 is `hadoop.snapshots.dblp` read from the configuration file, so the two cannot disagree. The EMR
 instance role reads only `<dataset_id>/snapshot_date=*/*` in the raw bucket.
 
-The course configuration's `hadoop.inputs` globs name the committed bounded samples in a
-`samples/` directory of each snapshot prefix, the same globs that match
-`modules/hadoop/local-raw-zone`, so a local and a cloud run read the same records. Before the
-first cloud run the human uploads (with the deployment principal, SSE-KMS by bucket default):
+The samples input's `hadoop.inputs` globs (`inputs/scholarchain-config-course-samples.yaml`, the
+deployed configuration through Phase 14) name the committed bounded samples in a `samples/`
+directory of each snapshot prefix, the same globs that match `modules/hadoop/local-raw-zone`, so a
+local and a cloud run read the same records. The deployed configuration now reads the 10K input
+("Course inputs" below). For the samples input the human uploaded (with the deployment principal,
+SSE-KMS by bucket default):
 
 | Local source | Raw-bucket prefix |
 |---|---|
@@ -147,33 +150,50 @@ Values on both 10k and 50k (the samples input keeps its earlier values):
 
 | Key | Value | Source |
 |---|---|---|
-| `hadoop.snapshots` | dblp `2026-10-03`, orcid `2026-10-22`, openalex and crossref `RETRIEVAL-DATE-UNSET`; no opencitations key | decisions 07 and 08; agent-report-18 section 3 |
+| `hadoop.snapshots` | dblp `2026-10-03`, orcid `2026-10-22`, openalex and crossref `2026-11-23` (the retrieval date of the return set, filled in by work order 17); no opencitations key | decisions 07 and 08; agent-report-18 section 3; `datasets/subsets/subset-v2/` |
 | `hadoop.inputs.opencitations` | `[]` | decision-08 (OpenCitations dropped) |
 | `hadoop.partitions` | normalize 6, identifiers 3, blocking 6, candidates 6, teams 6 | decision-08 (agent-report-20) |
 | `storageRuntime.load.maxRecords` | 1,000,000 (was 100,000) | agent-report-21 |
 | `storageRuntime.http.maxConnections` | 50, unchanged (at least 8 keeps the loaders' write concurrency at 8) | agent-report-21 |
 | `sparkAnalytics.shufflePartitions`, `graphPartitions` | 8, unchanged: under 1M per-window coauthor edges at 50K is about 100k rows per partition, and at most 3 m5.xlarge core or task nodes run the executors, so more partitions add overhead, not parallelism | work order 13 item 2 |
 
-**The fail-closed retrieval dates.** The OpenAlex and Crossref subsets are live API data whose
-snapshot date is the UTC date their retrieval started (manifest: TBD-at-retrieval), so both
-input files hold the placeholder `RETRIEVAL-DATE-UNSET` until the return set
-(`datasets/subsets/subset-v2/`) exists. It is refused three times over:
+**The retrieval dates (filled in, work order 17).** The OpenAlex and Crossref subsets are live API
+data whose snapshot date is the UTC date their retrieval started (manifest: TBD-at-retrieval).
+Both input files held the fail-closed placeholder `RETRIEVAL-DATE-UNSET` until the return set
+(`datasets/subsets/subset-v2/`) existed. They now hold **2026-11-23** for openalex and crossref:
+the `snapshot_date` of the return set's `crossref-retrieval`, `openalex-works-retrieval` and
+`openalex-entities-retrieval` records, and of the uploaded `openalex/` and `crossref/` prefixes in
+`raw-zone-upload.yaml` (retrievals started 2026-11-23T04:52Z). dblp `2026-10-03` and orcid
+`2026-10-22` match the uploaded prefixes and the ORCID extract's archive. The placeholder stays
+refused three times over, for any later input or re-retrieval:
 `terraform_data.config_dates` refuses the plan (any snapshot that is not a YYYY-MM-DD date, or the
 placeholder on any non-comment line); core's loader refuses it (`HadoopConfig` requires a date), so
 `sbt check` (`checkDeployConfig`) fails on a deployed copy that still holds it; and the date cannot
-reach the image or EMR without both. `tests/course_inputs_unfilled.tftest.hcl` shows the plan of a
-deployed copy of either committed file is refused by exactly `config_dates`.
+reach the image or EMR without both. `tests/course_inputs_unfilled.tftest.hcl` shows that a
+deployed copy of either input with the two dates put back to the placeholder is refused by
+exactly `config_dates`.
 
-**Selecting an input (the only later edits).**
+**Checked against the upload** (`scripts/tests/test-config-course-inputs.sh` C5,
+`lib/config-upload.py`): for both inputs, each of the 8 globs names a prefix of
+`raw-zone-upload.yaml` with the same dataset, snapshot date and label, and matches uploaded data
+objects and no `meta/` object. Observed on 2026-11-23 (sizes from the upload record):
 
-1. When the return set exists, replace the two `RETRIEVAL-DATE-UNSET` values (openalex, crossref)
-   in both input files with the retrieval dates it records (the same date in both files: the 10K
-   files are a filter of the 50K files). Nothing else changes
-   (`tests/course_inputs_filled.tftest.hcl` plans a filled copy of each file).
-2. Deploy 1 (10K baseline): copy `inputs/scholarchain-config-course-10k.yaml` byte for byte over
-   `infra/config/scholarchain-config-course.yaml`, and set `pipeline_input = "10k"` in
-   `environments/course.tfvars`. Plan, approve, deploy (a new services image carries the file).
-3. Deploy 2 (50K burst): the same with the 50k file and `"50k"`.
+| Glob (under `subset-v2-<input>/`) | 10k objects, bytes | 50k objects, bytes |
+|---|---|---|
+| dblp `*.xml` | 1, 6,593,261 | 1, 30,630,066 |
+| OpenAlex `works/*.jsonl` | 3, 159,902,193 | 13, 809,738,582 |
+| OpenAlex `authors/*.jsonl` | 3, 162,222,721 | 13, 774,519,058 |
+| OpenAlex `institutions/*.jsonl` | 1, 35,461,777 | 2, 113,683,954 |
+| OpenAlex `sources/*.jsonl` | 1, 9,793,637 | 1, 20,526,665 |
+| OpenAlex `topics/*.jsonl` | 1, 3,409,534 | 1, 11,488,043 |
+| Crossref `works/*.jsonl` | 2, 120,977,770 | 9, 527,211,479 |
+| ORCID `*/*.xml` (`<last3>/<iD>.xml`; the prefix's other 4 objects are `meta/`, no `.xml`) | 12,416, 1,753,021,665 | 64,877, 9,836,992,398 |
+
+**Selection: deploy 1 (10K) is selected.** `infra/config/scholarchain-config-course.yaml` is a
+byte copy of `inputs/scholarchain-config-course-10k.yaml` (so `pipeline_config.sha256` is that
+file's sha256) and `environments/course.tfvars` sets `pipeline_input = "10k"`. Plan, approve, deploy (a new services
+image carries the file). Remaining edit, deploy 2 (50K burst): copy the 50k file byte for byte over
+the deployed file and set `"50k"`.
 
 `terraform_data.config_input_binding` refuses a plan in which the deployed file is not a
 byte-identical copy of the input file `pipeline_input` names, or in which a glob lies outside
@@ -181,6 +201,32 @@ byte-identical copy of the input file `pipeline_input` names, or in which a glob
 `input_file`. Values that follow the input through maps keyed by `pipeline_input` (so step 3 needs
 no other edit): `embedding_max_export_records_by_input` (`--max-export-records`, 2,500,000 for
 50k only) and `er_jvm_max_heap_gib_by_input` (10 for samples and 10k, 12 for 50k).
+
+**Scale of the real inputs (work order 17 item 3).** ORCID records average about 150 KB
+(acquisition-record-01), about 10 times the 15-40 KB that hadoop-engineer's H-1 split estimate and
+`CombineWholeFileInputFormat`'s comment assumed. Re-checked against the bounds, with no value
+changed:
+- ORCID splits. `CombineWholeFileInputFormat` sets its own 64 MiB bound (`setMaxSplitSize` wins over
+  `-D mapreduce.input.fileinputformat.split.maxsize`, so `hadoop_split_max_bytes` does not touch it)
+  and never cuts a file: at most `floor(T / 64 MiB) + 1` splits, **27 for 10K** (1,753,021,665 B,
+  26.1 x 64 MiB) and **147 for 50K** (9,836,992,398 B). The other normalize inputs give 18 (10K)
+  and 75 (50K) FileInputFormat splits at 32 MiB, so normalize runs about 45 and 222 map tasks.
+  A map task holds one record at a time (at most 16 MiB, the extract's `max_record_bytes`).
+- EMR stage timeout (`emr_stage_timeout_minutes` 60 per step). At about 4 map containers per
+  m5.xlarge (EMR's default task configuration, not re-read for emr-spark-8.1.0) and at most 3 core
+  or task nodes, 45 tasks are about 4 waves once managed scaling has added nodes. The samples run
+  p14-sample-08 spent 6 min in HadoopStage, mostly fixed per-job overhead. 10K holds with
+  margin (estimate 15-25 min). **50K needs attention:** about 19 waves of normalize maps plus
+  five times the intermediate data in the four later jobs is an estimate of 35-50 min, close to the
+  60-minute bound. Use deploy 1's measured HadoopStage time to decide, before deploy 2, whether to
+  raise `emr_stage_timeout_minutes` (a reviewed, cost-approved change; the 720-minute pipeline cap
+  then needs an equal cut elsewhere, which the toggle guards enforce) or `emr_max_capacity_instances`.
+- EBS (`emr_ebs_size_gb` 64 per node). Hadoop outputs go to the curated bucket, so local disk
+  holds only map spills and shuffle data (DefaultCodec), which are smaller than the input: about
+  2.3 GB in total for 10K and 12 GB for 50K, spread over the nodes. Both fit.
+- Glob expansion. `subset-v2-<input>/*/*.xml` lists each of up to about 1,100 `<last3>/`
+  directories. The driver and the input format each expand it once, so this adds about 2,200
+  S3 LIST calls per run. That costs some seconds to a minute, not a bound.
 
 `scripts/run-bounded-pipeline.sh --local` reads the samples input file by default, whatever input
 is deployed, because the local raw zone holds only the samples.

@@ -1,0 +1,140 @@
+# Written by datasets/scripts (datasets/scripts/upload-set.sh --check --execute). Do not hand-edit.
+schema: scholarchain-return-v1
+kind: raw-zone-check
+generator: datasets/scripts/upload-set.sh --check --execute
+script_commit: 5c4c1dd52191b84f50849066529447d9498cc8e8
+tree_state: clean
+started_at_utc: '2026-11-23T20:40:36Z'
+ended_at_utc: '2026-11-23T20:40:36Z'
+tools:
+  python: 3.15.2
+  pyyaml: 6.0.3
+  os: Linux 6.18.58.1-microsoft-standard-WSL2
+  bash: GNU bash, version 5.3.9(1)-release (x86_64-pc-linux-gnu)
+  gzip: gzip 1.14
+  curl: curl 8.18.0 (x86_64-pc-linux-gnu) libcurl/8.18.0 OpenSSL/3.5.5 zlib/1.3.1 brotli/1.2.0 zstd/1.5.7 libidn2/2.3.8 libpsl/0
+  sha256sum: sha256sum (uutils coreutils) 0.10.0
+  md5sum: md5sum (uutils coreutils) 0.10.0
+  git: git version 2.53.0
+parameters:
+  method: read-only s3api list-objects-v2 per prefix (key and size of every object) and head-object on every object of a prefix with at most 50 objects, else on 20 objects chosen by ascending SHA-256 of the key; head-object must report the expected ContentLength and ServerSideEncryption aws:kms
+bucket: ${SCHOLARCHAIN_RAW_BUCKET}
+prefixes:
+- prefix: crossref/snapshot_date=2026-11-23/subset-v2-10k/
+  expected_objects: 7
+  expected_bytes: 122166738
+  sha256sums_sha256: 0cd9b4559e2330167c8ea5c8c020ae419eacc6874ab2e50d0cb40da7f2084a3c
+  listed_objects: 7
+  listed_bytes: 122166738
+  missing: 0
+  unexpected: 0
+  size_mismatches: 0
+  head_checked: 7
+  head_ok: 7
+  server_side_encryption:
+  - aws:kms
+  status: pass
+- prefix: crossref/snapshot_date=2026-11-23/subset-v2-50k/
+  expected_objects: 14
+  expected_bytes: 533182292
+  sha256sums_sha256: 8d833e4524cc5cb548386d78e65fe54232d89a1bb6345544be964d1b72738355
+  listed_objects: 14
+  listed_bytes: 533182292
+  missing: 0
+  unexpected: 0
+  size_mismatches: 0
+  head_checked: 14
+  head_ok: 14
+  server_side_encryption:
+  - aws:kms
+  status: pass
+- prefix: dblp/snapshot_date=2026-10-03/subset-v2-10k/
+  expected_objects: 2
+  expected_bytes: 6593350
+  sha256sums_sha256: 5d7e86b7afaa72734c498eb69d26b9d3aeb438207fde42dd28e3b2f4383fad75
+  listed_objects: 2
+  listed_bytes: 6593350
+  missing: 0
+  unexpected: 0
+  size_mismatches: 0
+  head_checked: 2
+  head_ok: 2
+  server_side_encryption:
+  - aws:kms
+  status: pass
+- prefix: dblp/snapshot_date=2026-10-03/subset-v2-50k/
+  expected_objects: 2
+  expected_bytes: 30630155
+  sha256sums_sha256: 16aa89a6d0c6f3cd418fe4dab1116fa0f940b3a7ae310bd0be4cdf2da63aa38a
+  listed_objects: 2
+  listed_bytes: 30630155
+  missing: 0
+  unexpected: 0
+  size_mismatches: 0
+  head_checked: 2
+  head_ok: 2
+  server_side_encryption:
+  - aws:kms
+  status: pass
+- prefix: openalex/snapshot_date=2026-11-23/subset-v2-10k/
+  expected_objects: 26
+  expected_bytes: 373604578
+  sha256sums_sha256: c027f85fdd5ec972124fa635f7e997a8bdeed0868b1caacca52b5509fc0071ae
+  listed_objects: 26
+  listed_bytes: 373604578
+  missing: 0
+  unexpected: 0
+  size_mismatches: 0
+  head_checked: 26
+  head_ok: 26
+  server_side_encryption:
+  - aws:kms
+  status: pass
+- prefix: openalex/snapshot_date=2026-11-23/subset-v2-50k/
+  expected_objects: 48
+  expected_bytes: 1743484993
+  sha256sums_sha256: 69d28834157099e6997358af41b3b2e40067c373bf7fd8e9ab92726cdc357577
+  listed_objects: 48
+  listed_bytes: 1743484993
+  missing: 0
+  unexpected: 0
+  size_mismatches: 0
+  head_checked: 48
+  head_ok: 48
+  server_side_encryption:
+  - aws:kms
+  status: pass
+- prefix: orcid/snapshot_date=2026-10-22/subset-v2-10k/
+  expected_objects: 12420
+  expected_bytes: 1754441013
+  sha256sums_sha256: ecd2ac282a74668dce73f3a5ab416f2efb5b40c42f82c162e462ee99f89b0dd5
+  listed_objects: 12420
+  listed_bytes: 1754441013
+  missing: 0
+  unexpected: 0
+  size_mismatches: 0
+  head_checked: 20
+  head_ok: 20
+  server_side_encryption:
+  - aws:kms
+  status: pass
+- prefix: orcid/snapshot_date=2026-10-22/subset-v2-50k/
+  expected_objects: 64881
+  expected_bytes: 9844394840
+  sha256sums_sha256: c44fd1de87a595513aa55fb12596cbdf723b116b9a88c613ea9b5722b31363f4
+  listed_objects: 64881
+  listed_bytes: 9844394840
+  missing: 0
+  unexpected: 0
+  size_mismatches: 0
+  head_checked: 20
+  head_ok: 20
+  server_side_encryption:
+  - aws:kms
+  status: pass
+must_exist:
+- key: dblp/snapshot_date=2026-10-03/dblp-2023-06-28.dtd
+  expected_bytes: 13134
+  head_bytes: 13134
+  status: pass
+status: pass

@@ -1,7 +1,7 @@
-# A course input after the retrieval dates are filled in (Phase 15 work order 13). Run by
-# scripts/tests/test-terraform-course-inputs.sh only in a private copy in which the 10k or 50k
-# input file has its two RETRIEVAL-DATE-UNSET values replaced by 2026-11-25 (the only later edit),
-# the deployed file is a byte-identical copy of it, and an extra variable file sets pipeline_input.
+# A course input with its retrieval dates filled in (Phase 15 work orders 13 and 17). Run by
+# scripts/tests/test-terraform-course-inputs.sh only in a private copy in which the deployed file is
+# a byte-identical copy of the committed 10k or 50k input file (openalex and crossref 2026-11-23,
+# the retrieval date of the return set) and an extra variable file sets pipeline_input.
 # The plan must pass with the input's values. A mocked AWS provider: no credentials, no AWS call.
 
 mock_provider "aws" {
@@ -53,7 +53,7 @@ run "filled_input" {
     error_message = "this test runs only with pipeline_input 10k or 50k (extra variable file)."
   }
   assert {
-    condition     = local.config_snapshots == { dblp = "2026-10-03", openalex = "2026-11-25", orcid = "2026-10-22", crossref = "2026-11-25" }
+    condition     = local.config_snapshots == { dblp = "2026-10-03", openalex = "2026-11-23", orcid = "2026-10-22", crossref = "2026-11-23" }
     error_message = "snapshots: dblp 2026-10-03, orcid 2026-10-22, the filled retrieval dates, and no opencitations key (got ${jsonencode(local.config_snapshots)})."
   }
   assert {

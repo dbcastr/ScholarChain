@@ -300,7 +300,7 @@ variable "api_domain_name" {
 # copying that file byte for byte over the deployed file and setting this variable; config.tf
 # refuses a plan in which the two differ, in which a glob is outside the input's raw-zone
 # directory, or in which a snapshot date is still the RETRIEVAL-DATE-UNSET placeholder
-# (infra/terraform/README.md "Course inputs").
+# (infra/terraform/README.md "Course inputs"). course.tfvars selects 10k (deploy 1, work order 17).
 variable "pipeline_input" {
   description = "Input set of the deployed configuration: samples (the committed bounded samples under samples/), 10k or 50k (dblp-subset-v2 and its DOI-driven OpenAlex, Crossref and ORCID subsets under subset-v2-<input>/). The deployed file must be byte-identical to infra/config/inputs/scholarchain-config-<env>-<input>.yaml (config.tf)."
   type        = string

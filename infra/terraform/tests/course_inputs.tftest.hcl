@@ -1,10 +1,10 @@
 # Course inputs, embedding rebalance, selection flags and stage sizing (Phase 15 work order 13;
 # decisions 07 and 08; agent-reports 19 to 24). A plan of the root module with a MOCKED AWS provider:
 # no credentials, no AWS call, no state. Run by scripts/tests/test-terraform-course-inputs.sh with
-# environments/course.tfvars against the repository files (the deployed file is the samples
-# input). The deployed-file variants (the 10k and 50k input files, unfilled and filled) are
-# tests/course_inputs_unfilled.tftest.hcl and tests/course_inputs_filled.tftest.hcl, run by the
-# same script in private copies.
+# environments/course.tfvars against the repository files (the deployed file is the 10k input,
+# deploy 1; Phase 15 work order 17). The deployed-file variants (the 10k and 50k input files with
+# the placeholder put back, and as committed) are tests/course_inputs_unfilled.tftest.hcl and
+# tests/course_inputs_filled.tftest.hcl, run by the same script in private copies.
 #
 # Runs that pass carry assertions; runs that must be refused name exactly the checkable object
 # that refuses them (expect_failures).
@@ -55,8 +55,8 @@ run "course_values" {
   command = plan
 
   assert {
-    condition     = var.pipeline_input == "samples" && terraform_data.config_input_binding.input.pipeline_input == "samples"
-    error_message = "course inputs: course.tfvars must select the samples input until the retrieval dates exist."
+    condition     = var.pipeline_input == "10k" && terraform_data.config_input_binding.input.pipeline_input == "10k"
+    error_message = "course inputs: course.tfvars must select the 10k input for deploy 1 (work order 17)."
   }
   assert {
     condition     = local.task_bound.enqueue == 900 && local.task_bound.work == 3600 + 1200 + 60
@@ -72,7 +72,7 @@ run "course_values" {
   }
   assert {
     condition     = !strcontains(local.cmd_enqueue, "--max-export-records")
-    error_message = "export limit: the samples input passes no --max-export-records."
+    error_message = "export limit: the 10k input passes no --max-export-records."
   }
   assert {
     condition = (
@@ -89,7 +89,7 @@ run "course_values" {
   }
   assert {
     condition     = endswith(local.pipeline_definition.States.EntityResolutionStage.Parameters.Step.HadoopJarStep["Args.$"], "'--adjudicator', $.adjudicator, '--jvm-max-heap', '10g')")
-    error_message = "ER heap: the entity-resolution step must pass --jvm-max-heap 10g for the samples input."
+    error_message = "ER heap: the entity-resolution step must pass --jvm-max-heap 10g for the 10k input."
   }
   assert {
     condition     = local.emr_instance_groups[0].InstanceType == "m5.xlarge" && local.emr_instance_groups[1].InstanceType == "m5.xlarge"
@@ -97,7 +97,15 @@ run "course_values" {
   }
   assert {
     condition     = length(local.config_unfilled_dates) == 0 && length(local.config_globs_outside_input) == 0
-    error_message = "course inputs: the samples input has every date and every glob under samples/."
+    error_message = "course inputs: the 10k input has every date and every glob under subset-v2-10k/."
+  }
+  assert {
+    condition     = local.config_snapshots == { dblp = "2026-10-03", openalex = "2026-11-23", orcid = "2026-10-22", crossref = "2026-11-23" }
+    error_message = "course inputs: snapshots dblp 2026-10-03, orcid 2026-10-22, and the retrieval date 2026-11-23 of the return set for openalex and crossref (got ${jsonencode(local.config_snapshots)})."
+  }
+  assert {
+    condition     = length(local.config_input_globs) == 8 && alltrue([for g in local.config_input_globs : startswith(g, "subset-v2-10k/")]) && local.pipeline_config_sha256 == sha256(local.pipeline_input_text)
+    error_message = "course inputs: eight globs under subset-v2-10k/, and the deployed checksum is the 10k input file's."
   }
 }
 
@@ -126,8 +134,8 @@ run "selection_off_is_the_earlier_command" {
 run "per_input_values_follow_the_input" {
   command = plan
   variables {
-    embedding_max_export_records_by_input = { samples = 2500000, "10k" = 0, "50k" = 2500000 }
-    er_jvm_max_heap_gib_by_input          = { samples = 12, "10k" = 10, "50k" = 12 }
+    embedding_max_export_records_by_input = { samples = 0, "10k" = 2500000, "50k" = 0 }
+    er_jvm_max_heap_gib_by_input          = { samples = 10, "10k" = 12, "50k" = 10 }
   }
   assert {
     condition     = endswith(local.cmd_enqueue, "'--max-export-records', '2500000'")
@@ -143,7 +151,7 @@ run "larger_primary_node_only" {
   command = plan
   variables {
     emr_primary_instance_type    = "r5.2xlarge"
-    er_jvm_max_heap_gib_by_input = { samples = 40, "10k" = 10, "50k" = 12 }
+    er_jvm_max_heap_gib_by_input = { samples = 10, "10k" = 40, "50k" = 12 }
   }
   assert {
     condition     = local.emr_instance_groups[0].InstanceType == "r5.2xlarge" && local.emr_instance_groups[1].InstanceType == "m5.xlarge"
@@ -194,7 +202,7 @@ run "export_records_out_of_range" {
 run "heap_above_primary_memory" {
   command = plan
   variables {
-    er_jvm_max_heap_gib_by_input = { samples = 13, "10k" = 10, "50k" = 12 }
+    er_jvm_max_heap_gib_by_input = { samples = 10, "10k" = 13, "50k" = 12 }
   }
   expect_failures = [terraform_data.toggle_guards]
 }
@@ -218,7 +226,7 @@ run "unknown_input" {
 run "input_declared_but_not_deployed" {
   command = plan
   variables {
-    pipeline_input = "10k"
+    pipeline_input = "50k"
   }
   expect_failures = [terraform_data.config_input_binding]
 }
