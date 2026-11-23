@@ -265,6 +265,8 @@ class PipelineIntegrationSuite extends munit.FunSuite {
     assertEquals(n("dblp.MISSING_REQUIRED_FIELD"), 3L)
     assertEquals(n("dblp.INVALID_IDENTIFIER"), 1L)
     assertEquals(n("orcid.INPUT_RECORDS"), 7L)
+    // Both ORCID globs are combined into one map task (CombineWholeFileInputFormat), not seven.
+    assertEquals(n("orcid.INPUT_SPLITS"), 1L)
     assertEquals(n("orcid.REJECTED"), 2L)
     assertEquals(n("openalex.ACCEPTED"), 19L)
     assertEquals(n("crossref.ACCEPTED"), 11L)

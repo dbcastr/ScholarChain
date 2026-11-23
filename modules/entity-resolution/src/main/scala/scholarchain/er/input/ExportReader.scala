@@ -1,5 +1,6 @@
 package scholarchain.er.input
 
+import java.io.{BufferedReader, InputStreamReader}
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path}
 
@@ -83,29 +84,89 @@ object ExportReader {
         Left(s"cannot read $ManifestFile: ${e.getClass.getSimpleName}: ${e.getMessage}")
     }
 
-  private def lines(p: Path): Vector[String] =
-    new String(Files.readAllBytes(p), StandardCharsets.UTF_8).split('\n').toVector
+  /**
+   * Streams the lines of one part file to `f` with their 1-based line numbers (`er-input-io-v1`).
+   * The file is never held in memory as one array or string, so a part file larger than the JVM's 2
+   * GiB array limit is read like any other. Lines are split on `\n` only, exactly as before (a `\r`
+   * stays part of its line), so line numbers and decoded records are unchanged.
+   */
+  private def foreachLine(p: Path)(f: (String, Int) => Unit): Unit = {
+    val in = new BufferedReader(
+      new InputStreamReader(Files.newInputStream(p), StandardCharsets.UTF_8),
+      1 << 16
+    )
+    try {
+      val sb = new java.lang.StringBuilder
+      var n = 0
+      var pending = false
+      val buf = new Array[Char](1 << 16)
+      var len = in.read(buf)
+      while (len >= 0) {
+        var start = 0
+        var i = 0
+        while (i < len) {
+          if (buf(i) == '\n') {
+            sb.append(buf, start, i - start)
+            n += 1
+            f(sb.toString, n)
+            sb.setLength(0)
+            pending = false
+            start = i + 1
+          }
+          i += 1
+        }
+        if (start < len) {
+          sb.append(buf, start, len - start)
+          pending = true
+        }
+        len = in.read(buf)
+      }
+      if (pending) f(sb.toString, n + 1)
+    } finally in.close()
+  }
+
+  /**
+   * Candidate and mention line counts of the run under `root` (streamed, nothing decoded), for the
+   * memory preflight. A dataset missing from the manifest counts 0; `read` reports it.
+   */
+  def preflightCounts(root: Path): Either[String, (Long, Long)] =
+    readManifest(root).map { case (_, entries) =>
+      def count(name: String) =
+        entries.find(_.name == name).map(countRecords(root, _)).getOrElse(0L)
+      (count("match-candidates"), count("author-mentions"))
+    }
+
+  /** Number of non-blank lines of a dataset's part files (streamed; nothing is decoded). */
+  def countRecords(root: Path, entry: DatasetEntry): Long = {
+    var n = 0L
+    entry.files.foreach(f =>
+      foreachLine(root.resolve(entry.path).resolve(f))((line, _) =>
+        if (line.trim.nonEmpty) n += 1
+      )
+    )
+    n
+  }
 
   private def decodeAll[A](
       root: Path,
       entry: Option[DatasetEntry],
-      rejects: scala.collection.mutable.Builder[InputReject, Vector[InputReject]]
-  )(implicit r: Reader[A], v: Validator[A]): Vector[A] =
-    entry.toVector.flatMap { e =>
-      e.files.flatMap { f =>
-        val p = root.resolve(e.path).resolve(f)
-        lines(p).zipWithIndex.flatMap { case (line, i) =>
-          if (line.trim.isEmpty) None
-          else
+      rejects: scala.collection.mutable.Builder[InputReject, Vector[InputReject]],
+      compact: A => A = (a: A) => a
+  )(implicit r: Reader[A], v: Validator[A]): Vector[A] = {
+    val out = Vector.newBuilder[A]
+    entry.foreach { e =>
+      e.files.foreach { f =>
+        foreachLine(root.resolve(e.path).resolve(f)) { (line, i) =>
+          if (line.trim.nonEmpty)
             CoreJson.decode[A](line) match {
-              case Right(a) => Some(a)
-              case Left(err) =>
-                rejects += InputReject(e.name, s"${e.path}/$f", i + 1, codes(err))
-                None
+              case Right(a) => out += compact(a)
+              case Left(err) => rejects += InputReject(e.name, s"${e.path}/$f", i, codes(err))
             }
         }
       }
     }
+    out.result()
+  }
 
   private def codes(e: CodecError): Vector[String] = e.violations.map(_.code).distinct
 
@@ -125,7 +186,13 @@ object ExportReader {
       if (problems.nonEmpty) Left(problems.mkString("; "))
       else {
         val rejects = Vector.newBuilder[InputReject]
-        val candidates = decodeAll[MatchCandidate](root, byName.get("match-candidates"), rejects)
+        val pool = new CandidatePool
+        val candidates = decodeAll[MatchCandidate](
+          root,
+          byName.get("match-candidates"),
+          rejects,
+          pool.candidate
+        )
         val mentions = decodeAll[AuthorMention](root, byName.get("author-mentions"), rejects)
         val works = decodeAll[WorkRecord](root, byName.get("works"), rejects)
         val profiles =

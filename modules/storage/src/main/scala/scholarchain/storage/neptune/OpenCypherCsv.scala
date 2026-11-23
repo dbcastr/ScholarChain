@@ -89,30 +89,55 @@ object OpenCypherCsv {
     conflict.toLeft(m.toVector.sortBy(_._1)(IdOrdering))
   }
 
+  /**
+   * One CSV document: the header, then one line per row (`fixed` columns, then the property
+   * columns), every line ending in a newline. Written into a single builder, so a file of
+   * `csvRowsPerFile` rows is never also held as one string per line (Phase 15 work order 09).
+   */
+  private def document(
+      header: Vector[String],
+      cols: Vector[(String, CsvType)],
+      rows: Vector[(Vector[String], Map[String, CsvValue])]
+  ): String = {
+    val sb = new StringBuilder
+    sb.append(header.mkString(",")).append('\n')
+    rows.foreach { case (fixed, props) =>
+      var first = true
+      fixed.foreach { f =>
+        if (!first) sb.append(',')
+        sb.append(quote(f))
+        first = false
+      }
+      cols.foreach { case (n, _) =>
+        if (!first) sb.append(',')
+        props.get(n).foreach(v => sb.append(render(v)))
+        first = false
+      }
+      sb.append('\n')
+    }
+    sb.toString
+  }
+
   def nodes(rows: Vector[NodeRow]): Either[String, String] =
     columns(rows.map(_.properties)).map { cols =>
-      val header =
-        (Vector(":ID", ":LABEL") ++ cols.map { case (n, t) => s"$n:${t.wire}" }).mkString(",")
-      val body = rows.sortBy(_.id)(IdOrdering).map { r =>
-        (Vector(quote(r.id), quote(r.label)) ++ cols.map { case (n, _) =>
-          r.properties.get(n).map(render).getOrElse("")
-        })
-          .mkString(",")
-      }
-      (header +: body).mkString("", "\n", "\n")
+      document(
+        Vector(":ID", ":LABEL") ++ cols.map { case (n, t) => s"$n:${t.wire}" },
+        cols,
+        rows.sortBy(_.id)(IdOrdering).map(r => (Vector(r.id, r.label), r.properties))
+      )
     }
 
   def relationships(rows: Vector[RelationshipRow]): Either[String, String] =
     columns(rows.map(_.properties)).map { cols =>
-      val header =
-        (Vector(":ID", ":START_ID", ":END_ID", ":TYPE") ++ cols.map { case (n, t) =>
+      document(
+        Vector(":ID", ":START_ID", ":END_ID", ":TYPE") ++ cols.map { case (n, t) =>
           s"$n:${t.wire}"
-        }).mkString(",")
-      val body = rows.sortBy(_.id)(IdOrdering).map { r =>
-        (Vector(quote(r.id), quote(r.startId), quote(r.endId), quote(r.relType)) ++
-          cols.map { case (n, _) => r.properties.get(n).map(render).getOrElse("") }).mkString(",")
-      }
-      (header +: body).mkString("", "\n", "\n")
+        },
+        cols,
+        rows.sortBy(_.id)(IdOrdering).map(r =>
+          (Vector(r.id, r.startId, r.endId, r.relType), r.properties)
+        )
+      )
     }
 
   /**

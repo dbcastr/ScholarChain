@@ -33,7 +33,10 @@ import scholarchain.storage.vectors.{VectorIndexCatalog, VectorIndexSpec}
  *     included);
  *   - `maxDurationMs`: `embeddingWorker.maxDurationMs` (no new model call starts after it);
  *   - `concurrency`: `embeddingWorker.concurrency` (parallel model calls);
- *   - `loadBatch`: `storageRuntime.load.maxRecords` (units per storage vector load or refresh).
+ *   - `loadBatch`: units per storage vector load or refresh, the smaller of
+ *     `storageRuntime.load.maxRecords` and `maxUnits`. A session never holds more than `maxUnits`
+ *     units, so a larger value could not change the batching; the minimum makes that explicit, and
+ *     raising `maxRecords` for the loaders (Phase 15, 1,000,000) leaves this path unchanged.
  * Transient model failures are retried under `storageRuntime.retry` (storage's retrier).
  */
 final case class DirectEmbeddingBounds(
@@ -51,7 +54,7 @@ object DirectEmbeddingBounds {
       c.embeddingWorker.maxMessages,
       c.embeddingWorker.maxDurationMs,
       c.embeddingWorker.concurrency,
-      c.storageRuntime.loadMaxRecords
+      math.min(c.storageRuntime.loadMaxRecords, c.embeddingQueue.maxEnqueuePerRun)
     )
 }
 

@@ -1,0 +1,105 @@
+# TEMPLATE of return/subset-v2/dblp-extract.yaml. The subset-v2 tools write the real file; never fill it in by hand.
+# Every TBD-at-retrieval becomes a measured value. datasets/scripts/lib/sc_acquire.py validate-return checks
+# the real file (and --templates checks that this template still has every required key).
+schema: scholarchain-return-v1
+kind: dblp-extract
+generator: datasets/scripts/subset-dblp.sh --extract
+script_commit: TBD-at-retrieval (40-hex commit of the clean checkout)
+tree_state: TBD-at-retrieval (must be clean)
+started_at_utc: TBD-at-retrieval
+ended_at_utc: TBD-at-retrieval
+tools:
+  python: TBD-at-retrieval
+  pyyaml: TBD-at-retrieval
+  os: TBD-at-retrieval
+  bash: TBD-at-retrieval
+  gzip: TBD-at-retrieval
+  curl: TBD-at-retrieval
+  sha256sum: TBD-at-retrieval
+  md5sum: TBD-at-retrieval
+  git: TBD-at-retrieval
+parameters:
+  rule: dblp-subset-v2
+  years:
+    start: TBD-at-retrieval
+    end: TBD-at-retrieval
+  record_types:
+  - TBD-at-retrieval
+  excluded_streams:
+  - TBD-at-retrieval
+  venues_v50_sha256: TBD-at-retrieval
+  venues_v10_sha256: TBD-at-retrieval
+  venues_v50_count: TBD-at-retrieval
+  venues_v10_count: TBD-at-retrieval
+source:
+  snapshot_id: TBD-at-retrieval
+  url: TBD-at-retrieval
+  file: TBD-at-retrieval
+  bytes: TBD-at-retrieval
+  md5_published: TBD-at-retrieval
+  md5_computed: TBD-at-retrieval
+  sha256: TBD-at-retrieval
+dtd_system_id: TBD-at-retrieval
+rule: dblp-subset-v2
+rule_text: Keep article and inproceedings records whose key is under an approved journals/<x> or conf/<x> stream and whose year is in the window; journals/corr is always excluded; each record is copied byte for byte with the release prolog and DOCTYPE into one uncompressed XML file; records without a year are excluded and counted; a key seen twice is kept once.
+venues:
+  v50:
+  - TBD-at-retrieval
+  v10:
+  - TBD-at-retrieval
+nested_check:
+  v10_streams_subset_of_v50: TBD-at-retrieval
+  v10_records_subset_of_v50: TBD-at-retrieval
+excluded:
+  no_year: TBD-at-retrieval
+  excluded_streams: TBD-at-retrieval
+  duplicate_keys: TBD-at-retrieval
+warnings:
+- TBD-at-retrieval
+tiers:
+  subset-v2-50k:
+    object: TBD-at-retrieval
+    records: TBD-at-retrieval
+    bytes: TBD-at-retrieval
+    sha256: TBD-at-retrieval
+    records_by_type:
+      <name>: TBD-at-retrieval
+    records_per_stream:
+      <name>: TBD-at-retrieval
+    empty_streams: []
+    year_min: TBD-at-retrieval
+    year_max: TBD-at-retrieval
+    author_mentions: TBD-at-retrieval
+    mentions_with_orcid: TBD-at-retrieval
+    records_with_doi: TBD-at-retrieval
+    records_with_multiple_dois: TBD-at-retrieval
+    doi_count: TBD-at-retrieval
+    doi_list_sha256: TBD-at-retrieval
+    doi_list_returned: request-lists/dois-subset-v2-50k.txt.gz
+    dblp_orcid_count: TBD-at-retrieval
+    dblp_orcid_list_sha256: TBD-at-retrieval
+    invalid_orcid_attributes: TBD-at-retrieval
+    keys_list_sha256: TBD-at-retrieval
+  subset-v2-10k:
+    object: TBD-at-retrieval
+    records: TBD-at-retrieval
+    bytes: TBD-at-retrieval
+    sha256: TBD-at-retrieval
+    records_by_type:
+      <name>: TBD-at-retrieval
+    records_per_stream:
+      <name>: TBD-at-retrieval
+    empty_streams: []
+    year_min: TBD-at-retrieval
+    year_max: TBD-at-retrieval
+    author_mentions: TBD-at-retrieval
+    mentions_with_orcid: TBD-at-retrieval
+    records_with_doi: TBD-at-retrieval
+    records_with_multiple_dois: TBD-at-retrieval
+    doi_count: TBD-at-retrieval
+    doi_list_sha256: TBD-at-retrieval
+    doi_list_returned: request-lists/dois-subset-v2-10k.txt.gz
+    dblp_orcid_count: TBD-at-retrieval
+    dblp_orcid_list_sha256: TBD-at-retrieval
+    invalid_orcid_attributes: TBD-at-retrieval
+    keys_list_sha256: TBD-at-retrieval

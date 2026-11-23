@@ -33,6 +33,13 @@ written; and the paired-series rule with a gap in each pair: SQS Visible + NotVi
 drain), ALB requests per running task level (missing or level 0 leaves the rate empty), the EMR
 Core + Task cost integral and provisioned fallback, and the Bedrock estimate with one token series
 missing. Skipped timestamps are counted.
+
+Phase 15 work order 14 (derive v8): the 10K and 50K scale inputs (orcid.INPUT_SPLITS, ER blocking and candidate
+counters, the oversize membership share against the blocking job's MAP_OUTPUT_RECORDS, the ER step duration, the
+export record total of the five datasets embed-enqueue opens, the ER preflight and resources lines found inside a
+stage record string of the execution history) and the option (a) projection of A to the 50K input through a mirror
+of er-memory-preflight-v1 (OK, LOW_HEADROOM and INSUFFICIENT at 12 GiB, its boundaries, and the mirror checked
+against the Scala constants); missing inputs give null, never a met condition; B gets no projection.
 """
 
 from __future__ import annotations
@@ -264,7 +271,7 @@ class DeriveTests(unittest.TestCase):
         man = load_json(os.path.join(out, "derived-manifest.json"))
         self.assertEqual(len(man["inputs"]), 4)
         self.assertEqual(man["unlistedRawFiles"], [])
-        self.assertEqual(man["generator"]["version"], "scholarchain-experiment-derive-v7")
+        self.assertEqual(man["generator"]["version"], "scholarchain-experiment-derive-v8")
 
     def test_refuses_output_inside_raw(self):
         fx = self.query_load_fixture()
@@ -1241,6 +1248,227 @@ class DeriveTests(unittest.TestCase):
         s = load_json(os.path.join(out, "summary.json"))
         self.assertEqual(s["status"], "FAILED")
         self.assertFalse(s["cloudwatch"]["present"])
+
+    # ----------------------------------------------------------------------------------------
+    # derive v8: scale inputs of the 10K and 50K runs and the option (a) burst projection
+    # ----------------------------------------------------------------------------------------
+    PREFLIGHT = ("entity-resolution: memory preflight er-memory-preflight-v1: candidates={c} mentions={m} "
+                 "liveFloor=1.56 GiB recommendedXmx=2.35 GiB maxHeap=10.00 GiB verdict=OK")
+    RESOURCES = ("entity-resolution: resources candidates={c} mentions={m} readMs=41000 resolveMs=250000 writeMs=90000 "
+                 "maxHeapBytes=10737418240")
+
+    def scale_fixture(self, exp_id, run_id, kind, hadoop, spark, er_step_state="COMPLETED", record_lines=None,
+                      blocking_map_output=400000):
+        fx = Fixture(self.base, exp_id, run_id, kind)
+        fx.write("execution.json", {"name": run_id, "status": "SUCCEEDED", "startDate": iso(T0), "stopDate": iso(T0 + 3000)})
+        h = history([("HadoopStage", 300, 1200, 1, False), ("EntityResolutionStage", 1200, 1900, 1, False),
+                     ("SparkStage", 1900, 2600, 1, False)])
+        if record_lines is not None:
+            # The ER stage record as the workflow reads it (aws-sdk:s3:getObject, StringToJson): the stderr lines
+            # inside a JSON string inside the event output, two levels of encoding.
+            record = {"stage": "entity-resolution", "status": "SUCCEEDED", "stderrLines": record_lines}
+            h["events"].append({"id": 99, "type": "TaskSucceeded", "timestamp": iso(T0 + 1905),
+                                "taskSucceededEventDetails": {"output": json.dumps({"parsed": record})}})
+        fx.write("execution-history.json", h)
+        fx.write("emr-cluster.json", {"Cluster": {"Id": "j-S", "Status": {"State": "TERMINATED", "Timeline": {
+            "CreationDateTime": iso(T0), "ReadyDateTime": iso(T0 + 240), "EndDateTime": iso(T0 + 2700)}}}})
+
+        def step(name, state, a, b):
+            return {"Name": name, "Status": {"State": state, "Timeline": {"StartDateTime": iso(T0 + a), "EndDateTime": iso(T0 + b)}}}
+        fx.write("emr-steps.json", {"Steps": [step("hadoop-normalize", "COMPLETED", 300, 1200),
+                                              step("entity-resolution", er_step_state, 1250, 1850),
+                                              step("spark-graph-analytics", "COMPLETED", 1900, 2600)]})
+        fx.write("emr-instance-groups.json", {"InstanceGroups": []})
+        fx.write("hadoop-pipeline-report.json", hadoop)
+        fx.write("spark-run-report.json", spark)
+        sub = "org.apache.hadoop.mapreduce.jobhistory."
+        counts = {"groups": [{"name": "org.apache.hadoop.mapreduce.TaskCounter",
+                              "counts": [{"name": "MAP_OUTPUT_RECORDS", "value": blocking_map_output}]}]}
+        events = [{"type": "JOB_SUBMITTED", "event": {sub + "JobSubmitted": {"jobid": "job_b", "jobName": "scholarchain-blocking",
+                                                                              "submitTime": (T0 + 600) * 1000}}},
+                  {"type": "JOB_FINISHED", "event": {sub + "JobFinished": {"jobid": "job_b", "finishTime": (T0 + 700) * 1000,
+                                                                            "totalCounters": counts}}}]
+        fx.write("mapreduce-job-events.jsonl", "".join(json.dumps(e) + "\n" for e in events))
+        return fx.seal()
+
+    @staticmethod
+    def hadoop_10k(candidates_researcher=300000.0):
+        # Counter values as floats, as ujson writes them (Long counters through toDouble).
+        return {"schemaVersion": "hadoop-pipeline-report-v1", "runId": "hrun-10k", "stages": [
+            {"stage": "normalize", "status": "RAN", "counters": {
+                "scholarchain.normalize/orcid.INPUT_SPLITS": 4.0, "scholarchain.normalize/orcid.INPUT_RECORDS": 9000.0,
+                "scholarchain.normalize/orcid.ACCEPTED": 8950.0, "scholarchain.normalize/orcid.REJECTED": 50.0,
+                "scholarchain.normalize/written.mentions": 120000.0, "scholarchain.normalize/written.works": 30000.0,
+                "scholarchain.normalize/dblp.INPUT_RECORDS": 10000.0}},
+            {"stage": "identifiers", "status": "RAN", "counters": {"scholarchain.identifiers/OVERSIZE_ID_GROUP": 1.0,
+                                                                   "scholarchain.identifiers/GROUPS": 7000.0}},
+            {"stage": "blocking", "status": "RAN", "counters": {
+                "scholarchain.blocking/INPUT_RECORDS": 30000.0, "scholarchain.blocking/BLOCKS": 50000.0,
+                "scholarchain.blocking/SINGLETON_BLOCK": 20000.0, "scholarchain.blocking/CANDIDATE_DRAFTS": 450000.0,
+                "scholarchain.blocking/OVERSIZE_BLOCK": 12.0, "scholarchain.blocking/OVERSIZE_BLOCK_MEMBERS": 2000.0}},
+            {"stage": "candidates", "status": "RAN", "counters": {
+                "scholarchain.candidates/RESEARCHER.MATCH_CANDIDATES": candidates_researcher,
+                "scholarchain.candidates/WORK.MATCH_CANDIDATES": 100000.0,
+                "scholarchain.candidates/DUPLICATE": 50000.0, "scholarchain.candidates/CONFLICT": 0.0}}],
+            "stats": [{"name": "largestBlock", "value": 140.0, "witness": "R|wang|j"},
+                      {"name": "largestExpandedBlock", "value": 50.0, "witness": "R|li|x"},
+                      {"name": "largestIdGroup", "value": 310.0, "witness": "orcid:0000"}]}
+
+    @staticmethod
+    def spark_10k(drop=None):
+        ds = {"graph-nodes": 100000, "graph-edges": 150000, "coauthor-edges": 90000, "researcher-metrics": 60000,
+              "semantic-summaries": 80000, "integrity-violations": 999}
+        return {"schemaVersion": "spark-run-report-v1", "runId": "srun-10k",
+                "datasets": [{"name": k, "schemaVersion": "v1", "recordCount": float(v)} for k, v in sorted(ds.items()) if k != drop]}
+
+    def test_burst_projection_from_10k_counters(self):
+        # The preflight line twice (a stage record that repeats it): counted once.
+        lines = [self.PREFLIGHT.format(c=400000, m=120000), self.PREFLIGHT.format(c=400000, m=120000),
+                 self.RESOURCES.format(c=400000, m=120000)]
+        fx = self.scale_fixture("a-pipeline-baseline", "selftest-a10k", "pipeline-baseline", self.hadoop_10k(),
+                                self.spark_10k(), record_lines=lines)
+        before = tree_hashes(fx.raw)
+        out = derive.derive(fx.raw)
+        self.assertEqual(tree_hashes(fx.raw), before, "raw files must not change")
+        s = load_json(os.path.join(out, "summary.json"))
+        si = s["scaleInputs"]
+        self.assertEqual((si["orcidInputSplits"], si["orcidInputRecords"], si["orcidAccepted"], si["orcidRejected"]),
+                         (4, 9000, 8950, 50))
+        self.assertEqual((si["mentionsWritten"], si["worksWritten"]), (120000, 30000))
+        self.assertEqual(si["matchCandidates"], {"RESEARCHER": 300000, "WORK": 100000})
+        self.assertEqual((si["matchCandidatesTotal"], si["candidateDuplicates"], si["candidateConflicts"]), (400000, 50000, 0))
+        self.assertEqual((si["blocks"], si["singletonBlocks"], si["candidateDrafts"], si["oversizeBlocks"],
+                          si["oversizeBlockMembers"]), (50000, 20000, 450000, 12, 2000))
+        # 2000 oversize memberships of the blocking job's 400000 map output records.
+        self.assertEqual((si["blockMemberships"], si["oversizeBlockMemberShare"]), (400000, 0.005))
+        self.assertEqual((si["largestBlock"], si["largestExpandedBlock"], si["largestIdGroup"], si["oversizeIdGroups"]),
+                         (140, 50, 310, 1))
+        self.assertEqual(si["erStepDurationS"], 600)
+        self.assertEqual(si["erPreflight"], {"candidates": 400000, "mentions": 120000, "liveFloorGiB": 1.56,
+                                             "recommendedXmxGiB": 2.35, "maxHeapGiB": 10.0, "verdict": "OK"})
+        self.assertEqual(si["erPreflightLines"], 1)
+        self.assertEqual(si["erResources"]["resolveMs"], 250000)
+        self.assertIs(si["erPreflightAgreesWithHadoopCounters"], True)
+        # 100000 + 150000 + 90000 + 60000 + 80000; integrity-violations is not opened by embed-enqueue.
+        self.assertEqual((si["exportRecordsDeclaredEquivalent"], si["exportDatasetsMissing"]), (480000, []))
+
+        bp = s["burstProjection"]
+        # 10K: 400000 x 2400 + 120000 x 6000 = 1,680,000,000 bytes; x 1.5 = 2,520,000,000.
+        self.assertEqual((bp["measured10k"]["liveFloorBytes"], bp["measured10k"]["recommendedHeapBytes"]),
+                         (1680000000, 2520000000))
+        self.assertIsNone(bp["measured10k"]["verdict"])
+        # Linear x 5: 2,000,000 x 2400 + 600,000 x 6000 = 8.4e9; recommended 1.26e10 <= 12 GiB (12,884,901,888): OK.
+        lin = bp["linear"]
+        self.assertEqual((lin["candidates"], lin["mentions"], lin["liveFloorBytes"], lin["recommendedHeapBytes"]),
+                         (2000000, 600000, 8400000000, 12600000000))
+        self.assertEqual((lin["recommendedHeapGiB"], lin["heapBytes"], lin["verdict"]), (11.73, 12 * 1024 ** 3, "OK"))
+        # Quadratic sensitivity: candidates x 25 = 10,000,000: floor 2.76e10 > 12 GiB: INSUFFICIENT.
+        q = bp["quadraticSensitivity"]
+        self.assertEqual((q["candidates"], q["mentions"], q["liveFloorBytes"], q["verdict"]),
+                         (10000000, 600000, 27600000000, "INSUFFICIENT"))
+        self.assertEqual((bp["erStepDurationProjectedLinearS"], bp["erStepDurationProjectedQuadraticS"]), (3000, 15000))
+        self.assertEqual((bp["exportRecordsProjected"], bp["exportFitsBurstLimit"]), (2400000, True))
+        self.assertIs(bp["linearVerdictOk"], True)
+        self.assertIs(bp["allConditionsMet"], True)
+
+        rows = read_csv(os.path.join(out, "er_scale_counters.csv"))
+        names = [(r["source"], r["name"]) for r in rows]
+        self.assertIn(("normalize", "orcid.INPUT_SPLITS"), names)
+        self.assertNotIn(("normalize", "dblp.INPUT_RECORDS"), names, "only the ORCID and written counters of normalize")
+        self.assertEqual({r["value"] for r in rows if r["name"] == "largestBlock"}, {"140"})
+        with open(os.path.join(out, "er_scale_counters.csv"), encoding="utf-8") as f:
+            self.assertNotIn("wang", f.read(), "stat witness keys stay in the raw file")
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertIn("**BURST PRECONDITION (option (a), computed from this run's raw counters; the human decides): ER at 5x "
+                      "(linear) needs a recommended -Xmx of 11.73 GiB, verdict at 12 GiB OK; quadratic sensitivity "
+                      "(candidates x 25) 38.56 GiB, INSUFFICIENT; export records 5 x 480000 = 2400000 against 2500000: fits; "
+                      "all conditions met: true. See burstProjection.**", md)
+        self.assertLess(md.index("BURST PRECONDITION"), md.index("| Field | Value |"))
+        self.assertIn("## burstProjection", md)
+
+        # Over the line: 450,000 researcher candidates make 550,000 at 10K, 2.75M linear: floor 1.02e10, recommended
+        # 1.53e10 > 12 GiB >= floor: LOW_HEADROOM, so the computed rule is not met.
+        fx2 = self.scale_fixture("a-pipeline-baseline", "selftest-a10k-low", "pipeline-baseline",
+                                 self.hadoop_10k(candidates_researcher=450000.0), self.spark_10k(), record_lines=lines)
+        s2 = load_json(os.path.join(derive.derive(fx2.raw), "summary.json"))
+        self.assertEqual(s2["burstProjection"]["linear"]["verdict"], "LOW_HEADROOM")
+        self.assertIs(s2["burstProjection"]["allConditionsMet"], False)
+        # The stage record's line names 400000 candidates; the Hadoop counters now give 550000.
+        self.assertIs(s2["scaleInputs"]["erPreflightAgreesWithHadoopCounters"], False)
+
+    def test_burst_projection_inputs_missing_and_burst_kind(self):
+        # A without the preflight line, without a completed ER step, and with one export dataset missing.
+        fx = self.scale_fixture("a-pipeline-baseline", "selftest-a-miss", "pipeline-baseline", self.hadoop_10k(),
+                                self.spark_10k(drop="semantic-summaries"), er_step_state="FAILED")
+        out = derive.derive(fx.raw)
+        s = load_json(os.path.join(out, "summary.json"))
+        si, bp = s["scaleInputs"], s["burstProjection"]
+        self.assertTrue(si["erPreflight"].startswith("not collected: no er-memory-preflight-v1 line"))
+        self.assertTrue(si["erResources"].startswith("not collected: no entity-resolution: resources line"))
+        self.assertEqual(si["erPreflightLines"], 0)
+        self.assertIsNone(si["erPreflightAgreesWithHadoopCounters"])
+        self.assertIsNone(si["erStepDurationS"])
+        self.assertEqual((si["exportRecordsDeclaredEquivalent"], si["exportDatasetsMissing"]), (None, ["semantic-summaries"]))
+        self.assertEqual(bp["linear"]["verdict"], "OK", "the ER projection needs only the Hadoop counters")
+        self.assertEqual((bp["exportRecordsProjected"], bp["exportFitsBurstLimit"]), (None, None))
+        self.assertIsNone(bp["erStepDurationProjectedLinearS"])
+        self.assertIsNone(bp["allConditionsMet"], "unknown, never true, when an input is missing")
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertIn("export record total not computable (spark-run-report.json datasets missing); all conditions met: unknown",
+                      md)
+
+        # A whose Hadoop report is a collection placeholder: no counter is invented.
+        fx2 = self.scale_fixture("a-pipeline-baseline", "selftest-a-noh", "pipeline-baseline", {"error": "s3 get failed"},
+                                 self.spark_10k())
+        s2 = load_json(os.path.join(derive.derive(fx2.raw), "summary.json"))
+        self.assertEqual((s2["scaleInputs"]["orcidInputSplits"], s2["scaleInputs"]["matchCandidatesTotal"],
+                          s2["scaleInputs"]["oversizeBlockMemberShare"]), (None, None, None))
+        self.assertIsNone(s2["burstProjection"]["linear"])
+        self.assertIsNone(s2["burstProjection"]["allConditionsMet"])
+
+        # B: the same scale inputs (the 50K measurement for the A-against-B comparison), no projection.
+        fx3 = self.scale_fixture("b-pipeline-burst", "selftest-b50k", "pipeline-burst", self.hadoop_10k(), self.spark_10k(),
+                                 blocking_map_output=0)
+        out3 = derive.derive(fx3.raw)
+        s3 = load_json(os.path.join(out3, "summary.json"))
+        self.assertEqual(s3["scaleInputs"]["orcidInputSplits"], 4)
+        self.assertIsNone(s3["scaleInputs"]["oversizeBlockMemberShare"], "no share over 0 memberships")
+        self.assertNotIn("burstProjection", s3)
+        with open(os.path.join(out3, "summary.md"), encoding="utf-8") as f:
+            self.assertNotIn("BURST PRECONDITION", f.read())
+
+    def test_er_preflight_mirror(self):
+        est = derive.er_preflight_estimate
+        # mentions 1000: floor 6,000,000, recommended 9,000,000. Boundaries as in MemoryPreflight.evaluate.
+        self.assertEqual(est(0, 1000, 9000000)["verdict"], "OK")
+        self.assertEqual(est(0, 1000, 8999999)["verdict"], "LOW_HEADROOM")
+        self.assertEqual(est(0, 1000, 6000000)["verdict"], "LOW_HEADROOM")
+        self.assertEqual(est(0, 1000, 5999999)["verdict"], "INSUFFICIENT")
+        self.assertEqual(est(1, 1, None)["recommendedHeapBytes"], 12600)
+        self.assertIsNone(est(None, 1, 1))
+        self.assertIsNone(est(1.5, 1, 1))
+        # The mirror must equal the ER module's constants and line formats (read-only; skipped outside the repository).
+        root = os.path.dirname(os.path.dirname(HERE))
+        src = os.path.join(root, "modules", "entity-resolution", "src", "main", "scala", "scholarchain", "er", "pipeline")
+        if not os.path.isdir(src):
+            self.skipTest("modules/entity-resolution not present")
+        with open(os.path.join(src, "MemoryPreflight.scala"), encoding="utf-8") as f:
+            mp = f.read()
+        with open(os.path.join(src, "ResolveCli.scala"), encoding="utf-8") as f:
+            cli = f.read()
+        self.assertIn('val Version = "er-memory-preflight-v1"', mp)
+        self.assertIn(f"val LiveBytesPerCandidate: Long = {derive.ER_LIVE_BYTES_PER_CANDIDATE}L", mp)
+        self.assertIn(f"val LiveBytesPerMention: Long = {derive.ER_LIVE_BYTES_PER_MENTION}L", mp)
+        self.assertIn(f"val GcHeadroom: Double = {derive.ER_GC_HEADROOM}", mp)
+        for key in ("memory preflight $Version: candidates=$candidates mentions=$mentions ", "liveFloor=${gib(liveFloorBytes)} ",
+                    "recommendedXmx=${gib(recommendedHeapBytes)} ", "maxHeap=${gib(maxHeapBytes)} verdict=${verdict.wire}",
+                    'f"${b / 1073741824.0}%.2f GiB"'):
+            self.assertIn(key, mp)
+        for key in ('"entity-resolution: resources candidates=', "mentions=${inputs.mentions.size} readMs=$readMs ",
+                    's"resolveMs=', 's"writeMs=', "maxHeapBytes=$maxHeapBytes"):
+            self.assertIn(key, cli)
 
 
 if __name__ == "__main__":

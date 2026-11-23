@@ -14,7 +14,7 @@ export SC_REFRESH=1
 
 "${HERE}/fetch-dblp.sh" --metadata
 "${HERE}/fetch-openalex.sh" --metadata --accept-new-snapshot
-"${HERE}/fetch-orcid.sh" --metadata
+"${HERE}/fetch-orcid.sh" --metadata --article-id 34697766
 "${HERE}/fetch-opencitations.sh" --metadata
 "${HERE}/fetch-crossref.sh" --metadata
 
@@ -39,7 +39,7 @@ check("openalex snapshot_date", o["snapshot"]["snapshot_date"], om["date"])
 check("openalex bytes", o["size"]["expected"]["bytes"], om["meta"]["content_length"])
 check("openalex license CC0", True, "CC0 1.0 Universal" in (cache / "openalex" / "metadata" / "LICENSE.txt").read_text())
 
-r = m["orcid"]; fa = json.loads((cache / "orcid" / "figshare-30375589" / "article.json").read_text())
+r = m["orcid"]; fa = json.loads((cache / "orcid" / "figshare-34697766" / "article.json").read_text())
 summ = next(f for f in fa["files"] if f["name"].endswith("_summaries.tar.gz"))
 check("orcid summaries bytes", r["size"]["expected"]["bytes"], summ["size"])
 check("orcid summaries md5", r["integrity"]["published_checksums"][0]["value"], summ["supplied_md5"] or summ["computed_md5"])

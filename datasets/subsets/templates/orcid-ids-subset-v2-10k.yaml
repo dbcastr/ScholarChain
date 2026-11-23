@@ -1,0 +1,51 @@
+# TEMPLATE of return/subset-v2/orcid-ids-subset-v2-10k.yaml. The subset-v2 tools write the real file; never fill it in by hand.
+# Every TBD-at-retrieval becomes a measured value. datasets/scripts/lib/sc_acquire.py validate-return checks
+# the real file (and --templates checks that this template still has every required key).
+schema: scholarchain-return-v1
+kind: orcid-ids
+generator: datasets/scripts/collect-orcid-ids.sh
+script_commit: TBD-at-retrieval (40-hex commit of the clean checkout)
+tree_state: TBD-at-retrieval (must be clean)
+started_at_utc: TBD-at-retrieval
+ended_at_utc: TBD-at-retrieval
+tools:
+  python: TBD-at-retrieval
+  pyyaml: TBD-at-retrieval
+  os: TBD-at-retrieval
+  bash: TBD-at-retrieval
+  gzip: TBD-at-retrieval
+  curl: TBD-at-retrieval
+  sha256sum: TBD-at-retrieval
+  md5sum: TBD-at-retrieval
+  git: TBD-at-retrieval
+parameters:
+  label: subset-v2-10k
+  sources:
+  - TBD-at-retrieval
+label: subset-v2-10k
+snapshots:
+  openalex: TBD-at-retrieval
+  crossref: TBD-at-retrieval
+per_source:
+  dblp:
+    values_seen: TBD-at-retrieval
+    invalid: TBD-at-retrieval
+    unique_valid: TBD-at-retrieval
+    only_in_this_source: TBD-at-retrieval
+  openalex:
+    values_seen: TBD-at-retrieval
+    invalid: TBD-at-retrieval
+    unique_valid: TBD-at-retrieval
+    only_in_this_source: TBD-at-retrieval
+  crossref:
+    values_seen: TBD-at-retrieval
+    invalid: TBD-at-retrieval
+    unique_valid: TBD-at-retrieval
+    only_in_this_source: TBD-at-retrieval
+union_count: TBD-at-retrieval
+list_sha256: TBD-at-retrieval
+superset_check:
+  list_sha256: TBD-at-retrieval
+  ids_not_in_superset: TBD-at-retrieval
+  passed: TBD-at-retrieval
+normalisation: strip the https://orcid.org/ prefix, upper-case a final x, keep only iDs whose ISO 7064 MOD 11-2 check character is valid; sorted, unique

@@ -31,7 +31,7 @@ import scholarchain.hadoop.dblp.{
   DblpSettings,
   DtdEntities
 }
-import scholarchain.hadoop.io.WholeFileInputFormat
+import scholarchain.hadoop.io.CombineWholeFileInputFormat
 import scholarchain.hadoop.mr.{CompositeKey, ConfKeys, Counters, NamedOutputs, StablePartition}
 import scholarchain.hadoop.io.RawLayout
 import scholarchain.hadoop.sources.{
@@ -103,6 +103,9 @@ object NormalizeJob {
   /** Reducer counter: byte-identical reject records collapsed into one written reject. */
   val RejectDuplicate = "reject.DUPLICATE"
 
+  /** Mapper counter: ORCID map tasks, one per (combined) input split. */
+  val OrcidInputSplits = "orcid.INPUT_SPLITS"
+
   /** Mapper counters: dblp raw records the record reader cut short, by reader status. */
   val DblpRecordTruncated = "dblp.RECORD_TRUNCATED"
   val DblpRecordOversize = "dblp.RECORD_OVERSIZE"
@@ -134,7 +137,12 @@ object NormalizeJob {
   def provenanceOfJson(json: String): Provenance =
     upickle.default.read[Provenance](ujson.read(json)("provenance"))
 
-  /** Inputs per mapper; every path is a concrete file (the driver expands globs). */
+  /**
+   * Inputs per mapper. Every path is a concrete file validated by the driver (globs expanded, each
+   * file under its snapshot prefix), except `orcidGlobs`: the configured ORCID globs under the
+   * ORCID snapshot prefix, which are what the job registers ([[CombineWholeFileInputFormat]]),
+   * while `orcidSummaries` (their validated expansion) is pinned in the job configuration.
+   */
   final case class Inputs(
       dblp: Vector[Path],
       openalexWorks: Vector[Path],
@@ -144,7 +152,8 @@ object NormalizeJob {
       openalexTopics: Vector[Path],
       crossrefWorks: Vector[Path],
       orcidSummaries: Vector[Path],
-      opencitations: Vector[Path]
+      opencitations: Vector[Path],
+      orcidGlobs: Vector[Path]
   )
 
   def configure(job: Job, inputs: Inputs, reducers: Int): Unit = {
@@ -163,7 +172,14 @@ object NormalizeJob {
     add(inputs.openalexSources, classOf[TextInputFormat], classOf[OpenAlexSourcesMapper])
     add(inputs.openalexTopics, classOf[TextInputFormat], classOf[OpenAlexTopicsMapper])
     add(inputs.crossrefWorks, classOf[TextInputFormat], classOf[CrossrefMapper])
-    add(inputs.orcidSummaries, classOf[WholeFileInputFormat], classOf[OrcidMapper])
+    // ORCID: one record XML per iD (tens of thousands of small files). Registered per glob and
+    // read many files per split, so map tasks are bounded by bytes, not by file count.
+    CombineWholeFileInputFormat.register(
+      job,
+      inputs.orcidGlobs,
+      inputs.orcidSummaries,
+      classOf[OrcidMapper]
+    )
     add(inputs.opencitations, classOf[TextInputFormat], classOf[OpenCitationsMapper])
     JobWiring.shuffle(job, reducers)
     job.setReducerClass(classOf[NormalizeReducer])
@@ -427,8 +443,17 @@ class OpenCitationsMapper extends JsonLinesMapper(SourceType.OpenCitations) {
     OpenCitationsNormalizer.normalize(in)
 }
 
-/** ORCID record summaries, one XML file per record. */
+/**
+ * ORCID record summaries, one XML file per record (key = file path, value = file bytes), read many
+ * files per split by [[CombineWholeFileInputFormat]]. `orcid.INPUT_SPLITS` counts the map tasks
+ * (one per split) and `orcid.INPUT_RECORDS` the files.
+ */
 class OrcidMapper extends NormalizeMapperBase[Text, BytesWritable] {
+  override def setup(context: Ctx): Unit = {
+    super.setup(context)
+    count(context, NormalizeJob.OrcidInputSplits)
+  }
+
   override def map(key: Text, value: BytesWritable, context: Ctx): Unit = {
     val bytes = java.util.Arrays.copyOf(value.getBytes, value.getLength)
     val in = input(

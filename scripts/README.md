@@ -21,7 +21,7 @@ Each script's header comment is its full reference (`scripts/<name>.sh --help` p
 | `deploy.sh` | deploy-engineer | writes (apply, push) | `scripts/deploy.sh --env course --plan-dir <plan dir> --approval-record docs/agent-runs/phase-NN/plan-approval.md` |
 | `smoke-test.sh` | deploy.sh, rollback.sh, operators | reads + API calls | `scripts/smoke-test.sh --env course --expect-sha <sha> --outputs-file reports/deployments/<D>/outputs.json [--evidence-dir DIR] [--scan-poll-seconds N] [--scan-wait-seconds N]` |
 | `rollback.sh` | deploy-engineer (own failed deployment), incident-responder | writes (state machine) | `scripts/rollback.sh --env course --state-file reports/deployments/<D>/pre-deploy-state.json --reason "<text>" --approval-record <file>` (or `--dry-run`) |
-| `run-bounded-pipeline.sh` | deploy-engineer (cloud); module and test agents (`--local`) | writes (cloud mode) | `scripts/run-bounded-pipeline.sh --local`; `scripts/run-bounded-pipeline.sh --env course --approval-record <file> --outputs-file reports/deployments/<D>/outputs.json` |
+| `run-bounded-pipeline.sh` | deploy-engineer (cloud); module and test agents (`--local`) | writes (cloud mode) | `scripts/run-bounded-pipeline.sh --local` (default configuration: the samples input `infra/config/inputs/scholarchain-config-course-samples.yaml`, whatever input is deployed); `scripts/run-bounded-pipeline.sh --env course --approval-record <file> --outputs-file reports/deployments/<D>/outputs.json` (waits at most `--max-wait-minutes`, default 740, above the 720-minute state machine timeout) |
 | `run-experiment.sh` | experiment-engineer | reads + API calls | `scripts/run-experiment.sh --validate-manifest experiments/<id>/manifest.json`; `scripts/run-experiment.sh --manifest experiments/<id>/manifest.json --approval-record <file> --outputs-file <file> [--pipeline-run-manifest <file>] [--dry-run]` |
 | `archive-evidence.sh` | deploy-engineer, experiment-engineer | none, or GetMetricData reads | `scripts/archive-evidence.sh --kind deployment --id <id> --plan-dir <dir>... --check-dir <dir>` (see its header for every source) |
 | `cleanup.sh` | human architect (`--execute`); deploy-engineer (`--dry-run` inventory only) | reads (dry run); writes (execute) | `scripts/cleanup.sh --env course --dry-run`; `scripts/cleanup.sh --env course --execute --confirm course/<account> [--var-file FILE]...` |
@@ -206,8 +206,8 @@ target-group health check would be a reviewed network-exposure change.
 `scripts/tests/run-script-tests.sh` (gate G9 of `check.sh`) runs `scripts/tests/test-*.sh`. No
 test makes an AWS call, and every test is offline except `test-terraform-tags.sh`,
 `test-terraform-state-machine-kms.sh`, `test-terraform-emr-release.sh`,
-`test-terraform-emr-network.sh`, `test-terraform-ingress.sh`, `test-terraform-scaling.sh` and
-`test-terraform-service-rollback-passrole.sh` (shared helpers in
+`test-terraform-emr-network.sh`, `test-terraform-ingress.sh`, `test-terraform-scaling.sh`,
+`test-terraform-service-rollback-passrole.sh` and `test-terraform-course-inputs.sh` (shared helpers in
 `scripts/tests/lib/terraform-copy.sh` and, for policy-document mutations,
 `scripts/tests/lib/tf-mutate.sh`):
 they need the pinned Terraform provider, and when neither `TF_PLUGIN_CACHE_DIR` nor an
@@ -469,7 +469,39 @@ resolve. The tests cover:
   - the records parsed by the `run-bounded-pipeline.sh` manifest expressions, and no bare `java`
     command in the step script;
   - ten mutations, each observed to make the test fail. One of them runs `ResolveCli` on the bare
-    `java` again, which reproduces p14-sample-06.
+    `java` again, which reproduces p14-sample-06;
+  - (Phase 15 work order 13, J9) `--jvm-max-heap 10g` runs `java -cp <jar> -Xmx10g ResolveCli`; the
+    ER record carries `jvmMaxHeap`, `erStderr` (the `memory preflight er-memory-preflight-v1 ...
+    verdict=` and `resources ... readMs resolveMs writeMs` lines verbatim, wrong-shape lines
+    ignored) and the parsed `memoryPreflight` and `resources`, also in a preflight refusal's
+    FAILED record; malformed values and the option on another stage are exit 2; mutations MJ11
+    (the `-Xmx` dropped) and MJ12 (the stderr not read) make it fail.
+- `test-emr-stage-script.sh` section Z (Phase 15 work order 13): `--split-max-bytes 33554432` adds
+  `-D mapreduce.input.fileinputformat.split.maxsize=33554432` as the driver's third generic option;
+  SUCCEEDED and fail-closed records carry `splitMaxBytes`; out-of-range values and the option on
+  another stage are exit 2; mutation MZ makes it fail.
+- `test-config-course-inputs.sh` (Phase 15 work order 13, offline; `lib/config-inputs.py`, read-only
+  Python): the 10k and 50k input files differ only in the input name; the deployed file is a
+  byte-identical copy of the input `course.tfvars` names; the dblp-subset-v2 inputs differ from the
+  samples input only in `hadoop.snapshots`, `hadoop.inputs`, `hadoop.partitions` and
+  `storageRuntime.load.maxRecords`, with the snapshot values and placeholder, the dataset
+  manifest's recommended globs, partitions 6/3/6/6/6, maxRecords 1000000, maxConnections >= 8 and
+  equal Spark partitions and retrieval dates; seven mutated copies are reported, and filled-in
+  equal dates are accepted.
+- `test-terraform-course-inputs.sh` (Phase 15 work order 13): `infra/terraform/tests/course_inputs.tftest.hcl`
+  (mocked provider, `course.tfvars`): the course values (samples input; embed-enqueue 900 s and
+  embed-work 4860 s bounds; worst case 719 minutes with Neptune within `pipeline_timeout_minutes`
+  720, the variable's own validation bound, and 666 without;
+  selection flags 9250/400000; no export limit for samples; 8192 MiB storage-loader and
+  embed-enqueue; `--split-max-bytes 33554432`; `--jvm-max-heap 10g`), the per-input maps, a larger
+  primary node only, and ten refusals (target 10001 and 0, target above `embedding_max_units`,
+  candidate cap below the target, export limit above 5,000,000, heap above the primary's memory
+  minus 4 GiB, an unrecorded instance type, an unknown input, an input declared while another is
+  deployed). In private copies whose deployed file is the committed 10k or 50k input:
+  `course_inputs_unfilled.tftest.hcl` (refused by exactly `terraform_data.config_dates`, the
+  placeholder); with only the two dates filled in: `course_inputs_filled.tftest.hcl` passes. Three
+  mutations (a deployed copy one line longer, the `config_dates` condition disabled, a samples glob
+  in the 10k input) make the tests fail.
 - `test-terraform-tags.sh` (Phase 14 repairs 05 and 06): every resource `tags` in
   `infra/terraform/*.tf` is audited by `infra/terraform/tags.tf`, also checked on a synthetic
   uncovered resource and a removed audit entry; `infra/terraform/tests/tags.tftest.hcl` (a plan

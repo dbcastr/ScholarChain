@@ -66,27 +66,38 @@ object RagRun {
       "embeddingModelVersion" -> modelVersion
     )
 
+  /**
+   * The run parameters plus `extra` (for example the embedding selection record of
+   * `scholarchain.rag.selection.SelectionOutcome.manifestParameters`). An extra key that collides
+   * with a base parameter is refused, never overwritten. With no extra parameters the result is
+   * exactly [[parameters]], so a run without a selection keeps its run ID.
+   */
+  def allParameters(
+      modelVersion: String,
+      extra: Map[String, String]
+  ): Either[String, Map[String, String]] = {
+    val base = parameters(modelVersion)
+    val clash = extra.keySet.intersect(base.keySet).toVector.sorted(IdOrdering)
+    if (clash.nonEmpty) Left("extra run parameters collide with " + clash.mkString(","))
+    else Right(base ++ extra)
+  }
+
   def of(
       codeVersion: String,
       configHash: String,
       graphRunId: String,
       snapshots: Vector[(SourceType, String)],
       modelVersion: String,
-      attempt: Int
+      attempt: Int,
+      extraParameters: Map[String, String] = Map.empty
   ): Either[String, RagRun] =
     if (!RunId.isValid(graphRunId)) Left(s"graph run ID '$graphRunId' is malformed")
     else
-      RunId
-        .of(
-          Stage,
-          codeVersion,
-          configHash,
-          snapshots,
-          Vector(graphRunId),
-          parameters(modelVersion),
-          attempt
-        )
-        .map(RagRun(_, graphRunId))
+      allParameters(modelVersion, extraParameters).flatMap(ps =>
+        RunId
+          .of(Stage, codeVersion, configHash, snapshots, Vector(graphRunId), ps, attempt)
+          .map(RagRun(_, graphRunId))
+      )
 
   /**
    * The immutable `core` run manifest of the run [[of]] identifies (same stage, inputs and
@@ -100,17 +111,27 @@ object RagRun {
       graphRunId: String,
       snapshots: Vector[(SourceType, String)],
       modelVersion: String,
-      attempt: Int
+      attempt: Int,
+      extraParameters: Map[String, String] = Map.empty
   ): Either[String, RunManifest] =
     for {
-      run <- of(codeVersion, configHash, graphRunId, snapshots, modelVersion, attempt)
+      run <- of(
+        codeVersion,
+        configHash,
+        graphRunId,
+        snapshots,
+        modelVersion,
+        attempt,
+        extraParameters
+      )
+      ps <- allParameters(modelVersion, extraParameters)
       m <- RunManifest.create(
         Stage,
         codeVersion,
         configHash,
         snapshots.map { case (t, d) => SourceSnapshot(t, d) },
         Vector(graphRunId),
-        parameters(modelVersion),
+        ps,
         attempt
       )
       _ <- Validator.validate(m)(RunManifest.validator) match {
@@ -271,6 +292,32 @@ object SemanticUnits {
   private def codeFor(errs: Vector[String]): String =
     if (errs.exists(_.startsWith("provenance"))) UnitRejectCode.MissingProvenance
     else UnitRejectCode.ContractViolation
+
+  /**
+   * The same prepared unit under another rag run of the same graph run: `runId` and
+   * `provenance.runId` move from `from` to `to`; the text, chunk ID, evidence references and every
+   * other provenance field stay. embed-enqueue with a selection policy needs it: the final rag run
+   * ID depends on the selection record, so units are prepared under the run without that record,
+   * selected, and only the selected ones are rebound to the run whose manifest records the
+   * selection. A unit that does not belong to `from` (for example an external Spark unit, whose
+   * provenance is kept as written) is refused, never rebound silently; the result is validated
+   * again.
+   */
+  def rebind(p: PreparedUnit, from: RagRun, to: RagRun): Either[UnitReject, PreparedUnit] = {
+    val u = p.unit
+    val key = s"${u.documentType}/${u.entityId}"
+    def refuse(why: String) = Left(UnitReject(key, UnitRejectCode.ContractViolation, Vector(why)))
+    if (from.graphRunId != to.graphRunId) refuse("rag runs of different graph runs")
+    else if (u.runId != from.runId || u.provenance == null || u.provenance.runId != from.runId)
+      refuse(s"unit of run ${u.runId} is not of run ${from.runId}")
+    else {
+      val moved = u.copy(runId = to.runId, provenance = u.provenance.copy(runId = to.runId))
+      TextUnit.validate(moved) match {
+        case Vector() => Right(new PreparedUnit(moved, p.origin))
+        case errs => Left(UnitReject(key, codeFor(errs), errs))
+      }
+    }
+  }
 
   /** Canonical (sorted by chunk ID) order of prepared units, for deterministic downstream work. */
   def ordered(units: Vector[PreparedUnit]): Vector[PreparedUnit] =

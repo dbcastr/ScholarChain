@@ -48,6 +48,12 @@
 #      outputLocations.stages, checked to be still in that script) parse ER and Spark FAILED and
 #      SUCCEEDED records; the success records carry what the state machine's CheckStageRecords
 #      reads; no command in the step script runs the bare `java`.
+#   J9 stage sizing (Phase 15 work order 13): --jvm-max-heap 10g runs ResolveCli as
+#      `java -cp <jar> -Xmx10g <main>`; the record carries jvmMaxHeap, erStderr (the memory
+#      preflight and resources lines verbatim; wrong-shape lines, one quoting a name, ignored) and
+#      the parsed memoryPreflight and resources; a preflight refusal's FAILED record carries the
+#      verdict; without the option and the lines every member is null and no -Xmx is passed; a
+#      malformed value or the option on another stage is exit 2.
 #   M  mutations of the private copy, each observed to make a check above fail: MJ1 ResolveCli on
 #      the bare `java` again (reproduces p14-sample-06: exit 4 resolve-failed with the
 #      UnsupportedClassVersionError in failureExcerpt), MJ2 `hadoop envvars` ignored (J1 exits 3),
@@ -57,7 +63,8 @@
 #      with exit 4), MJ6 JAVA_HOME no longer given to spark-submit (J6 case without JAVA_HOME in
 #      spark-env.sh fails with exit 4), MJ7 the failure member dropped (J4 codes missing), MJ8 the
 #      excerpt redaction removed (J4 privacy check fails), MJ9 the run copied into run=<id>/ itself
-#      (J5: nested layout, exit 5 publish-failed), MJ10 --master yarn removed (J6 master check).
+#      (J5: nested layout, exit 5 publish-failed), MJ10 --master yarn removed (J6 master check),
+#      MJ11 the -Xmx option dropped (J9 command check), MJ12 the ER stderr not read (J9 erStderr).
 set -euo pipefail
 IFS=$'\n\t'
 # shellcheck source=scripts/tests/lib/harness.sh
@@ -157,6 +164,8 @@ set -e
 sc_t_eq "the java on PATH (Java 8 stub) refuses ResolveCli with exit 1" 1 "$model_rc"
 sc_t_grep "... with the UnsupportedClassVersionError text of p14-sample-06" "$(printf '%s' "$USCVE" | sed 's/[][\.*^$+?(){}|]/\\&/g')" <(printf '%s\n' "$model_out")
 
+# Extra stage arguments of run_stage (J9: --jvm-max-heap); empty for every other check.
+STAGE_ARGS=()
 # run_stage <script> <stage> <fixture variants, space-separated> [VAR=value...]: a fresh node and
 # stub world, then one stage; sets rc, out and RECORD. The handover files of the earlier stages are
 # written unless NO_HANDOVER=1 (none) or NO_ER_HANDOVER=1 (Hadoop only). STUB_HADOOP_JAVA_HOME
@@ -181,7 +190,7 @@ run_stage() {
   fi
   RECORD="${STUB_S3_DIR}/stub-reports/reports/pipeline/exec-1/${st}.json"
   set +e
-  out="$(env STUB_HADOOP_JAVA_HOME="$J17" "$@" bash "$script" "$st" --code-version "$SHA" --attempt 1 --execution exec-1 2>&1)"
+  out="$(env STUB_HADOOP_JAVA_HOME="$J17" "$@" bash "$script" "$st" --code-version "$SHA" --attempt 1 --execution exec-1 "${STAGE_ARGS[@]}" 2>&1)"
   rc=$?
   set -e
 }
@@ -363,6 +372,56 @@ fi
 bare="$(grep -nE '(^|[;&|(]|then|do|!)[[:space:]]*java[[:space:]]' "$STAGE_SRC" | grep -vE '^[0-9]+:[[:space:]]*#' || true)"
 sc_t_eq "J8 no command of the step script runs the bare java" "" "$bare"
 
+echo "== J9: --jvm-max-heap and the ER stderr lines in the record (Phase 15 work order 13)"
+ER_PRE='entity-resolution: memory preflight er-memory-preflight-v1: candidates=233500 mentions=31500 liveFloor=0,70 GiB recommendedXmx=1.05 GiB maxHeap=10.00 GiB verdict=OK'
+ER_RES='entity-resolution: resources candidates=233500 mentions=31500 readMs=29000 resolveMs=53000 writeMs=36000 maxHeapBytes=10737418240'
+run_stage "$stage" entity-resolution ""
+sc_t_eq "J9 without the option and without the lines: jvmMaxHeap, erStderr, memoryPreflight and resources are null" \
+  '0 null {"memoryPreflight":null,"resources":null} null null' \
+  "${rc} $(rf .jvmMaxHeap) $(rf .erStderr) $(rf .memoryPreflight) $(rf .resources)"
+sc_t_eq "J9 ... and ResolveCli gets no -Xmx" 0 "$(grep -c -- '-Xmx' "$STUB_JAVA_LOG" || true)"
+STAGE_ARGS=(--jvm-max-heap 10g)
+run_stage "$stage" entity-resolution "" STUB_ER_PREFLIGHT=OK STUB_ER_PREFLIGHT_JUNK=1
+expect "J9 --jvm-max-heap 10g: exit 0, record SUCCEEDED" '0 "SUCCEEDED" null'
+sc_t_eq "J9 ResolveCli runs on the Hadoop JVM with -Xmx10g between the class path and the main class" \
+  "${J17}/bin/java|-cp ${ROOT}/opt/scholarchain/lib/entity-resolution.jar -Xmx10g scholarchain.er.pipeline.ResolveCli" \
+  "$(awk -F'|' 'index($2, "-cp ") == 1 { split($2, a, " "); print $1 "|" a[1] " " a[2] " " a[3] " " a[4] }' "$STUB_JAVA_LOG")"
+sc_t_eq "J9 the record's jvmMaxHeap is 10g" '"10g"' "$(rf .jvmMaxHeap)"
+sc_t_eq "J9 erStderr.memoryPreflight is the preflight line verbatim (the wrong-shape line is ignored)" "\"${ER_PRE}\"" "$(rf .erStderr.memoryPreflight)"
+sc_t_eq "J9 erStderr.resources is the resources line verbatim (the wrong-shape line is ignored)" "\"${ER_RES}\"" "$(rf .erStderr.resources)"
+sc_t_eq "J9 memoryPreflight holds the parsed values (decimal comma read as a point)" \
+  '233500 31500 0.7 1.05 10 "OK" "er-memory-preflight-v1"' \
+  "$(rf '.memoryPreflight | .candidates, .mentions, (.liveFloorGiB * 100 | round / 100), .recommendedXmxGiB, (.maxHeapGiB | round), .verdict, .version' | paste -sd ' ')"
+sc_t_eq "J9 resources holds the parsed values" \
+  '{"candidates":233500,"mentions":31500,"readMs":29000,"resolveMs":53000,"writeMs":36000,"maxHeapBytes":10737418240}' "$(rf .resources)"
+if [[ -f "$RECORD" ]] && ! grep -q 'Ada Example' "$RECORD"; then
+  sc_t_pass "J9 the wrong-shape stderr lines (one quoting a name) do not reach the record"
+else
+  sc_t_fail "J9 the wrong-shape stderr lines (one quoting a name) do not reach the record"
+fi
+run_stage "$stage" entity-resolution "" STUB_ER_PREFLIGHT=INSUFFICIENT STUB_RESOLVE_RC=2
+expect "J9 a preflight refusal: exit 4, resolve-failed" '4 "FAILED" "resolve-failed"'
+sc_t_eq "J9 ... the FAILED record carries the heap, the verdict and no resources line" \
+  '"10g" "INSUFFICIENT" null null' \
+  "$(rf .jvmMaxHeap) $(rf .memoryPreflight.verdict) $(rf .resources) $(rf .erStderr.resources)"
+run_stage "$stage" entity-resolution "" STUB_FS_COPY_RC=1
+sc_t_eq "J9 a failure before ResolveCli runs carries the heap and no stderr members" '4 "10g" null' \
+  "${rc} $(rf .jvmMaxHeap) $(rf .erStderr)"
+for bad in 10G 10 0g 1000g 10gb; do
+  STAGE_ARGS=(--jvm-max-heap "$bad")
+  run_stage "$stage" entity-resolution ""
+  if [[ "$rc" -eq 2 && "$(cp_runs)" == "0" ]]; then
+    sc_t_pass "J9 --jvm-max-heap ${bad} is refused (exit 2) before ResolveCli"
+  else
+    sc_t_fail "J9 --jvm-max-heap ${bad} is refused (exit 2) before ResolveCli (got ${rc}, job runs $(cp_runs))"
+  fi
+done
+STAGE_ARGS=(--jvm-max-heap 10g)
+run_stage "$stage" spark ""
+sc_t_eq "J9 --jvm-max-heap on the Spark stage is a usage error (exit 2)" 2 "$rc"
+sc_t_grep "J9 ... naming the option's stage" 'jvm-max-heap is an entity-resolution option' <(printf '%s\n' "$out")
+STAGE_ARGS=()
+
 echo "== M mutations of the private copy (each check must bite)"
 # mutate <name> <sed script> <fixed text that must be gone>: a mutated copy; prints its path, or
 # nothing when the mutation did not apply.
@@ -470,6 +529,30 @@ if [[ -n "$m" ]]; then
     '! grep -qx "master=yarn" "$STUB_SPARK_SUBMIT_ENV"'
 else
   sc_t_fail "MJ10 not applied (the spark-submit command changed; update this test)"
+fi
+
+# shellcheck disable=SC2016 # literal shell text of the step script
+m="$(mutate mj11 's#^    \[\[ -z "\$jvm_max_heap" \]\] || heap_opts=(.*$#    heap_opts=()#' 'heap_opts=("-Xmx')"
+if [[ -n "$m" ]]; then
+  STAGE_ARGS=(--jvm-max-heap 10g)
+  run_stage "$m" entity-resolution ""
+  STAGE_ARGS=()
+  bites MJ11 "without the -Xmx option ResolveCli runs on the default heap, so the J9 command check bites" \
+    '! grep -q -- " -Xmx10g scholarchain.er.pipeline.ResolveCli" "$STUB_JAVA_LOG"'
+else
+  sc_t_fail "MJ11 not applied (the heap option line changed; update this test)"
+fi
+
+# shellcheck disable=SC2016 # literal shell text of the step script
+m="$(mutate mj12 's#^    er_stderr_members "\$work/er.err"$#    :#' 'er_stderr_members "$work/er.err"')"
+if [[ -n "$m" ]]; then
+  STAGE_ARGS=(--jvm-max-heap 10g)
+  run_stage "$m" entity-resolution "" STUB_ER_PREFLIGHT=OK
+  STAGE_ARGS=()
+  bites MJ12 "without reading the ER stderr the record has no erStderr member, so the J9 verbatim checks bite" \
+    '[[ "$(rf .erStderr)" == "null" ]]'
+else
+  sc_t_fail "MJ12 not applied (the stderr read changed; update this test)"
 fi
 
 sc_t_done "test-emr-stage-jvm"

@@ -1,7 +1,7 @@
 package scholarchain.storage.dynamodb
 
 import scholarchain.core.ids.IdOrdering
-import scholarchain.storage.common.{Retrier, StorageError}
+import scholarchain.storage.common.{Retrier, StorageError, StoreCallStats}
 import scholarchain.storage.dynamodb.Item.Item
 import scholarchain.storage.limits.ServiceLimits
 
@@ -236,15 +236,30 @@ object ImmutableWrites {
       retrier: Retrier,
       table: LogicalTable,
       item: Item
+  ): Either[StorageError, WriteOutcome] = put(store, retrier, table, item, new StoreCallStats)
+
+  /**
+   * [[put]], with every attempt of the put and of the content comparison counted in `stats` (calls,
+   * retries, throttled answers). Safe to call from several threads on one `stats`.
+   */
+  def put(
+      store: DynamoStore,
+      retrier: Retrier,
+      table: LogicalTable,
+      item: Item,
+      stats: StoreCallStats
   ): Either[StorageError, WriteOutcome] = {
     val design = TableDesigns.of(table)
     val key = keyOf(design, item)
-    retrier.run(_ =>
-      store.putItem(table, item, WriteCondition.NotExists(design.keys.partitionKey))
+    retrier.run(a =>
+      stats.observe(
+        a,
+        store.putItem(table, item, WriteCondition.NotExists(design.keys.partitionKey))
+      )
     ).result match {
       case Right(()) => Right(WriteOutcome.Created)
       case Left(StorageError.ConditionFailed(_)) =>
-        retrier.run(_ => store.getItem(table, key)).result.flatMap {
+        get(store, retrier, table, key, stats).flatMap {
           case Some(existing)
               if Item.str(existing, ContentHashAttr) == Item.str(item, ContentHashAttr) =>
             Right(WriteOutcome.Unchanged)
@@ -263,6 +278,19 @@ object ImmutableWrites {
       case Left(other) => Left(other)
     }
   }
+
+  /** A strongly consistent GetItem under `retrier`, every attempt counted in `stats`. */
+  def get(
+      store: DynamoStore,
+      retrier: Retrier,
+      table: LogicalTable,
+      key: Item,
+      stats: StoreCallStats
+  ): Either[StorageError, Option[Item]] =
+    retrier.run(a => stats.observe(a, store.getItem(table, key))).result
+
+  /** The primary key of `item` under `design` as one string (the grouping key of a load). */
+  def keyString(design: TableDesign, item: Item): String = render(keyOf(design, item))
 
   def keyOf(design: TableDesign, item: Item): Item =
     item.filter { case (k, _) => k == design.keys.partitionKey || design.keys.sortKey.contains(k) }

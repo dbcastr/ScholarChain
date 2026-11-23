@@ -111,7 +111,7 @@ for l in open(sys.argv[1]):
     for row in "${PARTS[@]}"; do
       IFS=$'\t' read -r ent url size count <<< "$row"
       [[ "$ent" == "$e" ]] || continue
-      rel="${url#https://openalex.s3.amazonaws.com/data/jsonl/${e}/}"
+      rel="${url#"https://openalex.s3.amazonaws.com/data/jsonl/${e}/"}"
       inputs+=("${SC_CACHE}/openalex/snapshot_date=${SNAPDATE}/parts/${e}/${rel//\//__}")
       gzip -dc "${inputs[-1]}" > "${TMPD}/part-${i}.json-lines"
       urls+=("--source-url" "${url} (${size} bytes, ${count} records per manifest)")
@@ -150,7 +150,8 @@ for l in open(sys.argv[1]): print(json.loads(l)["oci"])' "$OUTF" > "${OUTF%.json
 fi
 
 if want orcid; then
-  HEAD="$("${SC_SCRIPTS_DIR}/fetch-orcid.sh" --sample | tail -1)"
+  # The committed ORCID samples come from the 2025 file; the 2026 file is the subset-v2 source.
+  HEAD="$("${SC_SCRIPTS_DIR}/fetch-orcid.sh" --sample --article-id 30375589 | tail -1)"
   ODIR="${S}/orcid/summaries-2025"
   rm -f "${ODIR}"/*.xml "${ODIR}"/*.provenance.yaml
   "${PY[@]}" orcid-select --prefix-gz "$HEAD" --outdir "$ODIR" --ids "${S}/orcid/summaries-2025.ids.tsv" \

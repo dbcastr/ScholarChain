@@ -1,0 +1,47 @@
+# TEMPLATE of return/subset-v2/raw-zone-upload.yaml. The subset-v2 tools write the real file; never fill it in by hand.
+# Every TBD-at-retrieval becomes a measured value. datasets/scripts/lib/sc_acquire.py validate-return checks
+# the real file (and --templates checks that this template still has every required key).
+schema: scholarchain-return-v1
+kind: raw-zone-upload
+generator: datasets/scripts/upload-set.sh --manifest
+script_commit: TBD-at-retrieval (40-hex commit of the clean checkout)
+tree_state: TBD-at-retrieval (must be clean)
+started_at_utc: TBD-at-retrieval
+ended_at_utc: TBD-at-retrieval
+tools:
+  python: TBD-at-retrieval
+  pyyaml: TBD-at-retrieval
+  os: TBD-at-retrieval
+  bash: TBD-at-retrieval
+  gzip: TBD-at-retrieval
+  curl: TBD-at-retrieval
+  sha256sum: TBD-at-retrieval
+  md5sum: TBD-at-retrieval
+  git: TBD-at-retrieval
+parameters:
+  inline_objects_max: TBD-at-retrieval
+bucket: ${SCHOLARCHAIN_RAW_BUCKET}
+upload_tree: <workdir>/upload/ maps one to one onto the bucket root
+prefixes:
+- prefix: TBD-at-retrieval
+  dataset: TBD-at-retrieval
+  snapshot_date: TBD-at-retrieval
+  label: subset-v2-10k
+  objects: TBD-at-retrieval
+  bytes: TBD-at-retrieval
+  sha256sums_key: crossref/snapshot_date=2026-11-22/subset-v2-10k/meta/SHA256SUMS
+  sha256sums_sha256: TBD-at-retrieval
+  objects_inline:
+  - key: TBD-at-retrieval
+    bytes: TBD-at-retrieval
+    sha256: TBD-at-retrieval
+must_exist:
+- key: TBD-at-retrieval
+  bytes: TBD-at-retrieval
+  sha256: TBD-at-retrieval
+  note: already in the raw zone; not part of this upload
+totals:
+  prefixes: TBD-at-retrieval
+  objects: TBD-at-retrieval
+  bytes: TBD-at-retrieval
+full_object_list_sha256: TBD-at-retrieval

@@ -8,9 +8,12 @@ import java.util.concurrent.atomic.AtomicInteger
 import scholarchain.core.config.{ConfigLoader, ScholarChainConfig}
 import scholarchain.core.model.SourceType
 import scholarchain.rag.{HashedBagOfWords, ManualClock, RagFixtures}
-import scholarchain.rag.embedding.{FakeBedrock, InvokeModelPort, RetryingEmbedder}
+import scholarchain.rag.embedding.{
+  DirectEmbeddingBounds, FakeBedrock, InvokeModelPort, RetryingEmbedder
+}
 import scholarchain.rag.ingest.BoundedIngestion
 import scholarchain.rag.render.GraphRecords
+import scholarchain.rag.selection.{EmbeddingSelection, SelectionSettings}
 import scholarchain.rag.units.RagRun
 import scholarchain.storage.StoragePorts
 import scholarchain.storage.cli.LoaderCli
@@ -469,6 +472,152 @@ class EmbeddingCliSuite extends munit.FunSuite {
     refused("semantic-summaries", row => { row.value.remove("provenance"); () })
   }
 
+  // ---- the export record bound (Phase 15, agent-report-21 question 3) ------------------------
+
+  /** Records declared by the fixture export over the five datasets embed-enqueue opens. */
+  private lazy val exportTotal: Int =
+    LoadExportWriter.rows(RagFixtures.records).map(_._2.size).sum
+
+  private def envWithMaxRecords(n: Int): Map[String, String] = {
+    val text = RagFixtures.configText
+    assertEquals(text.split("maxRecords: 500", -1).length, 2, "one maxRecords key in the fixture")
+    val f = Files.createTempFile("rag-embedding-config-maxrecords", ".yaml")
+    f.toFile.deleteOnExit()
+    Files.write(
+      f,
+      text.replace("maxRecords: 500", s"maxRecords: $n").getBytes(StandardCharsets.UTF_8)
+    )
+    RagFixtures.env + (ConfigLoader.ConfigFileEnvVar -> f.toString)
+  }
+
+  test("the export bound is storageRuntime.load.maxRecords, or --max-export-records when given") {
+    assert(exportTotal > 1 && exportTotal < 500, exportTotal.toString)
+    // Default: the configured maxRecords (500) bounds the five-dataset total, and is reported.
+    val ok = run(new Rt(), enqueueArgs(): _*)
+    assertEquals(ok.code, 0, ok.summary.toString)
+    assertEquals(ok.d("exportMaxRecords").toInt, 500)
+    assertEquals(ok.d("exportRecordsDeclared").toInt, exportTotal)
+    // A configured bound below the total refuses the whole run before any write.
+    val tight = envWithMaxRecords(exportTotal - 1)
+    val rt = new Rt()
+    val refused = cli(rt, tight, enqueueArgs(): _*)
+    assertEquals(refused.code, EmbeddingExitCodes.Input, refused.summary.toString)
+    assert(
+      refused.summary("error").str.contains(s"$exportTotal records declared > maxRecords " +
+        s"${exportTotal - 1}"),
+      refused.summary.toString
+    )
+    assertEquals(rt.queue.sendRequests, 0)
+    assertEquals(rt.ragObjects, Vector.empty)
+    // --max-export-records replaces the configured bound for this open only, in both directions.
+    val raised = cli(
+      new Rt(),
+      tight,
+      enqueueArgs() ++ Vector("--max-export-records", exportTotal.toString): _*
+    )
+    assertEquals(raised.code, 0, raised.summary.toString)
+    assertEquals(raised.d("exportMaxRecords").toInt, exportTotal)
+    assertEquals(raised.d("exportRecordsDeclared").toInt, exportTotal)
+    // The bound does not change the output: under one configuration, the run with the flag is the
+    // same rag run with the same units as the run without it. (The configuration hash is a rag
+    // run parameter, so the run under the other configuration file has another run ID.)
+    val flagged =
+      run(new Rt(), enqueueArgs() ++ Vector("--max-export-records", exportTotal.toString): _*)
+    assertEquals(flagged.code, 0, flagged.summary.toString)
+    assertEquals(flagged.runId, ok.runId)
+    assertEquals(flagged.d("unitsPrepared"), ok.d("unitsPrepared"))
+    assertEquals(raised.d("unitsPrepared"), ok.d("unitsPrepared"))
+    val rt2 = new Rt()
+    val lowered =
+      run(rt2, enqueueArgs() ++ Vector("--max-export-records", (exportTotal - 1).toString): _*)
+    assertEquals(lowered.code, EmbeddingExitCodes.Input, lowered.summary.toString)
+    assertEquals(rt2.queue.sendRequests, 0)
+    assertEquals(rt2.ragObjects, Vector.empty)
+  }
+
+  test("--max-export-records is validated before the configuration is read (exit 2)") {
+    Vector("0", (BoundedIngestion.MaxExportRecordsCap + 1).toString, "many").foreach { v =>
+      val rt = new Rt()
+      val r = cli(rt, Map.empty, enqueueArgs() ++ Vector("--max-export-records", v): _*)
+      assertEquals(r.code, EmbeddingExitCodes.Usage, s"$v: ${r.summary}")
+      assert(r.summary("error").str.contains("max-export-records"), r.summary.toString)
+      assertEquals(rt.queue.sendRequests, 0)
+    }
+  }
+
+  /** A Spark researcher-profile summary: rag decodes and checks it, then does not keep it. */
+  private def profileSummary(key: String): scholarchain.storage.rows.SemanticSummary = {
+    val base = RagFixtures.records.pathSummaries.head
+    val id = RagFixtures.r(key).id
+    val text = s"Researcher profile of $id in window 2015-2026."
+    val hash = scholarchain.core.ids.ContentHash.ofText(text)
+    base.copy(
+      chunkId = scholarchain.core.ids.ChunkId
+        .of(id, base.summaryVersion, "researcher-profile", None, hash).toOption.get,
+      entityId = id,
+      text = text,
+      textHash = hash,
+      evidenceRefs = Vector(id),
+      provenance = base.provenance.copy(sourceRecordIds = Vector(id), contentHash = Some(hash)),
+      documentType = "researcher-profile"
+    )
+  }
+
+  test("Spark summaries other than collaboration paths are checked, then not kept") {
+    val withProfiles = RagFixtures.records.copy(pathSummaries =
+      RagFixtures.records.pathSummaries ++ Vector(profileSummary("alice"), profileSummary("bruno"))
+    )
+    val base = run(new Rt(), enqueueArgs(): _*)
+    val more = run(new Rt(records = withProfiles), enqueueArgs(): _*)
+    assertEquals(more.code, 0, more.summary.toString)
+    assertEquals(more.d("exportRecordsDeclared").toInt, exportTotal + 2)
+    // The profile summaries change no unit: rag renders its own profiles.
+    assertEquals(more.d("unitsPrepared"), base.d("unitsPrepared"))
+    assertEquals(more.details("perDocumentType"), base.details("perDocumentType"))
+    // A refused profile summary still refuses the whole run.
+    val rt = new Rt(records = withProfiles)
+    var done = false
+    LoadExportWriter.write(
+      rt.objects,
+      GraphDir,
+      GraphRun,
+      withProfiles,
+      (name, row) => {
+        if (
+          name == "semantic-summaries" && !done && row("documentType").str == "researcher-profile"
+        ) {
+          done = true
+          row.value.remove("provenance"): Unit
+        }
+        Some(row)
+      }
+    )
+    assert(done)
+    val refused = run(rt, enqueueArgs(): _*)
+    assertEquals(refused.code, EmbeddingExitCodes.Input, refused.summary.toString)
+    assert(refused.summary("error").str.contains(RejectCode.MissingProvenance))
+    assertEquals(rt.ragObjects, Vector.empty)
+  }
+
+  test("loadBatch is the smaller of maxRecords and the per-run unit cap") {
+    val small = RagFixtures.configWith(RagFixtures.env)
+    assertEquals(small.storageRuntime.loadMaxRecords, 500)
+    assertEquals(DirectEmbeddingBounds.fromConfig(small).loadBatch, 500)
+    val big = RagFixtures.configWith(
+      RagFixtures.env,
+      _.replace("maxRecords: 500", "maxRecords: 3000000")
+    )
+    assertEquals(big.storageRuntime.loadMaxRecords, 3000000)
+    assertEquals(
+      DirectEmbeddingBounds.fromConfig(big).loadBatch,
+      big.embeddingQueue.maxEnqueuePerRun
+    )
+    assertEquals(
+      DirectEmbeddingBounds.fromConfig(big).copy(loadBatch = 0),
+      DirectEmbeddingBounds.fromConfig(small).copy(loadBatch = 0)
+    )
+  }
+
   // ---- Bedrock failures ---------------------------------------------------------------------
 
   test("a Bedrock throttle is retried in place under storageRuntime.retry") {
@@ -677,6 +826,278 @@ class EmbeddingCliSuite extends munit.FunSuite {
     assert(tokens.summary("error").str.contains("--max-estimated-tokens"))
     assertEquals(rt.queue.sendRequests, 0)
     assertEquals(rt.ragObjects, Vector.empty)
+  }
+
+  // ---- embedding-unit selection -------------------------------------------------------------
+
+  private def selectionArgs(
+      target: Int,
+      maxCandidates: Int = 1000,
+      maxUnits: Int = 1000,
+      maxTokens: Int = 1000000
+  ): Vector[String] =
+    enqueueArgs(maxUnits = maxUnits, maxTokens = maxTokens) ++ Vector(
+      "--selection-policy",
+      EmbeddingSelection.PolicyVersion,
+      "--selection-target",
+      target.toString,
+      "--max-candidate-units",
+      maxCandidates.toString
+    )
+
+  private def manifestOf(rt: Rt, ragRun: String): ujson.Value =
+    ujson.read(
+      rt.objects
+        .get(
+          S3Location("rag-bucket", s"semantic-context/rag-embedding/run=$ragRun/run-manifest.json")
+        )
+        .toOption
+        .get
+        .get
+        .text
+    )
+
+  test("a selection policy enqueues only the selected units, under a run that records them") {
+    val target = 10
+    assert(expectedUnits > target, s"the fixture has $expectedUnits units")
+    val plain = run(new Rt(), enqueueArgs(): _*)
+    val rt = new Rt()
+    val enq = run(rt, selectionArgs(target): _*)
+    assertEquals(enq.code, 0, enq.summary.toString)
+    // Exactly `target` units, chosen by the policy over the units the run prepares.
+    val config = LoaderCli.loadConfig(env).toOption.get
+    val expected = EmbeddingSelection
+      .select(
+        RagFixtures.prepared()._1,
+        RagFixtures.records,
+        SelectionSettings.of(EmbeddingSelection.PolicyVersion, target).toOption.get
+      )
+      .toOption
+      .get
+    assertEquals(enq.d("unitsPrepared").toInt, expectedUnits, "every unit is still rendered")
+    assertEquals(enq.d("enqueued").toInt, target)
+    assertEquals(enq.long("loaded"), target.toLong)
+    val sel = enq.details("selection").obj
+    assertEquals(sel("policyVersion").str, EmbeddingSelection.PolicyVersion)
+    assertEquals(sel("target").num.toInt, target)
+    assertEquals(sel("maxCandidateUnits").num.toInt, 1000)
+    assertEquals(sel("unitsSeen").num.toInt, expectedUnits)
+    assertEquals(sel("selected").num.toInt, target)
+    assertEquals(sel("selectedChunkIdsSha256").str, expected.outcome.selectedChunkIdsSha256)
+    assertEquals(
+      sel("selectedPerType").obj.toMap.map { case (k, v) => k -> v.num.toInt },
+      expected.outcome.selectedPerType.toMap
+    )
+    // The rag run ID names the selection: base parameters plus the embeddingSelection.* record.
+    val ragRun = enq.runId
+    val snapshots = Vector(
+      SourceType.Dblp -> RagFixtures.Snapshot,
+      SourceType.OpenAlex -> RagFixtures.Snapshot
+    )
+    assertEquals(
+      ragRun,
+      RagRun
+        .of(
+          RagFixtures.CodeVersion,
+          config.configHash,
+          GraphRun,
+          snapshots,
+          RagFixtures.modelVersion.label,
+          1,
+          expected.outcome.manifestParameters
+        )
+        .toOption
+        .get
+        .runId
+    )
+    assertNotEquals(ragRun, plain.runId)
+    // The manifest records policy, parameters, units seen, units selected per type and the hash.
+    val params = manifestOf(rt, ragRun)("parameters").obj.toMap.map { case (k, v) => k -> v.str }
+    expected.outcome.manifestParameters.foreach { case (k, v) => assertEquals(params(k), v, k) }
+    assertEquals(params("embeddingSelection.selected"), target.toString)
+    assertEquals(params("embeddingSelection.unitsSeen"), expectedUnits.toString)
+    assertEquals(params("embeddingModelVersion"), RagFixtures.modelVersion.label)
+    // Messages, texts and the hash cover exactly the selected chunk IDs, all of the final run.
+    val works = rt.messages.map(m => EmbeddingWorkMessage.decode(m._2).toOption.get)
+    assertEquals(works.map(_.chunkId).sorted, expected.outcome.selectedChunkIds.sorted)
+    assertEquals(
+      EmbeddingSelection.hashOf(works.map(_.chunkId)),
+      params("embeddingSelection.selectedChunkIdsSha256")
+    )
+    assert(works.forall(_.runId == ragRun))
+    val texts = rt.ragObjects.filterNot(_.key.endsWith("run-manifest.json"))
+    assertEquals(texts.size, target, "no text is written for an unselected unit")
+    val unselected = RagFixtures.prepared()._1.map(_.unit.chunkId).toSet --
+      expected.outcome.selectedChunkIds
+    texts.foreach(t => assert(!unselected.exists(t.key.contains), t.key))
+    // The worker embeds them with the final run's provenance.
+    val work = run(rt, workArgs(): _*)
+    assertEquals(work.code, 0, work.summary.toString)
+    assertEquals(rt.totalVectors, target)
+    works.foreach { w =>
+      val v = rt.vectors.getVectors(VectorBucket, w.indexName, Vector(w.chunkId)).toOption.get
+      assertEquals(v.head.metadata("runId"), MetaValue.Str(ragRun))
+    }
+    // A rerun derives the same selection and run, and sends nothing again.
+    val again = run(rt, selectionArgs(target): _*)
+    assertEquals(again.code, 0, again.summary.toString)
+    assertEquals(again.runId, ragRun)
+    assertEquals(again.d("sendRequests").toInt, 0)
+    assertEquals(
+      again.details("selection")("selectedChunkIdsSha256"),
+      sel("selectedChunkIdsSha256")
+    )
+    assertEquals(params("embeddingSelection.shortfall"), "0")
+  }
+
+  test("a target above the eligible units selects each unit once and records the shortfall") {
+    val target = expectedUnits + 25
+    val rt = new Rt()
+    val enq = run(rt, selectionArgs(target): _*)
+    assertEquals(enq.code, 0, enq.summary.toString)
+    assertEquals(enq.d("enqueued").toInt, expectedUnits, "no padding: every eligible unit once")
+    assertEquals(rt.messages.size, expectedUnits)
+    val sel = enq.details("selection").obj
+    assertEquals(sel("selected").num.toInt, expectedUnits)
+    assertEquals(sel("shortfall").num.toInt, 25)
+    val params =
+      manifestOf(rt, enq.runId)("parameters").obj.toMap.map { case (k, v) => k -> v.str }
+    assertEquals(params("embeddingSelection.target"), target.toString)
+    assertEquals(params("embeddingSelection.selected"), expectedUnits.toString)
+    assertEquals(params("embeddingSelection.shortfall"), "25")
+    assert(enq.err.exists(_.contains("short of the target by 25")), enq.err)
+  }
+
+  test("without a selection policy (absent or none) the run, manifest and summary are unchanged") {
+    val absent = new Rt()
+    val a = run(absent, enqueueArgs(): _*)
+    val none = new Rt()
+    val n = run(none, (enqueueArgs() ++ Vector("--selection-policy", "none")): _*)
+    assertEquals(a.code, 0, a.summary.toString)
+    assertEquals(n.code, 0, n.summary.toString)
+    assertEquals(n.runId, a.runId)
+    assertEquals(n.details, a.details)
+    assert(!a.details.value.contains("selection"))
+    assertEquals(a.d("enqueued").toInt, expectedUnits, "every unit is enqueued")
+    assertEquals(
+      a.details.value.keySet.toSet,
+      Set(
+        "graphRunId",
+        "modelVersion",
+        "exportMaxRecords",
+        "exportRecordsDeclared",
+        "unitsPrepared",
+        "perDocumentType",
+        "renderRejected",
+        "assemblyProblems",
+        "unitCap",
+        "estimatedChars",
+        "estimatedTokens",
+        "maxEstimatedTokens",
+        "estimatedUsdAtListPrice",
+        "runManifest",
+        "enqueued",
+        "resent",
+        "alreadyEnqueued",
+        "skippedUnchanged",
+        "metadataRefreshed",
+        "duplicatesCollapsed",
+        "budgetRefused",
+        "sendRequests",
+        "rejectCodes",
+        "rejectsReport"
+      )
+    )
+    val params = manifestOf(absent, a.runId)("parameters").obj.keySet.toSet
+    assertEquals(
+      params,
+      Set(
+        "templateSet",
+        "chunkingPolicy",
+        "abstractPermission",
+        "textNormalization",
+        "exactMetricGuard",
+        "embeddingModelVersion"
+      )
+    )
+    // The unit cap still refuses the whole run when no policy is set.
+    val capped = new Rt()
+    val over = run(
+      capped,
+      (enqueueArgs(maxUnits = expectedUnits - 1) ++ Vector("--selection-policy", "none")): _*
+    )
+    assertEquals(over.code, EmbeddingExitCodes.Input)
+    assert(over.summary("error").str.contains("unit cap"))
+    assertEquals(capped.ragObjects, Vector.empty)
+  }
+
+  test("with a selection policy the hard caps still refuse the whole run before any write") {
+    def refused(args: Vector[String], code: Int, text: String): Unit = {
+      val rt = new Rt()
+      val r = run(rt, args: _*)
+      assertEquals(r.code, code, r.summary.toString)
+      assert(r.summary("error").str.contains(text), r.summary.toString)
+      assertEquals(rt.queue.sendRequests, 0)
+      assertEquals(rt.ragObjects, Vector.empty, "no text, manifest or report written")
+    }
+    // More prepared units than --max-candidate-units: the hard cap, never a silent selection.
+    refused(
+      selectionArgs(5, maxCandidates = expectedUnits - 1),
+      EmbeddingExitCodes.Input,
+      "--max-candidate-units"
+    )
+    // A target above embeddingQueue.maxEnqueuePerRun (6000 in the fixture configuration).
+    refused(
+      selectionArgs(6001, maxCandidates = 10000, maxUnits = 10000),
+      EmbeddingExitCodes.Configuration,
+      "unit cap"
+    )
+    // The token cap applies to the selected units.
+    refused(selectionArgs(5, maxTokens = 1), EmbeddingExitCodes.Input, "--max-estimated-tokens")
+    // A row without provenance still refuses the whole run.
+    val rt = new Rt()
+    var done = false
+    LoadExportWriter.write(
+      rt.objects,
+      GraphDir,
+      GraphRun,
+      RagFixtures.records,
+      (name, row) => {
+        if (name == "graph-nodes" && !done) { done = true; row("provenance") = ujson.Null }
+        Some(row)
+      }
+    )
+    val r = run(rt, selectionArgs(5): _*)
+    assertEquals(r.code, EmbeddingExitCodes.Input, r.summary.toString)
+    assertEquals(rt.ragObjects, Vector.empty)
+  }
+
+  test("selection flags are validated before the configuration is read (exit 2)") {
+    val rt = new Rt()
+    val good = selectionArgs(10)
+    def without(flag: String): Vector[String] = {
+      val i = good.indexOf(flag); good.patch(i, Nil, 2)
+    }
+    def withValue(flag: String, v: String): Vector[String] = good.updated(good.indexOf(flag) + 1, v)
+    Vector(
+      without("--selection-policy"),
+      without("--selection-target"),
+      without("--max-candidate-units"),
+      withValue("--selection-policy", "embedding-selection-v0"),
+      withValue("--selection-policy", "none"),
+      withValue("--selection-target", "0"),
+      withValue("--selection-target", "1001"), // above --max-units 1000
+      withValue("--max-candidate-units", "9"), // below the target
+      withValue("--max-candidate-units", "1000001"),
+      enqueueArgs() ++ Vector("--selection-target", "10"),
+      // Above the policy's hard bound of 10,000 real units, even with room in every other cap.
+      selectionArgs(10001, maxCandidates = 20000, maxUnits = 20000)
+    ).foreach { args =>
+      val r = cli(rt, Map.empty, args: _*)
+      assertEquals(r.code, EmbeddingExitCodes.Usage, s"$args -> ${r.summary}")
+    }
+    assertEquals(rt.ragObjects, Vector.empty)
+    assert(EmbeddingCli.usage.contains("--selection-policy"))
   }
 
   test("a queue whose redrive differs from embeddingQueue is refused with exit 8, before writes") {

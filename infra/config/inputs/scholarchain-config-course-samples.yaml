@@ -1,0 +1,455 @@
+# ScholarChain deployment configuration for the `course` environment, input samples (configVersion
+# scholarchain-config-v1). Owner: infra-engineer (decision D1, Phase 12 repair 05; course inputs,
+# Phase 15 work order 13).
+#
+# Course inputs. Every input of the course environment has one complete file,
+# infra/config/inputs/scholarchain-config-course-<input>.yaml: the samples and the two
+# dblp-subset-v2 inputs. The deployed file, infra/config/scholarchain-config-course.yaml, is a
+# byte-identical copy of exactly one of them, the one that pipeline_input names in
+# infra/terraform/environments/course.tfvars. infra/terraform/config.tf refuses a plan in which the
+# two differ, in which a hadoop.inputs glob lies outside the input's raw-zone directory (samples/ or
+# subset-v2-<input>/), or in which a snapshot date is still RETRIEVAL-DATE-UNSET. A change of input
+# is therefore a copy, one variable, a reviewed plan and a new services image
+# (infra/terraform/README.md "Course inputs").
+#
+# This is input samples: the committed bounded samples (datasets/samples/), which the operator
+# uploads under a samples/ directory of each snapshot prefix. scripts/run-bounded-pipeline.sh
+# --local reads this file from infra/config/inputs/ by default, whatever input is deployed,
+# because the local raw zone (modules/hadoop/local-raw-zone) holds only the samples.
+#
+# The deployed copy serves every consumer of the environment:
+#   - the services image: build-engineer copies it to
+#     /opt/scholarchain/config/scholarchain-config.yaml (SCHOLARCHAIN_CONFIG_FILE of every ECS task
+#     definition in infra/terraform/compute.tf, services and pipeline tasks alike), and sbt check
+#     loads it with core's loader (checkDeployConfig);
+#   - the EMR pipeline stages: Terraform uploads it to the artifacts bucket under
+#     config/<env>/<sha256 of the file>/scholarchain-config.yaml (infra/terraform/emr.tf), the
+#     bootstrap action verifies that checksum, and the stages read /etc/scholarchain/
+#     scholarchain-config.yaml.
+# Nothing uploads another configuration.
+#
+# Placeholders: every environment-specific value is a ${SCHOLARCHAIN_*} placeholder. The core
+# loader (modules/core/.../config/ConfigLoader.scala) resolves the WHOLE document, so every
+# placeholder below must be set in every runtime that loads it; an unset or empty variable is an
+# error, never a default. Terraform supplies them (infra/terraform/locals.tf runtime_environment
+# and pipeline_environment) and refuses a plan when this file names a placeholder it does not
+# supply. Literals are rejected by core for application.*, storage.*, neptune.endpoint,
+# neptune.readerEndpoint, neptune.bulkLoadRoleArn, s3Vectors.vectorBucket, dynamodb.tables.*,
+# embeddingQueue.queueUrl, embeddingQueue.deadLetterQueueUrl, models.*,
+# servicesRuntime.binding.graphRunId, servicesRuntime.binding.erRunId, servicesRuntime.tables.*,
+# servicesRuntime.query.jobQueueUrl, servicesRuntime.query.jobDeadLetterQueueUrl, hadoop.inputRoot,
+# hadoop.outputRoot and hadoop.dblpDtdDirectory.
+#
+# Values Terraform checks against this file at plan time (infra/terraform/config.tf): the vector
+# dimension, distance metric and index names; the embedding and query-job queue visibility
+# timeouts, redrive counts and long-poll waits; the five service ports; the Neptune port; the
+# dataset IDs of hadoop.snapshots. hadoop.snapshots.dblp is also the single source of
+# SCHOLARCHAIN_DBLP_DTD_DIR (s3://<raw-bucket>/dblp/snapshot_date=<hadoop.snapshots.dblp>/).
+#
+# Numbers are bounded course values: the committed samples, a USD 25/month cost bound, and the
+# validated core contract (the cross-section rules quoted next to each section). Raising an input
+# scope, a batch size or a bound is a reviewed change with a cost estimate.
+configVersion: "scholarchain-config-v1"
+
+application:
+  environment: "${SCHOLARCHAIN_ENVIRONMENT}"
+  region: "${SCHOLARCHAIN_AWS_REGION}"
+  awsAccountId: "${SCHOLARCHAIN_AWS_ACCOUNT_ID}"
+
+storage:
+  rawBucket: "${SCHOLARCHAIN_RAW_BUCKET}"
+  curatedBucket: "${SCHOLARCHAIN_CURATED_BUCKET}"
+  graphBucket: "${SCHOLARCHAIN_GRAPH_BUCKET}"
+  ragBucket: "${SCHOLARCHAIN_RAG_BUCKET}"
+  reportsBucket: "${SCHOLARCHAIN_REPORTS_BUCKET}"
+  logsBucket: "${SCHOLARCHAIN_LOGS_BUCKET}"
+
+# Port 8182 is the cluster port in infra/terraform/neptune.tf and the security-group rules.
+# loadParallelism MEDIUM uses half of the writer's vCPUs (db.t4g.medium: 2).
+neptune:
+  endpoint: "${SCHOLARCHAIN_NEPTUNE_ENDPOINT}"
+  readerEndpoint: "${SCHOLARCHAIN_NEPTUNE_READER_ENDPOINT}"
+  port: 8182
+  queryTimeoutMs: 5000
+  bulkLoadRoleArn: "${SCHOLARCHAIN_NEPTUNE_BULK_LOAD_ROLE_ARN}"
+  loadParallelism: "MEDIUM"
+
+# Must equal infra/terraform variables vector_dimension, vector_distance_metric and vector_indexes
+# (checked at plan time). Bound to Titan Text Embeddings V2; a change needs new versioned names.
+s3Vectors:
+  vectorBucket: "${SCHOLARCHAIN_VECTOR_BUCKET}"
+  dimension: 1024
+  distanceMetric: "cosine"
+  putBatchSize: 500
+  maxTopK: 100
+  indexes:
+    researchers: "researcher-profile-v1"
+    communities: "collaboration-community-v1"
+    abstracts: "paper-abstract-v1"
+    paths: "collaboration-path-v1"
+    topicInstitutions: "topic-institution-summary-v1"
+
+dynamodb:
+  tables:
+    runLedger: "${SCHOLARCHAIN_DDB_RUN_LEDGER_TABLE}"
+    entityLinkCache: "${SCHOLARCHAIN_DDB_ENTITY_LINK_CACHE_TABLE}"
+    querySession: "${SCHOLARCHAIN_DDB_QUERY_SESSION_TABLE}"
+    evidenceBundle: "${SCHOLARCHAIN_DDB_EVIDENCE_BUNDLE_TABLE}"
+    artifactRegistry: "${SCHOLARCHAIN_DDB_ARTIFACT_REGISTRY_TABLE}"
+    researcherMetricCache: "${SCHOLARCHAIN_DDB_RESEARCHER_METRIC_CACHE_TABLE}"
+  querySessionTtlSeconds: 86400
+
+storageRuntime:
+  retry:
+    maxAttempts: 5
+    baseDelayMs: 100
+    maxDelayMs: 5000
+    maxElapsedMs: 60000
+  load:
+    maxRecords: 100000
+  neptune:
+    csvRowsPerFile: 100000
+  metrics:
+    rankingDepth: 100
+  http:
+    maxConnections: 50
+    connectionTimeoutMs: 2000
+    socketTimeoutMs: 30000
+    connectionAcquisitionTimeoutMs: 10000
+    connectionTimeToLiveMs: 600000
+    apiCallTimeoutMs: 60000
+    apiCallAttemptTimeoutMs: 20000
+
+# Must equal the SQS queue settings in infra/terraform (embedding_queue_visibility_seconds,
+# embedding_queue_max_receive_count, queue_receive_wait_seconds; checked at plan time).
+# Core rules: receiveWaitTimeSeconds * 1000 (10000) < storageRuntime.http.socketTimeoutMs (30000)
+# and < apiCallAttemptTimeoutMs (20000). visibilityTimeoutSeconds * 1000 must exceed
+#   ceil(receiveBatchSize / min(embeddingWorker.concurrency, receiveBatchSize))
+#   * (retry.maxAttempts * http.apiCallTimeoutMs + (retry.maxAttempts - 1) * retry.maxDelayMs)
+#   = ceil(10 / 4) * (5 * 60000 + 4 * 5000) = 960000 ms; 1200 s satisfies it.
+# maxEnqueuePerRun bounds one rag run; the pipeline's own --max-units flag (Terraform
+# embedding_max_units) can only tighten it.
+embeddingQueue:
+  queueUrl: "${SCHOLARCHAIN_EMBEDDING_QUEUE_URL}"
+  deadLetterQueueUrl: "${SCHOLARCHAIN_EMBEDDING_DLQ_URL}"
+  maxReceiveCount: 5
+  visibilityTimeoutSeconds: 1200
+  receiveWaitTimeSeconds: 10
+  receiveBatchSize: 10
+  maxEnqueuePerRun: 20000
+
+# One embed-work session stops at min(these, the pipeline's --max-messages and
+# --max-duration-seconds flags).
+embeddingWorker:
+  maxMessages: 15000
+  maxDurationMs: 3600000
+  concurrency: 4
+
+# Values of the entity-resolution stage (modules/entity-resolution/config/er-local.yaml, owner
+# entity-resolution-engineer): provisional priors, not yet justified by a gold-set evaluation.
+# policyVersion must be a policy entity resolution implements (er-policy-v2).
+entityResolution:
+  policyVersion: "er-policy-v2"
+  acceptThreshold: 0.90
+  rejectThreshold: 0.15
+  llmBandMin: 0.35
+  llmBandMax: 0.85
+
+# Values of the Spark stage (modules/spark/config/spark-local-bounded.yaml, owner spark-engineer).
+# policyVersion is hashed into every edge ID; the algorithm names are the ones the Spark job
+# implements, and it requires exactly these parameter keys (scholarchain.spark.config).
+graph:
+  policyVersion: "coauthor-graph-v2"
+  windows: ["1936-2026", "2003-2014", "2015-2026"]
+  maxRepresentativeWorkIds: 25
+  bridge:
+    name: "cross-community-degree"
+    version: "bridge-cross-community-degree-v1"
+    parameters:
+      sampledSources: "32"
+      maxDepth: "6"
+      seed: "20261027"
+  community:
+    name: "label-propagation"
+    version: "community-label-propagation-v1"
+    parameters:
+      maxIterations: "10"
+      weighted: "true"
+      tieBreak: "smallest-label"
+
+# The Spark graph-analytics section (scholarchain.spark.config.SparkAnalyticsConfig), bounded-run
+# values from modules/spark/config/spark-local-bounded.yaml. metricVersion must equal
+# servicesRuntime.binding.metricVersion.
+sparkAnalytics:
+  metricVersion: "graph-metrics-v1"
+  summaryVersion: "graph-summary-v2"
+  shufflePartitions: 8
+  graphPartitions: 8
+  outputPartitions: 2
+  maxDriverRows: 2000
+  checkpointInterval: 3
+  components:
+    maxIterations: 50
+  kcore:
+    maxIterations: 50
+  paths:
+    maxDepth: 6
+    maxSourceResearchers: 8
+    maxPairs: 16
+    maxPathsPerPair: 1
+  distanceEstimate:
+    sampleRoots: 8
+    maxComponents: 5
+    seed: 20261027
+    effectiveDiameterQuantile: 0.9
+  summaries:
+    maxListedItems: 10
+  integrity:
+    maxReportedViolations: 500
+
+retrieval:
+  graphLimit: 100
+  vectorLimit: 50
+  maxPathDepth: 6
+  contextTokenBudget: 12000
+  fusionPolicyVersion: "fusion-v1"
+
+# Human decision D3: Claude Haiku 4.5 for synthesis and verification through the US geographic
+# inference profile (Terraform synthesis_model_id and verification_model_id); Titan Text
+# Embeddings V2 for embeddings. models.verificationModel is required by core but not invoked at
+# runtime (rag verification is deterministic); it is set to the same profile.
+models:
+  embeddingModel: "${SCHOLARCHAIN_EMBEDDING_MODEL_ID}"
+  synthesisModel: "${SCHOLARCHAIN_SYNTHESIS_MODEL_ID}"
+  verificationModel: "${SCHOLARCHAIN_VERIFICATION_MODEL_ID}"
+
+# maxWorkflowRetries 2: at most 3 paid model calls per call site per question.
+# synchronousDeadlineMs 21000 (Phase 14 repair 36, was 15000): rag starts a structured-output retry
+# only while the time left before this deadline is at least the last attempt's latency (modules/rag
+# ModelPort.scala StructuredCaller). Deploys 3 and 4 abstained with the retry skipped: deploy 4 spent
+# about 1761 ms before synthesis and 7153 ms on the first Haiku attempt, leaving 6086 ms of 15000.
+# One retry needs at least 1761 + 2 * 7153 = 16067 ms; with about 9 s attempts plus verification and
+# the audit writes about 20.3 s. The Bedrock client's per-attempt limit stays
+# storageRuntime.http.apiCallAttemptTimeoutMs (20000). servicesRuntime.query.minTimeoutMs must
+# exceed this deadline (scripts/tests/test-config-rag-runtime.sh), so every accepted client time
+# limit lets the workflow reach its own deadline and audited abstention instead of a 504.
+operations:
+  synchronousDeadlineMs: 21000
+  maxWorkflowRetries: 2
+  maxConcurrentLlmCalls: 8
+
+# Literal values only. semanticTopKPerIndex (5) <= retrieval.vectorLimit (50).
+# temperature only: Haiku 4.5 refuses temperature and top_p together, and rag sends only
+# temperature.
+# maxClaims 9 (Phase 14 repair 31, was 12): the answer-synthesis-v3 claim budget is at most
+# (maxOutputTokens - 200) / 200 = (2048 - 200) / 200 = 9 claims (modules/rag Synthesis.scala
+# claimBudget, OutputEnvelopeTokens and ClaimTokenBound), so the decoder accepts no more claims than
+# the output cap holds. scripts/tests/test-config-rag-runtime.sh checks maxClaims <= that budget.
+ragRuntime:
+  defaultRankingSize: 10
+  maxResearcherNames: 4
+  maxNameLength: 120
+  maxFilterTermLength: 80
+  resolverCandidateLimit: 20
+  coauthorContextSize: 5
+  maxEdgeEvidenceFetches: 10
+  maxWorksPerEdge: 5
+  maxPaths: 3
+  maxGraphEvidenceItems: 200
+  maxGraphEvidenceTokens: 6000
+  semanticTopKPerIndex: 5
+  maxInputTokens: 24000
+  maxOutputTokens: 2048
+  maxClaims: 9
+  temperature: 0.0
+
+# Runtime contract of the REST microservices (ServicesRuntimeConfig). Every key is required and
+# unknown keys are rejected. Exactly six values are placeholders. The ports must equal the ECS
+# container ports in infra/terraform/locals.tf (checked at plan time). Rules this file satisfies:
+#   query.minTimeoutMs 23000 <= defaultTimeoutMs 25000 <= maxTimeoutMs 45000;
+#   2 * query.timeoutMs (6000) < maxTimeoutMs; maxTimeoutMs - 2 * timeoutMs (39000) and
+#   defaultTimeoutMs (25000) > operations.synchronousDeadlineMs (21000);
+#   http.maxRequestSeconds * 1000 (120000) and http.drainSeconds * 1000 (60000) > maxTimeoutMs;
+#   drainSeconds (60) within the ECS stopTimeout (120);
+#   jobVisibilityTimeoutSeconds * 1000 (360000) > ceil(2 / min(2, 2)) * 45000;
+#   jobReceiveWaitTimeSeconds * 1000 (10000) < socketTimeoutMs and apiCallAttemptTimeoutMs;
+#   graph.defaultPageSize 25 <= maxPageSize 100 <= retrieval.graphLimit 100;
+#   readinessCacheMs >= readinessProbeTimeoutMs in every service.
+# jobVisibilityTimeoutSeconds, jobMaxReceiveCount and jobReceiveWaitTimeSeconds must equal the
+# query-job queue in infra/terraform (checked at plan time).
+# Time limits (Phase 14 repair 36, were min 16000 and default 20000 with a 15000 deadline): the
+# request's workflow runs under min(client timeoutMs, what is left of maxTimeoutMs) on the
+# workflow bulkhead (modules/services QueryService.scala), so minTimeoutMs 23000 keeps every
+# accepted client time limit at least 2000 ms above operations.synchronousDeadlineMs (21000): the
+# workflow reaches its own deadline (and audited abstention) and the idempotency completion still
+# fits. defaultTimeoutMs 25000 is the smoke test's and the experiment runner's constraints.timeoutMs
+# (both read it from this file). maxTimeoutMs 45000 is unchanged; the ALB idle timeout (130 s,
+# infra/terraform/ingress.tf) and the smoke test's curl --max-time (maxTimeoutMs / 1000 + 15 = 60 s)
+# both exceed it (scripts/tests/test-config-rag-runtime.sh checks every one of these relations).
+servicesRuntime:
+  binding:
+    graphRunId: "${SCHOLARCHAIN_SERVICES_GRAPH_RUN_ID}"
+    erRunId: "${SCHOLARCHAIN_SERVICES_ER_RUN_ID}"
+    metricVersion: "graph-metrics-v1"
+  tables:
+    queryJobs: "${SCHOLARCHAIN_DDB_QUERY_JOB_TABLE}"
+    idempotency: "${SCHOLARCHAIN_DDB_IDEMPOTENCY_TABLE}"
+  auth:
+    # The NAME of the variable that carries the API-key digest document (injected by ECS from
+    # Secrets Manager by ARN); never a key or digest.
+    apiKeysEnvVar: "SCHOLARCHAIN_API_KEYS_DOCUMENT"
+  metricsEnabled: true
+  http:
+    host: "0.0.0.0"
+    maxBodyBytes: 65536
+    drainSeconds: 60
+    maxRequestSeconds: 120
+  query:
+    port: 8081
+    workerThreads: 32
+    queueCapacity: 200
+    dependencyConcurrency: 16
+    dependencyQueue: 64
+    timeoutMs: 3000
+    breaker:
+      failureThreshold: 5
+      openMs: 30000
+      halfOpenMaxCalls: 2
+    readinessProbeTimeoutMs: 2000
+    readinessCacheMs: 5000
+    maxQuestionCodePoints: 2000
+    minTimeoutMs: 23000
+    defaultTimeoutMs: 25000
+    maxTimeoutMs: 45000
+    idempotencyTtlSeconds: 86400
+    jobTtlSeconds: 604800
+    jobQueueUrl: "${SCHOLARCHAIN_QUERY_JOB_QUEUE_URL}"
+    workerConcurrency: 2
+    jobDeadLetterQueueUrl: "${SCHOLARCHAIN_QUERY_JOB_DLQ_URL}"
+    jobMaxReceiveCount: 3
+    jobVisibilityTimeoutSeconds: 360
+    jobReceiveWaitTimeSeconds: 10
+    jobReceiveBatchSize: 2
+  jobs:
+    port: 8082
+    workerThreads: 16
+    queueCapacity: 100
+    dependencyConcurrency: 8
+    dependencyQueue: 32
+    timeoutMs: 2500
+    breaker:
+      failureThreshold: 5
+      openMs: 30000
+      halfOpenMaxCalls: 2
+    readinessProbeTimeoutMs: 2000
+    readinessCacheMs: 5000
+  evidence:
+    port: 8083
+    workerThreads: 16
+    queueCapacity: 100
+    dependencyConcurrency: 8
+    dependencyQueue: 32
+    timeoutMs: 2500
+    breaker:
+      failureThreshold: 5
+      openMs: 30000
+      halfOpenMaxCalls: 2
+    readinessProbeTimeoutMs: 2000
+    readinessCacheMs: 5000
+    maxContentCodePoints: 4000
+  graph:
+    port: 8084
+    workerThreads: 16
+    queueCapacity: 100
+    dependencyConcurrency: 8
+    dependencyQueue: 32
+    timeoutMs: 4000
+    breaker:
+      failureThreshold: 5
+      openMs: 30000
+      halfOpenMaxCalls: 2
+    readinessProbeTimeoutMs: 2000
+    readinessCacheMs: 5000
+    defaultPageSize: 25
+    maxPageSize: 100
+  explain:
+    port: 8085
+    workerThreads: 16
+    queueCapacity: 100
+    dependencyConcurrency: 8
+    dependencyQueue: 32
+    timeoutMs: 2500
+    breaker:
+      failureThreshold: 5
+      openMs: 30000
+      halfOpenMaxCalls: 2
+    readinessProbeTimeoutMs: 2000
+    readinessCacheMs: 5000
+
+# Hadoop raw layout raw-layout-v1 (decision D2): every dataset is read from
+# <inputRoot>/<dataset_id>/snapshot_date=<snapshots[dataset_id]>/, the dataset manifest's
+# raw_prefix_pattern. SCHOLARCHAIN_HADOOP_INPUT_ROOT is the raw bucket root s3://<raw-bucket>/ (no
+# key prefix; locally modules/hadoop/local-raw-zone); SCHOLARCHAIN_DBLP_DTD_DIR is exactly the dblp
+# snapshot prefix, which holds dblp-2023-06-28.dtd.
+# Input scope: the committed bounded samples, which the operator uploads under a samples/
+# directory of each snapshot prefix (infra/terraform/README.md, "Raw-zone inputs"); the same globs
+# match modules/hadoop/local-raw-zone, so a local and a cloud run read the same records.
+# orcidSummaries is empty: the full ORCID input is a tar.gz that the Hadoop input format cannot
+# read (Phase 12 repair 07), so ORCID is not ingested in the course environment.
+# crossref's manifest snapshot is TBD-at-retrieval; the samples were retrieved on 2026-10-21.
+hadoop:
+  inputRoot: "${SCHOLARCHAIN_HADOOP_INPUT_ROOT}"
+  outputRoot: "${SCHOLARCHAIN_HADOOP_OUTPUT_ROOT}"
+  dblpDtdDirectory: "${SCHOLARCHAIN_DBLP_DTD_DIR}"
+  snapshots:
+    dblp: "2026-10-03"
+    openalex: "2026-10-14"
+    orcid: "2025-10-20"
+    crossref: "2026-10-21"
+    opencitations: "2026-09-08"
+  # Globs relative to <inputRoot>/<dataset_id>/snapshot_date=<snapshots[dataset_id]>/; they never
+  # start with a dataset ID, name a snapshot_date= segment, or contain '..', ':', braces or
+  # backslashes.
+  inputs:
+    dblp: ["samples/*.xml"]
+    openalexWorks: ["samples/works-linked-to-dblp-sample.jsonl", "samples/snapshot-*-works-sample.jsonl"]
+    openalexAuthors: ["samples/snapshot-*-authors-sample.jsonl"]
+    openalexInstitutions: ["samples/snapshot-*-institutions-sample.jsonl"]
+    openalexSources: ["samples/snapshot-*-sources-sample.jsonl"]
+    openalexTopics: ["samples/snapshot-*-topics-sample.jsonl"]
+    crossrefWorks: ["samples/*.jsonl"]
+    orcidSummaries: []
+    opencitations: ["samples/*.jsonl"]
+  dblp:
+    recordElements: [article, inproceedings, proceedings, book, incollection, phdthesis, mastersthesis, www, person, data]
+    retainedRecordTypes: [article, inproceedings, incollection]
+    yearStart: 1936
+    yearEnd: 2026
+    maxRecordBytes: 1048576
+  venuePolicyVersion: "venue-name-v1"
+  teams:
+    sources: [dblp]
+    largeTeamThreshold: 10
+    maxPairExpansionTeamSize: 100
+  blocking:
+    maxBlockSize: 50
+    oversizeSampleMembers: 20
+    titleKeyTokens: 3
+    maxCoauthorContext: 50
+    blockingPolicyVersion: "blocking-v1"
+    featurePolicyVersion: "match-features-v1"
+  identifiers:
+    maxGroupMembers: 1000
+  provenance:
+    maxSourceRecordIds: 100
+  rejects:
+    maxExcerptChars: 2000
+  partitions:
+    normalize: 4
+    identifiers: 2
+    blocking: 4
+    candidates: 2
+    teams: 4
+  mapreduce:
+    intermediateCompressionCodec: "org.apache.hadoop.io.compress.DefaultCodec"
+    outputCompressionCodec: "none"

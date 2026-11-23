@@ -9,7 +9,7 @@ before deploy-engineer applies it with `scripts/deploy.sh`. Nothing here is appl
 |---|---|
 | `versions.tf`, `providers.tf`, `backend.tf` | Terraform `~> 1.17.0`, AWS provider `= 6.72.0`, required tags, S3 backend (partial) |
 | `variables.tf`, `locals.tf`, `outputs.tf` | Inputs, derived values and toggle guards, outputs used by the scripts |
-| `config.tf` | Reads `../config/scholarchain-config-<env>.yaml`, checks it against the infrastructure, uploads it for EMR |
+| `config.tf` | Reads `../config/scholarchain-config-<env>.yaml`, checks it against the infrastructure and against the course input that `pipeline_input` names (`../config/inputs/`), uploads it for EMR |
 | `foundation.tf` | Data KMS key, alert topic, USD budget, API-key secret container, cost-allocation tags |
 | `network.tf` | VPC in two pinned AZs, public/app/data subnets, NAT toggle, endpoints, flow logs, security groups |
 | `iam.tf` | Runtime, execution, loader, Neptune bulk-load, EMR, Step Functions, deployment and experiment-operator roles |
@@ -28,7 +28,9 @@ before deploy-engineer applies it with `scripts/deploy.sh`. Nothing here is appl
 | `backends/*.s3.hcl.example` | S3 backend settings, copied to `*.s3.hcl` after the state bucket exists |
 | `bootstrap/state-backend/` | Separate root module that creates the state bucket (run once by a human) |
 | `../emr/` | EMR bootstrap action and the stage script run by the state machine |
-| `../config/scholarchain-config-<env>.yaml` | The deployment configuration of the environment (decision D1); `local-pipeline.env.example` holds the local placeholder values |
+| `../config/scholarchain-config-<env>.yaml` | The deployment configuration of the environment (decision D1): a byte-identical copy of one course input file; `local-pipeline.env.example` holds the local placeholder values |
+| `../config/inputs/scholarchain-config-<env>-<input>.yaml` | The course input files (Phase 15 work order 13): `samples`, `10k`, `50k` ("Course inputs" below) |
+| `tests/course_inputs.tftest.hcl`, `tests/course_inputs_unfilled.tftest.hcl`, `tests/course_inputs_filled.tftest.hcl` | Phase 15 work order 13: the course values (input binding, embedding rebalance and worst case, selection and export flags, task memory, ER heap, dblp split size) and their refusals; the retrieval-date placeholder refused by exactly `terraform_data.config_dates`; a filled-in input accepted. Mocked-provider plans (no AWS call) run by `scripts/tests/test-terraform-course-inputs.sh`, which also mutation-checks them |
 
 Every derived value cites its source in a comment: table keys from
 `modules/storage/.../dynamodb/TableDesigns.scala`, vector index specs from
@@ -56,8 +58,10 @@ runs that a pipeline run produces, and a constant value keeps the resolved confi
 (part of every pipeline run ID) stable.
 
 `config.tf` refuses a plan when the file disagrees with the infrastructure: an unsupplied
-placeholder, a `configVersion` other than `scholarchain-config-v1`, `hadoop.snapshots` keys other
-than the five raw-zone dataset IDs, a malformed `hadoop.snapshots.dblp`, or a difference in the
+placeholder, a `configVersion` other than `scholarchain-config-v1`, a `hadoop.snapshots` key that is
+not a raw-zone dataset ID or a dataset with `hadoop.inputs` globs but no snapshot, a malformed
+`hadoop.snapshots.dblp`, a deployed file that is not the course input `pipeline_input` names or a
+snapshot date that is still `RETRIEVAL-DATE-UNSET` ("Course inputs" below), or a difference in the
 vector dimension, distance metric or index names, the embedding and query-job queue visibility
 timeouts, redrive counts and long-poll waits, the five service ports, or the Neptune port.
 
@@ -90,9 +94,103 @@ first cloud run the human uploads (with the deployment principal, SSE-KMS by buc
 | `datasets/samples/crossref/` | `crossref/snapshot_date=2026-10-21/samples/` |
 | `datasets/samples/opencitations/` | `opencitations/snapshot_date=2026-09-08/samples/` |
 
-ORCID is not ingested in the course environment (`orcidSummaries: []`): the full ORCID input is a
-tar.gz that the Hadoop input format cannot read. A larger input scope (for example the full dblp
-release `dblp-2026-10-03.xml.gz`) is a reviewed configuration change with a cost estimate.
+The samples input does not ingest ORCID (`orcidSummaries: []`): the full ORCID input is a tar.gz
+that the Hadoop input format cannot read. The 10K and 50K inputs ingest ORCID records extracted
+from the ORCID 2026 public data file (next section). A larger input scope is a reviewed
+configuration change with a cost estimate.
+
+## Course inputs (Phase 15 work order 13; decisions 07 and 08)
+
+Two course inputs of real DBLP works, about 10,000 (10K, the baseline: experiment A with the
+Neptune load, and C, D and F) and about 50,000 (50K, the burst: experiment B), each with its
+DOI-driven OpenAlex and Crossref subsets and its ORCID records (dataset manifest
+`conventions.subset_v2`, rule dblp-subset-v2; the 10K input is a strict subset of the 50K input).
+The two deployments differ in exactly three values, all selected by `pipeline_input`:
+
+| Per-input value | 10k | 50k |
+|---|---|---|
+| `hadoop.inputs` globs (the input file) | `subset-v2-10k/...` | `subset-v2-50k/...` |
+| `embedding_max_export_records_by_input` (`--max-export-records`) | unset (bound `storageRuntime.load.maxRecords`, 1,000,000) | 2,500,000 |
+| `er_jvm_max_heap_gib_by_input` (ER `-Xmx`) | 10 | 12 |
+
+Everything else is the same on both, including storage-loader and embed-enqueue at 8192 MiB, the
+partitions, the selection target and the timeouts.
+
+**Files.** Each input has one complete, reviewed configuration file:
+
+| Input | File | Globs under each snapshot prefix |
+|---|---|---|
+| `samples` | `infra/config/inputs/scholarchain-config-course-samples.yaml` | `samples/` (the committed bounded samples) |
+| `10k` | `infra/config/inputs/scholarchain-config-course-10k.yaml` | `subset-v2-10k/` |
+| `50k` | `infra/config/inputs/scholarchain-config-course-50k.yaml` | `subset-v2-50k/` |
+
+The deployed file `infra/config/scholarchain-config-course.yaml` (the one the services image and
+the EMR stages read, decision D1) is a byte-identical copy of exactly one of them, and
+`pipeline_input` in `environments/course.tfvars` names which. So each input has its own
+configuration checksum: the deployed checksum (`pipeline_config.sha256`) is the input file's
+sha256. The build files that package the configuration (`packaging/services/Dockerfile`,
+`checkDeployConfig`) keep naming the deployed file, so no build change is needed.
+
+The 10k and 50k files:
+- differ from each other only in the input name (`scripts/tests/test-config-course-inputs.sh` checks
+  that replacing `10k` with `50k` gives the other file byte for byte);
+- differ from the samples input only in `hadoop.snapshots`, `hadoop.inputs`, `hadoop.partitions`
+  and `storageRuntime.load.maxRecords` (the same test, on the parsed YAML), so every other value
+  is one that core's loader already accepts;
+- take their globs from the dataset manifest's `hadoop_globs_recommended` under
+  `storage.course_run_prefix`, never `raw_prefix` (checked against the manifest):
+  `subset-v2-<input>/*.xml` (dblp), `subset-v2-<input>/{works,authors,institutions,sources,topics}/*.jsonl`
+  (OpenAlex, one glob each), `subset-v2-<input>/works/*.jsonl` (Crossref),
+  `subset-v2-<input>/*/*.xml` (ORCID `<last3>/<iD>.xml`), and `opencitations: []`.
+
+Values on both 10k and 50k (the samples input keeps its earlier values):
+
+| Key | Value | Source |
+|---|---|---|
+| `hadoop.snapshots` | dblp `2026-10-03`, orcid `2026-10-22`, openalex and crossref `RETRIEVAL-DATE-UNSET`; no opencitations key | decisions 07 and 08; agent-report-18 section 3 |
+| `hadoop.inputs.opencitations` | `[]` | decision-08 (OpenCitations dropped) |
+| `hadoop.partitions` | normalize 6, identifiers 3, blocking 6, candidates 6, teams 6 | decision-08 (agent-report-20) |
+| `storageRuntime.load.maxRecords` | 1,000,000 (was 100,000) | agent-report-21 |
+| `storageRuntime.http.maxConnections` | 50, unchanged (at least 8 keeps the loaders' write concurrency at 8) | agent-report-21 |
+| `sparkAnalytics.shufflePartitions`, `graphPartitions` | 8, unchanged: under 1M per-window coauthor edges at 50K is about 100k rows per partition, and at most 3 m5.xlarge core or task nodes run the executors, so more partitions add overhead, not parallelism | work order 13 item 2 |
+
+**The fail-closed retrieval dates.** The OpenAlex and Crossref subsets are live API data whose
+snapshot date is the UTC date their retrieval started (manifest: TBD-at-retrieval), so both
+input files hold the placeholder `RETRIEVAL-DATE-UNSET` until the return set
+(`datasets/subsets/subset-v2/`) exists. It is refused three times over:
+`terraform_data.config_dates` refuses the plan (any snapshot that is not a YYYY-MM-DD date, or the
+placeholder on any non-comment line); core's loader refuses it (`HadoopConfig` requires a date), so
+`sbt check` (`checkDeployConfig`) fails on a deployed copy that still holds it; and the date cannot
+reach the image or EMR without both. `tests/course_inputs_unfilled.tftest.hcl` shows the plan of a
+deployed copy of either committed file is refused by exactly `config_dates`.
+
+**Selecting an input (the only later edits).**
+
+1. When the return set exists, replace the two `RETRIEVAL-DATE-UNSET` values (openalex, crossref)
+   in both input files with the retrieval dates it records (the same date in both files: the 10K
+   files are a filter of the 50K files). Nothing else changes
+   (`tests/course_inputs_filled.tftest.hcl` plans a filled copy of each file).
+2. Deploy 1 (10K baseline): copy `inputs/scholarchain-config-course-10k.yaml` byte for byte over
+   `infra/config/scholarchain-config-course.yaml`, and set `pipeline_input = "10k"` in
+   `environments/course.tfvars`. Plan, approve, deploy (a new services image carries the file).
+3. Deploy 2 (50K burst): the same with the 50k file and `"50k"`.
+
+`terraform_data.config_input_binding` refuses a plan in which the deployed file is not a
+byte-identical copy of the input file `pipeline_input` names, or in which a glob lies outside
+`samples/` or `subset-v2-<input>/`. The output `pipeline_config` records `input` and
+`input_file`. Values that follow the input through maps keyed by `pipeline_input` (so step 3 needs
+no other edit): `embedding_max_export_records_by_input` (`--max-export-records`, 2,500,000 for
+50k only) and `er_jvm_max_heap_gib_by_input` (10 for samples and 10k, 12 for 50k).
+
+`scripts/run-bounded-pipeline.sh --local` reads the samples input file by default, whatever input
+is deployed, because the local raw zone holds only the samples.
+
+**Raw-zone layout** (uploaded by the human with the deployment principal; datasets/README.md
+"subset-v2 runbook"): `dblp/snapshot_date=2026-10-03/subset-v2-<input>/dblp-subset-v2-<input>.xml`
+(uncompressed, so it can be split), `openalex/snapshot_date=<retrieval date>/subset-v2-<input>/<entity>/*.jsonl`,
+`crossref/snapshot_date=<retrieval date>/subset-v2-<input>/works/*.jsonl`,
+`orcid/snapshot_date=2026-10-22/subset-v2-<input>/<last3>/<iD>.xml`. The EMR instance role already
+reads `<dataset_id>/snapshot_date=*/*` of the raw bucket, so no IAM change is needed.
 
 ## EMR release and applications (Phase 14 repair 14)
 
@@ -582,11 +680,15 @@ directories, and the data key through S3 and DynamoDB.
 | Stage | Task (CPU / memory) | Bound (in-container `timeout`; the state adds 300 s for start) |
 |---|---|---|
 | Each EMR step | transient cluster | `emr_stage_timeout_minutes` = 60 |
-| `record-run-manifest` | storage-loader, 1 vCPU / 4 GB | `record_manifest_task_timeout_seconds` = 300 s |
-| `metrics-load`, `name-index-load` | storage-loader, 1 vCPU / 4 GB | `loader_task_timeout_seconds` = 1800 s |
-| `neptune-load` | storage-loader, 1 vCPU / 4 GB | `neptune_load_max_wait_seconds` + 900 = 2700 s |
-| `embed-enqueue` | embed-enqueue, 1 vCPU / 4 GB | `embed_enqueue_timeout_seconds` = 3600 s |
-| `embed-work` (per session) | embed-work, 1 vCPU / 2 GB | `embed_work_max_duration_seconds` + visibility 1200 + 60 = 2160 s |
+| `record-run-manifest` | storage-loader, 1 vCPU / 8 GB (course) | `record_manifest_task_timeout_seconds` = 300 s |
+| `metrics-load`, `name-index-load` | storage-loader, 1 vCPU / 8 GB (course) | `loader_task_timeout_seconds` = 1800 s |
+| `neptune-load` | storage-loader, 1 vCPU / 8 GB (course) | `neptune_load_max_wait_seconds` + 900 = 2700 s |
+| `embed-enqueue` | embed-enqueue, 1 vCPU / 8 GB (course) | `embed_enqueue_timeout_seconds` = 900 s (was 3600) |
+| `embed-work` (per session) | embed-work, 1 vCPU / 2 GB | `embed_work_max_duration_seconds` 3600 (was 900) + visibility 1200 + 60 = 4860 s |
+
+The task sizes are the variables.tf defaults (4 GB for storage-loader and embed-enqueue) except
+where `environments/course.tfvars` sets 8 GB for the 10K and 50K inputs (flagged scale change,
+"Course inputs" and the cost section).
 
 Every task's first command word is its wall-clock bound, run through `timeout --signal=TERM
 --kill-after=60`, so a hung task ends even if Step Functions cannot stop it. Any non-zero exit fails
@@ -595,20 +697,95 @@ the execution, except embed-work's exit 9, which is retried after `embed_work_re
 `ScholarChain.EmbeddingIncomplete`. The toggle guards require the wait to be at least
 `embedding_queue_visibility_seconds` (1200), so messages a session left in flight are visible
 again when the next session starts. Rejected records fail a stage at `loader_max_rejects` = 0 and
-dead letters at `embed_work_max_dead_letters` = 0. `pipeline_timeout_minutes` (640) is a backstop
+dead letters at `embed_work_max_dead_letters` = 0. `pipeline_timeout_minutes` (720) is a backstop
 that the toggle guards require to cover the sum of the stage bounds plus the RunTask start-failure
 retry waits (`AmazonECS.Unknown`, at most 60 + 120 s of waiting per ECS launch, which only happen
-when a task could not start): 576 minutes with the course defaults (7 ECS launches), 629 with
-Neptune (8). `scripts/run-bounded-pipeline.sh` waits at most `--max-wait-minutes` (default 660)
+when a task could not start): 666 minutes with the course defaults (7 ECS launches), 719 with
+Neptune (8). `scripts/run-bounded-pipeline.sh` waits at most `--max-wait-minutes` (default 740)
 for the execution.
 
-Worst-case arithmetic with the course defaults (seconds): cluster creation 1800 + three EMR steps
-3 x 3600 + termination 1800 = 14400; two stage-record reads 2 x (3 x 60 + 30) = 420;
-record-run-manifest 300 + 300 = 600; metrics-load and name-index-load 2 x (1800 + 300) = 4200;
-embed-enqueue 3600 + 300 = 3900; embed-work 3 x (2160 + 300) = 7380 plus two waits 2 x 1200 =
-2400; start-failure retry waits 7 x 180 = 1260. Sum 34560 s = 576 minutes. With Neptune add
-neptune-load 2700 + 300 = 3000 and one more launch 180: 37740 s = 629 minutes. The toggle guards also refuse `neptune_load_poll_interval_seconds` above
+Worst-case arithmetic with the course defaults (seconds), since the Phase 15 embedding rebalance
+(decision-08): cluster creation 1800 + three EMR steps 3 x 3600 + termination 1800 = 14400; two
+stage-record reads 2 x (3 x 60 + 30) = 420; record-run-manifest 300 + 300 = 600; metrics-load and
+name-index-load 2 x (1800 + 300) = 4200; embed-enqueue 900 + 300 = 1200; embed-work
+3 x (4860 + 300) = 15480 plus two waits 2 x 1200 = 2400; start-failure retry waits 7 x 180 = 1260.
+Sum 39960 s = 666 minutes. With Neptune add neptune-load 2700 + 300 = 3000 and one more launch 180:
+43140 s = 719 minutes, 1 minute under 720 minutes (before the rebalance: 576 and 629). 720 is
+this project's own validation bound on `pipeline_timeout_minutes` (variables.tf, 10-720), not a
+Step Functions limit: a Standard workflow may run up to one year. Raising that bound would be a
+reviewed cost decision (EMR is bounded separately by `emr_stage_timeout_minutes`, but the standing
+environment bills for the whole run). The headroom is that 1 minute: any longer stage bound with Neptune (for example
+`loader_task_timeout_seconds`, which counts twice, or `emr_stage_timeout_minutes`, which counts
+three times) needs an equal cut elsewhere, and the toggle guard refuses the plan until then.
+`tests/course_inputs.tftest.hcl` pins both sums. The toggle guards also refuse `neptune_load_poll_interval_seconds` above
 `neptune_load_max_wait_seconds`, which neptune-load would otherwise reject at run time.
+
+**Embedding rebalance and selection (decision-08, agent-reports 19 and 24).**
+- embed-work: three sessions of 3600 s allow about 10,800 Titan calls at the 60 requests/minute
+  quota (not adjustable). The selection target 9,250 leaves about 14% for throttling and retries.
+- embed-enqueue: 900 s (was 3600). The 3600 s came from an interface note, not a measurement. The
+  task reads the five export datasets, renders and selects units, and enqueues at most 10,000
+  (925 SendMessageBatch calls of 10). Estimate for the 50K export at the upper row estimate
+  (about 2.3M rows): the recorded probe throughputs give about 2-3 minutes of decode on a laptop
+  (storage's planner built 767k rows in 43 s and the name index read 850k rows in 63 s,
+  agent-report-21). Twice that for one Fargate vCPU, plus rendering, selection and about
+  1 minute of queueing, gives about 5-8 minutes; the 10K input takes about 1-2 minutes. 900 s is
+  therefore about 2x the 50K estimate. It is an estimate, not a measurement: agent-report-24's
+  probe recorded heap only, and the probe was not re-run in work order 13 (machine memory).
+  The 10K run's EMR-to-loader timings (the EmbedEnqueue state's duration in the execution history)
+  check it before 50K. If it is short, a reviewed change raises `embed_enqueue_timeout_seconds` and
+  cuts another bound by the same amount (Neptune headroom above).
+- `embedding_selection_policy` (course: `embedding-selection-v1`; default `none` passes no
+  selection flag, the earlier command), `embedding_selection_target` (9250, validated 1..10000,
+  the policy's own cap), `embedding_max_candidate_units` (400000) go to `cmd_enqueue` as
+  `--selection-policy`, `--selection-target`, `--max-candidate-units`. The toggle guards check the
+  CLI's cross-flag rules at plan time: target <= `embedding_max_units` (20000) and <=
+  `embeddingQueue.maxEnqueuePerRun` (20000), candidate cap >= target.
+- `--max-export-records` (agent-report-24): from `embedding_max_export_records_by_input` for the
+  deployed input; omitted for samples and 10k (bound `storageRuntime.load.maxRecords`,
+  1,000,000), 2,500,000 for 50k (the most an 8192 MiB embed-enqueue task holds with headroom; an
+  export above it is refused cleanly). It does not change the rag run ID.
+
+**Entity-resolution heap and memory preflight (agent-report-22; decision-08 option (a)).** The ER
+step passes `--jvm-max-heap <n>g` (from `er_jvm_max_heap_gib_by_input`: 10 for samples and 10k,
+12 for 50k), and the stage runs `java -cp <jar> -Xmx<n>g ResolveCli`. Without it the JVM default is
+a quarter of the node (4 GiB on m5.xlarge), which fits about 0.9M candidates. The toggle guards keep
+the heap at most the primary node's memory minus 4 GiB (12 on m5.xlarge), for instance types
+recorded in `local.emr_instance_memory_gib` (an unrecorded type refuses the plan). The ER stage
+record carries `jvmMaxHeap`, `erStderr` (the job's
+`entity-resolution: memory preflight er-memory-preflight-v1: ... verdict=<V>` and
+`entity-resolution: resources ... readMs=.. resolveMs=.. writeMs=..` lines, verbatim, each only when
+it has its exact shape) and the parsed `memoryPreflight` and `resources`. The state machine reads
+that record (ReadEntityResolutionRecord), so the lines are in the execution history, where
+experiment-engineer's derivation reads them for the 50K go/no-go. A preflight refusal (exit 2,
+`resolve-failed`) carries its verdict in the FAILED record too.
+
+Option (a) decides the 50K run after the 10K run: project the 50K candidates from the 10K run's
+`MATCH_CANDIDATES` through the preflight formula. If they fit about 12 GiB, 50K runs on m5.xlarge
+with no Terraform change beyond the input. Otherwise option (b), a separate plan and cost approval:
+`emr_primary_instance_type` (for example `r5.2xlarge`, 64 GiB; empty today, so the primary node
+uses `emr_instance_type` like every node), a larger `er_jvm_max_heap_gib_by_input["50k"]`, a longer
+`emr_stage_timeout_minutes` and a larger `emr_ebs_size_gb` (each counted in the worst case that
+`pipeline_timeout_minutes`, at most 720 by this project's validation, must cover, or in the cost). The Spark driver also runs on the primary node (`spark-submit --deploy-mode
+client`, infra/emr/steps/scholarchain-stage.sh). The stage passes no `--driver-memory` and the
+cluster configuration sets no `spark.driver.memory`, so the driver takes EMR's default, which EMR
+sizes from the smaller of the primary and core instance types
+(https://docs.aws.amazon.com/emr/latest/ReleaseGuide/emr-spark-configure.html, "Spark defaults set
+by Amazon EMR"). A larger primary node alone therefore gives the ER JVM more memory but leaves the
+driver's default as it is with m5.xlarge core nodes; changing `emr_instance_type` (every node)
+raises both. Whether emr-spark-8.1.0 applies that rule is UNVERIFIED.
+
+**dblp splits (agent-report-20).** The Hadoop step passes `--split-max-bytes 33554432`
+(`hadoop_split_max_bytes`), and the stage adds
+`-D mapreduce.input.fileinputformat.split.maxsize=33554432` to PipelineDriver. A FileInputFormat
+split is max(minSize, min(maxSize, blockSize)), so whatever the cluster's `fs.s3a.block.size`
+(Hadoop default 32 MiB; an EMR override is UNVERIFIED), an uncompressed 70 MB dblp subset gets 3
+mappers and a 250 MB one 8 (a 64 or 128 MiB block size alone would give 1-2). Effect on the other
+inputs: the OpenAlex and Crossref JSONL files (each at most 64,000,000 bytes, a few per entity) get
+at most 2 splits each instead of 1-2, which only adds map tasks, and line records split safely;
+the later sub-stages' intermediate inputs split the same way; the ORCID input
+(CombineWholeFileInputFormat) sets its own split bound and is unaffected. Output does not depend on
+split boundaries. The Hadoop stage record carries `splitMaxBytes`.
 
 ### Neptune: one graph run per cluster (opt-in, last)
 
@@ -1150,8 +1327,9 @@ scripts. The per-run approval record carries `neptune_load: true`. run-bounded-p
 `neptune_endpoints.writer`, and is exactly what `LoaderCommands.clusterKey` derives). It reads the
 table from `SCHOLARCHAIN_DDB_ARTIFACT_REGISTRY_TABLE`, and it reads the lock with one consistent
 `GetItem`, which the pipeline-operator role now holds. The state machine runs NeptuneLoad last
-(storage-loader `neptune-load`, bound 2700 s). The worst case with Neptune is 629 minutes, inside
-`pipeline_timeout_minutes` 640, and the script waits 660. Ordering constraints:
+(storage-loader `neptune-load`, bound 2700 s). The worst case with Neptune was 629 minutes, inside
+`pipeline_timeout_minutes` 640, and the script waited 660 (cycle 1; since Phase 15 work order 13:
+719, 720 and 740, "Bounded pipeline stages"). Ordering constraints:
 
 - `P` (the pipeline record's commit) may differ from the cycle-1 deployed commit `C` only under
   `reports/**` and `docs/agent-runs/**`. Commit any `experiments/**` file either with or before
@@ -1844,24 +2022,55 @@ service alarms (5 and 6 metrics) exist only with `enable_services` and add 11 al
 
 ### Per pipeline run: loader and embedding stages (estimates)
 
-Fargate rates from the toggle table (vCPU USD 0.04048/h, GB USD 0.004446/h): 1 vCPU / 4 GB is
-USD 0.0583/h (storage-loader, embed-enqueue), 1 vCPU / 2 GB is USD 0.0494/h (embed-work). Titan
-Text Embeddings V2: USD 0.02 per million input tokens (list price used by rag's
-`estimatedUsdAtListPrice`, not re-read in this phase, UNVERIFIED). The tasks exist only during a run.
+Fargate rates from the toggle table (vCPU USD 0.04048/h, GB USD 0.004446/h): 1 vCPU / 8 GB is
+USD 0.0761/h (storage-loader and embed-enqueue in `course.tfvars` since Phase 15 work order 13;
+1 vCPU / 4 GB, the variables.tf default, is USD 0.0583/h), 1 vCPU / 2 GB is USD 0.0494/h
+(embed-work). Titan Text Embeddings V2: USD 0.02 per million input tokens (list price used by
+rag's `estimatedUsdAtListPrice`, not re-read in this phase, UNVERIFIED). The tasks exist only
+during a run. Bounds below use the Phase 15 values (embed-enqueue 900 s, embed-work sessions of
+3600 s; 8 GB tasks).
 
 | Item | Course sample (typical, estimate) | Bound (every stage at its timeout) |
 |---|---|---|
-| record-run-manifest (4 GB) | about 1 minute: USD 0.001 | 600 s: USD 0.01 |
-| metrics-load, name-index-load, embed-enqueue (4 GB) | about 5 minutes each: USD 0.015 | 2100 + 2100 + 3900 s: USD 0.13 |
-| neptune-load (only with `enable_neptune`; Neptune itself is the toggle row above) | about 5 minutes: USD 0.005 | 3000 s: USD 0.05 |
-| embed-work (2 GB) | one session of a few minutes: USD 0.004 | 3 sessions of 2460 s: USD 0.10 |
-| **Fargate subtotal** | **about USD 0.02-0.03** | **USD 0.24, or 0.29 with Neptune** |
-| Titan V2 tokens | a few hundred text units, about 0.1 million tokens: under USD 0.01 | 3 sessions x (`embed_work_max_input_tokens` 5,000,000 + overshoot 81,920) = 15.25 million tokens: USD 0.31. embed-enqueue also refuses a run whose estimate exceeds `embedding_max_estimated_tokens` (10 million, USD 0.20) before anything is queued |
+| record-run-manifest (8 GB) | about 1 minute: USD 0.001 | 600 s: USD 0.013 |
+| metrics-load, name-index-load (8 GB) | about 5 minutes each: USD 0.013 | 2100 + 2100 s: USD 0.089 |
+| embed-enqueue (8 GB) | about 5 minutes: USD 0.006 | 1200 s: USD 0.025 |
+| neptune-load (only with `enable_neptune`; Neptune itself is the toggle row above) | about 5 minutes: USD 0.006 | 3000 s: USD 0.063 |
+| embed-work (2 GB) | one session of a few minutes: USD 0.004 | 3 sessions of 3600 + 1200 + 60 + 300 = 5160 s: USD 0.21 |
+| **Fargate subtotal** | **about USD 0.03** | **USD 0.34, or 0.40 with Neptune** |
+| Titan V2 tokens | a few hundred text units, about 0.1 million tokens: under USD 0.01 | 3 sessions x (`embed_work_max_input_tokens` 5,000,000 + overshoot 81,920) = 15.25 million tokens: USD 0.31. embed-enqueue also refuses a run whose estimate exceeds `embedding_max_estimated_tokens` (10 million, USD 0.20) before anything is queued, and the selection keeps at most 10,000 units |
 
 So one run costs about USD 4 of EMR plus under USD 0.05 of loading and embedding for the course
-sample, and at most about USD 0.60 of loading and embedding at every bound. Interface endpoints or
+sample, and at most about USD 0.75 of loading and embedding at every bound. Interface endpoints or
 the NAT gateway must be enabled for the run (toggle rows above); they dominate the non-EMR cost
 while enabled (USD 0.05-0.11 per hour).
+
+The 8 GB task size (flagged scale change) adds USD 0.0178 per task-hour over 4 GB: under USD 0.01
+per run at the expected task times (about 20 minutes of storage-loader and embed-enqueue time in
+all), about USD 0.045 at every bound. One setting serves both inputs, so task size is not among
+the per-input differences ("Course inputs": the globs, the export limit and the ER heap).
+
+### Per run with the 10K and 50K inputs (estimates, UNVERIFIED)
+
+From agent-report-18 section 1 (list prices not re-read in this change), with the Phase 15
+embedding values (9,250 selected units, about 154 tokens each, at least 167 minutes of embed-work
+at 60 Titan requests per minute):
+
+| Item | 10K baseline (Neptune load, about 9,250 vectors) | 50K burst (no Neptune load, about 9,250 vectors) |
+|---|---|---|
+| EMR (transient cluster, 1-3 m5.xlarge core or task nodes plus the primary) | USD 0.30-0.80 | USD 0.80-2.50 |
+| Fargate (loaders, enqueue, three embed-work sessions of up to an hour) | USD 0.25-0.35 | USD 0.30-0.50 |
+| DynamoDB writes | USD 0.05-0.15 | USD 0.20-0.50 |
+| Titan tokens (about 1.4 million) | about USD 0.03 | about USD 0.03 |
+| S3 Vectors storage and PUTs (about 9,250 x 1024 float32, 40-60 MB) | under USD 0.05 | under USD 0.05 |
+| Neptune I/O | USD 0.05-0.50 | none |
+| Standing environment during the run (NAT, services, ALB, Neptune; about USD 6.65 per day) | 6-9 h: USD 1.65-2.50 | 6-11 h: USD 1.70-3.05 |
+| **Total per run** | **about USD 2.40-4.40** | **about USD 3.00-6.60** |
+
+Option (b) for 50K (a larger primary node, decision-08) adds the instance difference for the
+transient cluster's lifetime only (for example r5.2xlarge instead of m5.xlarge for the primary;
+price not re-read, UNVERIFIED) and is a separate plan and cost approval. The worst-case EMR time
+is bounded by `emr_stage_timeout_minutes` (3 x 60 minutes).
 
 A bounded demonstration (NAT, all six services at 1 task, ALB and Neptune for 3 hours, plus one
 one-hour pipeline run) is therefore about USD 0.88 + USD 0.50 = USD 1.40 before Bedrock tokens.

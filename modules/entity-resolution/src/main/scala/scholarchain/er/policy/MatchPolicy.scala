@@ -176,7 +176,7 @@ final class PolicyV2(val thresholds: Thresholds) extends MatchPolicy {
       s,
       outcome,
       outcome == MatchOutcome.Unresolved && thresholds.inBand(s),
-      Vector("WEIGHTED_SCORE") ++ used.map("TERM:" + _),
+      Vector("WEIGHTED_SCORE") ++ used.map(PolicyV2.termRule),
       Vector(reason)
     )
   }
@@ -318,6 +318,15 @@ object PolicyV2 {
     Term(F.CitationNeighbourJaccard, onlyAcrossWorks = true, linear(1.0)),
     Term(F.SourceReliabilityMin, onlyAcrossWorks = false, linear(2.0, 0.85))
   )
+
+  /**
+   * The rule code `TERM:<feature>` recorded for a score term. The codes of known terms are built
+   * once and shared by every decision (the same strings as before, without one copy per pair).
+   */
+  private lazy val termRules: Map[String, String] = (ResearcherTerms ++ WorkTerms).map(t =>
+    t.feature -> ("TERM:" + t.feature)
+  ).toMap
+  def termRule(feature: String): String = termRules.getOrElse(feature, "TERM:" + feature)
 
   val WorkBias: Double = -4.0
 

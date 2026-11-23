@@ -1,0 +1,76 @@
+# TEMPLATE of return/subset-v2/orcid-extract.yaml. The subset-v2 tools write the real file; never fill it in by hand.
+# Every TBD-at-retrieval becomes a measured value. datasets/scripts/lib/sc_acquire.py validate-return checks
+# the real file (and --templates checks that this template still has every required key).
+schema: scholarchain-return-v1
+kind: orcid-extract
+generator: datasets/scripts/fetch-orcid.sh --extract-ids
+script_commit: TBD-at-retrieval (40-hex commit of the clean checkout)
+tree_state: TBD-at-retrieval (must be clean)
+started_at_utc: TBD-at-retrieval
+ended_at_utc: TBD-at-retrieval
+tools:
+  python: TBD-at-retrieval
+  pyyaml: TBD-at-retrieval
+  os: TBD-at-retrieval
+  bash: TBD-at-retrieval
+  gzip: TBD-at-retrieval
+  curl: TBD-at-retrieval
+  sha256sum: TBD-at-retrieval
+  md5sum: TBD-at-retrieval
+  git: TBD-at-retrieval
+parameters:
+  labels:
+  - TBD-at-retrieval
+  max_record_bytes: TBD-at-retrieval
+  member_pattern: <root>/<last3>/<iD>.xml
+  output_layout: orcid/snapshot_date=<d>/<label>/<last 3 characters of the iD>/<iD>.xml
+archive:
+  file: TBD-at-retrieval
+  source_url: TBD-at-retrieval
+  doi: TBD-at-retrieval
+  snapshot_date: TBD-at-retrieval
+  bytes: TBD-at-retrieval
+  md5_published: TBD-at-retrieval
+  md5_computed: TBD-at-retrieval
+  sha256: TBD-at-retrieval
+members_read: TBD-at-retrieval
+duplicate_members_ignored: TBD-at-retrieval
+oversize_records: TBD-at-retrieval
+redaction:
+  rule: orcid-redact-v1
+  rule_text: 'Remove every email:email element ({http://www.orcid.org/ns/email}email) with its leading whitespace; the email:emails container is kept. The result must parse as XML and contain no email:email element, else the record is not written (redaction_failed).'
+  records_redacted: TBD-at-retrieval
+  email_entries_removed: TBD-at-retrieval
+  before_digest_sha256: TBD-at-retrieval
+  after_digest_sha256: TBD-at-retrieval
+  digest_definition: SHA-256 over the sorted lines '<iD>\t<sha256 of the record before|after redaction>\n' of the redacted records
+  per_record_log_sha256: TBD-at-retrieval
+  per_record_log_returned: false
+  residual_email_like_records: TBD-at-retrieval
+tiers:
+  subset-v2-50k:
+    prefix: TBD-at-retrieval
+    requested: TBD-at-retrieval
+    ids_list_sha256: TBD-at-retrieval
+    found_records: TBD-at-retrieval
+    found_error_documents: TBD-at-retrieval
+    missing: TBD-at-retrieval
+    missing_list_sha256: TBD-at-retrieval
+    malformed: TBD-at-retrieval
+    redaction_failed: TBD-at-retrieval
+    records_redacted: TBD-at-retrieval
+    objects: TBD-at-retrieval
+    bytes: TBD-at-retrieval
+  subset-v2-10k:
+    prefix: TBD-at-retrieval
+    requested: TBD-at-retrieval
+    ids_list_sha256: TBD-at-retrieval
+    found_records: TBD-at-retrieval
+    found_error_documents: TBD-at-retrieval
+    missing: TBD-at-retrieval
+    missing_list_sha256: TBD-at-retrieval
+    malformed: TBD-at-retrieval
+    redaction_failed: TBD-at-retrieval
+    records_redacted: TBD-at-retrieval
+    objects: TBD-at-retrieval
+    bytes: TBD-at-retrieval

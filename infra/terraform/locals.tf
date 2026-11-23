@@ -375,6 +375,29 @@ resource "terraform_data" "toggle_guards" {
       condition     = var.neptune_load_poll_interval_seconds <= var.neptune_load_max_wait_seconds
       error_message = "neptune_load_poll_interval_seconds must not exceed neptune_load_max_wait_seconds (neptune-load refuses --poll-interval-seconds above --max-wait-seconds with a usage error)."
     }
+    #   embed-enqueue with a selection policy (Phase 15 agent-report-19; rag EmbeddingCommands
+    #   parse and EmbeddingSelection): --selection-target <= --max-units, --max-candidate-units >=
+    #   --selection-target, and the target within embeddingQueue.maxEnqueuePerRun of the
+    #   configuration (the unit cap is the minimum of the two; a larger target is exit 3 after the
+    #   export is read).
+    precondition {
+      condition = var.embedding_selection_policy == "none" || (
+        var.embedding_selection_target <= var.embedding_max_units &&
+        var.embedding_selection_target <= try(local.pipeline_config.embeddingQueue.maxEnqueuePerRun, 0) &&
+        var.embedding_max_candidate_units >= var.embedding_selection_target
+      )
+      error_message = "embedding selection: embedding_selection_target (${var.embedding_selection_target}) must not exceed embedding_max_units (${var.embedding_max_units}) or embeddingQueue.maxEnqueuePerRun of the configuration (${try(local.pipeline_config.embeddingQueue.maxEnqueuePerRun, "missing")}), and embedding_max_candidate_units (${var.embedding_max_candidate_units}) must be at least the target."
+    }
+    # Phase 15 agent-report-22: the selected input's entity-resolution heap fits the primary node
+    # with 4 GiB left for its own daemons, on an instance type whose memory is recorded
+    # (workflow.tf local.emr_instance_memory_gib).
+    precondition {
+      condition = (
+        contains(keys(local.emr_instance_memory_gib), local.emr_primary_instance_type) &&
+        local.er_jvm_max_heap_gib <= lookup(local.emr_instance_memory_gib, local.emr_primary_instance_type, 0) - local.er_heap_headroom_gib
+      )
+      error_message = "er_jvm_max_heap_gib_by_input[\"${var.pipeline_input}\"] (${local.er_jvm_max_heap_gib} GiB) must be at most the memory of the EMR primary node type ${local.emr_primary_instance_type} minus ${local.er_heap_headroom_gib} GiB (${contains(keys(local.emr_instance_memory_gib), local.emr_primary_instance_type) ? "${local.emr_instance_memory_gib[local.emr_primary_instance_type] - local.er_heap_headroom_gib} GiB" : "memory NOT recorded in local.emr_instance_memory_gib (workflow.tf); record it from ec2 DescribeInstanceTypes first"})."
+    }
     precondition {
       condition     = alltrue([for k, n in var.service_desired_counts : contains(keys(local.services), k) && n >= 0 && n <= var.max_tasks_per_service])
       error_message = "service_desired_counts keys must be service names and each count must be within 0..max_tasks_per_service."

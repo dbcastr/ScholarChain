@@ -17,32 +17,58 @@ final case class ContextBuild(block: SemanticContextBlock, excluded: Vector[(Str
  *   - Hits are checked ([[SemanticContext.item]]: key bound to the text identity, document equal to
  *     the vector's chunk, index and text hash, valid provenance); failing hits are excluded with a
  *     reason, never silently dropped.
- *   - Duplicates of one vector key keep the closest; items are ordered by (distance, key).
- *   - Items are added in that order while the encoded block's token estimate stays within the
+ *   - Duplicates of one vector key keep the closest. Items are taken in selection order: first the
+ *     closest valid item of each query (the query's head), in (distance, key) order, then every
+ *     other item in (distance, key) order. With a single query this is plain (distance, key) order,
+ *     as in v1. With several queries, every requested document group (a resolved researcher's
+ *     profile, a named topic's summary, the work-level group, ...) contributes its closest document
+ *     before any group contributes a second, so one group of short, close documents cannot crowd
+ *     the others out of the budget.
+ *   - Items are added in selection order while the encoded block's token estimate stays within the
  *     budget. The first item that does not fit is cut at a code-point boundary to the longest text
  *     that fits, if at least [[MinTruncatedCodePoints]] remain (`textTruncated` = true); it and all
- *     later items are otherwise omitted and listed in `omittedKeys` (first 100).
+ *     later items are otherwise omitted and listed in `omittedKeys` (first 100, selection order).
+ *   - The kept items are written in (distance, key) order, as `semantic-context-v1` requires.
+ * Selection rule version: [[SelectionVersion]] (`context-selection-v2`; v1 selected in plain
+ * (distance, key) order over all queries).
  */
 object SemanticContextBuilder {
   val MinTruncatedCodePoints = 120
+  val SelectionVersion = "context-selection-v2"
 
+  /** [[buildByQuery]] with every hit from one query: plain (distance, key) selection. */
   def build(
       hits: Vector[(String, SemanticHit)],
       tokenBudget: Int
   ): Either[String, ContextBuild] =
+    buildByQuery(hits.map { case (index, h) => (0, index, h) }, tokenBudget)
+
+  /** Hits as (query ordinal, index name, hit); see the selection order above. */
+  def buildByQuery(
+      hits: Vector[(Int, String, SemanticHit)],
+      tokenBudget: Int
+  ): Either[String, ContextBuild] =
     if (tokenBudget < 1) Left("tokenBudget must be >= 1")
     else {
-      val checked = hits.map { case (index, h) => h.key -> SemanticContext.item(index, h) }
+      val checked =
+        hits.map { case (q, index, h) => h.key -> SemanticContext.item(index, h).map(q -> _) }
       val excluded = checked.collect { case (k, Left(reason)) => k -> reason }
-      val items = checked
-        .collect { case (_, Right(i)) => i }
-        .groupBy(_.vectorKey)
-        .values
-        .map(_.minBy(_.distance))
-        .toVector
-        .sortBy(i => (i.distance, i.vectorKey))(
+      val byDistance: Ordering[ContextItem] =
+        Ordering.by[ContextItem, (Double, String)](i => (i.distance, i.vectorKey))(
           Ordering.Tuple2(Ordering.Double.TotalOrdering, IdOrdering)
         )
+      val distinct = checked
+        .collect { case (_, Right(qi)) => qi }
+        .groupBy(_._2.vectorKey)
+        .values
+        .map(_.minBy(_._2)(byDistance))
+        .toVector
+      val heads = distinct.groupBy(_._1).values.map(_.map(_._2).min(byDistance)).toVector
+        .sorted(byDistance)
+      val headKeys = heads.map(_.vectorKey).toSet
+      val items =
+        heads ++
+          distinct.map(_._2).filterNot(i => headKeys.contains(i.vectorKey)).sorted(byDistance)
 
       def block(xs: Vector[ContextItem], omitted: Vector[String]): SemanticContextBlock = {
         val b = SemanticContextBlock(
@@ -52,7 +78,7 @@ object SemanticContextBuilder {
           0,
           omitted.nonEmpty || xs.exists(_.textTruncated),
           omitted.take(SemanticContext.MaxOmittedKeys),
-          xs
+          xs.sorted(byDistance)
         )
         b.copy(estimatedTokens = SemanticContext.estimate(b))
       }
@@ -135,7 +161,7 @@ final class SemanticContextRetriever(
       }
       vector <- embedQuery(q).left.map(f => s"query embedding failed: ${f.message}")
       results <- queries.foldLeft[Either[String, Vector[(
-          VectorIndexSpec,
+          ContextQuery,
           scholarchain.storage.embedding.SemanticSearchResult
       )]]](
         Right(Vector.empty)
@@ -145,11 +171,13 @@ final class SemanticContextRetriever(
             .search(c.spec, vector, c.topK, c.filters)
             .left
             .map(e => s"search of ${c.spec.indexName} failed: $e")
-            .map(r => rs :+ (c.spec -> r))
+            .map(r => rs :+ (c -> r))
         )
       }
-      built <- SemanticContextBuilder.build(
-        results.flatMap { case (spec, r) => r.hits.map(h => spec.indexName -> h) },
+      built <- SemanticContextBuilder.buildByQuery(
+        results.zipWithIndex.flatMap { case ((c, r), n) =>
+          r.hits.map(h => (n, c.spec.indexName, h))
+        },
         retrieval.contextTokenBudget
       )
     } yield ContextRetrieval(

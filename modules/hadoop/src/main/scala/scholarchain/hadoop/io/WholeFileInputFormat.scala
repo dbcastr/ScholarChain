@@ -6,9 +6,11 @@ import org.apache.hadoop.mapreduce.{InputSplit, JobContext, RecordReader, TaskAt
 import org.apache.hadoop.mapreduce.lib.input.{FileInputFormat, FileSplit}
 
 /**
- * One record per file: key = file path, value = the whole file's bytes. Used for inputs whose
- * record unit is a file (ORCID record summary XML). Files are never split. A file larger than
- * `Int.MaxValue` bytes fails the task rather than being truncated.
+ * One record per file and one split per file: key = file path, value = the whole file's bytes.
+ * Files are never split. A file larger than `Int.MaxValue` bytes fails the task rather than being
+ * truncated. The normalize job reads ORCID record XML through [[CombineWholeFileInputFormat]],
+ * which delivers the same records many files per split; this format is the per-file reference that
+ * its tests compare against.
  */
 class WholeFileInputFormat extends FileInputFormat[Text, BytesWritable] {
   override protected def isSplitable(context: JobContext, filename: Path): Boolean = false

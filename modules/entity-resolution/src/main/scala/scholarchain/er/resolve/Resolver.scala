@@ -114,7 +114,7 @@ object Resolver {
       c: MatchCandidate,
       features: Map[String, Double],
       score: Double,
-      fields: Map[String, String],
+      fields: => Map[String, String],
       settings: ResolverSettings,
       requests: scala.collection.mutable.Builder[AdjudicationRequest, Vector[AdjudicationRequest]]
   ): Option[(MatchOutcome, Double, Vector[String], AdjudicationTrace)] =
@@ -332,8 +332,11 @@ object Resolver {
       members.map(_ -> rid)
     }.toMap
 
-    val pairDecisions = finalScored.map(s => pairDecision(s, settings))
-    val pairMatch = finalScored.map(s => matchDecision(s, ridOf, settings))
+    // A pair decision and its core MatchDecision carry the same provenance value; it is built once
+    // and shared, so the two records do not hold two equal copies (memory at the 10K/50K scale).
+    val pairProvenance = finalScored.map(s => candidateProvenance(s.candidate, settings))
+    val pairDecisions = finalScored.lazyZip(pairProvenance).map(pairDecision(_, _, settings))
+    val pairMatch = finalScored.lazyZip(pairProvenance).map(matchDecision(_, ridOf, _, settings))
     val linksByMention: Map[String, Vector[Scored]] = finalScored
       .filter(_.candidate.entityKind == MatchEntityKind.Researcher)
       .flatMap(s => Vector(s.candidate.a.id -> s, s.candidate.b.id -> s))
@@ -388,7 +391,18 @@ object Resolver {
       None
     )
 
-  private def pairDecision(s: Scored, settings: ResolverSettings): PairDecision = {
+  private def candidateProvenance(c: MatchCandidate, settings: ResolverSettings): Provenance =
+    provenance(
+      c.provenance.sources,
+      Vector(c.candidateId, c.a.id, c.b.id, c.a.sourceRecordId, c.b.sourceRecordId),
+      settings
+    )
+
+  private def pairDecision(
+      s: Scored,
+      prov: Provenance,
+      settings: ResolverSettings
+  ): PairDecision = {
     val c = s.candidate
     PairDecision(
       PairDecision.SchemaVersion,
@@ -406,11 +420,7 @@ object Resolver {
       settings.policy.version,
       F.PolicyVersion,
       s.adjudication,
-      provenance(
-        c.provenance.sources,
-        Vector(c.candidateId, c.a.id, c.b.id, c.a.sourceRecordId, c.b.sourceRecordId),
-        settings
-      )
+      prov
     )
   }
 
@@ -425,6 +435,7 @@ object Resolver {
   private def matchDecision(
       s: Scored,
       ridOf: Map[String, String],
+      prov: Provenance,
       settings: ResolverSettings
   ): MatchDecision = {
     val c = s.candidate
@@ -449,11 +460,7 @@ object Resolver {
         if (llm) s.adjudication.map(_.promptVersion) else None,
         settings.decidedAt,
         settings.runId,
-        provenance(
-          c.provenance.sources,
-          Vector(c.candidateId, c.a.id, c.b.id, c.a.sourceRecordId, c.b.sourceRecordId),
-          settings
-        )
+        prov
       )
     )
   }

@@ -1,0 +1,70 @@
+# TEMPLATE of return/subset-v2/openalex-works-retrieval-subset-v2-50k.yaml. The subset-v2 tools write the real file; never fill it in by hand.
+# Every TBD-at-retrieval becomes a measured value. datasets/scripts/lib/sc_acquire.py validate-return checks
+# the real file (and --templates checks that this template still has every required key).
+schema: scholarchain-return-v1
+kind: bulk-retrieval
+generator: datasets/scripts/fetch-openalex.sh --bulk
+script_commit: TBD-at-retrieval (40-hex commit of the clean checkout)
+tree_state: TBD-at-retrieval (must be clean)
+started_at_utc: TBD-at-retrieval
+ended_at_utc: TBD-at-retrieval
+tools:
+  python: TBD-at-retrieval
+  pyyaml: TBD-at-retrieval
+  os: TBD-at-retrieval
+  bash: TBD-at-retrieval
+  gzip: TBD-at-retrieval
+  curl: TBD-at-retrieval
+  sha256sum: TBD-at-retrieval
+  md5sum: TBD-at-retrieval
+  git: TBD-at-retrieval
+parameters:
+  source: TBD-at-retrieval
+  label: subset-v2-50k
+  pool: TBD-at-retrieval
+  concurrency: TBD-at-retrieval
+  rate_per_second: TBD-at-retrieval
+  batch_filter: TBD-at-retrieval
+  entity_batch_filter: TBD-at-retrieval
+  max_retries: TBD-at-retrieval
+  batch_records: TBD-at-retrieval
+  keep_abstracts: TBD-at-retrieval
+  accept_failures: TBD-at-retrieval
+dataset: TBD-at-retrieval
+label: subset-v2-50k
+snapshot_date: TBD-at-retrieval
+api_base: TBD-at-retrieval
+contact_address_recorded: false
+runs: TBD-at-retrieval
+abstract_policy: abstract-drop-v1
+prefix: TBD-at-retrieval
+entities:
+  works:
+    requested: TBD-at-retrieval
+    invalid_skipped: TBD-at-retrieval
+    ok: TBD-at-retrieval
+    not_found: TBD-at-retrieval
+    failed: TBD-at-retrieval
+    failed_keys_sha256: TBD-at-retrieval
+    http:
+      requests: TBD-at-retrieval
+      status_200: TBD-at-retrieval
+      status_404: TBD-at-retrieval
+      status_429: TBD-at-retrieval
+      status_5xx: TBD-at-retrieval
+      status_other: TBD-at-retrieval
+      network_errors: TBD-at-retrieval
+      retries: TBD-at-retrieval
+      batch_requests: TBD-at-retrieval
+    records_written: TBD-at-retrieval
+    duplicate_ids_merged: TBD-at-retrieval
+    identity_mismatches: TBD-at-retrieval
+    abstracts_removed: TBD-at-retrieval
+    requests_list_sha256: TBD-at-retrieval
+    status_tsv_sha256: TBD-at-retrieval
+    index_tsv_sha256: TBD-at-retrieval
+    batches:
+    - name: TBD-at-retrieval
+      records: TBD-at-retrieval
+      bytes: TBD-at-retrieval
+      sha256: TBD-at-retrieval

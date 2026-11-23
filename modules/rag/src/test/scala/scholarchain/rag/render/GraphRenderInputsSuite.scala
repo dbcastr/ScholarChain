@@ -16,6 +16,36 @@ class GraphRenderInputsSuite extends munit.FunSuite {
     assertEquals(assembled.count(_.isInstanceOf[InstitutionSummaryInput]), 4)
   }
 
+  test("profile coauthors: only the profile's window, most joint works first, either edge end") {
+    val base = RagFixtures.records
+    def aliceCoauthors(rs: GraphRecords): Vector[String] =
+      GraphRenderInputs.assemble(rs).inputs.collect {
+        case i: ResearcherProfileInput if i.researcherId == r("alice").id => i
+      }.head.coauthors.map(_.name)
+    val ac = RagFixtures.edgeBetween("alice", "carmen")
+    val ab = RagFixtures.edgeBetween("alice", "bruno")
+    // Same joint count: by researcher ID; more joint works first, from either end of the edge.
+    val tie = Vector(r("bruno"), r("carmen")).sortBy(_.id)(scholarchain.core.ids.IdOrdering)
+      .map(_.name)
+    assertEquals(aliceCoauthors(base), tie)
+    def withJoint(e: scholarchain.core.model.CoauthorEdge, n: Long) =
+      base.coauthorEdges.map(x =>
+        if (x.edgeId == e.edgeId) x.copy(jointPublicationCount = n) else x
+      )
+    assertEquals(
+      aliceCoauthors(base.copy(coauthorEdges = withJoint(ac, 5))),
+      Vector("Carmen Diaz", "Bruno Okafor")
+    )
+    assertEquals(
+      aliceCoauthors(base.copy(coauthorEdges = withJoint(ab, 5))),
+      Vector("Bruno Okafor", "Carmen Diaz")
+    )
+    // An edge of another window is not a coauthor in this window's profile.
+    val other = RagFixtures.coauthorEdge(r("alice").id, r("greta").id, Vector("openalex:W1001"))
+      .copy(windowStartYear = 2020, windowEndYear = 2026, edgeId = "other-window-edge")
+    assertEquals(aliceCoauthors(base.copy(coauthorEdges = base.coauthorEdges :+ other)), tie)
+  }
+
   test("a researcher input names coauthors, topics, works and provenance, but no metric value") {
     val alice = assembled.inputs.collect {
       case i: ResearcherProfileInput if i.researcherId == r("alice").id => i

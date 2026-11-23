@@ -2,9 +2,25 @@
 # One ScholarChain pipeline stage as an EMR step (command-runner.jar runs it on the primary node).
 # Owner: infra-engineer.
 #
-#   scholarchain-stage.sh hadoop            --code-version SHA --attempt N --execution NAME
+#   scholarchain-stage.sh hadoop            --code-version SHA --attempt N --execution NAME [--split-max-bytes N]
 #   scholarchain-stage.sh entity-resolution --code-version SHA --attempt N --execution NAME [--adjudicator none|fake]
+#                                           [--jvm-max-heap <n>g]
 #   scholarchain-stage.sh spark             --code-version SHA --attempt N --execution NAME
+#
+# Stage sizing options (Phase 15 work order 13; the state machine always passes both, from
+# Terraform hadoop_split_max_bytes and er_jvm_max_heap_gib_by_input):
+#   --split-max-bytes N  (hadoop; 8388608-268435456) passes
+#       -D mapreduce.input.fileinputformat.split.maxsize=N to PipelineDriver, so an uncompressed
+#       dblp subset is split into several mappers whatever fs.s3a.block.size is (agent-report-20).
+#       The record carries splitMaxBytes (null without the option).
+#   --jvm-max-heap <n>g  (entity-resolution) runs ResolveCli with -Xmx<n>g (agent-report-22). The
+#       record carries jvmMaxHeap (null without the option), and erStderr: the job's
+#       `entity-resolution: memory preflight er-memory-preflight-v1: ... verdict=<V>` and
+#       `entity-resolution: resources ... readMs=.. resolveMs=.. writeMs=..` lines verbatim (each
+#       only when it matches its exact shape, which holds counts, sizes and an enumerated verdict
+#       only; otherwise null), plus memoryPreflight and resources with the parsed values. FAILED
+#       records carry them too once ResolveCli has run, so a preflight refusal (exit 2) shows its
+#       verdict. Without an option the stage runs exactly as before.
 #
 # Stages hand over run directories through /mnt/scholarchain/<execution>/ on the primary node
 # (all steps of one execution run on the same transient cluster) and record each stage's
@@ -289,12 +305,16 @@ code_version=""
 attempt=""
 execution=""
 adjudicator="none"
+jvm_max_heap=""
+split_max_bytes=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --code-version) code_version="${2:-}"; shift 2 ;;
     --attempt) attempt="${2:-}"; shift 2 ;;
     --execution) execution="${2:-}"; shift 2 ;;
     --adjudicator) adjudicator="${2:-}"; shift 2 ;;
+    --jvm-max-heap) jvm_max_heap="${2:-}"; shift 2 ;;
+    --split-max-bytes) split_max_bytes="${2:-}"; shift 2 ;;
     *) die 2 "unknown option: $1" ;;
   esac
 done
@@ -304,6 +324,17 @@ done
 [[ "$execution" =~ ^[A-Za-z0-9_-]{1,80}$ ]] || die 2 "--execution must be a Step Functions execution name"
 [[ "$execution" != "hadoop-runs" ]] || die 2 "--execution must not be hadoop-runs (the verification marker prefix)"
 [[ "$adjudicator" == "none" || "$adjudicator" == "fake" ]] || die 2 "--adjudicator must be none or fake"
+# Phase 15 work order 13 (header "Stage sizing options"): each option belongs to one stage.
+if [[ -n "$jvm_max_heap" ]]; then
+  [[ "$stage" == "entity-resolution" ]] || die 2 "--jvm-max-heap is an entity-resolution option"
+  [[ "$jvm_max_heap" =~ ^[1-9][0-9]{0,2}g$ ]] || die 2 "--jvm-max-heap must be <1-999>g (for example 10g)"
+fi
+if [[ -n "$split_max_bytes" ]]; then
+  [[ "$stage" == "hadoop" ]] || die 2 "--split-max-bytes is a hadoop option"
+  if [[ ! "$split_max_bytes" =~ ^[1-9][0-9]{6,9}$ ]] || ((split_max_bytes < 8388608 || split_max_bytes > 268435456)); then
+    die 2 "--split-max-bytes must be an integer of 8388608-268435456 (8-256 MiB)"
+  fi
+fi
 
 [[ -r "$ENV_FILE" && -r "$CONFIG" && -r /etc/scholarchain/config-sha256 ]] || die 3 "release not installed (bootstrap action missing)"
 installed="$(cat /etc/scholarchain/code-version)"
@@ -376,6 +407,7 @@ stage_fail() {
     step "${stage}: failure ${failure}, stderr excerpt (sanitized): ${excerpt}"
   fi
   [[ -z "$JVM_JSON" ]] || extra="${extra},\"jvm\":${JVM_JSON}"
+  [[ "$stage" != "entity-resolution" ]] || extra="${extra},\"jvmMaxHeap\":${jvm_max_heap_json}${ER_STDERR_JSON}"
   record "$STAGE_RUN_ID" "$STAGE_RUN_DIR" "FAILED" "$extra"
   die "$code" "${stage} stage failed (${failure}): ${msg}"
 }
@@ -396,8 +428,43 @@ PRIOR_RE=$'^([a-z0-9_-]+)\t(RAN|EMPTY_INPUT)\t((application_[0-9]+_[0-9]+)(,appl
 # a new --attempt. It never writes the verification marker.
 hadoop_fail_closed() {
   record "$hadoop_run_id" "$hadoop_run_dir" "FAILED" \
-    ",\"mapreduceFramework\":\"$1\",\"yarnApplicationIds\":[${hadoop_yarn_ids_json}],\"failure\":\"$2\""
+    ",\"mapreduceFramework\":\"$1\",\"yarnApplicationIds\":[${hadoop_yarn_ids_json}],\"failure\":\"$2\",\"splitMaxBytes\":${split_max_json}"
   die 4 "$3; ${retry_hint}"
+}
+
+# Stage sizing options as record members (header): validated integers or null.
+split_max_json="null"
+[[ -z "$split_max_bytes" ]] || split_max_json="$split_max_bytes"
+jvm_max_heap_json="null"
+[[ -z "$jvm_max_heap" ]] || jvm_max_heap_json="\"${jvm_max_heap}\""
+
+# Entity-resolution stderr lines kept in the record (header). ER_STDERR_JSON is empty until
+# er_stderr_members has read the job's stderr; stage_fail and the SUCCEEDED record then append it.
+ER_STDERR_JSON=""
+ER_PREFLIGHT_RE='^entity-resolution: memory preflight er-memory-preflight-v1: candidates=([0-9]{1,15}) mentions=([0-9]{1,15}) liveFloor=([0-9]{1,6}[.,][0-9]{2}) GiB recommendedXmx=([0-9]{1,6}[.,][0-9]{2}) GiB maxHeap=([0-9]{1,6}[.,][0-9]{2}) GiB verdict=(OK|LOW_HEADROOM|INSUFFICIENT)$'
+ER_RESOURCES_RE='^entity-resolution: resources candidates=([0-9]{1,15}) mentions=([0-9]{1,15}) readMs=([0-9]{1,15}) resolveMs=([0-9]{1,15}) writeMs=([0-9]{1,15}) maxHeapBytes=([0-9]{1,20})$'
+
+# er_stderr_members <stderr file>: sets ER_STDERR_JSON to the members erStderr
+# {memoryPreflight, resources} (the last line of each exact shape, verbatim, or null), and
+# memoryPreflight and resources with the parsed values (or null). Every value comes from a regex
+# capture of digits, a decimal size or the enumerated verdict, so the lines hold nothing else.
+er_stderr_members() {
+  local errf="$1" line pre_line="" res_line="" pre_json="null" res_json="null" g1 g2 g3
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    if [[ "$line" =~ $ER_PREFLIGHT_RE ]]; then
+      pre_line="$line"
+      g1="${BASH_REMATCH[3]/,/.}" g2="${BASH_REMATCH[4]/,/.}" g3="${BASH_REMATCH[5]/,/.}"
+      pre_json="{\"version\":\"er-memory-preflight-v1\",\"candidates\":${BASH_REMATCH[1]},\"mentions\":${BASH_REMATCH[2]},\"liveFloorGiB\":${g1},\"recommendedXmxGiB\":${g2},\"maxHeapGiB\":${g3},\"verdict\":\"${BASH_REMATCH[6]}\"}"
+    elif [[ "$line" =~ $ER_RESOURCES_RE ]]; then
+      res_line="$line"
+      res_json="{\"candidates\":${BASH_REMATCH[1]},\"mentions\":${BASH_REMATCH[2]},\"readMs\":${BASH_REMATCH[3]},\"resolveMs\":${BASH_REMATCH[4]},\"writeMs\":${BASH_REMATCH[5]},\"maxHeapBytes\":${BASH_REMATCH[6]}}"
+    fi
+  done <"$errf"
+  local pre_text="null" res_text="null"
+  [[ -z "$pre_line" ]] || pre_text="\"$(json_text "$pre_line")\""
+  [[ -z "$res_line" ]] || res_text="\"$(json_text "$res_line")\""
+  ER_STDERR_JSON=",\"erStderr\":{\"memoryPreflight\":${pre_text},\"resources\":${res_text}},\"memoryPreflight\":${pre_json},\"resources\":${res_json}"
 }
 
 # marker_entry <stage> <outcome> <id,id,...> <execution>: one verification-marker stage entry
@@ -1098,10 +1165,14 @@ case "$stage" in
     step "hadoop: list YARN MAPREDUCE applications before the job (read-only)"
     yarn_before="$(mapreduce_apps ALL)" ||
       die 3 "could not list YARN applications (yarn application -list failed or timed out); the MapReduce job was not started"
-    step "hadoop: PipelineDriver code=${code_version} attempt=${attempt} -D mapreduce.framework.name=yarn -D mapreduce.application.classpath=(above)"
+    # Stage sizing options (header): the split bound is a generic option like the two above.
+    split_opts=()
+    [[ -z "$split_max_bytes" ]] || split_opts=(-D "mapreduce.input.fileinputformat.split.maxsize=${split_max_bytes}")
+    step "hadoop: PipelineDriver code=${code_version} attempt=${attempt} -D mapreduce.framework.name=yarn -D mapreduce.application.classpath=(above)${split_max_bytes:+ -D mapreduce.input.fileinputformat.split.maxsize=${split_max_bytes}}"
     if ! HADOOP_CLASSPATH="$LIB/hadoop.jar:${S3_CLIENT_CP}" hadoop scholarchain.hadoop.pipeline.PipelineDriver \
       -D mapreduce.framework.name=yarn \
       -D "mapreduce.application.classpath=${MR_APP_CP}" \
+      "${split_opts[@]}" \
       --config "$CONFIG" --code-version "$code_version" --attempt "$attempt" | tee "$work/hadoop.out"; then
       hadoop_fail_closed unverified driver-failed "hadoop stage failed (PipelineDriver exited non-zero; a sub-stage directory left without _SUCCESS stops every later run of the same run ID)"
     fi
@@ -1252,12 +1323,12 @@ case "$stage" in
     step "hadoop: write the YARN verification marker ${marker_uri}"
     if ! timeout 120 aws s3 cp --only-show-errors --sse aws:kms --sse-kms-key-id "$SCHOLARCHAIN_EMR_DATA_KMS_KEY_ARN" \
       "$work/hadoop-marker-out.json" "$marker_uri"; then
-      record "$hadoop_run_id" "$hadoop_run_dir" "FAILED" ",\"mapreduceFramework\":\"${framework}\",\"yarnApplicationIds\":[${hadoop_yarn_ids_json}],\"failure\":\"marker-unpublished\""
+      record "$hadoop_run_id" "$hadoop_run_dir" "FAILED" ",\"mapreduceFramework\":\"${framework}\",\"yarnApplicationIds\":[${hadoop_yarn_ids_json}],\"failure\":\"marker-unpublished\",\"splitMaxBytes\":${split_max_json}"
       die 5 "could not publish the YARN verification marker ${marker_uri}; ${retry_hint}"
     fi
 
     printf '%s\n' "$hadoop_run_dir" >"$work/hadoop-run-dir"
-    record "$hadoop_run_id" "$hadoop_run_dir" "SUCCEEDED" ",\"mapreduceFramework\":\"${framework}\",\"yarnApplicationIds\":[${hadoop_yarn_ids_json}],\"yarnVerificationMarker\":\"${marker_uri}\",\"verifiedSubStages\":[${entries}]"
+    record "$hadoop_run_id" "$hadoop_run_dir" "SUCCEEDED" ",\"mapreduceFramework\":\"${framework}\",\"yarnApplicationIds\":[${hadoop_yarn_ids_json}],\"yarnVerificationMarker\":\"${marker_uri}\",\"verifiedSubStages\":[${entries}],\"splitMaxBytes\":${split_max_json}"
     step "hadoop run directory: ${hadoop_run_dir}"
     ;;
 
@@ -1281,13 +1352,18 @@ case "$stage" in
     run_teed "$work/er-copy.out" "$work/er-copy.err" timeout 1800 hadoop fs -copyToLocal "${hadoop_run}/*" "$export_dir/" || rc=$?
     ((rc == 0)) ||
       stage_fail 4 input-copy-failed "could not copy the Hadoop export ${hadoop_run} to local disk (hadoop fs -copyToLocal exited ${rc})" "$rc" "$work/er-copy.err"
-    step "entity-resolution: ResolveCli adjudicator=${adjudicator} on ${SEL_JAVA}"
+    # Stage sizing options (header): -Xmx after the class path, before the main class.
+    heap_opts=()
+    [[ -z "$jvm_max_heap" ]] || heap_opts=("-Xmx${jvm_max_heap}")
+    step "entity-resolution: ResolveCli adjudicator=${adjudicator} on ${SEL_JAVA}${jvm_max_heap:+ with -Xmx${jvm_max_heap}}"
     rc=0
-    run_teed "$work/er.out" "$work/er.err" "$SEL_JAVA" -cp "$LIB/entity-resolution.jar" scholarchain.er.pipeline.ResolveCli \
+    run_teed "$work/er.out" "$work/er.err" "$SEL_JAVA" -cp "$LIB/entity-resolution.jar" "${heap_opts[@]}" scholarchain.er.pipeline.ResolveCli \
       --export "$export_dir" --config "$CONFIG" --out "$out_dir" \
       --code-version "$code_version" --attempt "$attempt" --adjudicator "$adjudicator" || rc=$?
+    # The memory preflight verdict and the resources line (header), for this record and a FAILED one.
+    er_stderr_members "$work/er.err"
     ((rc == 0)) ||
-      stage_fail 4 resolve-failed "ResolveCli exited ${rc} (exit 2: the job refused its input or configuration; see failureExcerpt)" "$rc" "$work/er.err"
+      stage_fail 4 resolve-failed "ResolveCli exited ${rc} (exit 2: the job refused its input or configuration, or the memory preflight refused the heap; see failureExcerpt and memoryPreflight)" "$rc" "$work/er.err"
     mapfile -t runs < <(find "$out_dir" -mindepth 1 -maxdepth 1 -type d -name 'run=*' -printf '%f\n')
     [[ ${#runs[@]} -eq 1 ]] ||
       stage_fail 4 no-run-id "expected exactly one run=<id> directory under ${out_dir}, found ${#runs[@]}"
@@ -1312,7 +1388,7 @@ case "$stage" in
     timeout 300 hadoop fs -test -f "${er_run}/run-manifest.json" ||
       stage_fail 5 publish-failed "the published entity-resolution run has no ${er_run}/run-manifest.json (the copy did not land at the canonical run prefix)"
     printf '%s\n' "$er_run" >"$work/er-run-dir"
-    record "$er_run_id" "${er_run}/" "SUCCEEDED" ",\"jvm\":${JVM_JSON}"
+    record "$er_run_id" "${er_run}/" "SUCCEEDED" ",\"jvm\":${JVM_JSON},\"jvmMaxHeap\":${jvm_max_heap_json}${ER_STDERR_JSON}"
     ;;
 
   spark)

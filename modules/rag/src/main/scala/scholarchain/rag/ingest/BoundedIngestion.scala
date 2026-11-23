@@ -19,8 +19,10 @@ import scholarchain.storage.vectors.{
 
 import scala.util.control.NonFatal
 import scholarchain.storage.rows.{
-  RowError, RowSource, SourceRow, SparkExportRows, VerifiedLoadExport
+  ExportProblem, ExportSource, RowError, RowSource, SemanticSummary, SourceRow, SparkExportRows,
+  SparkLoadExport, VerifiedLoadExport
 }
+import scholarchain.storage.s3.S3Location
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider
 
 /**
@@ -189,31 +191,80 @@ object BoundedIngestion {
     )
   }
 
-  /** Decodes the graph records rag renders from out of a verified Spark load export. */
+  /**
+   * Decodes the graph records rag renders from out of a verified Spark load export. Every row of
+   * every dataset is decoded and checked (one refused row refuses the whole export, at most 100
+   * reasons reported), but only the rows rag uses are kept: of `semantic-summaries`, only the
+   * collaboration-path summaries (rag renders its own profiles, community, work and topic texts),
+   * which Spark writes at most a few hundred of, while the dataset holds about one summary per
+   * researcher window and per work. Rows stream through the decoder, so the rows not kept are never
+   * held together.
+   */
   def records(loadExport: VerifiedLoadExport): Either[Vector[String], GraphRecords] = {
-    def rows[A](dataset: String)(decode: SourceRow => Either[RowError, A])
-        : Either[Vector[String], Vector[A]] =
+    def rows[A](dataset: String, keep: A => Boolean = (_: A) => true)(
+        decode: SourceRow => Either[RowError, A]
+    ): Either[Vector[String], Vector[A]] =
       loadExport.rowSource(dataset).left.map(Vector(_)).flatMap { (src: RowSource) =>
-        val decoded = src.open().map(_.flatMap(decode)).toVector
-        val errs = decoded.collect { case Left(e) =>
-          s"$dataset ${e.recordKey}: ${e.codes.mkString(",")} ${e.detail}"
+        val kept = Vector.newBuilder[A]
+        val errs = Vector.newBuilder[String]
+        var errCount = 0
+        src.open().map(_.flatMap(decode)).foreach {
+          case Right(a) => if (keep(a)) kept += a
+          case Left(e) =>
+            if (errCount < 100) errs +=
+              s"$dataset ${e.recordKey}: ${e.codes.mkString(",")} ${e.detail}"
+            errCount += 1
         }
-        if (errs.nonEmpty) Left(errs.take(100)) else Right(decoded.collect { case Right(a) => a })
+        if (errCount > 0) Left(errs.result()) else Right(kept.result())
       }
     for {
       nodes <- rows("graph-nodes")(SparkExportRows.graphNode)
       edges <- rows("graph-edges")(SparkExportRows.graphEdge)
       coauthors <- rows("coauthor-edges")(SparkExportRows.coauthorEdge)
       metrics <- rows("researcher-metrics")(SparkExportRows.researcherMetrics)
-      summaries <- rows("semantic-summaries")(SparkExportRows.semanticSummary)
-    } yield GraphRecords(
-      nodes,
-      edges,
-      coauthors,
-      metrics,
-      summaries.filter(_.documentType == "collaboration-path")
-    )
+      paths <- rows[SemanticSummary]("semantic-summaries", _.documentType == PathDocumentType)(
+        SparkExportRows.semanticSummary
+      )
+    } yield GraphRecords(nodes, edges, coauthors, metrics, paths)
   }
+
+  /** The only Spark summary type rag reads ([[records]]). */
+  val PathDocumentType = "collaboration-path"
+
+  /**
+   * Hard cap of an explicit record bound for the embedding path's export open (`embed-enqueue
+   * --max-export-records`); see [[openExport]].
+   */
+  val MaxExportRecordsCap = 5000000
+
+  /**
+   * Opens and verifies the [[ExportDatasets]] of the Spark load export under `runDirectory` with
+   * the declared record total, summed over the five datasets, bounded by `maxRecords` (refused
+   * whole above it, before any data file is read; storage's [[SparkLoadExport.open]]), and the byte
+   * bound storage applies to every export open. `storageRuntime.load.maxRecords` is the default
+   * bound (storage's `openLoadExport`); the embedding path may set its own, because it opens five
+   * datasets at once where each loader opens one to four, so a bound sized for the loaders can
+   * refuse it at a scale the loaders accept.
+   */
+  def openExport(
+      storage: StorageComponents,
+      runDirectory: S3Location,
+      graphRunId: String,
+      maxRecords: Int
+  ): Either[Vector[ExportProblem], VerifiedLoadExport] =
+    if (maxRecords < 1 || maxRecords > MaxExportRecordsCap)
+      Left(Vector(ExportProblem(
+        ExportProblem.OverLimit,
+        s"export record bound $maxRecords outside 1..$MaxExportRecordsCap"
+      )))
+    else
+      SparkLoadExport.open(
+        ExportSource.objectStore(storage.objects, runDirectory),
+        graphRunId,
+        ExportDatasets,
+        maxRecords.toLong,
+        SparkLoadExport.MaxCompressedBytesCap
+      )
 
   /** The Spark pipeline stage whose run directory holds the load export (spark-engineer's name). */
   val SparkStage = "spark-graph-analytics"

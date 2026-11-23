@@ -56,8 +56,9 @@ Derived outputs per kind:
     A, B    stages.csv, failures.csv, emr_steps.csv, emr_instance_groups.csv, capacity.csv,
             scale_events.csv, cost_estimate.json, capacity.svg, emr_instances.csv,
             emr_instance_events.csv, mapreduce_jobs.csv, hadoop_stage_counters.csv,
-            spark_datasets.csv
-    C       stages.csv, failures.csv, embed_sessions.csv, queue_timeline.csv, queue.svg
+            spark_datasets.csv, er_scale_counters.csv (v8); summary.json scaleInputs (A, B) and
+            burstProjection (A only), and for A a BURST PRECONDITION line at the top of summary.md
+    C    stages.csv, failures.csv, embed_sessions.csv, queue_timeline.csv, queue.svg
     D       levels.csv, status_counts.csv, abstention_codes.csv, level_metrics.csv,
             requests_per_minute.csv, requests_per_target.csv, ecs_scale_events.csv,
             bedrock_per_minute.csv, latency_by_level.svg, throughput_by_level.svg,
@@ -144,6 +145,21 @@ Definitions (stated so the numbers can be checked by hand):
     design bound    D's 8 first synthesis attempts per minute (SYNTHESIS_FIRST_ATTEMPT_BOUND_PER_MINUTE),
                     compared with each 60 s Invocations Sum of the synthesis model: maxInvocationsPerMinute
                     and minutesAboveFirstAttemptBound (null when the series is empty or not 60 s)
+    scale inputs    (v8, A and B) from hadoop-pipeline-report.json: normalize orcid.INPUT_SPLITS (ORCID map tasks),
+                    orcid.INPUT_RECORDS, written.mentions; every blocking, candidates and identifiers counter;
+                    the stats (largestBlock, largestExpandedBlock, largestIdGroup); candidates = sum of
+                    <kind>.MATCH_CANDIDATES. oversize share = OVERSIZE_BLOCK_MEMBERS / MAP_OUTPUT_RECORDS of the one
+                    succeeded scholarchain-blocking job. ER step duration from emr-steps.json (step
+                    entity-resolution, COMPLETED). The ER preflight and resources lines are parsed from any string
+                    of execution-history.json; when no string holds them they are "not collected". Export record
+                    total = spark-run-report.json recordCount summed over the five datasets embed-enqueue opens
+                    (equal to its exportRecordsDeclared). embeddingSelection.* and loader storeCalls are not in any
+                    raw file and are listed as not collected
+    burst projection (v8, A only; option (a)) the 10K counters x 5 through a mirror of er-memory-preflight-v1
+                    (floor = candidates x 2400 + mentions x 6000 bytes, recommended = ceil(floor x 1.5), verdict at
+                    a 12 GiB heap: OK when 12 GiB >= recommended, LOW_HEADROOM when >= floor, else INSUFFICIENT),
+                    plus a quadratic sensitivity (candidates x 25); export total x 5 against 2,500,000;
+                    allConditionsMet = linear verdict OK and the export fits (null when an input is missing)
 """
 
 from __future__ import annotations
@@ -159,7 +175,7 @@ import re
 import sys
 from datetime import datetime, timezone
 
-GENERATOR_VERSION = "scholarchain-experiment-derive-v7"
+GENERATOR_VERSION = "scholarchain-experiment-derive-v8"
 RUN_SCHEMA = "scholarchain-experiment-run-v1"
 CW_SCHEMA = "cloudwatch-export-v1"
 DEFAULT_USD_PER_INSTANCE_HOUR = 0.24
@@ -171,6 +187,25 @@ DEFAULT_USD_PER_M_OUTPUT = 5.0
 # per-minute AWS/Bedrock Invocations of the synthesis model with it. A design value of the D manifests, not an
 # environment value: the applied quota itself is read by the runner (bedrock-quotas.json).
 SYNTHESIS_FIRST_ATTEMPT_BOUND_PER_MINUTE = 8
+# Option (a) go/no-go for experiment B (decision-07, decision-08, agent-report-22 Q4, agent-report-24), derive v8. Design
+# values of the A and B manifests, not environment values. The ER coefficients MIRROR er-memory-preflight-v1
+# (modules/entity-resolution .../pipeline/MemoryPreflight.scala); a new preflight version needs a new derive version.
+BURST_INPUT_FACTOR = 5  # 50K / 10K DBLP works
+GIB = 1024 ** 3
+ER_LIVE_BYTES_PER_CANDIDATE = 2400
+ER_LIVE_BYTES_PER_MENTION = 6000
+ER_GC_HEADROOM = 1.5
+ER_BURST_HEAP_BYTES = 12 * GIB  # decision-08: "fits a heap of about 12 GiB" on the m5.xlarge primary
+BURST_EXPORT_MAX_RECORDS = 2_500_000  # agent-report-24: embed-enqueue --max-export-records for the 50K run
+EXPORT_DATASETS = ("coauthor-edges", "graph-edges", "graph-nodes", "researcher-metrics", "semantic-summaries")
+ER_STEP_NAME = "entity-resolution"  # EMR step name (infra/terraform/workflow.tf)
+BLOCKING_JOB_NAME = "scholarchain-blocking"  # MapReduce job name (modules/hadoop BlockingJob.configure)
+ER_PREFLIGHT_RE = re.compile(
+    r"memory preflight er-memory-preflight-v1: candidates=(\d+) mentions=(\d+) liveFloor=(\d+(?:\.\d+)?) GiB "
+    r"recommendedXmx=(\d+(?:\.\d+)?) GiB maxHeap=(\d+(?:\.\d+)?) GiB verdict=(OK|LOW_HEADROOM|INSUFFICIENT)")
+ER_RESOURCES_RE = re.compile(
+    r"entity-resolution: resources candidates=(\d+) mentions=(\d+) readMs=(\d+) resolveMs=(\d+) writeMs=(\d+) "
+    r"maxHeapBytes=(\d+)")
 # Seconds of tolerance before the cluster's end for "removed before termination".
 INSTANCE_END_TOLERANCE_S = 60
 PIPELINE_KINDS = ("pipeline-baseline", "pipeline-burst", "embedding-backlog")
@@ -953,6 +988,191 @@ def derive_job_counters(out: Outputs, files, summary, rec=None):
     }
 
 
+def stage_counter_map(doc, stage):
+    """{counter name without the group prefix: numeric value} of one stage of hadoop-pipeline-report.json; None when
+    the report is unreadable or has no such stage. A counter that is absent stays absent (never 0)."""
+    if doc is None:
+        return None
+    for s in doc.get("stages") or []:
+        if str(s.get("stage", "")) == stage:
+            return {re.sub(r"^[^/]*/", "", str(k)): v for k, v in (s.get("counters") or {}).items()
+                    if isinstance(v, (int, float)) and not isinstance(v, bool)}
+    return None
+
+
+def as_int(v):
+    """An integral float from JSON (the reports write counts as numbers) as int; anything else unchanged."""
+    return int(v) if isinstance(v, float) and v.is_integer() else v
+
+
+def er_preflight_estimate(candidates, mentions, heap_bytes):
+    """er-memory-preflight-v1 (modules/entity-resolution MemoryPreflight.evaluate), mirrored: floor = candidates x 2400 +
+    mentions x 6000 bytes, recommended -Xmx = ceil(floor x 1.5), verdict OK / LOW_HEADROOM / INSUFFICIENT against
+    heap_bytes. None when an input is missing."""
+    if not isinstance(candidates, int) or not isinstance(mentions, int):
+        return None
+    floor = candidates * ER_LIVE_BYTES_PER_CANDIDATE + mentions * ER_LIVE_BYTES_PER_MENTION
+    recommended = math.ceil(floor * ER_GC_HEADROOM)
+    verdict = None
+    if heap_bytes is not None:
+        verdict = "OK" if heap_bytes >= recommended else ("LOW_HEADROOM" if heap_bytes >= floor else "INSUFFICIENT")
+    return {"candidates": candidates, "mentions": mentions, "liveFloorBytes": floor,
+            "recommendedHeapBytes": recommended, "recommendedHeapGiB": rnd(recommended / GIB, 2),
+            "heapBytes": heap_bytes, "verdict": verdict}
+
+
+def strings_in(v):
+    """Every string value inside a parsed JSON value, depth first, in document order."""
+    if isinstance(v, str):
+        yield v
+    elif isinstance(v, dict):
+        for x in v.values():
+            yield from strings_in(x)
+    elif isinstance(v, list):
+        for x in v:
+            yield from strings_in(x)
+
+
+def er_log_lines(files):
+    """(preflight lines, resources lines) parsed from the entity-resolution stderr lines wherever they appear in a string
+    of execution-history.json (for example a stage record that surfaces them). The line formats are the stable keys of
+    ResolveCli and MemoryPreflight.Estimate.line; only the numbers and the verdict are kept. Distinct, in event order."""
+    pre, res = [], []
+    for e in history_events(files):
+        for s in strings_in(e):
+            for m in ER_PREFLIGHT_RE.finditer(s):
+                d = {"candidates": int(m.group(1)), "mentions": int(m.group(2)), "liveFloorGiB": float(m.group(3)),
+                     "recommendedXmxGiB": float(m.group(4)), "maxHeapGiB": float(m.group(5)), "verdict": m.group(6)}
+                if d not in pre:
+                    pre.append(d)
+            for m in ER_RESOURCES_RE.finditer(s):
+                d = {"candidates": int(m.group(1)), "mentions": int(m.group(2)), "readMs": int(m.group(3)),
+                     "resolveMs": int(m.group(4)), "writeMs": int(m.group(5)), "maxHeapBytes": int(m.group(6))}
+                if d not in res:
+                    res.append(d)
+    return pre, res
+
+
+def derive_scale_inputs(out: Outputs, files, summary, step_rows):
+    """Kinds A and B: the counters that size the 10K and 50K runs (ORCID splits, ER blocking and candidates, the ER
+    preflight and resources lines, the export record total), and for A the option (a) projection to the 50K burst
+    input (decision-08, agent-report-22 Q4, agent-report-24). Measured values and a stated rule; no decision."""
+    doc = load_data(files, "hadoop-pipeline-report.json")
+    norm = stage_counter_map(doc, "normalize")
+    blk = stage_counter_map(doc, "blocking")
+    cand = stage_counter_map(doc, "candidates")
+    ids = stage_counter_map(doc, "identifiers")
+    stats = {str(s.get("name")): as_int(s.get("value")) for s in ((doc or {}).get("stats") or [])
+             if isinstance(s, dict) and isinstance(s.get("value"), (int, float))}
+
+    def get(m, k):
+        return as_int(m.get(k)) if m is not None and k in m else None
+
+    rows = []
+    for source, m, keep in (("normalize", norm, lambda k: k.startswith("orcid.") or k in ("written.mentions", "written.works")),
+                            ("blocking", blk, lambda k: True), ("candidates", cand, lambda k: True),
+                            ("identifiers", ids, lambda k: True)):
+        rows += [[source, k, as_int(v)] for k, v in sorted((m or {}).items()) if keep(k)]
+    rows += [["stats", k, v] for k, v in sorted(stats.items())]
+    out.csv("er_scale_counters.csv", ["source", "name", "value"], rows)
+
+    match = {k[: -len(".MATCH_CANDIDATES")]: as_int(v) for k, v in sorted((cand or {}).items())
+             if k.endswith(".MATCH_CANDIDATES")}
+    candidates = sum(match.values()) if match else None
+    mentions = get(norm, "written.mentions")
+    oversize_members = get(blk, "OVERSIZE_BLOCK_MEMBERS")
+    jobs, _dup = mapreduce_jobs(files)
+    blocking_jobs = [j for j in jobs or [] if j["jobName"] == BLOCKING_JOB_NAME and j["status"] == "SUCCEEDED"
+                     and isinstance(j["counters"].get("MAP_OUTPUT_RECORDS"), (int, float))]
+    memberships = as_int(blocking_jobs[0]["counters"]["MAP_OUTPUT_RECORDS"]) if len(blocking_jobs) == 1 else None
+    share = None
+    if memberships and oversize_members is not None:
+        share = rnd(oversize_members / memberships, 6)
+
+    spark = load_data(files, "spark-run-report.json")
+    counts = {d.get("name"): as_int(d.get("recordCount")) for d in (spark or {}).get("datasets") or []
+              if isinstance(d, dict) and isinstance(d.get("recordCount"), (int, float))}
+    missing_ds = [n for n in EXPORT_DATASETS if n not in counts] if spark is not None else list(EXPORT_DATASETS)
+    export_total = sum(counts[n] for n in EXPORT_DATASETS) if not missing_ds else None
+
+    er_steps = [r for r in step_rows if r[0] == ER_STEP_NAME and r[1] == "COMPLETED" and r[4] is not None]
+    er_step_s = er_steps[-1][4] if er_steps else None
+
+    pre, res = er_log_lines(files)
+    last_pre = pre[-1] if pre else None
+    agree = None
+    if last_pre is not None and candidates is not None and mentions is not None:
+        agree = last_pre["candidates"] == candidates and last_pre["mentions"] == mentions
+    not_surfaced = ("not collected: no er-memory-preflight-v1 line in any string of execution-history.json (the step's "
+                    "standard error is not a raw file; it appears only if the stage record surfaces it)")
+    summary["scaleInputs"] = {
+        "source": "hadoop-pipeline-report.json counters and stats, mapreduce-job-events.jsonl, emr-steps.json, "
+                  "spark-run-report.json, execution-history.json; missing values are not collected, never 0",
+        "orcidInputSplits": get(norm, "orcid.INPUT_SPLITS"), "orcidInputRecords": get(norm, "orcid.INPUT_RECORDS"),
+        "orcidAccepted": get(norm, "orcid.ACCEPTED"), "orcidRejected": get(norm, "orcid.REJECTED"),
+        "worksWritten": get(norm, "written.works"), "mentionsWritten": mentions,
+        "blockingInputRecords": get(blk, "INPUT_RECORDS"), "blocks": get(blk, "BLOCKS"),
+        "singletonBlocks": get(blk, "SINGLETON_BLOCK"), "candidateDrafts": get(blk, "CANDIDATE_DRAFTS"),
+        "oversizeBlocks": get(blk, "OVERSIZE_BLOCK"), "oversizeBlockMembers": oversize_members,
+        "blockMemberships": memberships, "oversizeBlockMemberShare": share,
+        "oversizeShareBasis": (f"OVERSIZE_BLOCK_MEMBERS / MAP_OUTPUT_RECORDS of the one succeeded {BLOCKING_JOB_NAME} job "
+                               "(every block membership); a member of an oversize block gets no candidate from that key"),
+        "matchCandidates": match or None, "matchCandidatesTotal": candidates,
+        "candidateDuplicates": get(cand, "DUPLICATE"), "candidateConflicts": get(cand, "CONFLICT"),
+        "oversizeIdGroups": get(ids, "OVERSIZE_ID_GROUP"),
+        "largestBlock": stats.get("largestBlock"), "largestExpandedBlock": stats.get("largestExpandedBlock"),
+        "largestIdGroup": stats.get("largestIdGroup"),
+        "erStepDurationS": er_step_s,
+        "erPreflight": last_pre if last_pre is not None else not_surfaced,
+        "erPreflightLines": len(pre),
+        "erResources": res[-1] if res else not_surfaced.replace("er-memory-preflight-v1", "entity-resolution: resources"),
+        "erPreflightAgreesWithHadoopCounters": agree,
+        "exportRecordsDeclaredEquivalent": export_total,
+        "exportDatasetsMissing": missing_ds,
+        "exportNote": ("the five datasets embed-enqueue opens (" + ", ".join(EXPORT_DATASETS) + "), recordCount summed from "
+                       "spark-run-report.json; the Spark exporter checks that the load export holds the Parquet count, so "
+                       "this equals embed-enqueue details.exportRecordsDeclared, which is not itself a raw file"),
+        "notCollected": ["embeddingSelection.* (RAG run manifest)", "loader storeCalls (loader task output)"],
+    }
+    if summary.get("kind") != "pipeline-baseline":
+        return
+
+    def scaled(v, f):
+        return v * f if isinstance(v, int) else None
+    lin = er_preflight_estimate(scaled(candidates, BURST_INPUT_FACTOR), scaled(mentions, BURST_INPUT_FACTOR), ER_BURST_HEAP_BYTES)
+    quad = er_preflight_estimate(scaled(candidates, BURST_INPUT_FACTOR ** 2), scaled(mentions, BURST_INPUT_FACTOR),
+                                 ER_BURST_HEAP_BYTES)
+    export_proj = scaled(export_total, BURST_INPUT_FACTOR)
+    export_fits = export_proj <= BURST_EXPORT_MAX_RECORDS if export_proj is not None else None
+    er_ok = (lin["verdict"] == "OK") if lin is not None else None
+    met = None if er_ok is None or export_fits is None else (er_ok and export_fits)
+    summary["burstProjection"] = {
+        "rule": ("option (a), decision-08: project the 50K candidates and mentions from this 10K run through "
+                 "er-memory-preflight-v1 and run the 50K input on the m5.xlarge primary only when the linear projection "
+                 "is OK at a 12 GiB heap (recommended -Xmx at most 12 GiB), and only when 5 x the export record total is "
+                 "at most 2,500,000 (agent-report-24). Computed from raw counters; the human decides"),
+        "inputFactor": BURST_INPUT_FACTOR,
+        "heapBytes": ER_BURST_HEAP_BYTES,
+        "measured10k": er_preflight_estimate(candidates, mentions, None),
+        "linear": lin,
+        "quadraticSensitivity": quad,
+        "quadraticNote": ("candidates x 25, mentions x 5: every bounded block grows 5x and none crosses the block-size "
+                          "cap. A sensitivity, not the decision rule; a block that crosses the cap yields no candidates "
+                          "(lost recall, oversizeBlockMemberShare rises), so neither factor is a bound"),
+        "erStepDurationS": er_step_s,
+        "erStepDurationProjectedLinearS": rnd(er_step_s * BURST_INPUT_FACTOR) if er_step_s is not None else None,
+        "erStepDurationProjectedQuadraticS": rnd(er_step_s * BURST_INPUT_FACTOR ** 2) if er_step_s is not None else None,
+        "erStepDurationNote": ("ER time is about linear in candidates (agent-report-22: 0.27-0.51 ms per candidate); "
+                               "compare with emr_stage_timeout_minutes of the approved 50K plan (infra-engineer)"),
+        "exportRecordsDeclared10k": export_total,
+        "exportRecordsProjected": export_proj,
+        "exportMaxRecordsBurst": BURST_EXPORT_MAX_RECORDS,
+        "exportFitsBurstLimit": export_fits,
+        "linearVerdictOk": er_ok,
+        "allConditionsMet": met,
+    }
+
+
 def paired(a: dict, b: dict):
     """Paired-series rule (Phase 15 repair 02, M3): (sorted timestamps at which BOTH series have a datapoint,
     number of timestamps at which only one of them has). A sum or ratio of two series is computed only at the
@@ -1132,6 +1352,7 @@ def derive_emr(out: Outputs, files, cw, usd_rate, summary, rec=None):
         ("emr-instances.json holds a collection error" if "emr-instances.json" in files else "emr-instances.json not collected"),
     }
     derive_job_counters(out, files, summary, rec)
+    derive_scale_inputs(out, files, summary, step_rows)
     jc = summary["jobCounters"]
     summary["emr"]["notCollected"] = (
         [x for x, ok in (("MapReduce task counts and shuffle bytes", jc["mapreduce"] == "available"),
@@ -1850,6 +2071,19 @@ def summary_md(summary) -> str:
                   "the audited code is in the explain record). levels.csv answered_* columns exclude them.**", ""]
     if ql and not recorded and (ql.get("requestsCsv") or {}).get("format") == "requests-csv-9-columns":
         lines += [f"**REQUESTS.CSV FORMAT: {ql['requestsCsv']['description']}.**", ""]
+    bp = summary.get("burstProjection")
+    if bp:
+        lin, quad = bp.get("linear") or {}, bp.get("quadraticSensitivity") or {}
+        er = (f"ER at {bp['inputFactor']}x (linear) needs a recommended -Xmx of {num(lin.get('recommendedHeapGiB'))} GiB, "
+              f"verdict at 12 GiB {lin.get('verdict')}; quadratic sensitivity (candidates x 25) "
+              f"{num(quad.get('recommendedHeapGiB'))} GiB, {quad.get('verdict')}" if lin else
+              "ER projection not computable (candidate or mention counters not collected)")
+        ex = (f"export records {bp['inputFactor']} x {num(bp['exportRecordsDeclared10k'])} = "
+              f"{num(bp['exportRecordsProjected'])} against {num(bp['exportMaxRecordsBurst'])}: "
+              f"{'fits' if bp['exportFitsBurstLimit'] else 'does not fit'}" if bp["exportRecordsProjected"] is not None else
+              "export record total not computable (spark-run-report.json datasets missing)")
+        lines += [f"**BURST PRECONDITION (option (a), computed from this run's raw counters; the human decides): {er}; "
+                  f"{ex}; all conditions met: {num(bp['allConditionsMet']) or 'unknown'}. See burstProjection.**", ""]
     lines += ["| Field | Value |", "|---|---|"]
 
     def cell(v):
@@ -1877,7 +2111,8 @@ def summary_md(summary) -> str:
     if ce["placeholderFilesNotInRunRecord"]:
         lines += ["", "Raw files holding a failure placeholder that run-record.json collectionErrors does not name: "
                   + ", ".join(ce["placeholderFilesNotInRunRecord"])]
-    for section in ("execution", "emr", "jobCounters", "embedding", "queryLoad", "failureRecovery", "neptune", "cloudwatch"):
+    for section in ("execution", "emr", "jobCounters", "scaleInputs", "burstProjection", "embedding", "queryLoad",
+                    "failureRecovery", "neptune", "cloudwatch"):
         if section in summary and summary[section]:
             lines += ["", f"## {section}", "", "| Field | Value |", "|---|---|"]
             for k, v in summary[section].items():

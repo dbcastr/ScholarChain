@@ -107,4 +107,39 @@ services_er_run_id    = "run-19fac4e6bd8f7f78cba4208025ac8dcb8d27a11f6ef09f0a3a4
 api_hosted_zone_name = "scholarchaindcast24.click"
 api_domain_name      = "api.scholarchaindcast24.click"
 
+# Course inputs (Phase 15 work order 13; decisions 07 and 08; infra/terraform/README.md "Course
+# inputs"). The deployed file infra/config/scholarchain-config-course.yaml is a byte-identical
+# copy of infra/config/inputs/scholarchain-config-course-samples.yaml (the committed samples). The
+# 10K and 50K input files are infra/config/inputs/scholarchain-config-course-{10k,50k}.yaml; their
+# OpenAlex and Crossref snapshot dates are the fail-closed placeholder RETRIEVAL-DATE-UNSET until
+# the return set (datasets/subsets/subset-v2/) exists. Deploy 1 (10K baseline): fill in those
+# dates in both input files, copy the 10k file byte for byte over the deployed file and set "10k"
+# here. Deploy 2 (50K burst): copy the 50k file and set "50k". config.tf refuses a plan whose
+# deployed file is not the named input's file or still holds the placeholder.
+pipeline_input = "samples"
+
+# Embedding unit selection at embed-enqueue (agent-report-19, decision-08: 9,000-9,500 real
+# vectors per run, at most 10,000): the target and candidate cap are the variables.tf defaults
+# (9250 and 400000). The embedding timeout rebalance (embed_work_max_duration_seconds 3600,
+# embed_enqueue_timeout_seconds 900, pipeline_timeout_minutes 720) is in the variables.tf defaults.
+# --max-export-records follows pipeline_input (embedding_max_export_records_by_input: 2500000 for
+# 50k only).
+embedding_selection_policy = "embedding-selection-v1"
+
+# FLAGGED SCALE CHANGE for the human at plan review (agent-reports 21 and 24): storage-loader and
+# embed-enqueue at 8192 MiB (was 4096), cpu unchanged at 1024. storage-loader needs it for the 10K
+# Neptune load (the planner's synthetic 10K load peaked at 1.7 GB of a 3 GB heap; real rows are
+# larger); embed-enqueue needs it for the 50K export (about 3.5-4 GB with real rows). One setting
+# for both runs keeps task size out of the per-input differences (which are the globs, the export
+# limit and the ER heap; infra/terraform/README.md "Course inputs"). The extra 4 GB
+# costs USD 0.0178 per task-hour (Fargate GB-hour USD 0.004446). storage-loader runs four tasks per
+# run (record-run-manifest, metrics-load, name-index-load, neptune-load) and embed-enqueue one: at
+# expected task times (about 20 minutes in all) under USD 0.01 per run, at every stage bound
+# (7800 s + 1200 s) about USD 0.045 per run.
+pipeline_task_size = {
+  storage-loader = { cpu = 1024, memory = 8192 }
+  embed-enqueue  = { cpu = 1024, memory = 8192 }
+  embed-work     = { cpu = 1024, memory = 2048 }
+}
+
 cleanup_mode = false

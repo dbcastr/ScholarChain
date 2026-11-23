@@ -13,6 +13,8 @@ Sources checked on 2026-10-21: https://info.orcid.org/documentation/integration-
 
 ScholarChain uses the summaries file only. The tar layout is `ORCID_2025_10_summaries/<last three digits of the iD>/<iD>.xml`, one UTF-8 XML document per record with root `record:record`. Because a gzip stream decodes from the start, a prefix read gives complete members; fetch-orcid.sh `--sample` relies on this.
 
+Course runs (subset-v2) use the 2026 file: `ORCID_2026_10_summaries.tar.gz`, figshare 34697766, published 2026-10-22, 57,290,954,546 bytes, MD5 a55a16fe0b292bda03cc6016546c8984. Its first 16 KiB (read on 2026-11-22) showed the same layout, `ORCID_2026_10_summaries/<last3>/<iD>.xml`, with a PAX header before each member and members not sorted within a directory. A public e-mail entry there is an outer `<email:email visibility=...>` element that wraps the address in an inner `<email:email>`. `fetch-orcid.sh --extract-ids` keeps only the collected iDs in one streaming pass and applies orcid-redact-v1, which removes each outer entry, inner element included, before upload.
+
 ## Elements used
 
 - `common:orcid-identifier/common:path`: the iD. `common:uri` is `https://orcid.org/<iD>`.

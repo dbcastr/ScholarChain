@@ -1,0 +1,47 @@
+# Phase 15 review report 07b: code-reviewer, datasets, infra, scripts and experiments of the 10K/50K round
+
+Archived by the orchestrator on 2026-11-22, verbatim from the reviewer's final report.
+
+STATUS: COMPLETE
+OWNER: code-reviewer
+WORK ORDER: docs/agent-runs/phase-15/review-order-07.md, review 07b (datasets/**, infra/**, scripts/**, experiments/**; agent-reports 23, 25, 26; decisions 07 and 08)
+FILES CREATED: none
+FILES MODIFIED: none
+COMMANDS RUN: git status --porcelain; git diff --stat and git diff on the scoped paths; diff between the deployed config and the three input files; cat, grep, sed, find, jq, Read over the changed and untracked files and their callers (sc_acquire.py, upload-set.sh, the fetch-*.sh scripts, validate-datasets.sh, config.tf, locals.tf, workflow.tf, variables.tf, course.tfvars, scholarchain-stage.sh, derive.py, test_derive.py, the READMEs, HadoopConfig.scala, MemoryPreflight.scala, ResolveCli.scala, project/DeployConfig.scala). The guard refused three of my commands: a `cd`, a grep pattern containing the word aws, and a grep combined over several files that included scripts/run-bounded-pipeline.sh. I did not retry any of them; I used Read or separate greps instead.
+TEST RESULTS: not run (the reviewer is read-only). The authors' results (check.sh 12/12 at target/check/20261123T002100Z-5c6081785bc1, test_derive 30/30, the tftests) are cited, not re-observed.
+VALIDATION RESULTS: The six focus items were checked against the code:
+- **orcid-redact-v1 fails closed: confirmed.** In sc_acquire.py:1563-1590, DOCTYPE and ENTITY declarations are refused, the result must parse with ElementTree, and any `{http://www.orcid.org/ns/email}email` element left (including one under another prefix) raises an error. The record then counts as redaction_failed and is not written (lines 1658-1662). Nothing is promoted to upload/ before the MD5 check (line 1681). Compressed bytes are hashed exactly once, including on the early-break path. The per-record before/after log stays in work/.
+- **upload-set.sh has no write path: confirmed.** It runs only `s3api list-objects-v2` and `head-object`, and only with `--check --execute` plus SCHOLARCHAIN_RAW_BUCKET (lines 94-113). `--print-upload` only prints, with `--dryrun` and the bucket as the literal `${SCHOLARCHAIN_RAW_BUCKET}`. `--execute` is refused in other modes. sc_acquire.py starts no subprocess other than git and the tool-version probes. The test refuses to run unless `aws` resolves to its stub.
+- **Return-set privacy scan: confirmed.** write_return scans every YAML before writing it, and validate_return re-scans every returned file, including the gz files (lines 1996-2007). The Crossref mailto address and the OpenAlex key are never recorded: the attempts log stores keys, not URLs.
+- **Fail-closed retrieval-date placeholder: confirmed.** config_dates catches both cases: a snapshot that is not YYYY-MM-DD, and the placeholder on any non-comment line (regex `(?m)^[^#\n]*RETRIEVAL-DATE-UNSET`). Core's readSnapshots refuses it too (HadoopConfig.scala:223). The deployed file is byte-identical to the samples input (diff is empty). The 10k and 50k files differ only in the input name.
+- **719-minute arithmetic: confirmed.** 14400 + 420 + 600 + 4200 + 3000 + 1200 + 3 x 5160 + 2400 + 8 x 180 = 43140 s = 719 min. Without Neptune: 39960 s = 666 min. The tftest pins both sums.
+- **derive.py v8 go/no-go: confirmed.** allConditionsMet is null whenever the candidates, mentions or any of the five export datasets is missing, and a non-integral value also gives null.
+
+No IAM file changed. 8192 MiB at 1024 CPU is a valid Fargate size, and it is flagged in course.tfvars.
+
+VERDICT: REQUEST_CHANGES
+
+FINDINGS:
+1. major | datasets/README.md:90 (runbook step 2), with datasets/scripts/subset-dblp.sh:84 and sc_acquire.py:216-230 | Failure input: the human follows the runbook literally. Step 0 does `cd scholarchain`, and step 2 runs `subset-dblp.sh --extract --v50 venues-v50.txt --v10 venues-v10.txt` from the repository root. Nothing says where the approved venue files go, so they end up as untracked files in the checkout. | Impact: `git status --porcelain` lists them (`?? venues-v50.txt`), so dblp-extract.yaml and every later return file record `tree_state: dirty`. validate-return refuses the whole set, and validate-datasets.sh step 7 fails once it is committed. No script checks for a clean tree up front, so this surfaces only at step 7. Recovery means re-running steps 2-7, including the 0.5-2 h pass over the 57 GB ORCID archive and the raw-zone check. agent-report-23 says "The runbook covers this", which is not true for this path. Fix: put the venue lists under `$W` (for example `--v50 "$W/venues-v50.txt"`), and/or refuse a dirty tree or venue files inside the repository before each generator starts. | Owner: dataset-engineer
+2. minor | datasets/scripts/lib/sc_acquire.py:1733 (rule_text written into orcid-extract.yaml), :1567 docstring, datasets/dataset-manifest.yaml:495 | Failure input: any redacted record. The code checks only `el.tag == "{...email}email"`, and test_acquire.py:134 asserts that the `<email:emails>` container (same namespace) is kept. | Impact: the returned provenance and the manifest say "hold no element of that namespace", which the code does not enforce. The real guarantee is "no email:email element". This is a provenance accuracy issue, not a leak. | Owner: dataset-engineer
+3. minor | datasets/scripts/lib/sc_acquire.py:2175-2179 (_cross_checks) | Failure input: an OpenAlex works or entity batch, or any 10K filter batch, whose uploaded bytes differ from its retrieval or filter record (for example a file edited or replaced in upload/ before `--manifest`). | Impact: only the 50K Crossref batches and the dblp XMLs are checked against raw-zone-upload.yaml. The OpenAlex 50K batches and every 10K Crossref and OpenAlex batch are never matched to the SHA-256 in their retrieval or filter YAML, so validate-return passes. This is a provenance gap in the "upload manifest against the extract" claim. | Owner: dataset-engineer
+4. minor | infra/terraform/README.md:704, infra/terraform/variables.tf:948, scripts/run-bounded-pipeline.sh:193-194 | Failure input: a reader of the docs. | Impact: they call 720 minutes "the Step Functions maximum" or "Step Functions cap". A Standard workflow can run up to one year; 720 is this project's own validation bound on pipeline_timeout_minutes (variables.tf). The arithmetic is right; the attribution is not. | Owner: infra-engineer
+5. minor | infra/terraform/README.md:108 ("They differ only in input size") | Failure input: the 10k and 50k deploys. | Impact: er_jvm_max_heap_gib_by_input (10 against 12) and embedding_max_export_records_by_input (unset against 2,500,000) also differ, so the claim overstates the A-against-B comparability that experiment B relies on. | Owner: infra-engineer
+6. minor | experiments/README.md:56, :146 ("in progress"), :158; experiments/b-pipeline-burst/manifest.json notes | Failure input: compare with course.tfvars, which sets embed-enqueue to 8192 MiB for both inputs. | Impact: the README and B's notes say embed-enqueue is "4096 MiB for 10K" and that 8192 MiB is a "50K-only" value, which is stale since infra landed. B's notes also say the configuration matches A except the globs and the embed-enqueue values, and omit the ER -Xmx 12g against 10g. | Owner: experiment-engineer
+
+ASSUMPTIONS:
+- Step Functions Standard workflows allow executions up to one year (AWS documentation, not re-fetched in this review).
+- `git status --porcelain` lists untracked files by default (status.showUntrackedFiles=normal) on the laptop.
+- The Hadoop handling of the ORCID `<last3>/<iD>.xml` glob, the CombineWholeFileInputFormat split key and the `-D` split option belong to review 07a. I checked only that the ORCID format uses its own split key (CombineWholeFileInputFormat.scala:55, :95), so `-D ...split.maxsize` does not affect it.
+
+RISKS:
+- The 12 GiB ER heap on a 16 GiB m5.xlarge primary leaves 4 GiB for JVM non-heap memory plus the primary's EMR daemons. This is not verified and could hit the OOM killer at 50K even with a preflight verdict of OK. It is a human-approved option (a), not a defect.
+- bulk-fetch `--max-requests` defaults to 150,000 and fetch-openalex.sh cannot pass it through. If the 50K run references more entities than that, the entity job is refused before any request (fail-closed); the human would then have to call sc_acquire.py directly.
+- AWS CLI `--query` behaviour with pagination on ORCID prefixes of more than 1,000 objects is UNVERIFIED. A malformed listing fails closed (listing_error).
+- No one has run core's loader on a filled-in 10k or 50k file; test-config-course-inputs reasons from the diff. checkDeployConfig will be the first real load, at deploy 1.
+- allConditionsMet does not cover the projected ER step time against the 60-minute emr_stage_timeout_minutes. The README lists that check as a separate manual reading.
+
+MANUAL ACTION REQUIRED: none from the reviewer. The human signs off on the flagged 8192 MiB scale change, the 1-minute headroom, the ER heaps and the proposed run bounds, as listed in agent-reports 25 and 26.
+BLOCKED-ON OWNER: none
+BLOCKED-ON EVIDENCE: none
+NEXT GATE: The orchestrator routes finding 1 (major) and findings 2-3 to dataset-engineer, findings 4-5 to infra-engineer, and finding 6 to experiment-engineer. Re-review of the repaired files follows, then human ratification of commit C2.

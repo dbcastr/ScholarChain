@@ -1,17 +1,32 @@
-# ScholarChain deployment configuration for the `course` environment (configVersion
-# scholarchain-config-v1). Owner: infra-engineer (human decision D1, Phase 12 repair 05).
+# ScholarChain deployment configuration for the `course` environment, input samples (configVersion
+# scholarchain-config-v1). Owner: infra-engineer (decision D1, Phase 12 repair 05; course inputs,
+# Phase 15 work order 13).
 #
-# ONE committed file serves every consumer of the environment:
-#   - the services image: build-engineer copies this file to
+# Course inputs. Every input of the course environment has one complete file,
+# infra/config/inputs/scholarchain-config-course-<input>.yaml: the samples and the two
+# dblp-subset-v2 inputs. The deployed file, infra/config/scholarchain-config-course.yaml, is a
+# byte-identical copy of exactly one of them, the one that pipeline_input names in
+# infra/terraform/environments/course.tfvars. infra/terraform/config.tf refuses a plan in which the
+# two differ, in which a hadoop.inputs glob lies outside the input's raw-zone directory (samples/ or
+# subset-v2-<input>/), or in which a snapshot date is still RETRIEVAL-DATE-UNSET. A change of input
+# is therefore a copy, one variable, a reviewed plan and a new services image
+# (infra/terraform/README.md "Course inputs").
+#
+# This is input samples: the committed bounded samples (datasets/samples/), which the operator
+# uploads under a samples/ directory of each snapshot prefix. scripts/run-bounded-pipeline.sh
+# --local reads this file from infra/config/inputs/ by default, whatever input is deployed,
+# because the local raw zone (modules/hadoop/local-raw-zone) holds only the samples.
+#
+# The deployed copy serves every consumer of the environment:
+#   - the services image: build-engineer copies it to
 #     /opt/scholarchain/config/scholarchain-config.yaml (SCHOLARCHAIN_CONFIG_FILE of every ECS task
-#     definition in infra/terraform/compute.tf, services and pipeline tasks alike);
-#   - the EMR pipeline stages: Terraform uploads this exact file to the artifacts bucket under
-#     config/<env>/<sha256 of this file>/scholarchain-config.yaml (infra/terraform/emr.tf), the
+#     definition in infra/terraform/compute.tf, services and pipeline tasks alike), and sbt check
+#     loads it with core's loader (checkDeployConfig);
+#   - the EMR pipeline stages: Terraform uploads it to the artifacts bucket under
+#     config/<env>/<sha256 of the file>/scholarchain-config.yaml (infra/terraform/emr.tf), the
 #     bootstrap action verifies that checksum, and the stages read /etc/scholarchain/
-#     scholarchain-config.yaml;
-#   - scripts/run-bounded-pipeline.sh --local uses it with local values for the placeholders.
-# A change to this file is therefore a reviewed Terraform plan (the S3 object and the state
-# machine change) plus a new services image; nothing uploads another configuration.
+#     scholarchain-config.yaml.
+# Nothing uploads another configuration.
 #
 # Placeholders: every environment-specific value is a ${SCHOLARCHAIN_*} placeholder. The core
 # loader (modules/core/.../config/ConfigLoader.scala) resolves the WHOLE document, so every

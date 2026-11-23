@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# Terraform checks of the course inputs (Phase 15 work order 13; decisions 07 and 08;
+# infra/terraform/config.tf terraform_data.config_dates and config_input_binding, the selection,
+# export-limit, heap and split variables, and the embedding rebalance). Owner: infra-engineer.
+#
+#   T1 rules: tests/course_inputs.tftest.hcl passes with environments/course.tfvars on the
+#      repository files: the course values (samples input, embed-enqueue 900 s and embed-work
+#      3600 s bounds, 719-minute worst case with Neptune within pipeline_timeout_minutes 720 (the
+#      variable's own validation bound) and 666 without, the
+#      selection flags 9250/400000, no export limit for samples, 8192 MiB storage-loader and
+#      embed-enqueue, --split-max-bytes 33554432, --jvm-max-heap 10g, m5.xlarge), the per-input
+#      maps, a larger primary node only, and the refusals: target 10001 and 0 (variable
+#      validation), target above embedding_max_units and candidate cap below the target (toggle
+#      guards), export limit above 5,000,000, a heap above the primary's memory minus 4 GiB and an
+#      unrecorded instance type (toggle guards), an unknown input, and an input declared while the
+#      deployed file is another (config_input_binding).
+#   T2 the placeholder refusal: for 10k and 50k, in a private copy whose deployed file is a
+#      byte-identical copy of the committed input file (with RETRIEVAL-DATE-UNSET) and whose extra
+#      variable file sets pipeline_input, tests/course_inputs_unfilled.tftest.hcl passes, so the
+#      plan is refused by exactly terraform_data.config_dates.
+#   T3 the later edit: for 10k and 50k, in a private copy where only the two placeholder values of
+#      the input file are replaced by a date (the diff to the committed file is exactly those two
+#      lines) and the deployed file is a copy of it, tests/course_inputs_filled.tftest.hcl passes.
+#   T4 mutations, each in a private copy, each must make a test fail:
+#      a. the deployed file differs from the filled 10k input by one comment line: the filled test
+#         fails on the binding ("must be a byte-identical copy");
+#      b. the config_dates precondition is made always true: the unfilled test fails (the expected
+#         refusal does not happen);
+#      c. the filled 10k input with one glob moved under samples/: the filled test fails on the
+#         binding's glob rule.
+#
+# Runs under sc_t_isolate (stub aws and curl, no AWS credentials, AWS config files /dev/null).
+# Terraform runs in private copies of the allowlisted root-module paths with private TF_DATA_DIRs
+# (lib/terraform-copy.sh: no state, saved plan or backend settings file is read or copied; network
+# only for the pinned provider when no cache holds it). This test creates and writes no repository
+# path.
+set -euo pipefail
+IFS=$'\n\t'
+# shellcheck source=scripts/tests/lib/harness.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/harness.sh"
+sc_t_isolate
+sc_t_tmp
+# shellcheck source=scripts/tests/lib/terraform-copy.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/terraform-copy.sh"
+sc_tf_select_cache
+
+RULES="tests/course_inputs.tftest.hcl"
+UNFILLED="tests/course_inputs_unfilled.tftest.hcl"
+FILLED="tests/course_inputs_filled.tftest.hcl"
+PH="RETRIEVAL-DATE-UNSET"
+FILL_DATE="2026-11-25"
+
+# expect_pass <label> <copy> <test file> <var files...>
+expect_pass() {
+  local label="$1" copy="$2" file="$3" log rc=0
+  shift 3
+  local IFS=' '
+  log="${SC_T_TMP}/test-${label}.log"
+  tf_test "$copy" "$log" "$file" "$@" || rc=$?
+  if [[ "$rc" -eq 0 ]] && grep -Eq '^Success! [0-9]+ passed, 0 failed\.$' "$log"; then
+    sc_t_pass "${label}: ${file} passes with $*: $(grep -E '^Success!' "$log")"
+  else
+    sc_t_fail "${label}: ${file} with $* (exit ${rc})"
+    cat "$log"
+  fi
+}
+
+# expect_fail <label> <copy> <test file> <message fragment> <var files...>: the test fails (not an
+# init error) with the fragment in its output.
+expect_fail() {
+  local label="$1" copy="$2" file="$3" frag="$4" log rc=0
+  shift 4
+  log="${SC_T_TMP}/test-${label}.log"
+  tf_test "$copy" "$log" "$file" "$@" || rc=$?
+  if [[ "$rc" -ne 0 && "$rc" -ne 99 ]] && tr '\n' ' ' <"$log" | tr -s ' ' | grep -Fq -- "$frag"; then
+    sc_t_pass "${label}: ${file} fails on \"${frag}\" (exit ${rc})"
+  else
+    sc_t_fail "${label}: ${file} did not fail on \"${frag}\" as expected (exit ${rc})"
+    cat "$log"
+  fi
+}
+
+# input_copy <name> <input> <filled: yes|no>: a private copy whose deployed file is a copy of the
+# input file (filled with FILL_DATE when asked) and whose environments/zz-input.tfvars sets
+# pipeline_input; prints the copy's infra path.
+input_copy() {
+  local copy f
+  copy="$(infra_copy "$1")"
+  f="${copy}/config/inputs/scholarchain-config-course-$2.yaml"
+  [[ "$3" == "yes" ]] && sed -i "s/\"${PH}\"/\"${FILL_DATE}\"/" "$f"
+  cp -- "$f" "${copy}/config/scholarchain-config-course.yaml"
+  printf 'pipeline_input = "%s"\n' "$2" >"${copy}/terraform/environments/zz-input.tfvars"
+  printf '%s' "$copy"
+}
+
+echo "T1 rules on the repository files (terraform test, mocked AWS provider)"
+copy="$(infra_copy rules)"
+sc_t_eq "the private copy holds no state, plan or backend file" "" "$(cd "${copy}/.." && find . -mindepth 1 | forbidden_paths)"
+for f in "$RULES" "$UNFILLED" "$FILLED" infra/config/inputs/scholarchain-config-course-10k.yaml infra/config/inputs/scholarchain-config-course-50k.yaml infra/config/inputs/scholarchain-config-course-samples.yaml; do
+  case "$f" in tests/*) f="infra/terraform/${f}" ;; esac
+  sc_t_grep "the allowlist includes ${f}" "^${f//./\\.}\$" <(infra_files)
+done
+expect_pass t1 "$copy" "$RULES" course.tfvars
+
+echo "T2 the placeholder refuses the plan (config_dates)"
+for input in 10k 50k; do
+  copy="$(input_copy "unfilled-${input}" "$input" no)"
+  sc_t_eq "${input}: the deployed copy holds the placeholder twice outside comments" 2 \
+    "$(grep -v '^[[:space:]]*#' "${copy}/config/scholarchain-config-course.yaml" | grep -c "$PH" || true)"
+  expect_pass "t2-${input}" "$copy" "$UNFILLED" course.tfvars zz-input.tfvars
+done
+
+echo "T3 filling in the two dates is the only edit needed"
+for input in 10k 50k; do
+  copy="$(input_copy "filled-${input}" "$input" yes)"
+  sc_t_eq "${input}: the filled input differs from the committed file in exactly the two date lines" \
+    "$(printf '<     crossref: "%s"\n<     openalex: "%s"\n>     crossref: "%s"\n>     openalex: "%s"' "$PH" "$PH" "$FILL_DATE" "$FILL_DATE")" \
+    "$(diff "${SC_T_REPO}/infra/config/inputs/scholarchain-config-course-${input}.yaml" "${copy}/config/inputs/scholarchain-config-course-${input}.yaml" | grep '^[<>]' | LC_ALL=C sort || true)"
+  expect_pass "t3-${input}" "$copy" "$FILLED" course.tfvars zz-input.tfvars
+done
+
+echo "T4 mutations"
+copy="$(input_copy mutated-a 10k yes)"
+printf '# one more line\n' >>"${copy}/config/scholarchain-config-course.yaml"
+expect_fail t4a "$copy" "$FILLED" "must be a byte-identical copy of" course.tfvars zz-input.tfvars
+
+copy="$(input_copy mutated-b 10k no)"
+sed -i 's/^      condition     = length(local\.config_unfilled_dates) == 0 && length(local\.config_placeholder_lines) == 0$/      condition     = length(local.config_unfilled_dates) >= 0/' "${copy}/terraform/config.tf"
+if grep -q '^      condition     = length(local\.config_unfilled_dates) >= 0$' "${copy}/terraform/config.tf"; then
+  sc_t_pass "mutation b applied: config_dates always true"
+  expect_fail t4b "$copy" "$UNFILLED" "unfilled_dates_refused" course.tfvars zz-input.tfvars
+else
+  sc_t_fail "mutation b not applied (the config_dates condition in config.tf changed; update this test)"
+fi
+
+copy="$(infra_copy mutated-c)"
+f="${copy}/config/inputs/scholarchain-config-course-10k.yaml"
+sed -i "s/\"${PH}\"/\"${FILL_DATE}\"/; s#^    crossrefWorks: \[\"subset-v2-10k/works/\*\.jsonl\"\]\$#    crossrefWorks: [\"samples/*.jsonl\"]#" "$f"
+cp -- "$f" "${copy}/config/scholarchain-config-course.yaml"
+printf 'pipeline_input = "10k"\n' >"${copy}/terraform/environments/zz-input.tfvars"
+if grep -q 'crossrefWorks: \["samples/\*\.jsonl"\]' "$f"; then
+  sc_t_pass "mutation c applied: one glob under samples/ in the 10k input"
+  expect_fail t4c "$copy" "$FILLED" "every hadoop.inputs glob must start with subset-v2-10k/" course.tfvars zz-input.tfvars
+else
+  sc_t_fail "mutation c not applied (the crossrefWorks line of the 10k input changed; update this test)"
+fi
+
+sc_t_done "test-terraform-course-inputs"

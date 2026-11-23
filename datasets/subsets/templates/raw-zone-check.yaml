@@ -1,0 +1,44 @@
+# TEMPLATE of return/subset-v2/raw-zone-check.yaml. The subset-v2 tools write the real file; never fill it in by hand.
+# Every TBD-at-retrieval becomes a measured value. datasets/scripts/lib/sc_acquire.py validate-return checks
+# the real file (and --templates checks that this template still has every required key).
+schema: scholarchain-return-v1
+kind: raw-zone-check
+generator: datasets/scripts/upload-set.sh --check --execute
+script_commit: TBD-at-retrieval (40-hex commit of the clean checkout)
+tree_state: TBD-at-retrieval (must be clean)
+started_at_utc: TBD-at-retrieval
+ended_at_utc: TBD-at-retrieval
+tools:
+  python: TBD-at-retrieval
+  pyyaml: TBD-at-retrieval
+  os: TBD-at-retrieval
+  bash: TBD-at-retrieval
+  gzip: TBD-at-retrieval
+  curl: TBD-at-retrieval
+  sha256sum: TBD-at-retrieval
+  md5sum: TBD-at-retrieval
+  git: TBD-at-retrieval
+parameters:
+  method: read-only s3api list-objects-v2 per prefix (key and size of every object) and head-object on every object of a prefix with at most 50 objects, else on 20 objects chosen by ascending SHA-256 of the key; head-object must report the expected ContentLength and ServerSideEncryption aws:kms
+bucket: ${SCHOLARCHAIN_RAW_BUCKET}
+prefixes:
+- prefix: TBD-at-retrieval
+  expected_objects: TBD-at-retrieval
+  expected_bytes: TBD-at-retrieval
+  sha256sums_sha256: TBD-at-retrieval
+  listed_objects: TBD-at-retrieval
+  listed_bytes: TBD-at-retrieval
+  missing: TBD-at-retrieval
+  unexpected: TBD-at-retrieval
+  size_mismatches: TBD-at-retrieval
+  head_checked: TBD-at-retrieval
+  head_ok: TBD-at-retrieval
+  server_side_encryption:
+  - TBD-at-retrieval
+  status: TBD-at-retrieval
+must_exist:
+- key: TBD-at-retrieval
+  expected_bytes: TBD-at-retrieval
+  head_bytes: TBD-at-retrieval
+  status: TBD-at-retrieval
+status: TBD-at-retrieval

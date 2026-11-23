@@ -387,6 +387,12 @@ class LoaderCliSuite extends munit.FunSuite {
     assertEquals(first.details("metricItemsCreated").num.toInt, 5)
     assert(first.long("loaded") > 5L)
     assertEquals((first.long("skipped"), first.long("rejected")), (0L, 0L))
+    // The write bound (min(8, storageRuntime.http.maxConnections = 6)) and the DynamoDB calls:
+    // one put per created item, no retry, no throttle.
+    val calls = first.details("storeCalls").obj
+    assertEquals(calls("writeConcurrency").num.toInt, 6)
+    assertEquals(calls("calls").num.toLong, first.long("loaded"))
+    assertEquals((calls("retries").num.toLong, calls("throttled").num.toLong), (0L, 0L))
     val reader = new MetricsReader(rt.dynamo, rt.retrier, cfg.storageRuntime.metricsRankingDepth)
     assertEquals(
       reader.topK(GraphRun, Window, MetricVersion, CollaborationMetric.PublicationCount, 2)

@@ -134,7 +134,7 @@ resource "aws_emr_cluster" "standing" {
   }
 
   master_instance_group {
-    instance_type  = var.emr_instance_type
+    instance_type  = local.emr_primary_instance_type
     instance_count = 1
     ebs_config {
       size                 = var.emr_ebs_size_gb

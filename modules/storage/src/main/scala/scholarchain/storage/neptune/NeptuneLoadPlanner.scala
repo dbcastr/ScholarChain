@@ -322,6 +322,16 @@ object NeptuneLoadPlanner {
     Option.when(problems.nonEmpty)(problems.mkString("; "))
   }
 
+  /**
+   * What a planned record keeps of its input row: the location and the payload hash its rejects
+   * report. The parsed JSON tree is not kept: at the 10K scale (about 770,000 rows) holding every
+   * tree exhausted a 3 GB heap (Phase 15 work order 09).
+   */
+  private final case class RowRef(location: String, payloadHash: String)
+  private object RowRef {
+    def of(row: SourceRow): RowRef = RowRef(row.location, row.payloadHash)
+  }
+
   private final case class Candidate(
       rel: RelationshipRow,
       dataset: String,
@@ -378,7 +388,7 @@ object NeptuneLoadPlanner {
 
       // ---- vertices: collect versions per ID, then keep IDs with exactly one distinct version ----
       val nodeVersions =
-        scala.collection.mutable.LinkedHashMap.empty[String, Vector[(GraphNode, SourceRow)]]
+        scala.collection.mutable.LinkedHashMap.empty[String, Vector[(GraphNode, RowRef)]]
       rows(in.nodes).foreach {
         case Left(e) => reject(in.nodes.dataset, e)
         case Right(row) =>
@@ -388,7 +398,7 @@ object NeptuneLoadPlanner {
               if (runOk(in.nodes.dataset, row, n.nodeId, n.provenance))
                 nodeVersions.update(
                   n.nodeId,
-                  nodeVersions.getOrElse(n.nodeId, Vector.empty) :+ (n -> row)
+                  nodeVersions.getOrElse(n.nodeId, Vector.empty) :+ (n -> RowRef.of(row))
                 )
           }
       }
@@ -426,10 +436,10 @@ object NeptuneLoadPlanner {
       // ---- supporting works (complete evidence lists of coauthor edges) ----
       // Kept whole per edge ID: each row is checked against the collaboration of the edge that
       // claims it (pair, window, run, policy) before it counts as evidence.
-      val supporting: Map[String, Vector[(SupportingWork, SourceRow)]] = {
+      val supporting: Map[String, Vector[(SupportingWork, RowRef)]] = {
         val src = in.supportingWork
         val m =
-          scala.collection.mutable.Map.empty[String, Vector[(SupportingWork, SourceRow)]]
+          scala.collection.mutable.Map.empty[String, Vector[(SupportingWork, RowRef)]]
         rows(src).foreach {
           case Left(e) => reject(src.dataset, e)
           case Right(row) =>
@@ -437,14 +447,14 @@ object NeptuneLoadPlanner {
               case Left(e) => reject(src.dataset, e)
               case Right(s) =>
                 if (runOk(src.dataset, row, s.edgeId, s.provenance))
-                  m.update(s.edgeId, m.getOrElse(s.edgeId, Vector.empty) :+ (s -> row))
+                  m.update(s.edgeId, m.getOrElse(s.edgeId, Vector.empty) :+ (s -> RowRef.of(row)))
             }
         }
         m.toMap
       }
       // A refused supporting row is reported once, even when two candidates name its edge ID.
       val supportRowsRefused = scala.collection.mutable.Set.empty[String]
-      def refuseSupportRow(s: SupportingWork, row: SourceRow, code: String, detail: String): Unit =
+      def refuseSupportRow(s: SupportingWork, row: RowRef, code: String, detail: String): Unit =
         if (supportRowsRefused.add(row.location + "\u0000" + row.payloadHash))
           reject2(
             in.supportingWork.dataset,
@@ -495,9 +505,12 @@ object NeptuneLoadPlanner {
       // ---- relationships ----
       var notSelected = 0
       val relVersions =
-        scala.collection.mutable.LinkedHashMap.empty[String, Vector[(Candidate, SourceRow)]]
+        scala.collection.mutable.LinkedHashMap.empty[String, Vector[(Candidate, RowRef)]]
       def addRel(c: Candidate, row: SourceRow): Unit =
-        relVersions.update(c.rel.id, relVersions.getOrElse(c.rel.id, Vector.empty) :+ (c -> row))
+        relVersions.update(
+          c.rel.id,
+          relVersions.getOrElse(c.rel.id, Vector.empty) :+ (c -> RowRef.of(row))
+        )
 
       rows(in.edges).foreach {
         case Left(e) => reject(in.edges.dataset, e)

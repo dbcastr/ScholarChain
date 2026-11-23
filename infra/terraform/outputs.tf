@@ -105,12 +105,14 @@ output "pipeline_task_definition_arns" {
 }
 
 output "pipeline_config" {
-  description = "Deployment configuration (decision D1): the committed file, its sha256, and the artifacts-bucket key the EMR bootstrap installs (the services image carries the same file at services_config_file)."
+  description = "Deployment configuration (decision D1): the committed file, its sha256, the artifacts-bucket key the EMR bootstrap installs (the services image carries the same file at services_config_file), and the course input it reads (pipeline_input; the file is a byte-identical copy of input_file)."
   value = {
     file                = "infra/config/scholarchain-config-${var.environment}.yaml"
     sha256              = local.pipeline_config_sha256
     key                 = aws_s3_object.pipeline_config.key
     services_image_path = var.services_config_file
+    input               = var.pipeline_input
+    input_file          = "infra/config/inputs/scholarchain-config-${var.environment}-${var.pipeline_input}.yaml"
   }
 }
 

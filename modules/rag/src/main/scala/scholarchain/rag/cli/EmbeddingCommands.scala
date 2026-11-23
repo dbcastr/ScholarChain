@@ -6,8 +6,11 @@ import scholarchain.core.ids.{GitSha, Hashing, IdOrdering}
 import scholarchain.rag.embedding.{
   BedrockEmbedder, EmbeddingFamily, EmbeddingPipeline, RetryingEmbedder
 }
+import scholarchain.core.model.{RunManifest, SourceType}
 import scholarchain.rag.ingest.{BoundedIngestion, EmbeddingCost}
-import scholarchain.rag.units.{RagRun, UnitReject}
+import scholarchain.rag.render.GraphRecords
+import scholarchain.rag.selection.{EmbeddingSelection, SelectionSettings}
+import scholarchain.rag.units.{PreparedUnit, RagRun, SemanticUnits, UnitReject}
 import scholarchain.storage.StorageComponents
 import scholarchain.storage.cli.{CliFailure, CommandOutcome, Flags, LoaderSteps}
 import scholarchain.storage.common.{CollectingRejectSink, RejectedRecord}
@@ -84,13 +87,26 @@ object EmbeddingSteps {
  *
  * Steps:
  *   1. open and verify the run's Spark load export (`graph-nodes`, `graph-edges`, `coauthor-edges`,
- *      `researcher-metrics`, `semantic-summaries`; bounded by `storageRuntime.load.maxRecords`) and
- *      decode the graph records; a row without provenance, or any other refused row, refuses the
- *      whole run (exit 4) before anything is written;
+ *      `researcher-metrics`, `semantic-summaries`; their declared record total is bounded by
+ *      `--max-export-records` when given, else by `storageRuntime.load.maxRecords`, and recorded
+ *      with the bound as `details.exportRecordsDeclared` and `details.exportMaxRecords`) and decode
+ *      the graph records; a row without provenance, or any other refused row, refuses the whole run
+ *      (exit 4) before anything is written. The bound does not change what is produced (an export
+ *      is read whole or refused), so it is not a parameter of the rag run;
  *   2. derive the rag run (`core` RunId of stage `rag-embedding` over the code version, the
  *      configuration hash, the graph run, its dataset snapshots, the template, chunking, guard and
  *      embedding model versions, and the attempt) and render and check every text unit with rag's
  *      templates (provenance, unit contract, exact-metric guard; refused inputs become rejects);
+ *      2a. only with `--selection-policy` (for example `embedding-selection-v1`; absent or `none`
+ *      skips this step, so the run, its ID and its manifest are exactly as without the flags):
+ *      refuse the run when the prepared units exceed `--max-candidate-units` (the hard cap) or the
+ *      target exceeds the unit cap, choose at most `--selection-target` units with
+ *      [[scholarchain.rag.selection.EmbeddingSelection]], record the policy, target, shares, units
+ *      seen, quotas, units selected per type and the SHA-256 of the selected chunk IDs as
+ *      `embeddingSelection.*` parameters of the rag run manifest (which therefore names the
+ *      selection in its run ID), and move the selected units to that run. Units not selected are
+ *      neither written nor enqueued; the Spark export they come from is left untouched. Steps 3 to
+ *      5 then apply to the selected units (render rejects still count over every input);
  *   3. refuse the whole run, before any write, when it has more units than `--max-units` or
  *      `embeddingQueue.maxEnqueuePerRun`, when the token estimate (ceil(chars / 3) per unit, an
  *      over-estimate) exceeds `--max-estimated-tokens`, or when render rejects exceed
@@ -109,6 +125,10 @@ object EmbeddingSteps {
  * never printed.
  */
 object EnqueueCommand extends EmbeddingCommand {
+
+  /** A selection request of one run: the policy settings and the hard cap on candidate units. */
+  final case class SelectionRequest(settings: SelectionSettings, maxCandidateUnits: Int)
+
   final case class Args(
       graphRunId: String,
       graphRunDir: String,
@@ -116,7 +136,9 @@ object EnqueueCommand extends EmbeddingCommand {
       attempt: Int,
       maxUnits: Int,
       maxEstimatedTokens: Int,
-      maxRejects: Int
+      maxRejects: Int,
+      selection: Option[SelectionRequest] = None,
+      maxExportRecords: Option[Int] = None
   )
   val name = "embed-enqueue"
   val needsModel = false
@@ -128,13 +150,56 @@ object EnqueueCommand extends EmbeddingCommand {
     "attempt",
     "max-units",
     "max-estimated-tokens",
-    "max-rejects"
+    "max-rejects",
+    "selection-policy",
+    "selection-target",
+    "max-candidate-units",
+    "max-export-records"
   )
   val usage: String =
     s"$name --graph-run-id <run-...> --graph-run-dir s3://<graphBucket>/graph/" +
       s"${BoundedIngestion.SparkStage}/run=<id>/ --code-version <40-hex git sha> " +
       s"--attempt <1..$MaxAttempt> --max-units <1..${EmbeddingQueueBounds.MaxEnqueuePerRunCap}> " +
-      s"--max-estimated-tokens <1..${EmbeddingSteps.MaxTokensCap}> --max-rejects <n>"
+      s"--max-estimated-tokens <1..${EmbeddingSteps.MaxTokensCap}> --max-rejects <n> " +
+      s"[--selection-policy <${EmbeddingSelection.Disabled}|" +
+      EmbeddingSelection.Policies.toVector.sorted(IdOrdering).mkString("|") +
+      s"> --selection-target <1..min(--max-units, ${EmbeddingSelection.MaxTargetCap})> " +
+      s"--max-candidate-units <selection-target..${EmbeddingSelection.MaxCandidateUnitsCap}>] " +
+      s"[--max-export-records <1..${BoundedIngestion.MaxExportRecordsCap}>]"
+
+  /**
+   * The selection flags: absent (or `--selection-policy none` alone) means no selection, exactly
+   * today's behaviour. A policy needs `--selection-target` (at most `--max-units`) and
+   * `--max-candidate-units` (at least the target); either flag without a policy is a usage error.
+   */
+  private def selectionOf(f: Flags, maxUnits: Int): Either[CliFailure, Option[SelectionRequest]] = {
+    val extra = Vector("selection-target", "max-candidate-units").filter(f.optional(_).isDefined)
+    f.optional("selection-policy") match {
+      case None | Some(EmbeddingSelection.Disabled) =>
+        if (extra.isEmpty) Right(None)
+        else
+          Left(CliFailure.usage(
+            extra.map("--" + _).mkString(" and ") + " need --selection-policy " +
+              EmbeddingSelection.Policies.toVector.sorted(IdOrdering).mkString("|")
+          ))
+      case Some(policy) =>
+        for {
+          target <- f.int("selection-target", 1, EmbeddingSelection.MaxTargetCap)
+          cap <- f.int("max-candidate-units", 1, EmbeddingSelection.MaxCandidateUnitsCap)
+          settings <- SelectionSettings.of(policy, target).left.map(e =>
+            CliFailure.usage(s"--selection-policy: $e")
+          )
+          _ <-
+            if (target > maxUnits)
+              Left(CliFailure.usage(s"--selection-target $target exceeds --max-units $maxUnits"))
+            else if (cap < target)
+              Left(CliFailure.usage(
+                s"--max-candidate-units $cap is below --selection-target $target"
+              ))
+            else Right(())
+        } yield Some(SelectionRequest(settings, cap))
+    }
+  }
 
   def parse(f: Flags): Either[CliFailure, Args] =
     for {
@@ -148,7 +213,13 @@ object EnqueueCommand extends EmbeddingCommand {
       units <- f.int("max-units", 1, EmbeddingQueueBounds.MaxEnqueuePerRunCap)
       tokens <- f.int("max-estimated-tokens", 1, EmbeddingSteps.MaxTokensCap)
       max <- LoaderSteps.maxRejects(f)
-    } yield Args(run, dir, code, attempt, units, tokens, max)
+      selection <- selectionOf(f, units)
+      exportBound <- f.optional("max-export-records") match {
+        case None => Right(None)
+        case Some(_) =>
+          f.int("max-export-records", 1, BoundedIngestion.MaxExportRecordsCap).map(Some(_))
+      }
+    } yield Args(run, dir, code, attempt, units, tokens, max, selection, exportBound)
 
   def run(a: Args, ctx: EmbeddingContext): CommandOutcome = {
     import EmbeddingSteps.num
@@ -157,14 +228,19 @@ object EnqueueCommand extends EmbeddingCommand {
     var ragRunId: Option[String] = None
     def failed(f: CliFailure, rejected: Long = 0L): CommandOutcome =
       CommandOutcome(ragRunId, 0, 0, rejected, details, Some(f))
+    // The export's record bound: --max-export-records, else storageRuntime.load.maxRecords.
+    val exportBound = a.maxExportRecords.getOrElse(ctx.config.storageRuntime.loadMaxRecords)
+    details("exportMaxRecords") = exportBound
 
     val prepared = for {
       dir <- c.layout.parseRunPrefix(S3Zone.Graph, a.graphRunDir, a.graphRunId).left.map(m =>
         CliFailure.usage(s"--graph-run-dir: $m")
       )
-      loadExport <- c.openLoadExport(dir, a.graphRunId, BoundedIngestion.ExportDatasets).left.map(
+      loadExport <- BoundedIngestion.openExport(c, dir, a.graphRunId, exportBound).left.map(
         LoaderSteps.problems(s"Spark load export ${dir.uri}", _)
       )
+      _ = details("exportRecordsDeclared") = BoundedIngestion.ExportDatasets.toVector
+        .flatMap(loadExport.manifest.datasets.get).map(_.recordCount).sum.toDouble
       records <- BoundedIngestion.records(loadExport).left.map(es =>
         CliFailure.input(
           s"graph records of ${dir.uri} refused: " + es.take(20).mkString("; ") +
@@ -187,73 +263,184 @@ object EnqueueCommand extends EmbeddingCommand {
         )
         .left
         .map(e => CliFailure.input(s"rag run: $e"))
-    } yield (records, manifest)
+    } yield (records, snapshots, manifest)
 
     prepared match {
       case Left(f) => failed(f)
-      case Right((records, manifest)) =>
-        val ragRun = RagRun(manifest.runId, a.graphRunId)
-        ragRunId = Some(ragRun.runId)
-        val (units, unitRejects, assembled) = BoundedIngestion.prepare(ragRun, records)
-        val renderRecords = unitRejects.map(EmbeddingSteps.renderReject(_, ragRun.runId))
-        val chars = units.map(_.unit.text.length.toLong).sum
-        val tokens = EmbeddingCost.estimateTokens(units.map(_.unit.text))
+      case Right((records, snapshots, baseManifest)) =>
+        val baseRun = RagRun(baseManifest.runId, a.graphRunId)
+        ragRunId = Some(baseRun.runId)
+        val (all, unitRejects, assembled) = BoundedIngestion.prepare(baseRun, records)
         val unitCap = math.min(a.maxUnits, ctx.config.embeddingQueue.maxEnqueuePerRun)
-        details("unitsPrepared") = units.size
+        details("unitsPrepared") = all.size
         details("perDocumentType") = ujson.Obj.from(
-          units.groupBy(_.unit.documentType).toVector.sortBy(_._1).map { case (t, us) =>
+          all.groupBy(_.unit.documentType).toVector.sortBy(_._1).map { case (t, us) =>
             t -> num(us.size.toLong)
           }
         )
         details("renderRejected") = unitRejects.size
         details("assemblyProblems") = assembled.problems.size
         details("unitCap") = unitCap
-        details("estimatedChars") = num(chars)
-        details("estimatedTokens") = num(tokens)
-        details("maxEstimatedTokens") = a.maxEstimatedTokens
-        details("estimatedUsdAtListPrice") = EmbeddingSteps.usdAtListPrice(tokens)
-        ctx.log(
-          s"$name: graph run ${a.graphRunId} -> rag run ${ragRun.runId}: ${units.size} units, " +
-            s"${unitRejects.size} render rejects, about $tokens tokens"
-        )
-        if (units.size > unitCap)
-          failed(CliFailure.input(
-            s"${units.size} units exceed the unit cap $unitCap (min of --max-units and " +
-              "embeddingQueue.maxEnqueuePerRun); nothing enqueued"
-          ))
-        else if (tokens > a.maxEstimatedTokens)
-          failed(CliFailure.input(
-            s"estimated $tokens input tokens exceed --max-estimated-tokens " +
-              s"${a.maxEstimatedTokens}; nothing enqueued"
-          ))
-        else if (renderRecords.size > a.maxRejects) {
-          val report = EmbeddingSteps.writeRejects(
-            c,
-            ragRun.runId,
-            "rag-embedding-enqueue",
-            renderRecords
-          )
-          details("rejectsReport") = report.toOption.flatten.fold[ujson.Value](ujson.Null)(
-            ujson.Str(_)
-          )
-          details("rejectCodes") = LoaderSteps.codeCounts(renderRecords)
-          failed(
-            report.left.toOption.getOrElse(CliFailure.input(
-              s"${renderRecords.size} render rejects exceed --max-rejects ${a.maxRejects}; " +
-                "nothing enqueued"
-            )),
-            renderRecords.size.toLong
-          )
-        } else enqueue(a, ctx, ragRun, manifest, units, renderRecords, details)
+        val chosen = a.selection match {
+          case None => Right((baseRun, baseManifest, all))
+          case Some(req) =>
+            selectUnits(a, ctx, req, records, snapshots, baseRun, all, unitCap, details)
+        }
+        chosen match {
+          case Left(f) => failed(f)
+          case Right((ragRun, manifest, units)) =>
+            ragRunId = Some(ragRun.runId)
+            checkAndEnqueue(a, ctx, ragRun, manifest, units, unitRejects, unitCap, details)
+        }
     }
+  }
+
+  /**
+   * The selection step (only with a selection policy), before any write:
+   *   1. the target must fit the unit cap (min of `--max-units` and
+   *      `embeddingQueue.maxEnqueuePerRun`; exit 3 otherwise) and the prepared units must not
+   *      exceed `--max-candidate-units` (the hard cap; exit 4, nothing enqueued);
+   *   2. [[EmbeddingSelection.select]] chooses the units (a document type without a share refuses
+   *      the run, exit 4);
+   *   3. the final rag run manifest is the base manifest plus the selection record
+   *      (`embeddingSelection.*` parameters), so the rag run ID names the selection, and the
+   *      selected units are rebound to that run ([[SemanticUnits.rebind]]; a failure refuses the
+   *      run).
+   */
+  private def selectUnits(
+      a: Args,
+      ctx: EmbeddingContext,
+      req: SelectionRequest,
+      records: GraphRecords,
+      snapshots: Vector[(SourceType, String)],
+      baseRun: RagRun,
+      all: Vector[PreparedUnit],
+      unitCap: Int,
+      details: ujson.Obj
+  ): Either[CliFailure, (RagRun, RunManifest, Vector[PreparedUnit])] = {
+    val target = req.settings.target
+    details("selection") = ujson.Obj(
+      "policyVersion" -> req.settings.policyVersion,
+      "target" -> target,
+      "maxCandidateUnits" -> req.maxCandidateUnits
+    )
+    if (target > unitCap)
+      Left(CliFailure(
+        EmbeddingExitCodes.Configuration,
+        s"--selection-target $target exceeds the unit cap $unitCap (min of --max-units and " +
+          "embeddingQueue.maxEnqueuePerRun); nothing enqueued"
+      ))
+    else if (all.size > req.maxCandidateUnits)
+      Left(CliFailure.input(
+        s"${all.size} units exceed --max-candidate-units ${req.maxCandidateUnits}; " +
+          "nothing enqueued"
+      ))
+    else
+      for {
+        sel <- EmbeddingSelection.select(all, records, req.settings).left.map(e =>
+          CliFailure.input(s"selection: $e; nothing enqueued")
+        )
+        _ = details("selection") =
+          ujson.Obj.from(sel.outcome.toJson.value.toSeq :+
+            ("maxCandidateUnits" -> ujson.Num(req.maxCandidateUnits)))
+        manifest <- RagRun
+          .manifest(
+            a.codeVersion,
+            ctx.config.configHash,
+            a.graphRunId,
+            snapshots,
+            ctx.version.label,
+            a.attempt,
+            sel.outcome.manifestParameters
+          )
+          .left
+          .map(e => CliFailure.input(s"rag run: $e"))
+        run = RagRun(manifest.runId, a.graphRunId)
+        rebound = sel.units.map(SemanticUnits.rebind(_, baseRun, run))
+        units <- rebound.collect { case Left(r) => r } match {
+          case Vector() => Right(rebound.collect { case Right(u) => u })
+          case bad =>
+            Left(CliFailure.input(
+              s"${bad.size} selected units could not move to rag run ${run.runId}: " +
+                bad.take(5).map(r => s"${r.key} ${r.code}").mkString("; ") + "; nothing enqueued"
+            ))
+        }
+      } yield {
+        ctx.log(
+          s"$name: ${req.settings.policyVersion} selected ${sel.outcome.selected} of " +
+            s"${sel.outcome.distinctChunkIds} units (target $target) -> rag run ${run.runId}" +
+            (if (sel.outcome.shortfall > 0)
+               s"; fewer units are eligible than the target: short of the target by " +
+                 s"${sel.outcome.shortfall} (recorded, not padded)"
+             else "")
+        )
+        (run, manifest, units)
+      }
+  }
+
+  /** The caps of the units to enqueue (unchanged from the run without selection), then enqueue. */
+  private def checkAndEnqueue(
+      a: Args,
+      ctx: EmbeddingContext,
+      ragRun: RagRun,
+      manifest: RunManifest,
+      units: Vector[PreparedUnit],
+      unitRejects: Vector[UnitReject],
+      unitCap: Int,
+      details: ujson.Obj
+  ): CommandOutcome = {
+    import EmbeddingSteps.num
+    val c = ctx.components
+    def failed(f: CliFailure, rejected: Long = 0L): CommandOutcome =
+      CommandOutcome(Some(ragRun.runId), 0, 0, rejected, details, Some(f))
+    val renderRecords = unitRejects.map(EmbeddingSteps.renderReject(_, ragRun.runId))
+    val chars = units.map(_.unit.text.length.toLong).sum
+    val tokens = EmbeddingCost.estimateTokens(units.map(_.unit.text))
+    details("estimatedChars") = num(chars)
+    details("estimatedTokens") = num(tokens)
+    details("maxEstimatedTokens") = a.maxEstimatedTokens
+    details("estimatedUsdAtListPrice") = EmbeddingSteps.usdAtListPrice(tokens)
+    ctx.log(
+      s"$name: graph run ${a.graphRunId} -> rag run ${ragRun.runId}: ${units.size} units, " +
+        s"${unitRejects.size} render rejects, about $tokens tokens"
+    )
+    if (units.size > unitCap)
+      failed(CliFailure.input(
+        s"${units.size} units exceed the unit cap $unitCap (min of --max-units and " +
+          "embeddingQueue.maxEnqueuePerRun); nothing enqueued"
+      ))
+    else if (tokens > a.maxEstimatedTokens)
+      failed(CliFailure.input(
+        s"estimated $tokens input tokens exceed --max-estimated-tokens " +
+          s"${a.maxEstimatedTokens}; nothing enqueued"
+      ))
+    else if (renderRecords.size > a.maxRejects) {
+      val report = EmbeddingSteps.writeRejects(
+        c,
+        ragRun.runId,
+        "rag-embedding-enqueue",
+        renderRecords
+      )
+      details("rejectsReport") = report.toOption.flatten.fold[ujson.Value](ujson.Null)(
+        ujson.Str(_)
+      )
+      details("rejectCodes") = LoaderSteps.codeCounts(renderRecords)
+      failed(
+        report.left.toOption.getOrElse(CliFailure.input(
+          s"${renderRecords.size} render rejects exceed --max-rejects ${a.maxRejects}; " +
+            "nothing enqueued"
+        )),
+        renderRecords.size.toLong
+      )
+    } else enqueue(a, ctx, ragRun, manifest, units, renderRecords, details)
   }
 
   private def enqueue(
       a: Args,
       ctx: EmbeddingContext,
       ragRun: RagRun,
-      manifest: scholarchain.core.model.RunManifest,
-      units: Vector[scholarchain.rag.units.PreparedUnit],
+      manifest: RunManifest,
+      units: Vector[PreparedUnit],
       renderRecords: Vector[RejectedRecord],
       details: ujson.Obj
   ): CommandOutcome = {

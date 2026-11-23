@@ -12,7 +12,16 @@ import scholarchain.core.ids.{
 import scholarchain.core.json.{CodecError, CoreJson}
 import scholarchain.core.model.{CollaborationMetric, ResearcherMetrics, TimeWindow}
 import scholarchain.core.validation.ViolationCode
-import scholarchain.storage.common.{RejectCode, RejectedRecord, Retrier, StorageError}
+import scholarchain.storage.common.{
+  BoundedParallel,
+  RejectCode,
+  RejectedRecord,
+  Retrier,
+  StorageError,
+  StoreCallCounts,
+  StoreCallStats,
+  WriteConcurrency
+}
 import scholarchain.storage.dynamodb.AttrValue.S
 import scholarchain.storage.dynamodb.{
   AttrValue,
@@ -112,7 +121,8 @@ final case class MetricsLoadReport(
     rankingItemsCreated: Int,
     rankingItemsUnchanged: Int,
     duplicatesCollapsed: Int,
-    rejects: Vector[RejectedRecord]
+    rejects: Vector[RejectedRecord],
+    storeCalls: StoreCallCounts = StoreCallCounts.zero
 )
 
 /**
@@ -170,8 +180,20 @@ final case class RankedResearcher(
  * `degreeMeasuresComplete` and `structuralMeasuresComplete`, which the reader checks against the
  * record. Rank items carry `valueComplete` and `rankingIncompleteValues` (see
  * [[RankedResearcher]]); incomplete rows are ranked by their stored value and marked.
+ *
+ * Write concurrency: at most `writeConcurrency` puts are in flight at once ([[BoundedParallel]]):
+ * first the metric items, then, after all of them finished, the rank items of the metric items that
+ * were stored. Every put stays put-if-absent with content comparison, so concurrency changes
+ * neither idempotency nor conflict detection, and the report (counts, rejects, rankings) equals the
+ * sequential one. Throttled answers are retried with the configured backoff and counted in
+ * [[MetricsLoadReport.storeCalls]]. After a fatal store error no further put starts; puts already
+ * in flight finish (they are idempotent, so a rerun completes the load).
  */
-final class MetricsLoader(store: DynamoStore, retrier: Retrier) {
+final class MetricsLoader(
+    store: DynamoStore,
+    retrier: Retrier,
+    writeConcurrency: WriteConcurrency = WriteConcurrency.Sequential
+) {
   val Target = "dynamodb-researcher-metrics"
   private val T = LogicalTable.ResearcherMetricCache
   val MaxRankingDepth = 10000
@@ -316,7 +338,8 @@ final class MetricsLoader(store: DynamoStore, retrier: Retrier) {
    */
   def write(plan: MetricsLoadPlan): Either[StorageError, MetricsLoadReport] = {
     val rejects = Vector.newBuilder[RejectedRecord] ++= plan.rejects
-    writeAll(plan.graphRunId, plan.items, plan.rankingDepth, plan.dataset, rejects).map {
+    val stats = new StoreCallStats
+    writeAll(plan.graphRunId, plan.items, plan.rankingDepth, plan.dataset, rejects, stats).map {
       case (mc, mu, rc, ru) =>
         MetricsLoadReport(
           mc,
@@ -324,10 +347,14 @@ final class MetricsLoader(store: DynamoStore, retrier: Retrier) {
           rc,
           ru,
           plan.duplicatesCollapsed,
-          MetricsLoader.sorted(rejects.result())
+          MetricsLoader.sorted(rejects.result()),
+          stats.snapshot
         )
     }
   }
+
+  /** The write bound of this loader (see the class comment). */
+  def concurrency: WriteConcurrency = writeConcurrency
 
   private def oversize(
       dataset: String,
@@ -407,34 +434,52 @@ final class MetricsLoader(store: DynamoStore, retrier: Retrier) {
       items: Vector[(MetricsRow, Item.Item)],
       depth: Int,
       dataset: String,
-      rejects: scala.collection.mutable.Builder[RejectedRecord, Vector[RejectedRecord]]
+      rejects: scala.collection.mutable.Builder[RejectedRecord, Vector[RejectedRecord]],
+      stats: StoreCallStats
   ): Either[StorageError, (Int, Int, Int, Int)] = {
     var mc, mu, rc, ru = 0
     var fatal: Option[StorageError] = None
-    val written = items.filter { case (mr, item) =>
-      fatal.isEmpty &&
-      (ImmutableWrites.put(store, retrier, T, item) match {
-        case Right(WriteOutcome.Created) => mc += 1; true
-        case Right(WriteOutcome.Unchanged) => mu += 1; true
-        case Left(e @ StorageError.Conflict(_)) =>
-          rejects += RejectedRecord.of(
-            Target,
-            dataset,
-            mr.metrics.researcherId,
-            Vector(RejectCode.ExistingConflict),
-            e.message,
-            Some(graphRunId),
+    val design = TableDesigns.of(T)
+    // A CONFLICT or LIMIT_EXCEEDED put is a reject of that item; any other error ends the load.
+    def isFatal(r: Either[StorageError, WriteOutcome]): Boolean = r match {
+      case Left(StorageError.Conflict(_)) | Left(StorageError.LimitExceeded(_)) => false
+      case Left(_) => true
+      case Right(_) => false
+    }
+    val outcomes = BoundedParallel.run(
+      items,
+      writeConcurrency,
+      (p: (MetricsRow, Item.Item)) => ImmutableWrites.keyString(design, p._2)
+    ) { case (_, item) => ImmutableWrites.put(store, retrier, T, item, stats) }(isFatal)
+    // Aggregated in input order, so counts, rejects and the first fatal error do not depend on
+    // which worker finished first.
+    val written = items.zip(outcomes).flatMap {
+      case (_, None) => None
+      case ((mr, _), Some(outcome)) =>
+        outcome match {
+          case Right(WriteOutcome.Created) => mc += 1; Some(mr)
+          case Right(WriteOutcome.Unchanged) => mu += 1; Some(mr)
+          case Left(e @ StorageError.Conflict(_)) =>
+            rejects += RejectedRecord.of(
+              Target,
+              dataset,
+              mr.metrics.researcherId,
+              Vector(RejectCode.ExistingConflict),
+              e.message,
+              Some(graphRunId),
+              None
+            )
             None
-          )
-          false
-        case Left(e @ StorageError.LimitExceeded(_)) =>
-          rejects += oversize(dataset, graphRunId, mr, e)
-          false
-        case Left(e) => fatal = Some(e); false
-      })
+          case Left(e @ StorageError.LimitExceeded(_)) =>
+            rejects += oversize(dataset, graphRunId, mr, e)
+            None
+          case Left(e) =>
+            if (fatal.isEmpty) fatal = Some(e)
+            None
+        }
     }
     fatal.toLeft(()).flatMap { _ =>
-      val groups = written.map(_._1.metrics).groupBy(m =>
+      val groups = written.map(_.metrics).groupBy(m =>
         (TimeWindow(m.windowStartYear, m.windowEndYear), m.metricVersion)
       )
       val writes = for {
@@ -461,14 +506,22 @@ final class MetricsLoader(store: DynamoStore, retrier: Retrier) {
           )
         }
       }
-      writes.foldLeft[Either[StorageError, Unit]](Right(())) { (acc, item) =>
-        acc.flatMap(_ =>
-          item.flatMap(ImmutableWrites.put(store, retrier, T, _)).map {
-            case WriteOutcome.Created => rc += 1
-            case WriteOutcome.Unchanged => ru += 1
-          }
-        )
+      // As the sequential loop: the rank items before the first one that cannot be built are
+      // written, then that error ends the load. Any error of a rank put ends it too.
+      val buildable = writes.takeWhile(_.isRight).collect { case Right(it) => it }
+      val buildError = writes.collectFirst { case Left(e) => e }
+      val rankOutcomes = BoundedParallel.run(
+        buildable,
+        writeConcurrency,
+        (it: Item.Item) => ImmutableWrites.keyString(design, it)
+      )(ImmutableWrites.put(store, retrier, T, _, stats))(_.isLeft)
+      val rankError = rankOutcomes.collectFirst { case Some(Left(e)) => e }
+      rankOutcomes.foreach {
+        case Some(Right(WriteOutcome.Created)) => rc += 1
+        case Some(Right(WriteOutcome.Unchanged)) => ru += 1
+        case _ => ()
       }
+      rankError.orElse(buildError).toLeft(())
     }.map(_ => (mc, mu, rc, ru))
   }
 }

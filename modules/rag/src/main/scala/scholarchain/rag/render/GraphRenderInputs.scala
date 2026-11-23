@@ -104,6 +104,21 @@ object GraphRenderInputs {
 
     val inputs = Vector.newBuilder[RenderInput]
 
+    // Coauthors of each (researcher, window start, window end) with the joint work count, indexed
+    // once: the same pairs as filtering every coauthor edge per metrics row (a self-pair counts
+    // once), without the rows x edges scan that does not finish at tens of thousands of works.
+    val coauthorsOf: Map[(String, Int, Int), Vector[(String, Long)]] =
+      r.coauthorEdges
+        .flatMap { e =>
+          val a = (e.researcherA, e.windowStartYear, e.windowEndYear) ->
+            (e.researcherB, e.jointPublicationCount)
+          val b = (e.researcherB, e.windowStartYear, e.windowEndYear) ->
+            (e.researcherA, e.jointPublicationCount)
+          if (e.researcherA == e.researcherB) Vector(a) else Vector(a, b)
+        }
+        .groupBy(_._1)
+        .map { case (k, v) => k -> v.map(_._2) }
+
     // ---- researcher profiles -----------------------------------------------------------------
     val metrics = r.metrics.sortBy(m =>
       (m.metrics.researcherId, m.metrics.windowStartYear, m.metrics.windowEndYear)
@@ -117,17 +132,8 @@ object GraphRenderInputs {
           researcherTopics.getOrElse(m.researcherId, Vector.empty),
         Templates.MaxTopics
       )
-      val coauthors = r.coauthorEdges
-        .filter(e =>
-          e.windowStartYear == w.startYear && e.windowEndYear == w.endYear &&
-            (e.researcherA == m.researcherId || e.researcherB == m.researcherId)
-        )
-        .map(e =>
-          (
-            if (e.researcherA == m.researcherId) e.researcherB else e.researcherA,
-            e.jointPublicationCount
-          )
-        )
+      val coauthors = coauthorsOf
+        .getOrElse((m.researcherId, w.startYear, w.endYear), Vector.empty)
         .sortBy { case (id, joint) => (-joint, id) }(Ordering.Tuple2(Ordering.Long, IdOrdering))
         .take(Templates.MaxCoauthors)
         .map(c => researcher(c._1))

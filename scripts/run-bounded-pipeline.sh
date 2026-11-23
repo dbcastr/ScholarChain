@@ -17,7 +17,9 @@
 # commit has exactly the checksum the deployment outputs record (pipeline_config.sha256). The
 # approval record binds the outputs file by outputs_sha256, so it also binds the configuration.
 #
-# --local defaults: --config infra/config/scholarchain-config-course.yaml and --env-file
+# --local defaults: --config infra/config/inputs/scholarchain-config-course-samples.yaml (the
+#   samples input; the deployed file may be a copy of the 10k or 50k input, whose subset-v2 globs
+#   the local raw zone does not hold; infra/terraform/README.md "Course inputs") and --env-file
 #   infra/config/local-pipeline.env.example. The Hadoop raw layout is always the committed local
 #   raw zone (raw-layout-v1): the script sets SCHOLARCHAIN_HADOOP_INPUT_ROOT to
 #   modules/hadoop/local-raw-zone, SCHOLARCHAIN_DBLP_DTD_DIR to its
@@ -122,7 +124,7 @@
 # terminated after Spark; then the record-run-manifest task, which records the Spark graph run's
 # MANIFEST item in the run ledger, and the metrics, name-index and embedding tasks; then, only
 # with neptuneLoad true, the Neptune load), poll it until it ends or --max-wait-minutes passes
-# (default 660, above the state machine's default pipeline_timeout_minutes of 640), and
+# (default 740, above the state machine's default pipeline_timeout_minutes of 720), and
 # write the run manifest (bounded-pipeline-run-v5: code version, run ID, record, outputs
 # checksum, configuration checksum and key, dataset snapshots (hadoop.snapshots of the committed
 # configuration), start and record times, per-stage run IDs and run directories (output
@@ -188,9 +190,11 @@ approval=""
 outputs=""
 attempt="1"
 adjudicator="none"
-# Above the state machine's default overall timeout (pipeline_timeout_minutes = 640), which
-# covers the worst case of 629 minutes with Neptune (infra/terraform/README.md).
-max_wait=660
+# Above the state machine's default overall timeout (pipeline_timeout_minutes = 720, the upper
+# end of that variable's own validation in infra/terraform/variables.tf; a Standard workflow
+# itself may run up to a year), which covers the worst case of 719 minutes with Neptune since the Phase 15
+# embedding rebalance (infra/terraform/README.md).
+max_wait=740
 dry_run=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -231,7 +235,7 @@ config_dblp_snapshot() {
 # --------------------------------------------------------------------------------------------
 if [[ "$mode" == "local" ]]; then
   [[ -z "$env_name" && -z "$approval" ]] || sc_die 2 "--local takes no --env or --approval-record"
-  config="${config:-${SC_REPO_ROOT}/infra/config/scholarchain-config-course.yaml}"
+  config="${config:-${SC_REPO_ROOT}/infra/config/inputs/scholarchain-config-course-samples.yaml}"
   env_file="${env_file:-${SC_REPO_ROOT}/infra/config/local-pipeline.env.example}"
   [[ -f "$config" ]] || sc_die 11 "configuration file not found: ${config}"
   config="$(cd "$(dirname "$config")" && pwd)/$(basename "$config")"

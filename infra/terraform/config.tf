@@ -11,6 +11,12 @@
 # The file is read here, never edited: preconditions refuse a plan whose configuration disagrees
 # with the infrastructure (queue timeouts, ports, vector index specification, placeholders), so a
 # mismatch fails at plan time instead of at the first run.
+#
+# Course inputs (Phase 15 work order 13): each input (samples, 10k, 50k) has a reviewed input file,
+# infra/config/inputs/scholarchain-config-<env>-<input>.yaml. var.pipeline_input names the input
+# the deployed file reads; the deployed file must be a byte-identical copy of that input file
+# (terraform_data.config_input_binding), and no snapshot date may still be the
+# RETRIEVAL-DATE-UNSET placeholder (terraform_data.config_dates).
 
 locals {
   pipeline_config_path   = "${path.module}/../config/scholarchain-config-${var.environment}.yaml"
@@ -25,6 +31,48 @@ locals {
   # Dataset IDs of the raw zone (datasets/dataset-manifest.yaml portfolio.selected); each is the
   # first key segment of <dataset_id>/snapshot_date=YYYY-MM-DD/ in the raw bucket (raw-layout-v1).
   raw_dataset_ids = sort(["crossref", "dblp", "openalex", "opencitations", "orcid"])
+
+  # ---- Course inputs (Phase 15 work order 13; variables.tf pipeline_input) --------------------
+  # The input files: infra/config/inputs/scholarchain-config-<env>-<input>.yaml, one per input
+  # (samples, 10k, 50k), complete scholarchain-config-v1 documents; the two dblp-subset-v2 inputs
+  # differ only in their hadoop.inputs globs. A deploy copies the selected file byte for byte over
+  # the deployed file (the image and EMR read only that one, decision D1).
+  pipeline_input_file = "${path.module}/../config/inputs/scholarchain-config-${var.environment}-${var.pipeline_input}.yaml"
+  pipeline_input_text = try(file(local.pipeline_input_file), "")
+  # The raw-zone directory every glob of the input lives in, inside each dataset's snapshot prefix
+  # (datasets/dataset-manifest.yaml storage.course_run_prefix and hadoop_globs_recommended).
+  pipeline_input_dir = var.pipeline_input == "samples" ? "samples/" : "subset-v2-${var.pipeline_input}/"
+
+  # Fail-closed placeholder of a retrieval date that is not known yet (the OpenAlex and Crossref
+  # API subsets take the UTC date their retrieval started). It is not a YYYY-MM-DD date, so core's
+  # loader refuses it too (HadoopConfig readSnapshots), and config_dates below refuses the plan.
+  config_date_placeholder = "RETRIEVAL-DATE-UNSET"
+  # Non-comment lines that still hold the placeholder anywhere (the file headers mention it in
+  # comments, which do not count).
+  config_placeholder_lines = regexall("(?m)^[^#\\n]*${local.config_date_placeholder}", local.pipeline_config_text)
+
+  config_snapshots = { for k, v in try(local.pipeline_config.hadoop.snapshots, {}) : k => tostring(v) }
+  config_inputs    = { for k, v in try(local.pipeline_config.hadoop.inputs, {}) : k => [for g in v : tostring(g)] }
+  # hadoop.inputs entity key -> raw-zone dataset ID (core HadoopInputPaths).
+  input_entity_dataset = {
+    dblp                 = "dblp"
+    openalexWorks        = "openalex"
+    openalexAuthors      = "openalex"
+    openalexInstitutions = "openalex"
+    openalexSources      = "openalex"
+    openalexTopics       = "openalex"
+    crossrefWorks        = "crossref"
+    orcidSummaries       = "orcid"
+    opencitations        = "opencitations"
+  }
+  config_datasets_with_inputs = sort(distinct([
+    for k, globs in local.config_inputs : lookup(local.input_entity_dataset, k, "unknown:${k}") if length(globs) > 0
+  ]))
+  config_input_globs = flatten(values(local.config_inputs))
+  # Snapshot dates that are not YYYY-MM-DD (the placeholder among them), by dataset.
+  config_unfilled_dates = sort([for k, v in local.config_snapshots : k if !can(regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", v))])
+  # Globs outside the selected input's directory.
+  config_globs_outside_input = [for g in local.config_input_globs : g if !startswith(g, local.pipeline_input_dir)]
 
   # The single source of the dblp snapshot date: hadoop.snapshots.dblp of the configuration. The
   # DTD directory below is derived from it, so Hadoop's check that SCHOLARCHAIN_DBLP_DTD_DIR is the
@@ -56,9 +104,15 @@ resource "terraform_data" "config_guards" {
       condition     = can(regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", local.dblp_snapshot))
       error_message = "hadoop.snapshots.dblp must be a YYYY-MM-DD date (it names the dblp snapshot prefix that holds the DTD)."
     }
+    # Phase 15 work order 13: hadoop.snapshots names raw-zone datasets only, and every dataset that
+    # has inputs (core refuses inputs without a snapshot); a dataset without inputs may have no key,
+    # so the course inputs drop opencitations (decision-08) while the samples file keeps it.
     precondition {
-      condition     = sort(keys(try(local.pipeline_config.hadoop.snapshots, {}))) == local.raw_dataset_ids
-      error_message = "hadoop.snapshots must name exactly the raw-zone dataset IDs ${join(", ", local.raw_dataset_ids)}."
+      condition = (
+        length(setsubtract(keys(local.config_snapshots), local.raw_dataset_ids)) == 0 &&
+        length(setsubtract(local.config_datasets_with_inputs, keys(local.config_snapshots))) == 0
+      )
+      error_message = "hadoop.snapshots may name only the raw-zone dataset IDs ${join(", ", local.raw_dataset_ids)}, and must name every dataset that has hadoop.inputs globs (datasets with inputs: ${join(", ", local.config_datasets_with_inputs)}; snapshot keys: ${join(", ", sort(keys(local.config_snapshots)))})."
     }
     precondition {
       condition     = try(local.pipeline_config.s3Vectors.dimension, -1) == var.vector_dimension && try(local.pipeline_config.s3Vectors.distanceMetric, "") == var.vector_distance_metric
@@ -95,6 +149,46 @@ resource "terraform_data" "config_guards" {
   }
 }
 
+# Course inputs, part 1 (Phase 15 work order 13): every snapshot date is filled in. The OpenAlex and
+# Crossref subsets are retrieved after this change was written, so their dates are the placeholder
+# RETRIEVAL-DATE-UNSET in the input files until the return set (datasets/subsets/subset-v2/) gives
+# the UTC date each retrieval started. A deployed file that still holds the placeholder, or any
+# snapshot that is not a YYYY-MM-DD date, refuses the plan here (core's loader and sbt check's
+# checkDeployConfig refuse it as well). A separate checkable object, so a test can name exactly
+# this refusal (tests/course_inputs_unfilled.tftest.hcl).
+resource "terraform_data" "config_dates" {
+  input = local.pipeline_config_sha256
+
+  lifecycle {
+    precondition {
+      condition     = length(local.config_unfilled_dates) == 0 && length(local.config_placeholder_lines) == 0
+      error_message = "${local.pipeline_config_path}: hadoop.snapshots dates not filled in (${local.config_date_placeholder} or not YYYY-MM-DD): ${join(", ", local.config_unfilled_dates)}${length(local.config_placeholder_lines) > 0 ? "; ${local.config_date_placeholder} is still on ${length(local.config_placeholder_lines)} non-comment line(s)" : ""}. Fill in the retrieval dates from datasets/subsets/subset-v2/ in infra/config/inputs/ and copy the input file again (infra/terraform/README.md \"Course inputs\")."
+    }
+  }
+}
+
+# Course inputs, part 2: the deployed file is the input that pipeline_input names: byte-identical
+# to that input's file (so its checksum is that file's checksum), with each hadoop.inputs glob in
+# the input's raw-zone directory (samples/ or subset-v2-<input>/), so a configuration cannot read a
+# mix of inputs, or the samples by mistake.
+resource "terraform_data" "config_input_binding" {
+  input = {
+    pipeline_input = var.pipeline_input
+    config_sha256  = local.pipeline_config_sha256
+  }
+
+  lifecycle {
+    precondition {
+      condition     = local.pipeline_input_text != "" && local.pipeline_input_text == local.pipeline_config_text
+      error_message = "pipeline_input = \"${var.pipeline_input}\": ${local.pipeline_config_path} must be a byte-identical copy of ${local.pipeline_input_file} (${local.pipeline_input_text == "" ? "that file is missing or empty" : "the files differ: deployed sha256 ${local.pipeline_config_sha256}, input sha256 ${sha256(local.pipeline_input_text)}"}). Copy the input file over the deployed file, or set pipeline_input to the input the deployed file reads."
+    }
+    precondition {
+      condition     = length(local.config_input_globs) > 0 && length(local.config_globs_outside_input) == 0
+      error_message = "pipeline_input = \"${var.pipeline_input}\": every hadoop.inputs glob must start with ${local.pipeline_input_dir} (outside it: ${join(", ", local.config_globs_outside_input)})."
+    }
+  }
+}
+
 resource "aws_s3_object" "pipeline_config" {
   bucket     = aws_s3_bucket.data["artifacts"].id
   key        = local.pipeline_config_key
@@ -103,5 +197,5 @@ resource "aws_s3_object" "pipeline_config" {
 
   content_type = "application/yaml"
 
-  depends_on = [terraform_data.config_guards]
+  depends_on = [terraform_data.config_guards, terraform_data.config_dates, terraform_data.config_input_binding]
 }

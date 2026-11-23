@@ -2,7 +2,9 @@ package scholarchain.rag.workflow
 
 import java.nio.charset.StandardCharsets
 
-import scholarchain.core.model.{CollaborationMetric, EvidenceType, TimeWindow, VerificationStatus}
+import scholarchain.core.model.{
+  CollaborationMetric, EvidenceType, QueryOperation, TimeWindow, VerificationStatus
+}
 
 /**
  * The offline benchmark-query suite (`benchmark-queries-v1`, test resource
@@ -241,6 +243,26 @@ class BenchmarkSuite extends munit.FunSuite {
     )
     println(
       f"    MRR of the first expected document: ${if (mrr.isEmpty) 0.0 else mrr.sum / mrr.size}%.3f"
+    )
+    // Work-level context (semantic-query-plan-v2): work summaries and abstracts reach only the
+    // questions whose plan asks for work-level context (SEMANTIC_EXPLANATION, TOPIC_FILTER).
+    def workLevel(h: HonestRun) = h.result.semanticBlock.toVector.flatMap(_.items)
+      .filter(i => SemanticContextAgent.WorkLevelDocumentTypes.contains(i.documentType))
+    def asksWorkLevel(h: HonestRun) = h.result.planned.exists(_.plan.operations.exists(o =>
+      o == QueryOperation.SemanticExplanation || o == QueryOperation.TopicFilter
+    ))
+    val (workAsked, workNotAsked) = honestRuns.partition(asksWorkLevel)
+    println(
+      s"    work-level context (${SemanticContextAgent.QueryPlanVersion}): " +
+        s"${workAsked.count(workLevel(_).nonEmpty)}/${workAsked.size} questions asking for it " +
+        s"got work-level items (${workAsked.map(workLevel(_).size).sum} items); " +
+        s"questions not asking for it with work-level items: " +
+        s"${workNotAsked.count(workLevel(_).nonEmpty)}"
+    )
+    assertEquals(
+      workNotAsked.filter(workLevel(_).nonEmpty).map(_.question("id").str),
+      Vector.empty,
+      "work-level context reached a question whose plan does not ask for it"
     )
     println("  GROUNDEDNESS")
     println(

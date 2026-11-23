@@ -1,0 +1,397 @@
+#!/usr/bin/env python3
+"""Unit tests for datasets/scripts/lib/sc_acquire.py (subset-v2 tools). Owner: dataset-engineer.
+
+Run through datasets/scripts/tests/run-validator-tests.sh. No network. Every case would fail if the
+behavior it names were removed or weakened; tests/test-subset-v2.sh covers the scripts end to end.
+"""
+
+from __future__ import annotations
+
+import gzip
+import hashlib
+import importlib.util
+import io
+import shutil
+import sys
+import tempfile
+import traceback
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).resolve().parent
+LIB = HERE.parent / "lib" / "sc_acquire.py"
+_s = importlib.util.spec_from_file_location("sc_acquire", LIB)
+acq = importlib.util.module_from_spec(_s)
+_s.loader.exec_module(acq)
+_f = importlib.util.spec_from_file_location("fixtures_subset_v2", HERE / "fixtures_subset_v2.py")
+fx = importlib.util.module_from_spec(_f)
+_f.loader.exec_module(fx)
+
+RESULTS: list[tuple[str, bool, str]] = []
+
+
+def case(fn):
+    try:
+        fn()
+        RESULTS.append((fn.__name__, True, ""))
+    except AssertionError as e:
+        RESULTS.append((fn.__name__, False, str(e) or traceback.format_exc(limit=2)))
+    except Exception:  # pragma: no cover
+        RESULTS.append((fn.__name__, False, traceback.format_exc(limit=3)))
+    return fn
+
+
+def scan(data: bytes, block: int):
+    hdr, recs = [], []
+    blocks = (data[i:i + block] for i in range(0, len(data), block))
+    acq.dblp_scan(blocks, hdr.append, lambda t, r: recs.append((t, r)))
+    return hdr, recs
+
+
+def refused(fn) -> str:
+    try:
+        fn()
+    except acq.Refused as e:
+        return str(e)
+    raise AssertionError("expected Refused")
+
+
+# --- dblp scanner ---------------------------------------------------------------------------------
+
+@case
+def dblp_scan_is_independent_of_block_boundaries():
+    data = fx.dblp_xml()
+    ref_h, ref = scan(data, len(data))
+    assert len(ref) == len(fx.dblp_records()), len(ref)
+    assert [r for _, r in ref] == fx.dblp_records(), "records must be byte-identical"
+    for b in (1, 3, 7, 64, 1000):
+        h, r = scan(data, b)
+        assert h == ref_h and r == ref, f"block size {b} changed the result"
+
+
+@case
+def dblp_scan_refuses_truncation_and_missing_header():
+    data = fx.dblp_xml()
+    cut = data[: data.index(b"</article>") + 3]
+    assert "truncated" in refused(lambda: scan(cut, 50))
+    assert "prolog" in refused(lambda: scan(b"<dblp>\n" + b"\n".join(fx.dblp_records()), 50))
+
+
+@case
+def dblp_record_fields():
+    r = acq.DblpRecord(b"inproceedings", fx.dblp_records()[7])  # conf/beta/B1: two DOIs, one orcid
+    assert r.stream == "conf/beta" and r.year == 2013 and r.eligible
+    assert r.dois == ["10.5555/sc-beta-1", "10.5555/sc-beta-1b"], r.dois
+    assert r.orcids == [fx.oid(20)] and r.bad_orcids == 0
+    r2 = acq.DblpRecord(b"inproceedings", fx.dblp_records()[8])  # B2: &amp; DOI, invalid orcid
+    assert r2.dois == ["10.5555/sc-b&2"] and r2.bad_orcids == 1 and r2.orcids == []
+    r3 = acq.DblpRecord(b"incollection", fx.dblp_records()[-3])
+    assert not r3.eligible and r3.stream is None
+
+
+@case
+def venue_lists_are_validated():
+    with tempfile.TemporaryDirectory() as td:
+        p = Path(td) / "v.txt"
+        p.write_text("# c\nconf/b\nconf/a\nconf/a\n")
+        assert acq.read_venues(str(p)) == ["conf/a", "conf/b"]
+        p.write_text("journals/corr\n")
+        assert "excluded" in refused(lambda: acq.read_venues(str(p)))
+        p.write_text("books/x\n")
+        assert "not a venue stream" in refused(lambda: acq.read_venues(str(p)))
+
+
+# --- gzip streaming -------------------------------------------------------------------------------
+
+@case
+def gunzip_stream_handles_multiple_members_and_hashes_compressed_bytes():
+    raw = gzip.compress(b"abc" * 1000, mtime=0) + gzip.compress(b"XYZ" * 10, mtime=0)
+    h = hashlib.md5()
+    out = b"".join(acq.gunzip_stream(io.BytesIO(raw), [h], chunk=17))
+    assert out == b"abc" * 1000 + b"XYZ" * 10
+    assert h.hexdigest() == hashlib.md5(raw).hexdigest()
+    assert "truncated" in refused(lambda: b"".join(acq.gunzip_stream(io.BytesIO(raw[:-12]), [], chunk=17)))
+    r = acq.GunzipReader(io.BytesIO(raw), [])
+    got = b""
+    while True:
+        b = r.read(5)
+        if not b:
+            break
+        got += b
+    assert got == out
+
+
+# --- ORCID ----------------------------------------------------------------------------------------
+
+@case
+def redaction_removes_nested_entries_and_keeps_the_container():
+    rec = fx.orcid_record(fx.oid(1), email=True)
+    new, n = acq.redact_orcid(rec)
+    assert n == 2, n
+    assert b"@" not in new and b"<email:email " not in new and b"<email:email>" not in new
+    assert b"<email:emails path=" in new and b"</email:emails>" in new
+    assert b"<common:last-modified-date>2025-09-09T14:02:38.921Z</common:last-modified-date>\n        </email:emails>" in new
+
+
+@case
+def redaction_leaves_records_without_email_byte_identical():
+    rec = fx.orcid_record(fx.oid(3))
+    new, n = acq.redact_orcid(rec)
+    assert n == 0 and new == rec
+
+
+@case
+def redaction_handles_self_closing_and_fails_closed():
+    base = fx.orcid_record(fx.oid(5))
+    sc_rec = base.replace(b"</email:emails>", b'<email:email visibility="public"/>\n        </email:emails>')
+    new, n = acq.redact_orcid(sc_rec)
+    assert n == 1 and b"<email:email " not in new
+    other_prefix = base.replace(b"</email:emails>", b"<e:email xmlns:e=\"http://www.orcid.org/ns/email\">x</e:email></email:emails>")
+    try:
+        acq.redact_orcid(other_prefix)
+        raise AssertionError("an e-mail element under another prefix must make redaction fail")
+    except ValueError:
+        pass
+    for bad in (base.replace(b"</email:emails>", b"<email:email>x</email:emails>"),
+                b"<!DOCTYPE x [<!ENTITY a 'b'>]>" + base):
+        try:
+            acq.redact_orcid(bad)
+            raise AssertionError("malformed or DOCTYPE input must fail")
+        except (ValueError, SyntaxError):
+            pass
+
+
+@case
+def orcid_normalisation():
+    o = fx.oid(1)  # ends in X
+    assert acq.normalize_orcid(f"https://orcid.org/{o}") == o
+    assert acq.normalize_orcid(f"http://orcid.org/{o[:-1]}x") == o
+    assert acq.normalize_orcid(f" {fx.oid(3)} ") == fx.oid(3)
+    assert acq.normalize_orcid(fx.bad_oid(3)) is None
+    assert acq.normalize_orcid("") is None and acq.normalize_orcid(None) is None
+    assert acq.ORCID_MEMBER_RE.search(f"ORCID_2026_10_summaries/01X/{o}.xml").group(1) == o
+    assert acq.ORCID_MEMBER_RE.search(f"x/{o}.xml.bak") is None
+
+
+# --- OpenAlex references, HTTP guards -------------------------------------------------------------
+
+@case
+def openalex_reference_extraction():
+    w = fx.api_corpus()["openalex"]["10.5555/sc-alpha-1"]
+    r = acq.openalex_refs(w)
+    assert r["authors"] == {"A101", "A199"} and r["institutions"] == {"I201"}
+    assert r["sources"] == {"S301"} and r["topics"] == {"T401"}
+    assert acq.oa_short_id("https://openalex.org/a5") == "A5" and acq.oa_short_id("x") is None
+
+
+@case
+def api_base_overrides_are_loopback_only():
+    assert acq.check_base("https://api.crossref.org", "crossref")
+    assert acq.check_base("http://127.0.0.1:8080", "openalex")
+    for bad in ("https://evil.example", "http://127.0.0.1.evil:1", "https://api.openalex.org", "http://localhost:1"):
+        assert "--api-base" in refused(lambda b=bad: acq.check_base(b, "crossref")), bad
+
+
+@case
+def cross_host_redirects_are_refused():
+    h = acq._SameHostRedirect()
+    req = urllib.request.Request("https://api.openalex.org/authors/A1", headers={"Authorization": "Bearer k"})
+    try:
+        h.redirect_request(req, io.BytesIO(b""), 301, "Moved", {}, "https://elsewhere.example/authors/A2")
+        raise AssertionError("a cross-host redirect must be refused (the key header would follow it)")
+    except urllib.error.HTTPError:
+        pass
+    new = h.redirect_request(req, io.BytesIO(b""), 301, "Moved", {}, "/authors/A2")
+    assert new.full_url == "https://api.openalex.org/authors/A2"
+
+
+@case
+def retry_after_and_rate_headers():
+    assert acq._retry_after({"Retry-After": "0"}) == 0.0
+    assert acq._retry_after({"retry-after": "9999"}) == 300.0
+    assert acq._retry_after({}) is None
+    assert acq._rate_header({"x-rate-limit-limit": "10", "x-rate-limit-interval": "1s"}) == 8.0
+
+
+# --- privacy scan and return validation -----------------------------------------------------------
+
+@case
+def privacy_scan_catches_each_leak_class():
+    leaks = {
+        "absolute local path": "cache: /home/someone/x",
+        "windows path": "cache: C:\\Users\\x",
+        "e-mail address": "contact: person@example.net",
+        "mailto parameter": "url: https://api.crossref.org/works/x?mailto=y",
+        "access key": "k: AKIAABCDEFGHIJKLMNOP",
+        "AWS ARN": "key: arn:aws:kms:us-east-1:111122223333:key/x",
+        "AWS profile": "profile: scholarchain-deploy",
+        "S3 URL with a bucket name": "dest: s3://my-raw-bucket/x",
+        "bearer token": "h: Bearer abcdefghijkl",
+    }
+    for label, text in leaks.items():
+        errs = acq.privacy_scan(text, "f")
+        assert any(label in e for e in errs), (label, errs)
+    clean = "bucket: ${SCHOLARCHAIN_RAW_BUCKET}\nurl: https://drops.dagstuhl.de/storage/artifacts/dblp/xml/2026/x\nkey: dblp/snapshot_date=2026-10-03/x\n"
+    assert acq.privacy_scan(clean, "f") == [], acq.privacy_scan(clean, "f")
+    assert acq.privacy_scan("10.1002/abc@def.gh\n", "l", identifier_list=True) == []
+    assert acq.privacy_scan("10.1002/abc@def.gh\n", "l") != []
+
+
+@case
+def templates_pass_and_a_missing_key_fails():
+    tdir = acq.sc.DATASETS_DIR / "subsets" / "templates"
+    assert acq.validate_return(tdir, template=True) == []
+    with tempfile.TemporaryDirectory() as td:
+        d = Path(td) / "t"
+        shutil.copytree(tdir, d)
+        p = d / "orcid-extract.yaml"
+        p.write_text(p.read_text().replace("  rule: orcid-redact-v1\n", "", 1))
+        errs = acq.validate_return(d, template=True)
+        assert any("orcid-extract.yaml: missing redaction.rule" in e for e in errs), errs
+        (d / "raw-zone-check.yaml").unlink()
+        assert any("missing return file raw-zone-check.yaml" in e for e in acq.validate_return(d, template=True))
+
+
+@case
+def manifest_pins_match_the_decided_orcid_file():
+    p = acq.manifest_pins()
+    assert p["orcid_archive"] == "ORCID_2026_10_summaries.tar.gz"
+    assert p["orcid_bytes"] == 57290954546 and p["orcid_md5"] == "a55a16fe0b292bda03cc6016546c8984"
+    assert p["orcid_snapshot_date"] == "2026-10-22"
+    assert p["dblp_md5"] == "cbd329100ea1bbb2873fa2f6d414ea00" and p["dtd_system_id"] == "dblp-2023-06-28.dtd"
+
+
+@case
+def jsonl_files_roll_over_at_the_byte_cap_in_bulk_and_filter_writers():
+    import json
+    import types
+
+    old = acq.BATCH_MAX_BYTES
+    acq.BATCH_MAX_BYTES = 400
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            wd = Path(td)
+            keys = [f"10.5555/cap-{i}" for i in range(9)]
+            a = types.SimpleNamespace()
+            job = acq.BulkJob(a, wd, "crossref", "works", keys, None, wd / "state", "x")
+            for k in keys:
+                body = {"status": "ok", "message": {"DOI": k, "title": ["t" * 80]}}
+                (job.items / f"{job.fname(k)}.json").write_text(json.dumps(body))
+            out, meta = wd / "p50" / "works", wd / "p50" / "meta"
+            r = acq.assemble(job, out, meta, False, 200000, False, 0)
+            sizes = [b["bytes"] for b in r["batches"]]
+            assert len(sizes) >= 3 and all(s <= 400 for s in sizes), sizes
+            assert sum(b["records"] for b in r["batches"]) == 9
+            assert all(f.stat().st_size <= 400 for f in out.glob("works-*.jsonl"))
+            f = acq._filter_entity(out, meta, wd / "p10" / "works", wd / "p10" / "meta", "works", keys[:7], 200000)
+            assert f["records_written"] == 7 and all(b["bytes"] <= 400 for b in f["batches"]) and len(f["batches"]) >= 2, f["batches"]
+    finally:
+        acq.BATCH_MAX_BYTES = old
+
+
+@case
+def manifest_raw_prefixes_match_the_local_raw_zone():
+    """Mirror of the hadoop LocalRawZoneSuite rule (read-only): one storage.raw_prefix per dataset,
+    dated like modules/hadoop/local-raw-zone, with YYYY-MM-DD allowed only for crossref. Course-run
+    prefixes live under storage.course_run_prefix, which that suite does not read."""
+    import re as _re
+
+    text = acq.MANIFEST.read_text(encoding="utf-8")
+    pre = _re.findall(r'raw_prefix: "s3://\$\{SCHOLARCHAIN_RAW_BUCKET\}/([^/"]+)/snapshot_date=([^/"]+)/"', text)
+    ids = sorted(i for i, _ in pre)
+    assert ids == sorted(["dblp", "openalex", "orcid", "crossref", "opencitations"]), ids
+    zone = acq.REPO_ROOT / "modules" / "hadoop" / "local-raw-zone"
+    for i, d in pre:
+        if d == "YYYY-MM-DD":
+            assert i == "crossref", f"{i}: only crossref may use the YYYY-MM-DD placeholder in raw_prefix"
+        elif zone.is_dir():
+            dirs = [p.name for p in (zone / i).iterdir()]
+            assert dirs == [f"snapshot_date={d}"], (i, d, dirs)
+    m = acq.load_yaml(acq.MANIFEST)["datasets"]
+    assert m["orcid"]["storage"]["course_run_prefix"].endswith("/orcid/snapshot_date=2026-10-22/subset-v2-{10k,50k}/")
+    assert "/openalex/snapshot_date=YYYY-MM-DD/" in m["openalex"]["storage"]["course_run_prefix"]
+
+
+@case
+def preflight_refuses_inputs_inside_the_checkout_before_the_tree_check():
+    import os
+
+    old = os.environ.pop("SCHOLARCHAIN_ALLOW_DIRTY_TREE", None)
+    os.environ["SCHOLARCHAIN_ALLOW_DIRTY_TREE"] = "1"  # the input rule holds even when the tree rule is waived
+    try:
+        for p in (acq.REPO_ROOT / "venues-v50.txt", acq.REPO_ROOT / "datasets" / "README.md"):
+            msg = refused(lambda q=p: acq.preflight(q))
+            assert "inside the repository checkout" in msg and "$W/" in msg, msg
+        with tempfile.TemporaryDirectory() as td:
+            acq.preflight(Path(td) / "venues-v50.txt", None, "")
+    finally:
+        os.environ.pop("SCHOLARCHAIN_ALLOW_DIRTY_TREE", None)
+        if old is not None:
+            os.environ["SCHOLARCHAIN_ALLOW_DIRTY_TREE"] = old
+
+
+@case
+def preflight_refuses_a_dirty_or_missing_checkout():
+    import os
+
+    real = acq.git_state
+    old = os.environ.pop("SCHOLARCHAIN_ALLOW_DIRTY_TREE", None)
+    try:
+        acq.git_state = lambda: ("a" * 40, "dirty")
+        assert "not clean" in refused(acq.preflight)
+        acq.git_state = lambda: ("UNVERIFIED: no git checkout", "unknown")
+        assert "not in a git checkout" in refused(acq.preflight)
+        acq.git_state = lambda: ("a" * 40, "clean")
+        acq.preflight()
+        acq.git_state = lambda: ("a" * 40, "dirty")
+        os.environ["SCHOLARCHAIN_ALLOW_DIRTY_TREE"] = "1"
+        acq.preflight()  # tests only; the header still records the true tree_state
+    finally:
+        acq.git_state = real
+        os.environ.pop("SCHOLARCHAIN_ALLOW_DIRTY_TREE", None)
+        if old is not None:
+            os.environ["SCHOLARCHAIN_ALLOW_DIRTY_TREE"] = old
+
+
+@case
+def redaction_provenance_text_states_exactly_what_the_code_enforces():
+    import yaml
+
+    t = acq.REDACT_RULE_TEXT
+    assert "contain no email:email element" in t and "email:emails container is kept" in t, t
+    assert "of that namespace" not in t
+    tpl = yaml.safe_load((acq.sc.DATASETS_DIR / "subsets" / "templates" / "orcid-extract.yaml").read_text())
+    assert tpl["redaction"]["rule_text"] == t
+    man = acq.load_yaml(acq.MANIFEST)["datasets"]["orcid"]["subset"]["redaction_rule"]
+    assert "contain no email:email element" in man and "email:emails container (same namespace) is kept" in man, man
+    assert "of that namespace" not in man
+    # The guarantee is exactly that: the container (same namespace) survives, an email:email under
+    # any prefix does not.
+    base = fx.orcid_record(fx.oid(7), email=True)
+    new, n = acq.redact_orcid(base)
+    assert n == 2 and b"<email:emails " in new
+    try:
+        acq.redact_orcid(fx.orcid_record(fx.oid(7)).replace(
+            b"</email:emails>", b'<x:email xmlns:x="http://www.orcid.org/ns/email">y</x:email></email:emails>'))
+        raise AssertionError("an email:email element under another prefix must fail redaction")
+    except ValueError:
+        pass
+
+
+@case
+def workdir_inside_the_repository_is_refused():
+    assert "inside the repository" in refused(lambda: acq.check_workdir(acq.REPO_ROOT / "datasets" / "x"))
+
+
+def main() -> int:
+    for name, ok, msg in RESULTS:
+        print(("PASS " if ok else "FAIL ") + name + ("" if ok else f"\n     {msg}"))
+    failed = sum(1 for _, ok, _ in RESULTS if not ok)
+    print(f"subset-v2 unit tests: {len(RESULTS) - failed} passed, {failed} failed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

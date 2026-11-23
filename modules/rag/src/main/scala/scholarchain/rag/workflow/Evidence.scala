@@ -22,17 +22,29 @@ final case class SemanticFindings(
 )
 
 /**
- * SemanticContextAgent (`semantic-context-agent-v1`): descriptive context only, through the Phase 8
+ * SemanticContextAgent (`semantic-context-agent-v2`): descriptive context only, through the Phase 8
  * read path ([[SemanticContextRetriever]]: question embedding, bounded S3 Vectors queries with
- * typed filters, verified S3 text, `retrieval.contextTokenBudget`). Indexes by plan:
+ * typed filters, verified S3 text, `retrieval.contextTokenBudget`). The document groups each plan
+ * queries are the versioned plan [[SemanticContextAgent.QueryPlanVersion]]
+ * (`semantic-query-plan-v2`):
  *   - researcher profiles: one query per resolved researcher (researcher filter, exact window), and
  *     none when no researcher is resolved: a profile is never chosen by vector similarity, so the
  *     context can never describe a researcher the resolver did not resolve;
  *   - community summaries for COMMUNITY_COMPARISON and BRIDGE_RANKING; collaboration-path summaries
  *     for SHORTEST_PATH; topic summaries for TOPIC_FILTER, institution summaries for
- *     INSTITUTION_FILTER; representative-paper abstracts for SEMANTIC_EXPLANATION and TOPIC_FILTER.
- * At most `ragRuntime.maxResearcherNames` profile queries plus one per extra document type
- * ([[SemanticContextAgent.ExtraDocumentTypes]]), each of `plan.vectorLimit` neighbours. The items
+ *     INSTITUTION_FILTER;
+ *   - work-level context for SEMANTIC_EXPLANATION and TOPIC_FILTER: one query on the work index
+ *     whose document-type filter is [[SemanticContextAgent.WorkLevelDocumentTypes]], that is the
+ *     representative-paper summaries (`work-summary`, the work units embed-enqueue writes) and
+ *     permitted abstract chunks (`paper-abstract`). v1 asked for `paper-abstract` only, so the work
+ *     summaries stored in that index were never retrieved. Work summaries are short and numerous,
+ *     so they are often the closest hits; the context budget therefore takes each query's closest
+ *     document first (`context-selection-v2`, [[SemanticContextBuilder]]), so work-level hits
+ *     cannot crowd out the closest document of any targeted query above.
+ * A group becomes one query per index that stores any of its types, with an `In` filter on the
+ * group's types stored there (with the required catalog, exactly one query per group). At most
+ * `ragRuntime.maxResearcherNames` profile queries plus one per extra group
+ * ([[SemanticContextAgent.ExtraDocumentGroups]]), each of `plan.vectorLimit` neighbours. The items
  * become the bundle's semantic list with their vector distance as score and S3 text pointer as
  * source; they never support counts, paths, components, communities, bridges or k-core values.
  */
@@ -41,32 +53,41 @@ final class SemanticContextAgent(
     catalog: VectorIndexCatalog,
     cfg: WorkflowConfig
 ) {
-  val Stage = "semantic-context-agent-v1"
+  val Stage: String = SemanticContextAgent.Version
 
   def queries(pq: PlannedQuery, resolved: Vector[String]): Vector[ContextQuery] = {
+    import SemanticContextAgent.*
     val plan = pq.plan
     val ops = plan.operations.toSet
     val w = plan.window.get
     val k = plan.vectorLimit
-    def q(docType: String, f: VectorQueryFilters => VectorQueryFilters): Option[ContextQuery] =
-      catalog.indexFor(docType).map(spec =>
-        ContextQuery(spec, k, f(VectorQueryFilters.none.copy(documentTypes = Vector(docType))))
-      )
+    // One query per index that stores any of the group's types, filtered to the group's types in
+    // that index; indexes in the order of the group's first type stored in each.
+    def group(
+        types: Vector[String],
+        f: VectorQueryFilters => VectorQueryFilters
+    ): Vector[ContextQuery] = {
+      val stored = types.flatMap(t => catalog.indexFor(t).map(_ -> t))
+      stored.map(_._1).distinct.map { spec =>
+        val inIndex = stored.collect { case (s, t) if s == spec => t }
+        ContextQuery(spec, k, f(VectorQueryFilters.none.copy(documentTypes = inIndex)))
+      }
+    }
     val windowed: VectorQueryFilters => VectorQueryFilters =
       if (cfg.windows.contains(w)) _.copy(window = Some(w -> WindowMatch.Exact)) else identity
     val profiles = resolved.flatMap(r =>
-      q("researcher-profile", f => windowed(f).copy(researcherId = Some(r)))
+      group(ProfileDocumentTypes, f => windowed(f).copy(researcherId = Some(r)))
     )
-    val extra = Vector[(Boolean, String)](
+    val extra = Vector[(Boolean, Vector[String])](
       (ops.contains(QueryOperation.CommunityComparison) ||
         ops.contains(QueryOperation.BridgeRanking))
-        -> "community-summary",
-      ops.contains(QueryOperation.ShortestPath) -> "collaboration-path",
-      ops.contains(QueryOperation.TopicFilter) -> "topic-summary",
-      ops.contains(QueryOperation.InstitutionFilter) -> "institution-summary",
+        -> CommunityDocumentTypes,
+      ops.contains(QueryOperation.ShortestPath) -> PathDocumentTypes,
+      ops.contains(QueryOperation.TopicFilter) -> TopicDocumentTypes,
+      ops.contains(QueryOperation.InstitutionFilter) -> InstitutionDocumentTypes,
       (ops.contains(QueryOperation.SemanticExplanation) || ops.contains(QueryOperation.TopicFilter))
-        -> "paper-abstract"
-    ).collect { case (true, t) => t }.flatMap(t => q(t, identity))
+        -> WorkLevelDocumentTypes
+    ).collect { case (true, ts) => ts }.flatMap(ts => group(ts, identity))
     profiles.take(cfg.settings.maxResearcherNames) ++ extra
   }
 
@@ -109,14 +130,41 @@ final class SemanticContextAgent(
 
 object SemanticContextAgent {
 
-  /** The document types queried in addition to researcher profiles (each at most once). */
-  val ExtraDocumentTypes: Vector[String] = Vector(
-    "community-summary",
-    "collaboration-path",
-    "topic-summary",
-    "institution-summary",
-    "paper-abstract"
+  /** The stage version, recorded in the workflow's stage versions and in its issues. */
+  val Version = "semantic-context-agent-v2"
+
+  /**
+   * The versioned plan of which document groups each query operation retrieves, recorded in the
+   * workflow's stage versions. v2 (this) adds `work-summary` to the work-level group of
+   * SEMANTIC_EXPLANATION and TOPIC_FILTER; v1 queried `paper-abstract` only there.
+   */
+  val QueryPlanVersion = "semantic-query-plan-v2"
+
+  val ProfileDocumentTypes: Vector[String] = Vector("researcher-profile")
+  val CommunityDocumentTypes: Vector[String] = Vector("community-summary")
+  val PathDocumentTypes: Vector[String] = Vector("collaboration-path")
+  val TopicDocumentTypes: Vector[String] = Vector("topic-summary")
+  val InstitutionDocumentTypes: Vector[String] = Vector("institution-summary")
+
+  /**
+   * Work-level descriptive context (SEMANTIC_EXPLANATION and TOPIC_FILTER): representative-paper
+   * summaries rendered from the graph (`work-summary`, written by embed-enqueue) and permitted
+   * abstract chunks (`paper-abstract`). The required catalog stores both in the `paper-abstract`
+   * index, so the group is one query.
+   */
+  val WorkLevelDocumentTypes: Vector[String] = Vector("work-summary", "paper-abstract")
+
+  /** The document groups queried in addition to researcher profiles (each at most once). */
+  val ExtraDocumentGroups: Vector[Vector[String]] = Vector(
+    CommunityDocumentTypes,
+    PathDocumentTypes,
+    TopicDocumentTypes,
+    InstitutionDocumentTypes,
+    WorkLevelDocumentTypes
   )
+
+  /** Every document type queried in addition to researcher profiles. */
+  val ExtraDocumentTypes: Vector[String] = ExtraDocumentGroups.flatten
 }
 
 @allowUnknownKeys(false)

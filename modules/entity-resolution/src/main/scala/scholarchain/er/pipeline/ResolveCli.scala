@@ -1,6 +1,7 @@
 package scholarchain.er.pipeline
 
-import java.nio.charset.StandardCharsets
+import java.io.{BufferedWriter, OutputStreamWriter}
+import java.nio.charset.{CharsetEncoder, CodingErrorAction, StandardCharsets}
 import java.nio.file.{Files, Path, Paths}
 import java.time.Instant
 
@@ -41,11 +42,30 @@ object Args {
 
 }
 
-/** Small file helpers for JSON Lines outputs. */
+/**
+ * Small file helpers for JSON Lines outputs (`er-output-io-v1`). Lines are streamed to the file
+ * (each followed by `\n`, UTF-8), never concatenated into one string first, so an output larger
+ * than the JVM's 2 GiB string limit is written like any other and the write phase holds one line at
+ * a time beyond the records themselves.
+ *
+ * The bytes written are those of `lines.map(_ + "\n").mkString.getBytes(UTF_8)`, the previous
+ * implementation, for every input. That includes malformed UTF-16 (an unpaired surrogate): like
+ * `String.getBytes`, the encoder replaces each malformed or unmappable character with the UTF-8
+ * encoder's replacement byte `?` instead of failing part-way through a file
+ * (`Files.newBufferedWriter` would report it and throw `MalformedInputException`).
+ */
 object Out {
-  def writeLines(p: Path, lines: Vector[String]): Unit = {
+  private def encoder: CharsetEncoder =
+    StandardCharsets.UTF_8
+      .newEncoder()
+      .onMalformedInput(CodingErrorAction.REPLACE)
+      .onUnmappableCharacter(CodingErrorAction.REPLACE)
+
+  def writeLines(p: Path, lines: IterableOnce[String]): Unit = {
     Option(p.getParent).foreach(d => Files.createDirectories(d))
-    Files.write(p, lines.map(_ + "\n").mkString.getBytes(StandardCharsets.UTF_8)): Unit
+    val w = new BufferedWriter(new OutputStreamWriter(Files.newOutputStream(p), encoder), 1 << 16)
+    try lines.iterator.foreach { l => w.write(l); w.write('\n') }
+    finally w.close()
   }
   def writeText(p: Path, text: String): Unit = writeLines(p, Vector(text))
 }
@@ -172,6 +192,10 @@ object RunReport {
  * --adjudicator none|fake    none: band pairs stay UNRESOLVED; fake: the deterministic local fake
  * --adjudication-cache <f>   optional JSON Lines adjudication cache file
  * --decided-at <instant>     optional ISO-8601 decision timestamp (default: now)
+ * --memory-preflight enforce|warn
+ *                            enforce (default): refuse the run, before decoding, when the JVM
+ *                            maximum heap is below the live-heap floor of MemoryPreflight; warn:
+ *                            report the verdict and proceed. The verdict goes to standard error.
  * }}}
  * There is no option for evaluation labels: the matcher cannot read them.
  */
@@ -187,7 +211,8 @@ object ResolveCli {
     "attempt",
     "adjudicator",
     "adjudication-cache",
-    "decided-at"
+    "decided-at",
+    "memory-preflight"
   )
 
   def main(args: Array[String]): Unit =
@@ -199,6 +224,14 @@ object ResolveCli {
     }
 
   def run(args: Array[String], env: Map[String, String]): Either[String, String] =
+    run(args, env, Runtime.getRuntime.maxMemory)
+
+  /** As `run`, with the maximum heap the memory preflight compares with (tests pass their own). */
+  def run(
+      args: Array[String],
+      env: Map[String, String],
+      maxHeapBytes: Long
+  ): Either[String, String] =
     for {
       a <- Args.parse(args, Options)
       exportDir <- a.get("export").map(Paths.get(_)).toRight("--export is required")
@@ -220,7 +253,19 @@ object ResolveCli {
       doc <- ConfigLoader.load(env, Some(configPath)).left.map(_.mkString("; "))
       cfg <- EntityResolutionConfig.from(doc).left.map(_.mkString("; "))
       policy <- MatchPolicy.fromConfig(cfg)
+      preflightMode <- Right(a.getOrElse("memory-preflight", "enforce"))
+      _ <- if (MemoryPreflight.Modes.contains(preflightMode)) Right(())
+      else Left("--memory-preflight must be enforce or warn")
+      counts <- ExportReader.preflightCounts(exportDir)
+      estimate = MemoryPreflight.evaluate(counts._1, counts._2, maxHeapBytes)
+      _ = System.err.println(estimate.line)
+      _ <-
+        if (estimate.verdict == MemoryPreflight.Verdict.Insufficient && preflightMode == "enforce")
+          Left(estimate.refusal)
+        else Right(())
+      readStart = System.nanoTime()
       inputs <- ExportReader.read(exportDir)
+      readMs = (System.nanoTime() - readStart) / 1000000
       adjudicator = adjName match {
         case "fake" =>
           val cache = a.get("adjudication-cache").map(p =>
@@ -251,10 +296,20 @@ object ResolveCli {
       )
       _ <- CoreJson.encode(manifest).left.map(e => s"invalid run manifest: $e")
     } yield {
+      val resolveStart = System.nanoTime()
       val result =
         Resolver.run(inputs, ResolverSettings(policy, manifest.runId, decidedAt, adjudicator))
+      val writeStart = System.nanoTime()
       val dir = out.resolve(s"run=${manifest.runId}")
       writeAll(dir, manifest, cfg, inputs, result, adjudicator.map(_.modelVersion))
+      val end = System.nanoTime()
+      // Machine-dependent timings go to the step log only, never into a run output.
+      System.err.println(
+        s"entity-resolution: resources candidates=${inputs.candidates.size} " +
+          s"mentions=${inputs.mentions.size} readMs=$readMs " +
+          s"resolveMs=${(writeStart - resolveStart) / 1000000} " +
+          s"writeMs=${(end - writeStart) / 1000000} maxHeapBytes=$maxHeapBytes"
+      )
       val report = RunReport.of(manifest, cfg, inputs, result, adjudicator.map(_.modelVersion))
       s"entity-resolution run ${manifest.runId} -> $dir\n" + report.render(indent = 2)
     }
@@ -276,20 +331,23 @@ object ResolveCli {
     Out.writeText(dir.resolve("run-manifest.json"), enc(manifest))
     Out.writeLines(
       dir.resolve("pair-decisions/part-00000.jsonl"),
-      r.pairDecisions.map(d => write[PairDecision](d))
+      r.pairDecisions.iterator.map(d => write[PairDecision](d))
     )
     MatchOutcome.values.foreach { o =>
       Out.writeLines(
         dir.resolve(s"decisions/${o.wire.toLowerCase}/part-00000.jsonl"),
-        r.pairMatchDecisions.filter(_.decision == o).map(enc(_))
+        r.pairMatchDecisions.iterator.filter(_.decision == o).map(enc(_))
       )
     }
-    Out.writeLines(dir.resolve("assignments/part-00000.jsonl"), r.assignments.map(enc(_)))
-    Out.writeLines(dir.resolve("researchers/part-00000.jsonl"), r.researchers.map(enc(_)))
-    Out.writeLines(dir.resolve("adjudication/requests.jsonl"), r.adjudicationRequests.map(write(_)))
+    Out.writeLines(dir.resolve("assignments/part-00000.jsonl"), r.assignments.iterator.map(enc(_)))
+    Out.writeLines(dir.resolve("researchers/part-00000.jsonl"), r.researchers.iterator.map(enc(_)))
+    Out.writeLines(
+      dir.resolve("adjudication/requests.jsonl"),
+      r.adjudicationRequests.iterator.map(write(_))
+    )
     Out.writeLines(
       dir.resolve("rejects/candidates.jsonl"),
-      r.candidateRejects.map(c =>
+      r.candidateRejects.iterator.map(c =>
         ujson.Obj("candidateId" -> c.candidateId, "reason" -> c.reason).render()
       )
     )

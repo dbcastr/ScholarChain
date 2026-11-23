@@ -210,7 +210,9 @@ sc_fetch_full() {
   # --max-filesize and `head -c`, the bytes appended by this call are truncated away, and the
   # helper fails. No --max-time: these are multi-GB files, and the byte cap is what bounds them.
   local url="$1" dest="$2" size="$3"
-  [[ "$size" =~ ^[0-9]+$ ]] && (( size > 0 )) || sc_die "expected size must be a positive integer, got ${size} for ${url}"
+  if [[ ! "$size" =~ ^[0-9]+$ ]] || (( size <= 0 )); then
+    sc_die "expected size must be a positive integer, got ${size} for ${url}"
+  fi
   local have=0
   [[ -f "$dest" ]] && have="$(sc_file_size "$dest")"
   if (( have == size )); then
@@ -221,7 +223,10 @@ sc_fetch_full() {
   local remaining=$((size - have))
   sc_log "GET ${url} from byte ${have} (cap ${remaining} bytes; total ${size})"
   local -a st=(0 0)
+  # --speed-limit/--speed-time: a transfer slower than 1 KiB/s for 5 minutes is aborted (a stalled
+  # connection would otherwise hang a multi-hour download forever); re-running resumes it.
   curl --fail --silent --show-error --location --continue-at "${have}" \
+    --speed-limit 1024 --speed-time 300 \
     --max-filesize "${remaining}" --user-agent "${SC_USER_AGENT}" --output - "${url}" |
     head -c "$((remaining + 1))" >> "${dest}" || st=("${PIPESTATUS[@]}")
   local now
@@ -263,3 +268,40 @@ sc_require_full_optin() {
 
 sc_sha256_file() { sha256sum "$1" | awk '{print $1}'; }
 sc_md5_file() { md5sum "$1" | awk '{print $1}'; }
+
+# --- subset-v2 acquisition (bulk API subsets, dblp subset, ORCID iD extract) ---------------------
+# shellcheck disable=SC2034  # used by the scripts that source this file
+SC_ACQ=(python3 -I -B "${SC_SCRIPTS_DIR}/lib/sc_acquire.py")
+
+sc_subset_workdir() {
+  # Workdir of the subset-v2 acquisition: upload/ (exact raw-zone keys), work/ (local only) and
+  # return/subset-v2/ (the provenance files that come back to the repository). Outside the repo.
+  local d="${1:-${SCHOLARCHAIN_SUBSET_WORKDIR:-${SC_CACHE}/subset-v2}}"
+  mkdir -p "$d"
+  d="$(cd "$d" && pwd)"
+  case "$d/" in
+    "${SC_REPO_ROOT}/"*)
+      [[ "${SCHOLARCHAIN_ALLOW_CACHE_IN_REPO:-0}" == "1" ]] || sc_die "workdir ${d} is inside the repository; set SCHOLARCHAIN_DATASET_CACHE outside it"
+      ;;
+  esac
+  printf '%s' "$d"
+}
+
+sc_require_bulk_optin() {
+  # Usage: sc_require_bulk_optin <estimate text> <confirm-flag-value 0|1> <description>
+  # A bulk API subset is many bounded requests, not one capped transfer, so it has its own explicit
+  # flag (--confirm-bulk). Without it the estimate is printed and the script exits with status 3.
+  local estimate="$1" confirmed="$2" what="$3"
+  sc_log "BULK RETRIEVAL REQUESTED: ${what}"
+  sc_log "estimate: ${estimate}"
+  sc_log "destination: the subset-v2 workdir (local disk; nothing is uploaded to S3 by this script)"
+  if [[ "$confirmed" != "1" ]]; then
+    sc_log "refusing to start: re-run with --confirm-bulk after checking the estimate (resumable; cached items are reused)"
+    exit 3
+  fi
+}
+
+sc_count_lines() {
+  # Non-empty, non-comment lines of a request list.
+  grep -c -v -E '^[[:space:]]*(#|$)' "$1" || true
+}

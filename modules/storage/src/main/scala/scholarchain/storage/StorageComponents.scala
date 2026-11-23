@@ -1,7 +1,15 @@
 package scholarchain.storage
 
 import scholarchain.core.config.ScholarChainConfig
-import scholarchain.storage.common.{Clock, RejectSink, Retrier, RetryPolicy, Sleeper, StorageError}
+import scholarchain.storage.common.{
+  Clock,
+  RejectSink,
+  Retrier,
+  RetryPolicy,
+  Sleeper,
+  StorageError,
+  WriteConcurrency
+}
 import scholarchain.storage.dynamodb.{
   ArtifactRegistryRepository,
   DynamoStore,
@@ -61,6 +69,8 @@ final case class StoragePorts(objects: ObjectStore, dynamo: DynamoStore, vectors
 /**
  * Storage composition from `core` configuration. Every bound and name comes from
  * [[ScholarChainConfig]]:
+ *   - DynamoDB load write concurrency: min(8, `storageRuntime.http.maxConnections`)
+ *     ([[scholarchain.storage.common.WriteConcurrency]]);
  *   - retry: `storageRuntime.retry`; load bound: `storageRuntime.load.maxRecords`; CSV rows per
  *     file: `storageRuntime.neptune.csvRowsPerFile`; ranking depth and top-k bound:
  *     `storageRuntime.metrics.rankingDepth`;
@@ -105,8 +115,15 @@ final class StorageComponents private (
   def researcherNameIndex(erRunId: String): Either[StorageError, ResearcherNameIndex] =
     ResearcherNameIndex.fromConfig(ports.dynamo, retrier, config.entityResolution, erRunId)
 
+  /**
+   * Store calls in flight per DynamoDB load (metrics-load, name-index-load):
+   * min(WriteConcurrency.Default, `storageRuntime.http.maxConnections`).
+   */
+  val loadWriteConcurrency: WriteConcurrency =
+    WriteConcurrency.fromHttp(config.storageRuntime.http)
+
   val researcherNameIndexLoader: ResearcherNameIndexLoader =
-    new ResearcherNameIndexLoader(ports.dynamo, retrier)
+    new ResearcherNameIndexLoader(ports.dynamo, retrier, loadWriteConcurrency)
 
   /**
    * Loads the name index of one ER run under the configured ER policy, each input bounded by
@@ -137,7 +154,8 @@ final class StorageComponents private (
           b
         )
       )
-  val metricsLoader: MetricsLoader = new MetricsLoader(ports.dynamo, retrier)
+  val metricsLoader: MetricsLoader =
+    new MetricsLoader(ports.dynamo, retrier, loadWriteConcurrency)
   val metricsReader: MetricsReader =
     new MetricsReader(ports.dynamo, retrier, config.storageRuntime.metricsRankingDepth)
   val vectorReader: VectorReader = VectorReader.fromConfig(ports.vectors, config.s3Vectors)

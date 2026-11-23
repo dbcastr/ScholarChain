@@ -234,7 +234,11 @@ object PipelineDriver {
             m("openalexTopics"),
             m("crossrefWorks"),
             m("orcidSummaries"),
-            m("opencitations")
+            m("opencitations"),
+            // Registered per glob (CombineWholeFileInputFormat); the files above are pinned.
+            layout.inputs
+              .filter(_.key == "orcidSummaries")
+              .flatMap(in => in.globs.map(g => new Path(in.prefix, g)))
           )
         )
     }

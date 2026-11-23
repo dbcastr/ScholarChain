@@ -173,7 +173,9 @@ final class CollaborationWorkflow private[workflow] (
     metricsAgent.Stage,
     pathAgent.Stage,
     communityAgent.Stage,
-    "semantic-context-agent-v1",
+    SemanticContextAgent.Version,
+    SemanticContextAgent.QueryPlanVersion,
+    scholarchain.rag.context.SemanticContextBuilder.SelectionVersion,
     EvidenceBuilder.Version,
     Prompts.AnswerSynthesis.id,
     AnswerSynthesisAgent.OutputSizeVersion,
@@ -413,7 +415,7 @@ final class CollaborationWorkflow private[workflow] (
         else semantic.map(_.run(r.text, pq, resolved)).getOrElse(
           noSemantic.copy(issues =
             Vector(Issues.of(
-              "semantic-context-agent-v1",
+              SemanticContextAgent.Version,
               "SEMANTIC_DISABLED",
               "no semantic context is configured"
             ))

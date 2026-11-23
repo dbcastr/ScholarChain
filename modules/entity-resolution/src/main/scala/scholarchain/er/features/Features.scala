@@ -93,6 +93,24 @@ object F {
 object Features {
   private def b(x: Boolean): Double = if (x) 1.0 else 0.0
 
+  private val ZeroBox: AnyRef = java.lang.Double.valueOf(0.0)
+  private val OneBox: AnyRef = java.lang.Double.valueOf(1.0)
+
+  /**
+   * The same feature map with every +0.0 and 1.0 value held by one shared box. Keys, values and
+   * equality are unchanged. A decision keeps its feature map until the run ends and most values are
+   * 0/1 flags, so sharing the boxes saves memory at the 10K and 50K scales.
+   */
+  private def sharedBoxes(m: Map[String, Double]): Map[String, Double] =
+    m.map { case (k, v) =>
+      (
+        k,
+        if (v == 1.0) OneBox
+        else if (java.lang.Double.doubleToRawLongBits(v) == 0L) ZeroBox
+        else java.lang.Double.valueOf(v)
+      )
+    }.asInstanceOf[Map[String, Double]]
+
   /**
    * Coauthor overlap: the size of a greedy one-to-one matching between the two coauthor lists in
    * which matched names are compatible (`J. Doe` matches `Jane Doe`). Exact names are matched first
@@ -225,7 +243,7 @@ object Features {
       f += F.OrcidProfileDistinctClaims -> b(!shared)
     }
     workCommon(f, x.work, y.work, ctx)
-    f.result()
+    sharedBoxes(f.result())
   }
 
   /** Work-pair features over two work views. */
@@ -253,6 +271,6 @@ object Features {
     }
     f += F.AuthorCountGap -> math.abs(x.authorNames.size - y.authorNames.size).toDouble
     workCommon(f, x, y, ctx)
-    f.result()
+    sharedBoxes(f.result())
   }
 }

@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 # Shared helpers of the Terraform self-tests (test-terraform-tags.sh, test-terraform-state-machine-kms.sh,
 # test-terraform-emr-release.sh, test-terraform-emr-network.sh, test-terraform-ingress.sh,
-# test-terraform-service-rollback-passrole.sh, test-terraform-scaling.sh).
+# test-terraform-service-rollback-passrole.sh, test-terraform-scaling.sh,
+# test-terraform-course-inputs.sh).
 # Owner: infra-engineer. Sourced, never executed, after lib/harness.sh, sc_t_isolate and sc_t_tmp
 # (it uses SC_T_REPO and SC_T_TMP). Moved unchanged from test-terraform-tags.sh in Phase 14 repair
 # 12, except that the provider cache selection is the function sc_tf_select_cache and tf_test
@@ -102,7 +103,8 @@ tf_test() {
 
 # infra_files: the repository-relative files the root module and its test read (an allowlist):
 # the configuration and lock file, the test files, the environment files, and the files read
-# through path.module (config.tf: infra/config/scholarchain-config-<environment>.yaml; emr.tf:
+# through path.module (config.tf: infra/config/scholarchain-config-<environment>.yaml and, since
+# Phase 15 work order 13, the course input files infra/config/inputs/*.yaml; emr.tf:
 # infra/emr/bootstrap/*.sh and infra/emr/steps/*.sh). Never the bootstrap module, backends/,
 # .terraform/ or any state or plan file.
 infra_files() {
@@ -112,7 +114,8 @@ infra_files() {
     local f
     for f in infra/terraform/*.tf infra/terraform/.terraform.lock.hcl \
       infra/terraform/tests/*.tftest.hcl infra/terraform/environments/*.tfvars \
-      infra/config/scholarchain-config-*.yaml infra/emr/bootstrap/*.sh infra/emr/steps/*.sh; do
+      infra/config/scholarchain-config-*.yaml infra/config/inputs/scholarchain-config-*.yaml \
+      infra/emr/bootstrap/*.sh infra/emr/steps/*.sh; do
       [[ -f "$f" ]] && printf '%s\n' "$f"
     done
   )

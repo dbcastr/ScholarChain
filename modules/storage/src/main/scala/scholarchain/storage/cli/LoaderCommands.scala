@@ -3,7 +3,12 @@ package scholarchain.storage.cli
 import java.util.Locale
 
 import scholarchain.core.ids.RunId
-import scholarchain.storage.common.{CollectingRejectSink, RejectedRecord}
+import scholarchain.storage.common.{
+  CollectingRejectSink,
+  RejectedRecord,
+  StoreCallCounts,
+  WriteConcurrency
+}
 import scholarchain.storage.loaders.{
   EmbeddedUnitFile,
   ErRunReader,
@@ -92,6 +97,15 @@ object LoaderSteps {
           ))
       }
   }
+
+  /** The write bound and the DynamoDB calls of a load (every attempt, retries, throttled). */
+  def storeCalls(concurrency: WriteConcurrency, c: StoreCallCounts): ujson.Obj =
+    ujson.Obj(
+      "writeConcurrency" -> concurrency.value,
+      "calls" -> c.calls.toDouble,
+      "retries" -> c.retries.toDouble,
+      "throttled" -> c.throttled.toDouble
+    )
 
   def codeCounts(rejected: Vector[RejectedRecord]): ujson.Obj =
     ujson.Obj.from(
@@ -416,6 +430,8 @@ object MetricsLoadCommand extends LoaderCommand {
               val details = counts(r)
               details("metricItemsPlanned") = plan.items.size
               details("written") = true
+              details("storeCalls") =
+                LoaderSteps.storeCalls(c.metricsLoader.concurrency, r.storeCalls)
               CommandOutcome(
                 run,
                 (r.metricItemsCreated + r.rankingItemsCreated).toLong,
@@ -548,6 +564,8 @@ object NameIndexLoadCommand extends LoaderCommand {
               planned("markersCreated") = r.markersCreated
               planned("markersUnchanged") = r.markersUnchanged
               planned("rejectCodes") = LoaderSteps.codeCounts(r.rejects)
+              planned("storeCalls") =
+                LoaderSteps.storeCalls(c.researcherNameIndexLoader.concurrency, r.storeCalls)
               CommandOutcome(
                 run,
                 (r.candidatesCreated + r.nameEntriesCreated + r.markersCreated).toLong,

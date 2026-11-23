@@ -453,10 +453,13 @@ object StorageFixtures {
 
   // ---- Deterministic retry -----------------------------------------------------------------------
 
-  final class FakeClock(var now: Long) extends Clock { def nowMillis(): Long = now }
+  // Thread-safe: metrics-load and name-index-load write from several threads (WriteConcurrency).
+  final class FakeClock(@volatile var now: Long) extends Clock {
+    def nowMillis(): Long = synchronized(now)
+  }
   final class RecordingSleeper(clock: FakeClock) extends Sleeper {
     val slept = scala.collection.mutable.ArrayBuffer.empty[Long]
-    def sleep(millis: Long): Unit = { slept += millis; clock.now += millis }
+    def sleep(millis: Long): Unit = clock.synchronized { slept += millis; clock.now += millis }
   }
 
   def retrier(maxAttempts: Int = 4): Retrier = {

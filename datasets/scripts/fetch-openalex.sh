@@ -16,8 +16,24 @@
 #                         the bound relies on S3 honouring the Range; the Content-Range and byte count are
 #                         checked after receipt (on a mismatch that object's partial data is deleted and the run
 #                         stops).
+#   --bulk-dois FILE      DOI-driven works subset (subset-v2): one API request per DOI (free single
+#                         lookups), or with --batch and SCHOLARCHAIN_OPENALEX_API_KEY one OR-filter request
+#                         per 50 DOIs (list requests cost budget); DOIs the batch does not return, and DOIs
+#                         with characters the filter syntax cannot carry, fall back to single lookups.
+#                         Resumable; writes sorted batch JSONL under
+#                         upload/openalex/snapshot_date=<retrieval date>/<label>/works/ plus meta/.
+#   --bulk-entities       the authors, institutions, sources and topics that the <label> works reference
+#                         (single lookups by ID; --entity-batch uses an ID OR-filter whose filter name is
+#                         UNVERIFIED: https://help.openalex.org/how-to-use-the-api/get-lists-of-entities/filter-entity-lists).
+#                         Run after --bulk-dois, under the same snapshot date.
+#                         Both bulk modes need --confirm-bulk, use at most 3 concurrent requests and at most
+#                         10/s keyless (default 8/s) or 30/s with a key (default 20/s).
 #
 # Options:
+#   bulk only: --label subset-v2-50k|subset-v2-10k (default subset-v2-50k), --confirm-bulk, --batch,
+#              --entity-batch, --concurrency N, --rate R, --snapshot-date YYYY-MM-DD, --keep-abstracts
+#              (default: abstract_inverted_index removed, rule abstract-drop-v1), --accept-failures,
+#              --workdir DIR
 #   --expect-date YYYY-MM-DD  refuse if the bucket's manifest date differs (default 2026-10-14)
 #   --accept-new-snapshot     accept a newer manifest date (then update the manifest entry)
 #   --entities a,b,...        entities for --sample/--full (default works,authors,institutions,sources,topics)
@@ -39,6 +55,10 @@ MAX=10
 MAX_PART_BYTES=262144
 DOI_FILE=""
 CONFIRM=0
+CONFIRM_BULK=0
+LABEL="subset-v2-50k"
+WORKDIR=""
+BULK_ARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --metadata) MODE=metadata ;;
@@ -52,7 +72,14 @@ while [[ $# -gt 0 ]]; do
     --max) MAX="$2"; shift ;;
     --max-part-bytes) MAX_PART_BYTES="$2"; shift ;;
     --refresh) export SC_REFRESH=1 ;;
-    -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
+    --bulk-dois) MODE=bulk; DOI_FILE="$2"; shift ;;
+    --bulk-entities) MODE=bulk-entities ;;
+    --confirm-bulk) CONFIRM_BULK=1 ;;
+    --label) LABEL="$2"; shift ;;
+    --workdir) WORKDIR="$2"; shift ;;
+    --concurrency|--rate|--snapshot-date|--api-base) BULK_ARGS+=("$1" "$2"); shift ;;
+    --batch|--entity-batch|--keep-abstracts|--accept-failures) BULK_ARGS+=("$1") ;;
+    -h|--help) sed -n '2,45p' "$0"; exit 0 ;;
     *) sc_die "unknown argument: $1" ;;
   esac
   shift
@@ -215,6 +242,18 @@ case "$MODE" in
       n=$((n + 1))
       sleep 0.2
     done < "$DOI_FILE"
+    ;;
+  bulk)
+    [[ -f "$DOI_FILE" ]] || sc_die "DOI file not found: ${DOI_FILE}"
+    N="$(sc_count_lines "$DOI_FILE")"
+    sc_require_bulk_optin "${N} DOIs: ${N} free single lookups at 8/s (at least $(( N / 8 / 60 )) minutes), or with --batch and a key about $(( N / 50 + 1 )) list requests (about USD 0.0001 each); about $(( N * 10 / 1024 )) MiB" "$CONFIRM_BULK" "OpenAlex works for ${LABEL}"
+    WD="$(sc_subset_workdir "$WORKDIR")"
+    "${SC_ACQ[@]}" bulk-fetch --source openalex-works --requests "$DOI_FILE" --label "$LABEL" --workdir "$WD" --confirmed "${BULK_ARGS[@]}"
+    ;;
+  bulk-entities)
+    sc_require_bulk_optin "one single lookup per author, institution, source and topic referenced by the ${LABEL} works (about 1.5-2.5 per work; the count is printed when the job starts)" "$CONFIRM_BULK" "OpenAlex referenced entities for ${LABEL}"
+    WD="$(sc_subset_workdir "$WORKDIR")"
+    "${SC_ACQ[@]}" bulk-fetch --source openalex-entities --label "$LABEL" --workdir "$WD" --confirmed "${BULK_ARGS[@]}"
     ;;
   full)
     metadata

@@ -211,9 +211,13 @@ locals {
     EbsOptimized = true
   }
 
+  # The primary node's type: emr_primary_instance_type when set (decision-08 option (b)), else
+  # emr_instance_type like every other node.
+  emr_primary_instance_type = var.emr_primary_instance_type != "" ? var.emr_primary_instance_type : var.emr_instance_type
+
   emr_instance_groups = concat(
     [
-      { Name = "primary", InstanceRole = "MASTER", Market = "ON_DEMAND", InstanceType = var.emr_instance_type, InstanceCount = 1, EbsConfiguration = local.emr_ebs },
+      { Name = "primary", InstanceRole = "MASTER", Market = "ON_DEMAND", InstanceType = local.emr_primary_instance_type, InstanceCount = 1, EbsConfiguration = local.emr_ebs },
       { Name = "core", InstanceRole = "CORE", Market = "ON_DEMAND", InstanceType = var.emr_instance_type, InstanceCount = var.emr_core_count, EbsConfiguration = local.emr_ebs },
     ],
     var.emr_allow_spot_task_capacity ? [
@@ -295,6 +299,24 @@ locals {
     toset(var.emr_applications),
     toset(try(local.emr_release_applications[var.emr_release_label], []))
   )))
+
+  # Memory (GiB) of the EMR instance types this stack may use, for the entity-resolution heap guard
+  # (toggle guards: the selected input's er_jvm_max_heap_gib_by_input value <= the primary node's
+  # memory - 4 GiB for its own daemons).
+  # Recorded from the EC2 instance type specifications (https://docs.aws.amazon.com/ec2/latest/
+  # instancetypes/gp.html and mo.html; not re-read in this change). Another type needs an entry,
+  # checked with ec2 DescribeInstanceTypes, in the same reviewed change (Phase 15 decision-08
+  # option (b): a larger primary node for the 50K run only).
+  emr_instance_memory_gib = {
+    "m5.xlarge"  = 16
+    "m5.2xlarge" = 32
+    "m5.4xlarge" = 64
+    "r5.xlarge"  = 32
+    "r5.2xlarge" = 64
+    "r5.4xlarge" = 128
+  }
+  er_heap_headroom_gib = 4
+  er_jvm_max_heap_gib  = lookup(var.er_jvm_max_heap_gib_by_input, var.pipeline_input, 0)
 
   stage_script = "/opt/scholarchain/bin/scholarchain-stage.sh"
 
@@ -391,14 +413,24 @@ locals {
   ])
   # --code-version is the services image tag: the code that runs in the task (var.image_tag, the
   # same value the task definition's image names).
-  cmd_enqueue = join(", ", [
+  # Selection flags (Phase 15 agent-report-19): none with embedding_selection_policy "none", which
+  # is exactly the earlier command; otherwise the policy, the target and the candidate cap.
+  # --max-export-records (agent-report-24): only when the selected input's value is above 0.
+  enqueue_selection_args = var.embedding_selection_policy == "none" ? [] : [
+    "'--selection-policy'", "'${var.embedding_selection_policy}'",
+    "'--selection-target'", "'${var.embedding_selection_target}'",
+    "'--max-candidate-units'", "'${var.embedding_max_candidate_units}'",
+  ]
+  enqueue_max_export_records = lookup(var.embedding_max_export_records_by_input, var.pipeline_input, 0)
+  enqueue_export_args        = local.enqueue_max_export_records > 0 ? ["'--max-export-records'", "'${local.enqueue_max_export_records}'"] : []
+  cmd_enqueue = join(", ", concat([
     "'${local.task_bound.enqueue}'", local.java_prefix, local.rag_embedding, "'embed-enqueue'",
     "'--graph-run-id'", local.spark_run_id, "'--graph-run-dir'", local.spark_run_dir,
     "'--code-version'", "'${var.image_tag}'", "'--attempt'", "$.attempt",
     "'--max-units'", "'${var.embedding_max_units}'",
     "'--max-estimated-tokens'", "'${var.embedding_max_estimated_tokens}'",
     "'--max-rejects'", "'${var.loader_max_rejects}'",
-  ])
+  ], local.enqueue_selection_args, local.enqueue_export_args))
   cmd_work = join(", ", [
     "'${local.task_bound.work}'", local.java_prefix, local.rag_embedding, "'embed-work'",
     "'--max-messages'", "'${var.embed_work_max_messages}'",
@@ -587,8 +619,10 @@ locals {
           Name            = "hadoop-normalize"
           ActionOnFailure = "CONTINUE"
           HadoopJarStep = {
-            Jar      = "command-runner.jar"
-            "Args.$" = "States.Array('bash', '${local.stage_script}', 'hadoop', '--code-version', $.codeVersion, '--attempt', $.attempt, '--execution', $$.Execution.Name)"
+            Jar = "command-runner.jar"
+            # --split-max-bytes: -D mapreduce.input.fileinputformat.split.maxsize for the jobs
+            # (variables.tf hadoop_split_max_bytes; Phase 15 agent-report-20).
+            "Args.$" = "States.Array('bash', '${local.stage_script}', 'hadoop', '--code-version', $.codeVersion, '--attempt', $.attempt, '--execution', $$.Execution.Name, '--split-max-bytes', '${var.hadoop_split_max_bytes}')"
           }
         }
       }
@@ -606,8 +640,10 @@ locals {
           Name            = "entity-resolution"
           ActionOnFailure = "CONTINUE"
           HadoopJarStep = {
-            Jar      = "command-runner.jar"
-            "Args.$" = "States.Array('bash', '${local.stage_script}', 'entity-resolution', '--code-version', $.codeVersion, '--attempt', $.attempt, '--execution', $$.Execution.Name, '--adjudicator', $.adjudicator)"
+            Jar = "command-runner.jar"
+            # --jvm-max-heap: -Xmx of ResolveCli (variables.tf er_jvm_max_heap_gib_by_input; Phase
+            # 15 agent-report-22).
+            "Args.$" = "States.Array('bash', '${local.stage_script}', 'entity-resolution', '--code-version', $.codeVersion, '--attempt', $.attempt, '--execution', $$.Execution.Name, '--adjudicator', $.adjudicator, '--jvm-max-heap', '${local.er_jvm_max_heap_gib}g')"
           }
         }
       }

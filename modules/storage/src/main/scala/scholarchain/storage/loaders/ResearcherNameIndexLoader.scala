@@ -24,7 +24,16 @@ import scholarchain.core.model.{
   SourceSnapshot
 }
 import scholarchain.core.validation.{Validator, ViolationCode}
-import scholarchain.storage.common.{RejectCode, RejectedRecord, Retrier, StorageError}
+import scholarchain.storage.common.{
+  BoundedParallel,
+  RejectCode,
+  RejectedRecord,
+  Retrier,
+  StorageError,
+  StoreCallCounts,
+  StoreCallStats,
+  WriteConcurrency
+}
 import scholarchain.storage.dynamodb.{
   DynamoStore,
   ImmutableWrites,
@@ -214,24 +223,33 @@ object ResearcherNameIndexBuilder {
     }
   }
 
-  /** Reads at most `max` rows; more is LIMIT_EXCEEDED (a partial input is never indexed). */
-  private def bounded(
-      rows: RowSource,
-      max: Int
-  ): Either[StorageError, Vector[Either[RowError, SourceRow]]] = {
-    val out = Vector.newBuilder[Either[RowError, SourceRow]]
-    val it = rows.open()
-    var n = 0
-    while (n <= max && it.hasNext) {
-      val next = it.next()
-      n += 1
-      if (n <= max) out += next
+  /**
+   * Streams at most `limit` rows of `rows`; a row beyond them marks the input as over the bound
+   * (LIMIT_EXCEEDED, a partial input is never indexed). Rows are decoded as they stream and never
+   * held: at the 50K scale (up to about 750,000 assignments) holding every parsed row would not fit
+   * a loader task's heap (Phase 15 work order 09).
+   */
+  private final class Bounded(rows: RowSource, limit: Int) {
+    private var n = 0
+    def over: Boolean = n > limit
+    def error: StorageError =
+      StorageError.LimitExceeded(
+        s"${rows.dataset} exceeds maxRecords $limit; refusing a partial name index"
+      )
+    val iterator: Iterator[Either[RowError, SourceRow]] = {
+      val it = rows.open()
+      new Iterator[Either[RowError, SourceRow]] {
+        def hasNext: Boolean =
+          if (n < limit) it.hasNext
+          else {
+            if (n == limit && it.hasNext) n = limit + 1
+            false
+          }
+        def next(): Either[RowError, SourceRow] =
+          if (hasNext) { n += 1; it.next() }
+          else throw new NoSuchElementException("no more rows within maxRecords")
+      }
     }
-    if (n > max)
-      Left(StorageError.LimitExceeded(
-        s"${rows.dataset} exceeds maxRecords $max; refusing a partial name index"
-      ))
-    else Right(out.result())
   }
 
   def build(input: NameIndexInput, bounds: NameIndexBounds): Either[StorageError, NameIndexBuild] =
@@ -240,23 +258,31 @@ object ResearcherNameIndexBuilder {
     else if (!RunId.isValid(input.erRunId)) Left(StorageError.Invalid("malformed ER run ID"))
     else if (input.institutionNames.exists(s => !RunId.isValid(s.graphRunId)))
       Left(StorageError.Invalid("malformed graph run ID of the institution names"))
-    else
-      for {
-        researcherRows <- bounded(input.researchers, bounds.maxRecords)
-        decisionRows <- bounded(input.assignments, bounds.maxRecords)
-        nodeRows <- input.institutionNames match {
-          case None => Right(Vector.empty)
-          case Some(s) => bounded(s.nodes, bounds.maxRecords)
-        }
-        built <- assemble(input, bounds, researcherRows, decisionRows, nodeRows)
-      } yield built
+    else {
+      val researcherRows = new Bounded(input.researchers, bounds.maxRecords)
+      val decisionRows = new Bounded(input.assignments, bounds.maxRecords)
+      val nodeRows = input.institutionNames.map(s => new Bounded(s.nodes, bounds.maxRecords))
+      val built = assemble(
+        input,
+        bounds,
+        researcherRows.iterator,
+        decisionRows.iterator,
+        nodeRows.map(_.iterator).getOrElse(Iterator.empty)
+      )
+      // An input over the bound refuses the build whatever else was found, naming the first such
+      // input in the order researchers, assignments, institution names. Nothing is written.
+      (Vector(researcherRows, decisionRows) ++ nodeRows).find(_.over) match {
+        case Some(b) => Left(b.error)
+        case None => built
+      }
+    }
 
   private def assemble(
       input: NameIndexInput,
       bounds: NameIndexBounds,
-      researcherRows: Vector[Either[RowError, SourceRow]],
-      decisionRows: Vector[Either[RowError, SourceRow]],
-      nodeRows: Vector[Either[RowError, SourceRow]]
+      researcherRows: Iterator[Either[RowError, SourceRow]],
+      decisionRows: Iterator[Either[RowError, SourceRow]],
+      nodeRows: Iterator[Either[RowError, SourceRow]]
   ): Either[StorageError, NameIndexBuild] = {
     val policy = input.erPolicyVersion
     val run = input.erRunId
@@ -717,7 +743,8 @@ final case class NameIndexLoadReport(
     nameEntriesUnchanged: Int,
     markersCreated: Int,
     markersUnchanged: Int,
-    rejects: Vector[RejectedRecord]
+    rejects: Vector[RejectedRecord],
+    storeCalls: StoreCallCounts = StoreCallCounts.zero
 )
 
 /**
@@ -752,9 +779,16 @@ final case class NameIndexLoadReport(
  * possible when a concurrent writer creates a conflicting name entry between steps 4a and 4c).
  * Throttling and transient errors are retried by the Retrier before any of this applies.
  */
-final class ResearcherNameIndexLoader(store: DynamoStore, retrier: Retrier) {
+final class ResearcherNameIndexLoader(
+    store: DynamoStore,
+    retrier: Retrier,
+    writeConcurrency: WriteConcurrency = WriteConcurrency.Sequential
+) {
   private val T = LogicalTable.EntityLinkCache
   val Target: String = ResearcherNameIndexBuilder.Target
+
+  /** The write bound of this loader (see [[write]]). */
+  def concurrency: WriteConcurrency = writeConcurrency
 
   def load(
       input: NameIndexInput,
@@ -762,12 +796,23 @@ final class ResearcherNameIndexLoader(store: DynamoStore, retrier: Retrier) {
   ): Either[StorageError, NameIndexLoadReport] =
     ResearcherNameIndexBuilder.build(input, bounds).flatMap(write(_, input.researchers.dataset))
 
+  /**
+   * Writes the build in the order of the class comment. Each step is one phase of at most
+   * `writeConcurrency` store calls in flight ([[BoundedParallel]]); a phase starts only after every
+   * call of the previous phase has finished, so the ordering guarantees (every marker before the
+   * first name entry of this load) hold exactly as in the sequential loader. Outcomes are applied
+   * in input order, so counts and rejects equal the sequential ones. After a refusal no further
+   * call starts; calls already in flight finish, and the refusal message counts what this load
+   * wrote once they have finished. Throttled answers are retried with the configured backoff and
+   * counted in [[NameIndexLoadReport.storeCalls]].
+   */
   def write(build: NameIndexBuild, dataset: String): Either[StorageError, NameIndexLoadReport] = {
     val rejects = Vector.newBuilder[RejectedRecord] ++= build.rejects
     var cc, cu, nc, nu, mc, mu = 0
-    var fatal: Option[StorageError] = None
-    val written = Vector.newBuilder[(ResearcherNameCandidate, String)]
-    val refusedMarkers = Vector.newBuilder[ResearcherNameMarker]
+    // The first refusal (error and what was refused), annotated at the end with what was written.
+    var fatal: Option[(StorageError, String)] = None
+    val stats = new StoreCallStats
+    val design = TableDesigns.of(T)
     // Name keys under which this load created a name entry (for refusal reports).
     val entryKeys = scala.collection.mutable.Set.empty[String]
 
@@ -775,45 +820,79 @@ final class ResearcherNameIndexLoader(store: DynamoStore, retrier: Retrier) {
       s"written by this load before the refusal: $mc marker(s), $cc candidate(s) and " +
         s"$nc name entr${if (nc == 1) "y" else "ies"} created ($mu, $cu and $nu found unchanged)"
     def stop(e: StorageError, what: String): Unit =
-      if (fatal.isEmpty)
-        fatal = Some(ResearcherNameIndexLoader.annotate(e, s"$what; $writtenSoFar"))
+      if (fatal.isEmpty) fatal = Some(e -> what)
     def refuse(key: String, run: String, code: String, detail: String): Unit = {
       rejects += RejectedRecord.of(Target, dataset, key, Vector(code), detail, Some(run), None); ()
     }
-    def putMarker(m: ResearcherNameMarker): Unit =
-      if (fatal.isEmpty)
-        NameIndexKeys.markerItem(m).flatMap(ImmutableWrites.put(store, retrier, T, _)) match {
-          case Right(WriteOutcome.Created) => mc += 1
-          case Right(WriteOutcome.Unchanged) => mu += 1
-          case Left(e @ StorageError.Conflict(_)) =>
-            refuse(
-              m.markerId,
-              m.erRunId,
-              RejectCode.ExistingConflict,
-              s"marker under '${m.nameKey}': ${e.message}"
-            )
-          case Left(e) =>
-            val under =
-              if (entryKeys.contains(m.nameKey))
-                s"name entries of this load already exist under '${m.nameKey}'"
-              else s"no name entry of this load was written under '${m.nameKey}'"
-            stop(
-              e,
-              s"${RejectCode.MarkerUnavailable}: the ${m.reason} marker ${m.markerId} under " +
-                s"'${m.nameKey}' could not be written; refusing the name-index load; $under"
-            )
-        }
+    def put(it: Item.Item): Either[StorageError, WriteOutcome] =
+      ImmutableWrites.put(store, retrier, T, it, stats)
+    // Only CONFLICT leaves a marker or name-entry write non-fatal.
+    def fatalPut(r: Either[StorageError, WriteOutcome]): Boolean = r match {
+      case Left(StorageError.Conflict(_)) => false
+      case Left(_) => true
+      case Right(_) => false
+    }
+    def keyOr(item: Either[StorageError, Item.Item], fallback: => String): String =
+      item.map(ImmutableWrites.keyString(design, _)).getOrElse("\u0000unbuildable\u0000" + fallback)
+
+    def applyMarker(m: ResearcherNameMarker, r: Either[StorageError, WriteOutcome]): Unit =
+      r match {
+        case Right(WriteOutcome.Created) => mc += 1
+        case Right(WriteOutcome.Unchanged) => mu += 1
+        case Left(e @ StorageError.Conflict(_)) =>
+          refuse(
+            m.markerId,
+            m.erRunId,
+            RejectCode.ExistingConflict,
+            s"marker under '${m.nameKey}': ${e.message}"
+          )
+        case Left(e) =>
+          val under =
+            if (entryKeys.contains(m.nameKey))
+              s"name entries of this load already exist under '${m.nameKey}'"
+            else s"no name entry of this load was written under '${m.nameKey}'"
+          stop(
+            e,
+            s"${RejectCode.MarkerUnavailable}: the ${m.reason} marker ${m.markerId} under " +
+              s"'${m.nameKey}' could not be written; refusing the name-index load; $under"
+          )
+      }
+
+    /** One phase of marker writes. */
+    def putMarkers(ms: Vector[ResearcherNameMarker]): Unit =
+      if (fatal.isEmpty && ms.nonEmpty) {
+        val prepared = ms.map(m => m -> NameIndexKeys.markerItem(m))
+        val outcomes = BoundedParallel.run(
+          prepared,
+          writeConcurrency,
+          (p: (ResearcherNameMarker, Either[StorageError, Item.Item])) =>
+            keyOr(p._2, s"${p._1.nameKey}\u0000${p._1.markerId}")
+        )(p => p._2.flatMap(put))(fatalPut)
+        prepared.zip(outcomes).foreach { case ((m, _), o) => o.foreach(applyMarker(m, _)) }
+      }
 
     // 1. the build's markers
-    build.markers.foreach(putMarker)
+    putMarkers(build.markers)
+
     // 2. candidates
-    build.candidates.foreach { c =>
-      if (fatal.isEmpty)
-        NameIndexKeys.candidateItem(c).flatMap(it =>
-          ImmutableWrites.put(store, retrier, T, it).map(_ -> it)
-        ) match {
-          case Right((o, it)) =>
-            if (o == WriteOutcome.Created) cc += 1 else cu += 1
+    val written = Vector.newBuilder[(ResearcherNameCandidate, String)]
+    val refusedMarkers = Vector.newBuilder[ResearcherNameMarker]
+    if (fatal.isEmpty) {
+      val prepared = build.candidates.map(c => c -> NameIndexKeys.candidateItem(c))
+      val outcomes = BoundedParallel.run(
+        prepared,
+        writeConcurrency,
+        (p: (ResearcherNameCandidate, Either[StorageError, Item.Item])) =>
+          keyOr(p._2, p._1.researcherId)
+      )(p => p._2.flatMap(it => put(it).map(_ -> it))) {
+        case Left(StorageError.Conflict(_)) | Left(StorageError.LimitExceeded(_)) => false
+        case Left(_) => true
+        case Right(_) => false
+      }
+      prepared.zip(outcomes).foreach { case ((c, _), o) =>
+        o.foreach {
+          case Right((outcome, it)) =>
+            if (outcome == WriteOutcome.Created) cc += 1 else cu += 1
             written += c -> Item.str(it, ImmutableWrites.ContentHashAttr).getOrElse("")
           case Left(e @ StorageError.Conflict(_)) =>
             refuse(c.researcherId, c.erRunId, RejectCode.ExistingConflict, e.message)
@@ -827,66 +906,110 @@ final class ResearcherNameIndexLoader(store: DynamoStore, retrier: Retrier) {
             )
           case Left(e) => stop(e, s"candidate ${c.researcherId} could not be written")
         }
+      }
     }
+
     // 3. the markers of refused candidates
-    refusedMarkers.result().foreach(putMarker)
+    putMarkers(refusedMarkers.result())
+
     // 4a. read every planned name entry; conflicts are marked before any name entry is written
     val toWrite = Vector.newBuilder[(String, ResearcherNameCandidate, Item.Item)]
     val conflictMarkers = Vector.newBuilder[ResearcherNameMarker]
-    written.result().foreach { case (c, hash) =>
-      c.nameKeys.foreach { k =>
-        if (fatal.isEmpty) {
-          val it = NameIndexKeys.nameItem(k, c, hash)
-          val key = ImmutableWrites.keyOf(TableDesigns.of(T), it)
-          retrier.run(_ => store.getItem(T, key)).result match {
-            case Right(None) => toWrite += ((k, c, it))
-            case Right(Some(existing))
-                if Item.str(existing, ImmutableWrites.ContentHashAttr) ==
-                  Item.str(it, ImmutableWrites.ContentHashAttr) =>
-              nu += 1
-            case Right(Some(existing)) =>
-              refuse(
-                c.researcherId,
-                c.erRunId,
-                RejectCode.ExistingConflict,
-                s"name entry under '$k' exists with " +
-                  s"${Item.str(existing, ImmutableWrites.ContentHashAttr).getOrElse("no hash")}"
-              )
-              conflictMarkers +=
-                ResearcherNameMarker.forCandidate(c, k, RejectCode.ExistingConflict)
-            case Left(e) => stop(e, s"name entry under '$k' could not be read")
-          }
+    if (fatal.isEmpty) {
+      val planned = written.result().flatMap { case (c, hash) =>
+        c.nameKeys.map(k => (k, c, NameIndexKeys.nameItem(k, c, hash)))
+      }
+      val reads = BoundedParallel.run(
+        planned,
+        writeConcurrency,
+        (p: (String, ResearcherNameCandidate, Item.Item)) =>
+          ImmutableWrites.keyString(design, p._3)
+      )(p => ImmutableWrites.get(store, retrier, T, ImmutableWrites.keyOf(design, p._3), stats))(
+        _.isLeft
+      )
+      planned.zip(reads).foreach { case ((k, c, it), o) =>
+        o.foreach {
+          case Right(None) => toWrite += ((k, c, it))
+          case Right(Some(existing))
+              if Item.str(existing, ImmutableWrites.ContentHashAttr) ==
+                Item.str(it, ImmutableWrites.ContentHashAttr) =>
+            nu += 1
+          case Right(Some(existing)) =>
+            refuse(
+              c.researcherId,
+              c.erRunId,
+              RejectCode.ExistingConflict,
+              s"name entry under '$k' exists with " +
+                s"${Item.str(existing, ImmutableWrites.ContentHashAttr).getOrElse("no hash")}"
+            )
+            conflictMarkers += ResearcherNameMarker.forCandidate(c, k, RejectCode.ExistingConflict)
+          case Left(e) => stop(e, s"name entry under '$k' could not be read")
         }
       }
     }
+
     // 4b. the markers of conflicting name entries
-    conflictMarkers.result().foreach(putMarker)
-    // 4c. the name entries
-    toWrite.result().foreach { case (k, c, it) =>
-      if (fatal.isEmpty)
-        ImmutableWrites.put(store, retrier, T, it) match {
-          case Right(WriteOutcome.Created) => nc += 1; entryKeys += k
-          case Right(WriteOutcome.Unchanged) => nu += 1
-          case Left(e @ StorageError.Conflict(_)) =>
-            // Created by a concurrent writer since 4a: mark it now, or refuse.
-            refuse(c.researcherId, c.erRunId, RejectCode.ExistingConflict, e.message)
-            putMarker(ResearcherNameMarker.forCandidate(c, k, RejectCode.ExistingConflict))
-          case Left(e) => stop(e, s"name entry under '$k' could not be written")
-        }
-    }
-    fatal.toLeft(
-      NameIndexLoadReport(
-        cc,
-        cu,
-        nc,
-        nu,
-        mc,
-        mu,
-        rejects.result().sortBy(r => (r.dataset, r.recordKey, r.codes.mkString(",")))(
-          Ordering.Tuple3(IdOrdering, IdOrdering, IdOrdering)
-        )
+    putMarkers(conflictMarkers.result())
+
+    // 4c. the name entries; one created by a concurrent writer since 4a is marked at once
+    if (fatal.isEmpty) {
+      val entries = toWrite.result()
+      type EntryOutcome = (
+          Either[StorageError, WriteOutcome],
+          Option[(ResearcherNameMarker, Either[StorageError, WriteOutcome])]
       )
-    )
+      val outcomes = BoundedParallel.run(
+        entries,
+        writeConcurrency,
+        (p: (String, ResearcherNameCandidate, Item.Item)) =>
+          ImmutableWrites.keyString(design, p._3)
+      ) { case (k, c, it) =>
+        val entry = put(it)
+        val marker = entry match {
+          case Left(StorageError.Conflict(_)) =>
+            val m = ResearcherNameMarker.forCandidate(c, k, RejectCode.ExistingConflict)
+            Some(m -> NameIndexKeys.markerItem(m).flatMap(put))
+          case _ => None
+        }
+        (entry, marker): EntryOutcome
+      } { case (entry, marker) => fatalPut(entry) || marker.exists(x => fatalPut(x._2)) }
+      // Every name key with an entry of this load first, so a marker refusal can say whether one
+      // exists under its key.
+      entries.zip(outcomes).foreach {
+        case ((k, _, _), Some((Right(WriteOutcome.Created), _))) => entryKeys += k
+        case _ => ()
+      }
+      entries.zip(outcomes).foreach { case ((k, c, _), o) =>
+        o.foreach {
+          case (Right(WriteOutcome.Created), _) => nc += 1
+          case (Right(WriteOutcome.Unchanged), _) => nu += 1
+          case (Left(e @ StorageError.Conflict(_)), marker) =>
+            refuse(c.researcherId, c.erRunId, RejectCode.ExistingConflict, e.message)
+            marker.foreach { case (m, r) => applyMarker(m, r) }
+          case (Left(e), _) => stop(e, s"name entry under '$k' could not be written")
+        }
+      }
+    }
+
+    fatal match {
+      case Some((e, what)) =>
+        Left(ResearcherNameIndexLoader.annotate(e, s"$what; $writtenSoFar"))
+      case None =>
+        Right(
+          NameIndexLoadReport(
+            cc,
+            cu,
+            nc,
+            nu,
+            mc,
+            mu,
+            rejects.result().sortBy(r => (r.dataset, r.recordKey, r.codes.mkString(",")))(
+              Ordering.Tuple3(IdOrdering, IdOrdering, IdOrdering)
+            ),
+            stats.snapshot
+          )
+        )
+    }
   }
 }
 

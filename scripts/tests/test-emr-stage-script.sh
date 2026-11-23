@@ -45,6 +45,11 @@
 #      EMR instance role has exactly one statement ReadHadoopYarnVerificationMarkers with
 #      s3:GetObject on reports/pipeline/hadoop-runs/run-*.json of the reports bucket, and no other
 #      statement reads objects of the reports bucket; three mutations of a copy are reported;
+#   Z  --split-max-bytes (Phase 15 work order 13): the driver gets
+#      -D mapreduce.input.fileinputformat.split.maxsize=<N> as its third generic option, before
+#      --config; SUCCEEDED and fail-closed records carry splitMaxBytes (null without the option);
+#      out-of-range or malformed values and the option on another stage are exit 2; mutation MZ
+#      (the option dropped) makes the driver check fail.
 #   M  mutations of the private copy, each must make one of the checks above fail: M1 the -D option
 #      removed, M2 the YARN comparison disabled, M3 the before/after exclusion removed, M4 one
 #      listing only, M5 the marker check and the marker-build guard disabled (R1 passes; M5b: with
@@ -223,6 +228,8 @@ MARKER="${STUB_S3_DIR}/stub-reports/reports/pipeline/hadoop-runs/${RUN_ID}.json"
 MARKER_URI="s3://stub-reports/reports/pipeline/hadoop-runs/${RUN_ID}.json"
 RETRY_RE='rerun the pipeline with a new --attempt \(for example --attempt 2\)'
 
+# Extra stage arguments of run_hadoop (Z: --split-max-bytes); empty for every other check.
+STAGE_ARGS=()
 # run_hadoop <script> [VAR=value...]: one Hadoop stage; sets rc and out. Environment knobs:
 # EXEC (execution name, default exec-1); KEEP_S3=1 keeps the stub S3 objects (the reports bucket,
 # so a rerun sees the marker of an earlier run) and the ResourceManager table of the previous run;
@@ -244,7 +251,7 @@ run_hadoop() {
   : >"$STUB_HADOOP_FS_LOG"
   rm -f "$STUB_HADOOP_ARGS"
   set +e
-  out="$(env "$@" bash "$script" hadoop --code-version "$SHA" --attempt 1 --execution "${EXEC:-exec-1}" 2>&1)"
+  out="$(env "$@" bash "$script" hadoop --code-version "$SHA" --attempt 1 --execution "${EXEC:-exec-1}" "${STAGE_ARGS[@]}" 2>&1)"
   rc=$?
   set -e
 }
@@ -578,6 +585,51 @@ if grep -qF '"${aws_s3_bucket.data["reports"].arn}/reports/*",' "$iam_mut" && [[
   sc_t_grep "mutation: a reports-bucket read added to ReadInputsAndArtifacts is reported" '^OTHER statement ReadInputsAndArtifacts reads the reports bucket$' <(iam_marker_violations "$iam_mut")
 else
   sc_t_fail "iam mutation (reports read in ReadInputsAndArtifacts) not applied; update this test"
+fi
+
+echo "== Z: --split-max-bytes (Phase 15 work order 13, agent-report-20)"
+run_hadoop "$stage" STUB_HADOOP_STAGES="$TWO_RAN" STUB_HADOOP_SUBMIT=2
+sc_t_eq "Z1 without the option the record's splitMaxBytes is null" "0 null" "${rc} $(record_field '.splitMaxBytes')"
+STAGE_ARGS=(--split-max-bytes 33554432)
+run_hadoop "$stage" STUB_HADOOP_STAGES="$TWO_RAN" STUB_HADOOP_SUBMIT=2
+sc_t_eq "Z2 with --split-max-bytes 33554432: exit 0, record SUCCEEDED with splitMaxBytes 33554432" '0 "SUCCEEDED" 33554432' \
+  "${rc} $(record_field '.status') $(record_field '.splitMaxBytes')"
+sc_t_eq "Z2 the driver gets the split bound as a third generic option, before --config" \
+  "scholarchain.hadoop.pipeline.PipelineDriver -D mapreduce.framework.name=yarn -D mapreduce.application.classpath=${EMR_NODE_MR_CP} -D mapreduce.input.fileinputformat.split.maxsize=33554432 --config " \
+  "$( [[ -f "$STUB_HADOOP_ARGS" ]] && head -n 8 "$STUB_HADOOP_ARGS" | tr '\n' ' ')"
+run_hadoop "$stage" STUB_HADOOP_STAGES="$TWO_RAN" STUB_HADOOP_SUBMIT=0
+sc_t_eq "Z3 a fail-closed record carries splitMaxBytes too" '4 "FAILED" 33554432' \
+  "${rc} $(record_field '.status') $(record_field '.splitMaxBytes')"
+for bad in 1048576 268435457 32m 033554432; do
+  STAGE_ARGS=(--split-max-bytes "$bad")
+  run_hadoop "$stage" STUB_HADOOP_STAGES="$TWO_RAN" STUB_HADOOP_SUBMIT=2
+  if [[ "$rc" -eq 2 && ! -f "$STUB_HADOOP_ARGS" ]]; then
+    sc_t_pass "Z4 --split-max-bytes ${bad} is refused (exit 2) before the driver"
+  else
+    sc_t_fail "Z4 --split-max-bytes ${bad} is refused (exit 2) before the driver (got ${rc})"
+  fi
+done
+STAGE_ARGS=()
+set +e
+z_out="$(bash "$stage" spark --code-version "$SHA" --attempt 1 --execution exec-1 --split-max-bytes 33554432 2>&1)"
+z_rc=$?
+set -e
+sc_t_eq "Z5 --split-max-bytes on another stage is a usage error" "2" "$z_rc"
+sc_t_grep "Z5 ... naming the option's stage" 'split-max-bytes is a hadoop option' <(printf '%s\n' "$z_out")
+z_m="${SC_T_TMP}/mz.sh"
+# shellcheck disable=SC2016 # literal shell text of the step script
+sed 's#^    \[\[ -z "\$split_max_bytes" \]\] || split_opts=(.*$#    split_opts=()#' "$stage" >"$z_m"
+if ! grep -q 'split_opts=(-D' "$z_m"; then
+  STAGE_ARGS=(--split-max-bytes 33554432)
+  run_hadoop "$z_m" STUB_HADOOP_STAGES="$TWO_RAN" STUB_HADOOP_SUBMIT=2
+  STAGE_ARGS=()
+  if ! grep -qx -- '-D' <(sed -n '6p' "$STUB_HADOOP_ARGS" 2>/dev/null); then
+    sc_t_pass "MZ without the -D split option the Z2 driver check bites"
+  else
+    sc_t_fail "MZ without the -D split option the driver still got a third -D"
+  fi
+else
+  sc_t_fail "MZ not applied (the split option line changed; update this test)"
 fi
 
 echo "== M mutations of the private copy (each check must bite)"

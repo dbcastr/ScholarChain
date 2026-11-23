@@ -288,9 +288,28 @@ variable "api_domain_name" {
   }
 }
 
-# Pipeline inputs: no variable. The Hadoop input root is the raw bucket root and the dblp DTD
+# Pipeline input paths: no variable. The Hadoop input root is the raw bucket root and the dblp DTD
 # directory is the dblp snapshot prefix of hadoop.snapshots.dblp in the deployment configuration
 # (decision D2, raw-layout-v1; locals.tf runtime_environment and config.tf).
+#
+# Which input the deployed configuration reads (Phase 15 work order 13, decisions 07 and 08):
+# the deployed file is always infra/config/scholarchain-config-<env>.yaml (the services image and
+# the EMR stages read that one file, decision D1). Each course input has its own complete,
+# reviewed file, infra/config/inputs/scholarchain-config-<env>-<input>.yaml (samples, 10k, 50k;
+# the 10k and 50k files differ only in their hadoop.inputs globs). A deploy selects an input by
+# copying that file byte for byte over the deployed file and setting this variable; config.tf
+# refuses a plan in which the two differ, in which a glob is outside the input's raw-zone
+# directory, or in which a snapshot date is still the RETRIEVAL-DATE-UNSET placeholder
+# (infra/terraform/README.md "Course inputs").
+variable "pipeline_input" {
+  description = "Input set of the deployed configuration: samples (the committed bounded samples under samples/), 10k or 50k (dblp-subset-v2 and its DOI-driven OpenAlex, Crossref and ORCID subsets under subset-v2-<input>/). The deployed file must be byte-identical to infra/config/inputs/scholarchain-config-<env>-<input>.yaml (config.tf)."
+  type        = string
+
+  validation {
+    condition     = contains(["samples", "10k", "50k"], var.pipeline_input)
+    error_message = "pipeline_input must be samples, 10k or 50k."
+  }
+}
 
 # ---------------------------------------------------------------------------------------------
 # DynamoDB
@@ -771,9 +790,9 @@ variable "emr_idle_timeout_seconds" {
 }
 
 variable "pipeline_timeout_minutes" {
-  description = "Hard timeout of one bounded pipeline execution (Step Functions TimeoutSeconds, 10-720), a backstop above the per-stage bounds; the toggle guards require it to cover their sum plus the RunTask start-failure retry waits of every ECS launch (576 minutes with the course defaults, 629 with Neptune). scripts/run-bounded-pipeline.sh waits 660 minutes by default (--max-wait-minutes), above this default. EMR billing is bounded separately by emr_stage_timeout_minutes, because the cluster is terminated before the loader and embedding stages, which run on Fargate (about USD 0.05-0.06 per task-hour)."
+  description = "Hard timeout of one bounded pipeline execution (Step Functions TimeoutSeconds, 10-720), a backstop above the per-stage bounds; the toggle guards require it to cover their sum plus the RunTask start-failure retry waits of every ECS launch (666 minutes with the course defaults, 719 with Neptune, since the Phase 15 embedding rebalance). scripts/run-bounded-pipeline.sh waits 740 minutes by default (--max-wait-minutes), above this default. EMR billing is bounded separately by emr_stage_timeout_minutes, because the cluster is terminated before the loader and embedding stages, which run on Fargate (about USD 0.05-0.10 per task-hour)."
   type        = number
-  default     = 640
+  default     = 720
 
   validation {
     condition     = var.pipeline_timeout_minutes >= 10 && var.pipeline_timeout_minutes <= 720
@@ -789,6 +808,65 @@ variable "emr_stage_timeout_minutes" {
   validation {
     condition     = var.emr_stage_timeout_minutes == floor(var.emr_stage_timeout_minutes) && var.emr_stage_timeout_minutes >= 10 && var.emr_stage_timeout_minutes <= 240
     error_message = "emr_stage_timeout_minutes must be an integer of 10-240; a longer EMR step is an expensive scale change made in a reviewed diff."
+  }
+}
+
+# Entity resolution runs as one JVM on the EMR primary node (infra/emr/steps/scholarchain-stage.sh,
+# ResolveCli). Without -Xmx the JVM takes a quarter of the node's memory (4 GiB on m5.xlarge), and
+# the er-memory-preflight-v1 check of entity resolution refuses a run whose heap is below its
+# estimate (Phase 15 agent-report-22: about 9-10 GiB for the 10K input at the upper estimate).
+# The toggle guards keep the heap at least 4 GiB below the primary node's memory
+# (local.emr_instance_memory_gib), for the node's own daemons. Keyed by pipeline_input, so
+# selecting an input selects its heap (decision-08 option (a): 50K goes ahead on m5.xlarge if the
+# 10K run's counters project into about 12 GiB; otherwise option (b), a larger primary node through
+# emr_primary_instance_type and a larger value here, is a separate plan and cost approval).
+variable "er_jvm_max_heap_gib_by_input" {
+  description = "Maximum heap (-Xmx, GiB) of the entity-resolution JVM on the EMR primary node, per pipeline_input. 10 for samples and 10k, 12 for 50k on m5.xlarge (16 GiB; agent-report-22, decision-08 option (a)). At most the primary node's memory minus 4 GiB (toggle guards)."
+  type        = map(number)
+  default = {
+    samples = 10
+    "10k"   = 10
+    "50k"   = 12
+  }
+
+  validation {
+    condition = (
+      sort(keys(var.er_jvm_max_heap_gib_by_input)) == sort(["samples", "10k", "50k"]) &&
+      alltrue([for k, v in var.er_jvm_max_heap_gib_by_input : v == floor(v) && v >= 1 && v <= 124])
+    )
+    error_message = "er_jvm_max_heap_gib_by_input needs exactly the keys samples, 10k and 50k, each an integer of 1-124 (GiB)."
+  }
+}
+
+# Decision-08 option (b) for 50K entity resolution: a larger primary node only. Empty: the primary
+# node uses emr_instance_type like every other node (today's cluster). The Spark driver also runs on
+# the primary node (spark-submit --deploy-mode client), but EMR sizes spark.driver.memory from the
+# smaller of the primary and core instance types
+# (https://docs.aws.amazon.com/emr/latest/ReleaseGuide/emr-spark-configure.html), so a larger
+# primary alone gives the ER JVM more memory and leaves the driver's default unchanged.
+variable "emr_primary_instance_type" {
+  description = "Instance type of the EMR primary node only (entity resolution and the Spark driver run there). Empty: emr_instance_type. A larger type is an expensive scale change (decision-08 option (b), 50K only)."
+  type        = string
+  default     = ""
+}
+
+# Phase 15 agent-report-20: the dblp input format splits an uncompressed file at the S3A block size
+# (fs.s3a.block.size, Hadoop default 32 MiB; an EMR override is UNVERIFIED), so on a cluster with a
+# 64 or 128 MiB block size a 70-250 MB dblp subset would run in 1-2 mappers. The Hadoop stage
+# passes this value as -D mapreduce.input.fileinputformat.split.maxsize, which caps every split at
+# it whatever the block size (FileInputFormat: max(minSize, min(maxSize, blockSize))). It applies to
+# every FileInputFormat input of the Hadoop jobs: dblp and the OpenAlex and Crossref JSONL files
+# (each at most 64,000,000 bytes, so at most 2 splits each) and the intermediate inputs of the later
+# sub-stages. The ORCID input (CombineWholeFileInputFormat) sets its own split bound and is not
+# affected. Split boundaries do not change job output (DblpRecordBoundarySuite, line records).
+variable "hadoop_split_max_bytes" {
+  description = "mapreduce.input.fileinputformat.split.maxsize passed to the Hadoop stage (bytes). 33554432 (32 MiB) gives a 70 MB dblp subset 3 mappers and a 250 MB one 8, whatever the cluster's S3A block size."
+  type        = number
+  default     = 33554432
+
+  validation {
+    condition     = var.hadoop_split_max_bytes == floor(var.hadoop_split_max_bytes) && var.hadoop_split_max_bytes >= 8388608 && var.hadoop_split_max_bytes <= 268435456
+    error_message = "hadoop_split_max_bytes must be an integer of 8388608-268435456 (8-256 MiB)."
   }
 }
 
@@ -865,10 +943,16 @@ variable "neptune_load_poll_interval_seconds" {
   }
 }
 
+# Phase 15 decision-08 (embedding timeouts): embed-work gets three 3600 s sessions (about 10,800
+# Titan calls at the 60 requests/minute quota) for the 9,250-unit selection, and embed-enqueue is
+# trimmed from 3600 to 900 s, so the worst-case stage sum stays within 720 minutes, this project's
+# validation bound on pipeline_timeout_minutes (a Standard workflow itself may run up to a year),
+# with Neptune (719 minutes; 666 without). 900 s for enqueue: infra/terraform/README.md
+# "Bounded pipeline stages" (timing evidence and margin).
 variable "embed_enqueue_timeout_seconds" {
-  description = "In-container wall-clock bound of embed-enqueue (it has no wall clock of its own; rag-engineer suggests about 3600 s)."
+  description = "In-container wall-clock bound of embed-enqueue (it has no wall clock of its own). 900 s since Phase 15 decision-08 (was 3600): export read, render, selection and at most 10,000 queued units take minutes (README 'Bounded pipeline stages')."
   type        = number
-  default     = 3600
+  default     = 900
 
   validation {
     condition     = var.embed_enqueue_timeout_seconds == floor(var.embed_enqueue_timeout_seconds) && var.embed_enqueue_timeout_seconds >= 300 && var.embed_enqueue_timeout_seconds <= 7200
@@ -884,6 +968,71 @@ variable "embedding_max_units" {
   validation {
     condition     = var.embedding_max_units == floor(var.embedding_max_units) && var.embedding_max_units >= 1 && var.embedding_max_units <= 100000
     error_message = "embedding_max_units must be an integer of 1-100000."
+  }
+}
+
+# Embedding unit selection at embed-enqueue (Phase 15 agent-report-19; rag
+# EmbeddingCommands/EmbeddingSelection). With "none" the command carries no selection flag, exactly
+# the earlier behaviour. With a policy, embed-enqueue keeps at most embedding_selection_target real
+# units (never padded; a shortfall is recorded in the rag run manifest) out of at most
+# embedding_max_candidate_units prepared units. The toggle guards check the cross-flag rules the
+# command enforces (target <= --max-units and <= embeddingQueue.maxEnqueuePerRun of the
+# configuration; candidate cap >= target), so a run cannot fail with a usage error after the EMR
+# spend.
+variable "embedding_selection_policy" {
+  description = "--selection-policy of embed-enqueue: none (no selection flags passed) or embedding-selection-v1. Course value embedding-selection-v1 (environments/course.tfvars)."
+  type        = string
+  default     = "none"
+
+  validation {
+    condition     = contains(["none", "embedding-selection-v1"], var.embedding_selection_policy)
+    error_message = "embedding_selection_policy must be none or embedding-selection-v1."
+  }
+}
+
+variable "embedding_selection_target" {
+  description = "--selection-target of embed-enqueue (used only with a selection policy): the most units embedded per run. 9250 (decision-08: 9,000-9,500 real vectors, at most 10,000) leaves about 14% of three 3600 s embed-work sessions (about 10,800 Titan calls) for throttling and retries. The policy refuses more than 10,000."
+  type        = number
+  default     = 9250
+
+  validation {
+    condition     = var.embedding_selection_target == floor(var.embedding_selection_target) && var.embedding_selection_target >= 1 && var.embedding_selection_target <= 10000
+    error_message = "embedding_selection_target must be an integer of 1-10000 (EmbeddingSelection.MaxTargetCap; decision-08: at most 10,000 real vectors per run)."
+  }
+}
+
+variable "embedding_max_candidate_units" {
+  description = "--max-candidate-units of embed-enqueue (used only with a selection policy): the run is refused (exit 4, nothing enqueued) when more units are prepared. 400000 covers the estimated 35-55k units of the 10K input and 175-275k of the 50K input (agent-report-19, UNVERIFIED)."
+  type        = number
+  default     = 400000
+
+  validation {
+    condition     = var.embedding_max_candidate_units == floor(var.embedding_max_candidate_units) && var.embedding_max_candidate_units >= 1 && var.embedding_max_candidate_units <= 1000000
+    error_message = "embedding_max_candidate_units must be an integer of 1-1000000 (EmbeddingSelection.MaxCandidateUnitsCap)."
+  }
+}
+
+# Phase 15 agent-report-24: embed-enqueue opens five export datasets at once, about 1.2-4M rows at
+# 50K, above the shared storageRuntime.load.maxRecords (1,000,000). --max-export-records raises the
+# bound for embed-enqueue only; 2,500,000 is the most an 8192 MiB task holds with headroom, and an
+# export above it is refused cleanly instead of running out of memory. The flag does not change the
+# rag run ID. Keyed by pipeline_input, so selecting an input selects its bound; 0 omits the flag
+# (the bound is then storageRuntime.load.maxRecords).
+variable "embedding_max_export_records_by_input" {
+  description = "--max-export-records of embed-enqueue per pipeline_input (0: flag omitted, the bound is storageRuntime.load.maxRecords). Course: unset for samples and 10k, 2500000 for 50k (agent-report-24; needs pipeline_task_size embed-enqueue 8192 MiB)."
+  type        = map(number)
+  default = {
+    samples = 0
+    "10k"   = 0
+    "50k"   = 2500000
+  }
+
+  validation {
+    condition = (
+      sort(keys(var.embedding_max_export_records_by_input)) == sort(["samples", "10k", "50k"]) &&
+      alltrue([for k, v in var.embedding_max_export_records_by_input : v == floor(v) && v >= 0 && v <= 5000000])
+    )
+    error_message = "embedding_max_export_records_by_input needs exactly the keys samples, 10k and 50k, each 0 (flag omitted) or an integer of 1-5000000 (BoundedIngestion.MaxExportRecordsCap)."
   }
 }
 
@@ -910,9 +1059,9 @@ variable "embed_work_max_messages" {
 }
 
 variable "embed_work_max_duration_seconds" {
-  description = "--max-duration-seconds of one embed-work session (effective: the minimum with embeddingWorker.maxDurationMs). The task bound adds the embedding queue visibility timeout plus 60 s, because one batch in flight may still finish after receiving stops."
+  description = "--max-duration-seconds of one embed-work session (effective: the minimum with embeddingWorker.maxDurationMs, 3600000 in the course configuration). The task bound adds the embedding queue visibility timeout plus 60 s, because one batch in flight may still finish after receiving stops. 3600 since Phase 15 decision-08 (was 900): three sessions carry the 9,250-unit selection at 60 Titan requests per minute."
   type        = number
-  default     = 900
+  default     = 3600
 
   validation {
     condition     = var.embed_work_max_duration_seconds == floor(var.embed_work_max_duration_seconds) && var.embed_work_max_duration_seconds >= 60 && var.embed_work_max_duration_seconds <= 3600
@@ -965,7 +1114,7 @@ variable "embed_work_retry_wait_seconds" {
 }
 
 variable "pipeline_task_size" {
-  description = "Fargate size of the pipeline tasks (CPU units, memory MiB). Loaders and enqueue hold up to 1 GiB of compressed input in memory (storage and rag interface: 1 vCPU / 4 GB); embed-work handles small messages (1 vCPU / 2 GB)."
+  description = "Fargate size of the pipeline tasks (CPU units, memory MiB). Loaders and enqueue hold up to 1 GiB of compressed input in memory (storage and rag interface: 1 vCPU / 4 GB); embed-work handles small messages (1 vCPU / 2 GB). The JVM heap is 75% of the task memory (services image MaxRAMPercentage). The course environment sets storage-loader and embed-enqueue to 8192 MiB for the 10K and 50K inputs (environments/course.tfvars; a flagged scale change, agent-reports 21 and 24)."
   type        = map(object({ cpu = number, memory = number }))
   default = {
     storage-loader = { cpu = 1024, memory = 4096 }

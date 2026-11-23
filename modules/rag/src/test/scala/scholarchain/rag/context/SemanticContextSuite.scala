@@ -273,6 +273,42 @@ class SemanticContextSuite extends munit.FunSuite {
     assert(re(block.copy(estimatedTokens = 1)).isLeft)
   }
 
+  test("selection (context-selection-v2): each query's closest document is selected first") {
+    val hs = allHits
+    // Three queries: the profile, topic-summary and collaboration-path hits (one index each).
+    val ordinal = hs.map(_._1).distinct.zipWithIndex.toMap
+    assertEquals(ordinal.size, 3)
+    val byQuery = hs.map { case (ix, h) => (ordinal(ix), ix, h) }
+    val full = SemanticContextBuilder.build(hs, 100000).toOption.get.block
+    // With room for everything the rule changes nothing: same items, same (distance, key) order.
+    assertEquals(SemanticContextBuilder.buildByQuery(byQuery, 100000).toOption.get.block, full)
+    // One query: plain (distance, key) selection, exactly as build (and as v1).
+    Vector(1500, 900).foreach(budget =>
+      assertEquals(
+        SemanticContextBuilder.buildByQuery(hs.map { case (ix, h) => (0, ix, h) }, budget),
+        SemanticContextBuilder.build(hs, budget)
+      )
+    )
+    val heads = hs.groupBy(_._1).values.map(_.minBy(_._2.distance)._2.key).toSet
+    // A budget that holds the three heads and little more.
+    val headsOnly = SemanticContextBuilder.build(hs.filter(h => heads(h._2.key)), 100000)
+      .toOption.get.block.estimatedTokens
+    val budget = headsOnly + 400
+    val plain = SemanticContextBuilder.build(hs, budget).toOption.get.block
+    assert(
+      !heads.forall(k => plain.items.exists(i => i.vectorKey == k && !i.textTruncated)),
+      "plain distance selection drops a query's closest document at this budget"
+    )
+    val b = SemanticContextBuilder.buildByQuery(byQuery, budget).toOption.get.block
+    heads.foreach(k =>
+      assert(b.items.exists(i => i.vectorKey == k && !i.textTruncated), s"head $k missing")
+    )
+    assert(b.truncated && b.items.size < full.items.size)
+    assertEquals(SemanticContext.validate(b), Vector.empty)
+    assert(b.estimatedTokens <= budget)
+    assertEquals(b.items, b.items.sortBy(i => (i.distance, i.vectorKey)), "written by distance")
+  }
+
   test(
     "token budget: the block never exceeds retrieval.contextTokenBudget; cuts and omissions are labelled"
   ) {

@@ -92,14 +92,17 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
 # models the JVM behaviour the step script relies on (Phase 14 repair 25):
 #   java -XshowSettings:properties -version  prints java.class.version and java.specification.version
 #     on stderr (exit 1 with a VM error when STUB_JAVA_PROPS_FAIL names this home);
-#   java -cp <jar> <main class> <args>       reads the main class's class file major version from the
+#   java -cp <jar> [-Xmx<n>g] <main class> <args>  (the -Xmx word, Phase 15 work order 13, is only
+#                                            logged) reads the main class's class file major version from the
 #     jar and, when it is above <class version>, fails exactly like the JVM of p14-sample-06 (JNI
 #     error, UnsupportedClassVersionError naming both versions, exit 1); a missing class is "Could
 #     not find or load main class" (exit 1). Otherwise it runs the stub program of the main class:
 #       ResolveCli: with STUB_RESOLVE_RC != 0 prints a refusal on stderr (with a quoted value, an
 #         e-mail address and a token=value pair that the excerpt must redact) and exits with it;
 #         else writes <--out>/run=$STUB_ER_RUN_ID/{run-manifest.json,part-0} (STUB_ER_NO_MANIFEST=1
-#         leaves out the manifest) and prints the run line;
+#         leaves out the manifest) and prints the run line; with STUB_ER_PREFLIGHT=<verdict> it
+#         first prints the er-memory-preflight-v1 line on stderr, and on success the resources
+#         line (STUB_ER_PREFLIGHT_JUNK=1 adds wrong-shape lines);
 #       GraphAnalyticsJob: with STUB_SPARK_RC != 0 prints an exception on stderr and exits with it;
 #         else prints "graph analytics run $STUB_SPARK_RUN_ID -> <run dir>" (the run directory is
 #         $STUB_SPARK_PRINTED or the s3a spelling of the canonical one).
@@ -134,8 +137,13 @@ fi
 [[ "${1:-}" == "-cp" && $# -ge 3 ]] || { echo "stub java: unexpected call: $*" >&2; exit 254; }
 [[ -z "${STUB_HCALLS:-}" ]] || printf 'java|%s\n' "${HADOOP_CLASSPATH:-}" >>"$STUB_HCALLS"
 jar="$2"
-main="$3"
-shift 3
+shift 2
+# An optional -Xmx<size> between the class path and the main class (Phase 15 work order 13),
+# recorded in $STUB_JAVA_LOG with every other argument.
+if [[ "${1:-}" =~ ^-Xmx[0-9]+[gGmM]$ ]]; then shift; fi
+[[ $# -ge 1 ]] || { echo "stub java: no main class" >&2; exit 254; }
+main="$1"
+shift
 cls="${main//.//}.class"
 if ! need="$(python3 -I -S -c 'import sys, zipfile; d = zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]); print(int.from_bytes(d[6:8], "big"))' "$jar" "$cls" 2>/dev/null)"; then
   echo "Error: Could not find or load main class ${main}" >&2
@@ -156,9 +164,21 @@ case "$main" in
       [[ "$1" == "--out" ]] && out="$2"
       shift
     done
+    # STUB_ER_PREFLIGHT=<verdict>: the memory preflight line on stderr first (MemoryPreflight.line
+    # shape), and on success the resources line; STUB_ER_PREFLIGHT_JUNK=1 adds lines of a wrong shape.
+    if [[ -n "${STUB_ER_PREFLIGHT:-}" ]]; then
+      [[ "${STUB_ER_PREFLIGHT_JUNK:-0}" != "1" ]] ||
+        echo "entity-resolution: memory preflight er-memory-preflight-v1: candidates=12 'Ada Example' verdict=OK" >&2
+      echo "entity-resolution: memory preflight er-memory-preflight-v1: candidates=233500 mentions=31500 liveFloor=0,70 GiB recommendedXmx=1.05 GiB maxHeap=10.00 GiB verdict=${STUB_ER_PREFLIGHT}" >&2
+    fi
     if [[ "${STUB_RESOLVE_RC:-0}" != "0" ]]; then
       echo "entity-resolution: export record 'Ada Example' (ada@example.org) is malformed; token=abc123" >&2
       exit "$STUB_RESOLVE_RC"
+    fi
+    if [[ -n "${STUB_ER_PREFLIGHT:-}" ]]; then
+      [[ "${STUB_ER_PREFLIGHT_JUNK:-0}" != "1" ]] ||
+        echo "entity-resolution: resources candidates=1 mentions=x readMs=1" >&2
+      echo "entity-resolution: resources candidates=233500 mentions=31500 readMs=29000 resolveMs=53000 writeMs=36000 maxHeapBytes=10737418240" >&2
     fi
     mkdir -p "${out}/run=${STUB_ER_RUN_ID}"
     [[ "${STUB_ER_NO_MANIFEST:-0}" == "1" ]] || printf '{"runId":"%s"}\n' "$STUB_ER_RUN_ID" >"${out}/run=${STUB_ER_RUN_ID}/run-manifest.json"
