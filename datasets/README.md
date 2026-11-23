@@ -117,6 +117,50 @@ datasets/scripts/fetch-orcid.sh --full --confirm-full-download                  
 datasets/scripts/fetch-orcid.sh --extract-ids subset-v2-50k --extract-ids subset-v2-10k   # one streaming pass, orcid-redact-v1
 ```
 
+**Run the long ORCID pass in tmux, with the laptop kept awake.** The extract reads the whole 57 GB archive and takes hours (UNVERIFIED: the 2026-11-23 attempts reached about 44% of the archive in under an hour before memory ran out).
+
+- Plug the laptop in. In Windows, set sleep to "Never" while plugged in, or use PowerToys Awake, for the duration of the pass. The exact Windows setting names are UNVERIFIED.
+- Start a tmux session (`sudo apt install tmux` if it is missing): `tmux new -s orcid`. Inside it, repeat the step 0 exports (`SCHOLARCHAIN_DATASET_CACHE`, `W`) and `cd` into the checkout. Then run the extract with a log:
+
+  ```bash
+  datasets/scripts/fetch-orcid.sh --extract-ids subset-v2-50k --extract-ids subset-v2-10k 2>&1 | tee "$W/work/orcid-extract.log"
+  ```
+
+- Detach with `Ctrl-b d` and reattach with `tmux attach -t orcid`. Keep one WSL terminal window open: tmux survives a closed window, but not a WSL shutdown. Whether WSL stops an idle VM once its last window closes is UNVERIFIED for this WSL version.
+- Every million archive members the log prints `peak memory N MiB`. Expect about 200 MiB: 172 MiB was measured on a synthetic archive of 1.6 million members, and the figure does not grow with the archive. The pass stops on its own, with an error and nothing promoted, if its peak passes 2048 MiB (`--max-rss-mib N` changes the limit). To watch the VM's total memory, run `free -m` in a second tmux window (`Ctrl-b c`).
+- If the pass stops or the VM dies, re-run the same command. It clears its staging directory and starts the pass again from the beginning.
+
+**Re-running the return set at a new commit.** Every return file records the commit, and `validate-return` refuses a set that mixes commits ("return files come from different commits"). After a script fix, regenerate the whole set from the cache, at the fixed commit, from a clean checkout. No step below sends a network request when the cache is complete:
+
+- the dblp passes read the cached release;
+- every Crossref and OpenAlex key already has a cached response (`work/bulk/`);
+- the ORCID pass reads the verified archive.
+
+`fetch-dblp.sh --full` and `fetch-orcid.sh --full` write no return file, so they need not be run again. If they are run without `--refresh`, they reuse the cache. dblp re-checks its MD5 locally. ORCID reuses the archive, which its `.sha256` file marks as verified.
+
+```bash
+git checkout <fixed commit> && git status --porcelain          # must print nothing
+python3 -I -B datasets/scripts/lib/sc_acquire.py preflight      # must print "preflight: OK"
+mv "$W/return/subset-v2" "$W/old-return-<previous short SHA>"   # keep the old set out of the new one; outside return/
+datasets/scripts/subset-dblp.sh --count
+datasets/scripts/subset-dblp.sh --extract --v50 "$W/venues-v50.txt" --v10 "$W/venues-v10.txt"   # same --years as before, if any
+D50="$W/work/dblp-extract/subset-v2-50k.dois.txt"
+datasets/scripts/fetch-crossref.sh --bulk-dois "$D50" --confirm-bulk
+datasets/scripts/fetch-openalex.sh --bulk-dois "$D50" --confirm-bulk
+datasets/scripts/fetch-openalex.sh --bulk-entities --confirm-bulk
+datasets/scripts/filter-subset.sh
+datasets/scripts/collect-orcid-ids.sh --label subset-v2-50k
+datasets/scripts/collect-orcid-ids.sh --label subset-v2-10k
+datasets/scripts/fetch-orcid.sh --extract-ids subset-v2-50k --extract-ids subset-v2-10k   # in tmux, see above
+```
+
+Then continue with steps 5 to 8.
+
+- **Retrieval dates stay truthful.** A bulk job keeps the `snapshot_date` it started with (`work/bulk/<source>/<label>/state.json`): for the 2026-11-23 run, `2026-11-23` for Crossref and OpenAlex. A re-run cannot change it, and passing a different `--snapshot-date` is refused.
+- **Each re-run's return file records what that run did.** `retrieval.requests_this_run` is 0. `retrieval.first_request_at_utc` and `last_request_at_utc` span the requests actually sent. `retrieval.request_runs` lists the runs that sent requests, each with its own settings (pool, concurrency, rate, batch).
+- **Jobs started before per-run logging (the 2026-11-23 run) are summarised once.** The summary comes from the copy of their last return file under `upload/<dataset>/snapshot_date=<d>/subset-v2-50k/meta/`. So do not delete or move `$W/upload/` or `$W/work/bulk/` before the bulk re-runs. The header `parameters` describe the re-run itself.
+- **Leave everything else as it is.** Each step overwrites its own outputs. The extract clears its stale staging directory `$W/work/orcid-extract/staging/` itself. Never delete the cached responses (`$W/work/bulk/`) or the archive.
+
 **5. Upload manifest.**
 
 ```bash

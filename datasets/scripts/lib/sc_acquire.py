@@ -408,6 +408,44 @@ def gunzip_stream(fh, hashers, chunk: int = 1 << 22, max_out: int = 1 << 26):
         raise Refused("truncated gzip stream (the download is incomplete or corrupt)")
 
 
+class DropCacheReader:
+    """Sequential reader of a large local file that tells the kernel to drop the pages already read.
+
+    Streaming the 57 GB ORCID archive through the page cache fills the WSL VM's memory with clean
+    cache pages. Linux can reclaim them, but the Windows host must back them. Dropping them
+    (posix_fadvise DONTNEED) every `every` bytes keeps the VM footprint near the process RSS. A
+    no-op where posix_fadvise does not exist. Only read() is provided (all gunzip_stream needs).
+    """
+
+    def __init__(self, fh, every: int = 1 << 28):
+        self._fh, self._every, self._pos, self._dropped = fh, every, 0, 0
+        self._advise = getattr(os, "posix_fadvise", None)
+        if self._advise is not None:
+            try:
+                self._advise(fh.fileno(), 0, 0, os.POSIX_FADV_SEQUENTIAL)
+            except (OSError, ValueError, io.UnsupportedOperation):
+                self._advise = None
+
+    def read(self, n: int = -1) -> bytes:
+        b = self._fh.read(n)
+        self._pos += len(b)
+        if self._advise is not None and (self._pos - self._dropped >= self._every or not b):
+            try:
+                self._advise(self._fh.fileno(), 0, self._pos, os.POSIX_FADV_DONTNEED)
+            except OSError:
+                pass
+            self._dropped = self._pos
+        return b
+
+
+def peak_rss_mib() -> float:
+    """Peak resident set size of this process in MiB (ru_maxrss is KiB on Linux, bytes on macOS)."""
+    import resource
+
+    r = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return r / 1048576 if sys.platform == "darwin" else r / 1024
+
+
 class GunzipReader(io.RawIOBase):
     """File-like view of gunzip_stream, for tarfile stream mode."""
 
@@ -1183,6 +1221,60 @@ def _load_attempts(path: Path) -> dict:
     return agg
 
 
+def _attempt_window(paths) -> tuple[int, str | None, str | None]:
+    """(requests, first request time, last request time) over the attempts logs of one bulk job."""
+    n, lo, hi = 0, None, None
+    for p in paths:
+        if not p.exists():
+            continue
+        with open(p, encoding="utf-8") as fh:
+            for ln in fh:
+                try:
+                    t = json.loads(ln)["t"]
+                except (ValueError, KeyError, TypeError):
+                    continue
+                n += 1
+                lo = t if lo is None or t < lo else lo
+                hi = t if hi is None or t > hi else hi
+    return n, lo, hi
+
+
+BULK_SNAPSHOT_RULE = ("snapshot_date is the UTC date on which this job first started (work/bulk/<source>/<label>/state.json; "
+                      "the OpenAlex entities take the date of their works). It never changes when the job is resumed or "
+                      "re-assembled: responses cached by an earlier run are reused without a request, and "
+                      "requests_this_run counts only the requests this run sent. first_request_at_utc and "
+                      "last_request_at_utc span every request of the job, from its attempts logs. parameters describe "
+                      "this run; request_runs lists every run that sent requests, with its own settings.")
+RUN_PARAM_KEYS = ("pool", "concurrency", "rate_per_second", "batch_filter", "entity_batch_filter", "max_retries")
+
+
+def _legacy_request_runs(meta_yaml: Path, state: dict, requests: int) -> list[dict]:
+    """One request_runs entry for the runs of a job that predate per-run logging (state.json without
+    request_runs). Its requests are every request in the attempts logs so far. Its parameters come
+    from the copy of the last return file under meta/ when there is one; otherwise they are null."""
+    if requests <= 0:
+        return []
+    earlier = max(1, int(state.get("runs", 1)) - 1)  # this run has already been counted
+    entry = {"runs": [1, earlier], "started_at_utc": state.get("first_started_at_utc"),
+             "ended_at_utc": state.get("last_ended_at_utc"), "requests": requests, "outcome": "unknown",
+             "script_commit": None, "parameters": None,
+             "note": f"Runs 1-{earlier} predate per-run logging and no return file of theirs was found; their settings are not recorded."}
+    try:
+        y = load_yaml(meta_yaml) if meta_yaml.is_file() else None
+    except Exception:  # an unreadable copy leaves the parameters unrecorded
+        y = None
+    if isinstance(y, dict) and y.get("kind") == "bulk-retrieval" and isinstance(y.get("parameters"), dict):
+        entry["script_commit"] = y.get("script_commit")
+        entry["parameters"] = {k: y["parameters"].get(k) for k in RUN_PARAM_KEYS}
+        rec = y.get("runs")
+        if rec == earlier == 1:
+            entry["note"] = "Run 1 predates per-run logging. parameters are the settings its return file recorded."
+        else:
+            entry["note"] = (f"Runs 1-{earlier} predate per-run logging. parameters are the settings that the return file "
+                             f"of run {rec} recorded; the other runs of this job may have used other settings (not logged).")
+    return [entry]
+
+
 def _strip_abstract(source: str, obj: dict, keep: bool) -> bool:
     f = "abstract" if source == "crossref" else "abstract_inverted_index"
     if not keep and f in obj:
@@ -1362,20 +1454,44 @@ def cmd_bulk_fetch(a) -> int:
     log(f"{a.source} {label}: {total} keys, pool {pool}, concurrency {conc}, {rate} requests/s, snapshot_date {snap}")
     dataset = source
     prefix = wd / "upload" / dataset / f"snapshot_date={snap}" / label
-    results = {}
-    for ent, keys in entity_keys.items():
-        job = BulkJob(a, wd, source, ent, keys, http, state_dir, base)
-        try:
-            job.run(batch=(a.batch if ent == "works" else a.entity_batch))
-        except KeyboardInterrupt:
-            log("interrupted; cached items are kept, re-run to resume")
-            return 130
-        results[ent] = assemble(job, prefix / ent, prefix / "meta", a.keep_abstracts, a.batch_records,
-                                a.accept_failures, invalid[ent])
-    state["last_ended_at_utc"] = utcnow()
-    atomic_write(state_p, json.dumps(state, sort_keys=True).encode())
     kind_name = {"crossref": "crossref-retrieval", "openalex-works": "openalex-works-retrieval",
                  "openalex-entities": "openalex-entities-retrieval"}[a.source]
+    attempt_logs = [state_dir / f"attempts-{ent}.jsonl" for ent in entity_keys]
+    requests_before = _attempt_window(attempt_logs)[0]
+    if "request_runs" not in state:
+        # A job started before per-run logging: summarise its earlier runs once, from the copy of
+        # the last return file under meta/ (read before this run overwrites it).
+        state["request_runs"] = _legacy_request_runs(prefix / "meta" / f"{kind_name}.yaml", state, requests_before)
+        atomic_write(state_p, json.dumps(state, sort_keys=True).encode())
+    run_started = utcnow()
+    run_params = {"pool": pool, "concurrency": conc, "rate_per_second": rate, "batch_filter": bool(a.batch),
+                  "entity_batch_filter": bool(a.entity_batch), "max_retries": a.max_retries}
+    results = {}
+    outcome = "stopped"
+    try:
+        for ent, keys in entity_keys.items():
+            job = BulkJob(a, wd, source, ent, keys, http, state_dir, base)
+            try:
+                job.run(batch=(a.batch if ent == "works" else a.entity_batch))
+            except KeyboardInterrupt:
+                outcome = "interrupted"
+                log("interrupted; cached items are kept, re-run to resume")
+                return 130
+            results[ent] = assemble(job, prefix / ent, prefix / "meta", a.keep_abstracts, a.batch_records,
+                                    a.accept_failures, invalid[ent])
+        outcome = "complete"
+    finally:
+        # Every run that sent requests is logged with its settings, whatever its outcome, so a later
+        # re-run that only re-assembles from the cache cannot misstate how the data was retrieved.
+        sent = _attempt_window(attempt_logs)[0] - requests_before
+        if sent > 0:
+            state["request_runs"].append({"runs": [state["runs"], state["runs"]], "started_at_utc": run_started,
+                                          "ended_at_utc": utcnow(), "requests": sent, "outcome": outcome,
+                                          "script_commit": git_state()[0], "parameters": run_params})
+        if outcome == "complete":
+            state["last_ended_at_utc"] = utcnow()
+        atomic_write(state_p, json.dumps(state, sort_keys=True).encode())
+    requests_total, first_req, last_req = _attempt_window(attempt_logs)
     obj = header("bulk-retrieval", f"datasets/scripts/fetch-{source}.sh --bulk", {
         "source": a.source, "label": label, "pool": pool, "concurrency": conc, "rate_per_second": rate,
         "batch_filter": bool(a.batch), "entity_batch_filter": bool(a.entity_batch), "max_retries": a.max_retries,
@@ -1389,6 +1505,14 @@ def cmd_bulk_fetch(a) -> int:
         "api_base": base if not base.startswith("http://127.0.0.1") else "loopback-test-stub",
         "contact_address_recorded": False,
         "runs": state["runs"],
+        "retrieval": {
+            "first_request_at_utc": first_req,
+            "last_request_at_utc": last_req,
+            "requests_total": requests_total,
+            "requests_this_run": requests_total - requests_before,
+            "request_runs": state["request_runs"],
+            "snapshot_date_rule": BULK_SNAPSHOT_RULE,
+        },
         "abstract_policy": "kept" if a.keep_abstracts else ABSTRACT_RULE,
         "prefix": f"{dataset}/snapshot_date={snap}/{label}/",
         "entities": results,
@@ -1398,6 +1522,7 @@ def cmd_bulk_fetch(a) -> int:
     atomic_write(prefix / "meta" / f"{kind_name}.yaml", p.read_bytes())
     for ent, r in results.items():
         log(f"{ent}: requested {r['requested']}, ok {r['ok']}, 404 {r['not_found']}, failed {r['failed']}, written {r['records_written']}")
+    log(f"this run sent {requests_total - requests_before} requests; snapshot_date stays {snap} (the job's first UTC date)")
     return 0
 
 
@@ -1642,6 +1767,7 @@ def redact_orcid(data: bytes) -> tuple[bytes, int]:
     return res, removed
 
 
+RSS_CHECK_EVERY = 10000  # archive members between two peak-memory checks in orcid-extract
 ORCID_MEMBER_RE = re.compile(r"(?:^|/)(\d{4}-\d{4}-\d{4}-\d{3}[\dX])\.xml$")
 ORCID_PATH_RE = re.compile(rb"<common:path>((?:\d{4}-){3}\d{3}[\dX])</common:path>")
 ORCID_ERRURI_RE = re.compile(rb"https://orcid\.org/((?:\d{4}-){3}\d{3}[\dX])")
@@ -1652,6 +1778,8 @@ def cmd_orcid_extract(a) -> int:
     preflight(a.archive, *[s.partition('=')[2] for s in a.ids])
     started = utcnow()
     snap = check_date(a.snapshot_date, "--snapshot-date")
+    if a.max_rss_mib < 256:
+        raise Refused("--max-rss-mib must be at least 256")
     sets: dict[str, set] = {}
     lists: dict[str, list] = {}
     for spec in a.ids:
@@ -1680,15 +1808,25 @@ def cmd_orcid_extract(a) -> int:
     before_h, after_h = hashlib.sha256(), hashlib.sha256()
     removed_total = 0
     md5h, shah = hashlib.md5(), hashlib.sha256()
-    with open(a.archive, "rb") as fh:
+    with open(a.archive, "rb") as raw_fh:
+        fh = DropCacheReader(raw_fh)
         reader = GunzipReader(fh, [md5h, shah])
         with tarfile.open(fileobj=reader, mode="r|", bufsize=1 << 20) as tf:
-            for m in tf:
+            # Bounded memory: sc.iter_tar_stream keeps tf.members empty (see its docstring). Every
+            # other per-member structure below grows only with the requested iDs (found,
+            # malformed, red_failed, redaction_rows), never with the archive.
+            for m in sc.iter_tar_stream(tf):
                 if not m.isfile():
                     continue
                 members += 1
+                if members % RSS_CHECK_EVERY == 1:
+                    rss = peak_rss_mib()
+                    if rss > a.max_rss_mib:
+                        raise Refused(f"peak memory {rss:.0f} MiB is above --max-rss-mib {a.max_rss_mib} after {members} "
+                                      "members; stopped before the machine runs out of memory. Nothing was written to "
+                                      "upload/; the next run clears the staging directory")
                 if members % 1000000 == 0:
-                    log(f"{members} members read, {len(found)} of {len(want)} found")
+                    log(f"{members} members read, {len(found)} of {len(want)} found, peak memory {peak_rss_mib():.0f} MiB")
                 mm = ORCID_MEMBER_RE.search(m.name)
                 if not mm or mm.group(1) not in want:
                     continue
@@ -1773,12 +1911,14 @@ def cmd_orcid_extract(a) -> int:
     for p in sorted(tmp_root.rglob("*"), reverse=True):
         p.unlink() if p.is_file() else p.rmdir()
     obj = header("orcid-extract", "datasets/scripts/fetch-orcid.sh --extract-ids", {
-        "labels": sorted(lists), "max_record_bytes": a.max_record_bytes, "member_pattern": "<root>/<last3>/<iD>.xml",
+        "labels": sorted(lists), "max_record_bytes": a.max_record_bytes, "max_rss_mib": a.max_rss_mib,
+        "member_pattern": "<root>/<last3>/<iD>.xml",
         "output_layout": "orcid/snapshot_date=<d>/<label>/<last 3 characters of the iD>/<iD>.xml"}, started)
     obj.update({
         "archive": {"file": Path(a.archive).name, "source_url": a.source_url, "doi": a.doi, "snapshot_date": snap,
                     "bytes": size, "md5_published": a.expect_md5, "md5_computed": md5c, "sha256": shah.hexdigest()},
         "members_read": members,
+        "peak_rss_mib": round(peak_rss_mib()),
         "duplicate_members_ignored": duplicates,
         "oversize_records": oversize,
         "redaction": {
@@ -1982,7 +2122,8 @@ KIND_KEYS = {
     "dblp-count": ["source.url", "source.md5_published", "source.md5_computed", "source.sha256", "source.bytes", "totals", "outputs"],
     "dblp-extract": ["source.sha256", "source.md5_computed", "rule", "venues.v50", "venues.v10", "nested_check", "tiers.subset-v2-50k",
                      "tiers.subset-v2-10k", "excluded"],
-    "bulk-retrieval": ["dataset", "label", "snapshot_date", "api_base", "prefix", "abstract_policy", "entities"],
+    "bulk-retrieval": ["dataset", "label", "snapshot_date", "api_base", "prefix", "abstract_policy", "entities",
+                       "retrieval.requests_total", "retrieval.requests_this_run", "retrieval.request_runs"],
     "filter": ["from", "to", "datasets.crossref", "datasets.openalex"],
     "orcid-ids": ["label", "per_source", "union_count", "list_sha256"],
     "orcid-extract": ["archive.md5_published", "archive.md5_computed", "archive.sha256", "archive.bytes", "redaction.rule",
@@ -2127,6 +2268,23 @@ def _cross_checks(d: Path, ys: dict, pins: dict) -> list[str]:
             errs.append(f"{nm}: prefix does not follow <dataset>/snapshot_date=<d>/subset-v2-50k/")
         if sorted(y["entities"]) != sorted(ents):
             errs.append(f"{nm}: entities must be {ents}")
+        rv = y["retrieval"]
+        if rv["requests_total"] != sum(r["http"]["requests"] for r in y["entities"].values()):
+            errs.append(f"{nm}: retrieval.requests_total differs from the sum of the per-entity http.requests")
+        if not (0 <= rv["requests_this_run"] <= rv["requests_total"]):
+            errs.append(f"{nm}: retrieval.requests_this_run must be within 0..requests_total")
+        runs_log = rv["request_runs"]
+        if not isinstance(runs_log, list) or sum(int(r.get("requests", 0)) for r in runs_log) != rv["requests_total"]:
+            errs.append(f"{nm}: retrieval.request_runs must account for every request (their sum must equal requests_total)")
+        elif rv["requests_this_run"] and (not runs_log or runs_log[-1].get("requests") != rv["requests_this_run"]
+                                          or runs_log[-1].get("runs") != [y["runs"], y["runs"]]):
+            errs.append(f"{nm}: retrieval.request_runs does not end with this run's requests")
+        if rv["requests_total"]:
+            lo, hi = str(rv.get("first_request_at_utc")), str(rv.get("last_request_at_utc"))
+            if not (UTC_RE.match(lo) and UTC_RE.match(hi)):
+                errs.append(f"{nm}: retrieval.first_request_at_utc and last_request_at_utc must be YYYY-MM-DDTHH:MM:SSZ")
+            elif not (str(y["started_at_utc"]) <= lo <= hi <= str(y["ended_at_utc"])):
+                errs.append(f"{nm}: the request window is not inside started_at_utc..ended_at_utc")
         for e, r in y["entities"].items():
             if r["ok"] + r["not_found"] + r["failed"] != r["requested"]:
                 errs.append(f"{nm}: {e} ok + not_found + failed != requested")
@@ -2406,6 +2564,7 @@ def main(argv=None) -> int:
     p.add_argument("--source-url", required=True)
     p.add_argument("--doi", required=True)
     p.add_argument("--max-record-bytes", type=int, default=16777216)
+    p.add_argument("--max-rss-mib", type=int, default=2048)
     p.set_defaults(fn=cmd_orcid_extract)
 
     p = sp.add_parser("upload-manifest")

@@ -36,6 +36,20 @@ snapshot_date: TBD-at-retrieval
 api_base: TBD-at-retrieval
 contact_address_recorded: false
 runs: TBD-at-retrieval
+retrieval:
+  first_request_at_utc: TBD-at-retrieval
+  last_request_at_utc: TBD-at-retrieval
+  requests_total: TBD-at-retrieval
+  requests_this_run: TBD-at-retrieval
+  request_runs:
+  - runs: [TBD-at-retrieval, TBD-at-retrieval]
+    started_at_utc: TBD-at-retrieval
+    ended_at_utc: TBD-at-retrieval
+    requests: TBD-at-retrieval
+    outcome: TBD-at-retrieval
+    script_commit: TBD-at-retrieval
+    parameters: TBD-at-retrieval
+  snapshot_date_rule: "snapshot_date is the UTC date on which this job first started (work/bulk/<source>/<label>/state.json; the OpenAlex entities take the date of their works). It never changes when the job is resumed or re-assembled: responses cached by an earlier run are reused without a request, and requests_this_run counts only the requests this run sent. first_request_at_utc and last_request_at_utc span every request of the job, from its attempts logs. parameters describe this run; request_runs lists every run that sent requests, with its own settings."
 abstract_policy: abstract-drop-v1
 prefix: TBD-at-retrieval
 entities:

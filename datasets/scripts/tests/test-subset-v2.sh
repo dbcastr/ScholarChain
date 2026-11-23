@@ -175,10 +175,44 @@ if "${SCRIPTS}/fetch-crossref.sh" --bulk-dois "$DOIS50" --confirm-bulk --api-bas
 else
   ko "crossref bulk runs" "$(tail -5 "${WORK}/out")"
 fi
+CRY="${RET}/crossref-retrieval-subset-v2-50k.yaml"; CRDIR="${CRDIR:-${WORK}/no-crossref-prefix}"
+CR_SNAP1="$(yget "$CRY" snapshot_date)"; CR_TOT1="$(yget "$CRY" retrieval.requests_total)"
+CR_FIRST1="$(yget "$CRY" retrieval.first_request_at_utc)"; CR_LAST1="$(yget "$CRY" retrieval.last_request_at_utc)"
+CR_SHA1="$(sha256sum "${CRDIR}"/works/*.jsonl | awk '{print $1}')"
+if [[ "$CR_TOT1" -gt 0 && "$(yget "$CRY" retrieval.requests_this_run)" == "$CR_TOT1" ]]; then
+  ok "crossref bulk: the first run records its request count and window"
+else ko "crossref bulk: the first run records its request count and window" "total=${CR_TOT1} this_run=$(yget "$CRY" retrieval.requests_this_run)"; fi
 : > "$SRV_LOG"
-"${SCRIPTS}/fetch-crossref.sh" --bulk-dois "$DOIS50" --confirm-bulk --api-base "$BASE" > "${WORK}/out" 2>&1
+"${SCRIPTS}/fetch-crossref.sh" --bulk-dois "$DOIS50" --confirm-bulk --rate 2 --api-base "$BASE" > "${WORK}/out" 2>&1
 if [[ "$(nreq)" == "0" ]]; then ok "crossref bulk resumes from the cache (second run makes no request)"
 else ko "crossref bulk resumes from the cache (second run makes no request)" "$(nreq) requests"; fi
+# The second run used other settings but sent nothing: parameters describe it (rate 2), while
+# request_runs keeps the one run that sent requests, with its own settings (public pool, rate 4).
+rr="$("${PY[@]}" -c 'import sys,yaml; y=yaml.safe_load(open(sys.argv[1])); r=y["retrieval"]["request_runs"]
+print(len(r), r[0]["runs"], r[0]["parameters"]["pool"], r[0]["parameters"]["rate_per_second"], r[0]["requests"], y["parameters"]["rate_per_second"])' "$CRY")"
+if [[ "$rr" == "1 [1, 1] public 4.0 ${CR_TOT1} 2.0" ]]; then
+  ok "crossref bulk re-run with other settings: request_runs keeps the settings of the run that sent the requests"
+else ko "crossref bulk re-run with other settings: request_runs keeps the settings of the run that sent the requests" "$rr"; fi
+# A re-run at a new commit regenerates the return file from the cache: same snapshot date, same
+# request window and count, zero requests this run, byte-identical JSONL.
+if [[ "$(yget "$CRY" snapshot_date)" == "$CR_SNAP1" && "$(yget "$CRY" retrieval.requests_total)" == "$CR_TOT1" \
+      && "$(yget "$CRY" retrieval.requests_this_run)" == "0" && "$(yget "$CRY" runs)" == "2" \
+      && "$(yget "$CRY" retrieval.first_request_at_utc)" == "$CR_FIRST1" && "$(yget "$CRY" retrieval.last_request_at_utc)" == "$CR_LAST1" \
+      && "$(sha256sum "${CRDIR}"/works/*.jsonl | awk '{print $1}')" == "$CR_SHA1" ]]; then
+  ok "crossref bulk re-run: snapshot date and request window unchanged, 0 requests this run, identical JSONL"
+else ko "crossref bulk re-run: snapshot date and request window unchanged, 0 requests this run, identical JSONL" \
+  "snap=$(yget "$CRY" snapshot_date)/${CR_SNAP1} total=$(yget "$CRY" retrieval.requests_total)/${CR_TOT1} this_run=$(yget "$CRY" retrieval.requests_this_run)"; fi
+# A job whose state.json predates per-run logging (the 2026-11-23 laptop run) is summarised once
+# from the copy of its last return file under meta/: runs 1-2, that file's settings, every request.
+"${PY[@]}" -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s.pop("request_runs"); open(p,"w").write(json.dumps(s))' \
+  "${WD}/work/bulk/crossref/subset-v2-50k/state.json"
+: > "$SRV_LOG"
+"${SCRIPTS}/fetch-crossref.sh" --bulk-dois "$DOIS50" --confirm-bulk --api-base "$BASE" > "${WORK}/out" 2>&1
+rr="$("${PY[@]}" -c 'import sys,yaml; y=yaml.safe_load(open(sys.argv[1])); r=y["retrieval"]["request_runs"]
+print(len(r), r[0]["runs"], r[0]["parameters"]["rate_per_second"], r[0]["requests"], y["runs"], y["retrieval"]["requests_this_run"], "predate per-run logging" in r[0]["note"])' "$CRY")"
+if [[ "$(nreq)" == "0" && "$rr" == "1 [1, 2] 2.0 ${CR_TOT1} 3 0 True" ]]; then
+  ok "crossref bulk: a pre-logging job is summarised from its meta/ return copy (runs 1-2, recorded settings, all requests)"
+else ko "crossref bulk: a pre-logging job is summarised from its meta/ return copy (runs 1-2, recorded settings, all requests)" "$(nreq) requests; $rr"; fi
 
 # Polite pool in a separate workdir: mailto is sent, at most 3 in flight, address never stored.
 : > "$SRV_LOG"
@@ -403,6 +437,15 @@ tamper "validate-return rejects an inline JSONL key renamed to meta/notes.txt wi
 tamper "validate-return rejects a non-JSONL key outside meta/ in a Crossref or OpenAlex prefix" \
   "that are not .jsonl batches" \
   'import yaml; p = d / "raw-zone-upload.yaml"; y = yaml.safe_load(p.read_text()); e = next(x for x in y["prefixes"] if x["dataset"] == "openalex" and x["label"] == "subset-v2-10k"); o = next(o for o in e["objects_inline"] if o["key"].endswith(".jsonl")); o["key"] = o["key"][:-len(".jsonl")] + ".txt"; p.write_text(yaml.safe_dump(y, sort_keys=False))'
+tamper "validate-return rejects a retrieval request total that differs from the per-entity counts" \
+  "retrieval.requests_total differs from the sum of the per-entity http.requests" \
+  'import yaml; p = d / "openalex-entities-retrieval-subset-v2-50k.yaml"; y = yaml.safe_load(p.read_text()); y["retrieval"]["requests_total"] += 1; p.write_text(yaml.safe_dump(y, sort_keys=False))'
+tamper "validate-return rejects request_runs that do not account for every request" \
+  "retrieval.request_runs must account for every request" \
+  'import yaml; p = d / "openalex-works-retrieval-subset-v2-50k.yaml"; y = yaml.safe_load(p.read_text()); y["retrieval"]["request_runs"][0]["requests"] -= 1; p.write_text(yaml.safe_dump(y, sort_keys=False))'
+tamper "validate-return rejects a request window outside the job's start and end" \
+  "the request window is not inside started_at_utc..ended_at_utc" \
+  'import yaml; p = d / "crossref-retrieval-subset-v2-50k.yaml"; y = yaml.safe_load(p.read_text()); y["retrieval"]["last_request_at_utc"] = "2099-01-01T00:00:00Z"; p.write_text(yaml.safe_dump(y, sort_keys=False))'
 tamper "validate-return rejects a missing return file" "missing return file orcid-extract.yaml" \
   '(d / "orcid-extract.yaml").unlink()'
 "${ACQ[@]}" validate-return "$RET" --pins "${FX2}/pins.yaml" > "${WORK}/tout" 2>&1

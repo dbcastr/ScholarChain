@@ -22,6 +22,7 @@ parameters:
   labels:
   - TBD-at-retrieval
   max_record_bytes: TBD-at-retrieval
+  max_rss_mib: TBD-at-retrieval
   member_pattern: <root>/<last3>/<iD>.xml
   output_layout: orcid/snapshot_date=<d>/<label>/<last 3 characters of the iD>/<iD>.xml
 archive:
@@ -34,6 +35,7 @@ archive:
   md5_computed: TBD-at-retrieval
   sha256: TBD-at-retrieval
 members_read: TBD-at-retrieval
+peak_rss_mib: TBD-at-retrieval
 duplicate_members_ignored: TBD-at-retrieval
 oversize_records: TBD-at-retrieval
 redaction:

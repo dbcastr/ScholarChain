@@ -20,7 +20,9 @@
 #                missing lists, extract record) and return/subset-v2/orcid-extract.yaml with found,
 #                missing, error-document and malformed counts per LABEL. The archive's MD5 is
 #                recomputed in the same pass; on a mismatch nothing is promoted. Takes 0.5-2 h for
-#                the 57 GB file (UNVERIFIED estimate).
+#                the 57 GB file (UNVERIFIED estimate). Memory is bounded (the tar member list is
+#                not kept; see sc_datasets.iter_tar_stream); the pass stops with an error, before
+#                the machine runs out of memory, if its peak RSS passes --max-rss-mib.
 #
 # Options:
 #   --article-id N     figshare article (default 34697766 = ORCID Public Data File 2026,
@@ -31,6 +33,8 @@
 #   --snapshot-date D  snapshot date for --extract-ids (default 2026-10-22 for the pinned article;
 #                      required for any other article)
 #   --workdir DIR      subset-v2 workdir (default ${SCHOLARCHAIN_DATASET_CACHE}/subset-v2)
+#   --max-rss-mib N    --extract-ids only: stop if the process peak RSS passes N MiB (default 2048,
+#                      minimum 256; a normal pass stays far below it)
 #   --refresh          re-download even if cached
 #
 # License: CC0 1.0 (https://info.orcid.org/public-data-file-use-policy/). Attribution to ORCID is
@@ -68,8 +72,9 @@ while [[ $# -gt 0 ]]; do
     --archive) ARCHIVE="$2"; shift ;;
     --snapshot-date) SNAPSHOT_DATE="$2"; shift ;;
     --workdir) WORKDIR="$2"; shift ;;
+    --max-rss-mib) [[ "$2" =~ ^[0-9]+$ ]] || sc_die "--max-rss-mib must be a whole number of MiB"; EXTRACT+=(--max-rss-mib "$2"); shift ;;
     --refresh) export SC_REFRESH=1 ;;
-    -h|--help) sed -n '2,38p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,42p' "$0"; exit 0 ;;
     *) sc_die "unknown argument: $1" ;;
   esac
   shift

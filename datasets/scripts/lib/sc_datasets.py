@@ -533,13 +533,32 @@ ORCID_FEATURES = [
 ]
 
 
+def iter_tar_stream(tf: tarfile.TarFile):
+    """Iterate the members of a TarFile opened with mode "r|" in bounded memory.
+
+    Never write `for m in tf` over a large archive. tarfile.open(mode="r|") hands its _Stream to
+    TarFile as fileobj, so TarFile.stream stays False and TarFile.next() appends every TarInfo, PAX
+    headers included, to tf.members (measured on CPython 3.14.4 and 3.15.2: about 0.7 KB per member
+    with one small PAX record). Over the tens of millions of members of the ORCID summaries archive
+    that list grew until an 11 GB WSL VM died (2026-11-23). Stream mode has no random access, so
+    the list is never needed: it is emptied before every next(), and at most one TarInfo is held.
+    """
+    while True:
+        tf.members.clear()
+        m = tf.next()
+        if m is None:
+            tf.members.clear()
+            return
+        yield m
+
+
 def _iter_tar_prefix(raw: bytes):
     """Yield (name, bytes) for every complete member of a truncated tar.gz prefix."""
     data = gunzip_prefix(raw)
     bio = io.BytesIO(data)
     try:
         with tarfile.open(fileobj=bio, mode="r|") as tf:
-            for m in tf:
+            for m in iter_tar_stream(tf):
                 if not m.isfile():
                     continue
                 fh = tf.extractfile(m)

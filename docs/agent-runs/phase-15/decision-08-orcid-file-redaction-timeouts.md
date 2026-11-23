@@ -50,6 +50,12 @@ Recorded by the orchestrator on 2026-11-22 from the human architect's instructio
   - **Accepted:** the 900 s enqueue timeout is an estimate, to be checked against the 10K run's EmbedEnqueue duration before the 50K run.
   - **Approved:** the input-selection design: input files under infra/config/inputs/, a byte-identical deployed copy, `pipeline_input`, and fail-closed guards on the retrieval-date placeholder.
 
+- Human instruction (verbatim), on the graph windows after the venue-list proposal (agent-report-35): "Lets just keep it as is."
+  - The graph windows stay `["1936-2026", "2003-2014", "2015-2026"]`.
+  - With the 2010-2026 selection window, the 2003-2014 graph window holds 2010-2014 data in practice: about 21% of each list. The write-up must state this.
+  - The selection window stays 2010-2026.
+  - The V50 and V10 venue lists in agent-report-35 are adopted. The human copied both files into `$W`, and the orchestrator verified them read-only: venues-v50.txt sha256 7bf0f734c802a19feefb69683a5b5ee4b901a10fe66d7d2b90b09f91b4c5be84 and venues-v10.txt sha256 3958324585dffa8cb26660781179089f635a0eee6418eeb4a2af77ea597420ea, identical to the proposal. DQ-10 is resolved.
+
 ## Still open
 
 - The venue lists, after the count pass.

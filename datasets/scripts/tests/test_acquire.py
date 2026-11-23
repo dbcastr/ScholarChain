@@ -163,6 +163,188 @@ def redaction_handles_self_closing_and_fails_closed():
             pass
 
 
+def _many_member_tar(n: int) -> bytes:
+    """Uncompressed PAX tar with n small regular-file members (like the ORCID archive's layout)."""
+    import tarfile
+
+    bio = io.BytesIO()
+    with tarfile.open(fileobj=bio, mode="w|", format=tarfile.PAX_FORMAT) as tf:
+        for i in range(n):
+            ti = tarfile.TarInfo(f"ORCID_2026_10_summaries/{i % 1000:03d}/0009-{i // 10000:04d}-{i % 10000:04d}-0000.xml")
+            ti.pax_headers = {"mtime": "1700000000.5", "comment": "c" * 40}
+            ti.size = 4
+            tf.addfile(ti, io.BytesIO(b"<x/>"))
+    return bio.getvalue()
+
+
+@case
+def tar_stream_iteration_holds_at_most_one_member_and_bounded_memory():
+    """Regression (2026-11-23 ORCID extract crash): `for m in tf` over tarfile.open(mode="r|")
+    appends every TarInfo to tf.members (CPython 3.14.4 and 3.15.2), so memory grows with the
+    archive. sc.iter_tar_stream must keep the list at <= 1 entry and the traced peak small."""
+    import tarfile
+    import tracemalloc
+
+    n = 30000
+    raw = _many_member_tar(n)  # built before tracing starts, so it is not counted
+    longest, seen = 0, 0
+    tracemalloc.start()
+    try:
+        with tarfile.open(fileobj=io.BytesIO(raw), mode="r|") as tf:
+            for m in acq.sc.iter_tar_stream(tf):
+                seen += 1
+                longest = max(longest, len(tf.members))
+            peak = tracemalloc.get_traced_memory()[1]
+            left = len(tf.members)
+    finally:
+        tracemalloc.stop()
+    assert seen == n, seen
+    assert longest <= 1 and left == 0, f"tf.members reached {longest} entries ({left} left at the end)"
+    # The old loop held all 30,000 TarInfo objects: about 20 MB traced on 3.15.2. Bounded: < 2 MiB.
+    assert peak < 2 * 1048576, f"traced peak {peak} bytes grows with the member count"
+
+
+def _orcid_extract_args(td: Path, archive: bytes, ids: list[str], max_rss_mib: int = 2048):
+    import types
+
+    arc = td / "ORCID_2026_10_summaries.tar.gz"
+    arc.write_bytes(archive)
+    lst = td / "ids-50k.txt"
+    lst.write_text("".join(f"{x}\n" for x in ids))
+    return types.SimpleNamespace(
+        workdir=str(td / "wd"), archive=str(arc), ids=[f"subset-v2-50k={lst}"], expect_bytes=len(archive),
+        expect_md5=hashlib.md5(archive).hexdigest(), snapshot_date="2026-10-22",
+        source_url="https://example.org/ORCID_2026_10_summaries.tar.gz", doi="10.5555/orcid-test",
+        max_record_bytes=1 << 20, max_rss_mib=max_rss_mib)
+
+
+def _with_dirty_tree_allowed(fn):
+    import os
+
+    old = os.environ.get("SCHOLARCHAIN_ALLOW_DIRTY_TREE")
+    os.environ["SCHOLARCHAIN_ALLOW_DIRTY_TREE"] = "1"  # the checkout under test may be dirty
+    try:
+        return fn()
+    finally:
+        if old is None:
+            os.environ.pop("SCHOLARCHAIN_ALLOW_DIRTY_TREE", None)
+        else:
+            os.environ["SCHOLARCHAIN_ALLOW_DIRTY_TREE"] = old
+
+
+def _large_orcid_archive(n_filler: int) -> tuple[bytes, list[str]]:
+    """Two wanted records first, n_filler unwanted members, one wanted record last, one iD absent
+    (so the pass cannot stop early and must read every member)."""
+    filler = [(f"ORCID_2026_10_summaries/{i % 1000:03d}/0009-{i // 10000:04d}-{i % 10000:04d}-0000.xml", b"<x/>")
+              for i in range(n_filler)]
+    wanted = [fx.oid(1), fx.oid(2), fx.oid(3)]
+    members = [(f"ORCID_2026_10_summaries/{o[-3:]}/{o}.xml", fx.orcid_record(o, email=(o == wanted[1])))
+               for o in wanted[:2]] + filler + [(f"ORCID_2026_10_summaries/{wanted[2][-3:]}/{wanted[2]}.xml", fx.orcid_record(wanted[2]))]
+    return fx.orcid_tar_gz(members), wanted + [fx.oid(4)]
+
+
+@case
+def orcid_extract_keeps_no_tar_member_list_over_a_many_member_archive():
+    """Regression for the crash: cmd_orcid_extract itself (not only the helper) must not keep the
+    TarInfo list. With the old `for m in tf` loop, tf.members ends with every member (30,000+)."""
+    import tarfile
+    import yaml
+
+    n = 30000
+    archive, ids = _large_orcid_archive(n)
+    opened = []
+    real_open = tarfile.open
+
+    def spy_open(*args, **kw):
+        tf = real_open(*args, **kw)
+        opened.append(tf)
+        return tf
+
+    with tempfile.TemporaryDirectory() as td:
+        a = _orcid_extract_args(Path(td), archive, ids)
+        tarfile.open = spy_open
+        try:
+            rc = _with_dirty_tree_allowed(lambda: acq.cmd_orcid_extract(a))
+        finally:
+            tarfile.open = real_open
+        assert rc == 0 and len(opened) == 1, (rc, len(opened))
+        assert len(opened[0].members) <= 1, f"tf.members kept {len(opened[0].members)} TarInfo objects"
+        y = yaml.safe_load((Path(td) / "wd" / "return" / "subset-v2" / "orcid-extract.yaml").read_text())
+        t = y["tiers"]["subset-v2-50k"]
+        assert y["members_read"] == n + 3, y["members_read"]
+        assert (t["found_records"], t["missing"], t["records_redacted"]) == (3, 1, 1), t
+        assert y["archive"]["md5_computed"] == hashlib.md5(archive).hexdigest()
+        assert y["parameters"]["max_rss_mib"] == 2048 and y["peak_rss_mib"] > 0
+        out = Path(td) / "wd" / "upload" / "orcid" / "snapshot_date=2026-10-22" / "subset-v2-50k"
+        assert sorted(p.name for p in out.rglob("*.xml")) == sorted(f"{o}.xml" for o in ids[:3])
+
+
+@case
+def orcid_extract_stops_at_the_memory_cap_and_promotes_nothing():
+    archive, ids = _large_orcid_archive(10)
+    real = acq.peak_rss_mib
+    with tempfile.TemporaryDirectory() as td:
+        a = _orcid_extract_args(Path(td), archive, ids, max_rss_mib=512)
+        acq.peak_rss_mib = lambda: 4096.0
+        try:
+            msg = refused(lambda: _with_dirty_tree_allowed(lambda: acq.cmd_orcid_extract(a)))
+        finally:
+            acq.peak_rss_mib = real
+        assert "above --max-rss-mib 512" in msg, msg
+        assert not (Path(td) / "wd" / "upload").exists(), "nothing may be promoted after the memory stop"
+        assert not (Path(td) / "wd" / "return" / "subset-v2" / "orcid-extract.yaml").exists()
+        a.max_rss_mib = 100
+        assert "at least 256" in refused(lambda: _with_dirty_tree_allowed(lambda: acq.cmd_orcid_extract(a)))
+
+
+@case
+def drop_cache_reader_returns_the_bytes_unchanged():
+    data = bytes(range(256)) * 4000
+    with tempfile.TemporaryDirectory() as td:
+        p = Path(td) / "f"
+        p.write_bytes(data)
+        with open(p, "rb") as fh:
+            r = acq.DropCacheReader(fh, every=1000)
+            got = b"".join(iter(lambda: r.read(777), b""))
+    assert got == data
+
+
+@case
+def bulk_attempt_window_counts_requests_and_spans_their_times():
+    import json
+
+    with tempfile.TemporaryDirectory() as td:
+        a, b = Path(td) / "attempts-authors.jsonl", Path(td) / "attempts-topics.jsonl"
+        a.write_text("".join(json.dumps({"k": "A1", "s": 200, "a": 1, "r": "single", "t": t}) + "\n"
+                             for t in ("2026-11-23T06:38:22Z", "2026-11-23T09:37:20Z")))
+        b.write_text(json.dumps({"k": "T1", "s": 404, "a": 1, "r": "single", "t": "2026-11-23T07:00:00Z"}) + "\nnot json\n")
+        assert acq._attempt_window([a, b, Path(td) / "absent.jsonl"]) == (3, "2026-11-23T06:38:22Z", "2026-11-23T09:37:20Z")
+        assert acq._attempt_window([]) == (0, None, None)
+    import yaml
+
+    # Pre-logging jobs: settings come from the meta/ copy of the last return file, or stay null.
+    with tempfile.TemporaryDirectory() as td:
+        meta = Path(td) / "crossref-retrieval.yaml"
+        state = {"runs": 3, "first_started_at_utc": "2026-11-23T04:52:27Z", "last_ended_at_utc": "2026-11-23T09:02:02Z"}
+        none = acq._legacy_request_runs(meta, state, 49591)
+        assert none[0]["runs"] == [1, 2] and none[0]["requests"] == 49591 and none[0]["parameters"] is None
+        assert "not recorded" in none[0]["note"]
+        meta.write_text(yaml.safe_dump({"kind": "bulk-retrieval", "runs": 2, "script_commit": "a" * 40,
+                                        "parameters": {"pool": "polite", "concurrency": 3, "rate_per_second": 8.0,
+                                                       "batch_filter": False, "entity_batch_filter": False,
+                                                       "max_retries": 6, "batch_records": 200000}}))
+        got = acq._legacy_request_runs(meta, state, 49591)[0]
+        assert got["parameters"] == {"pool": "polite", "concurrency": 3, "rate_per_second": 8.0, "batch_filter": False,
+                                     "entity_batch_filter": False, "max_retries": 6}, got["parameters"]
+        assert got["script_commit"] == "a" * 40 and "return file of run 2" in got["note"]
+        assert got["started_at_utc"] == "2026-11-23T04:52:27Z" and got["ended_at_utc"] == "2026-11-23T09:02:02Z"
+        assert acq._legacy_request_runs(meta, state, 0) == []
+
+    for name in ("crossref", "openalex-works", "openalex-entities"):
+        tpl = yaml.safe_load((acq.sc.DATASETS_DIR / "subsets" / "templates" / f"{name}-retrieval-subset-v2-50k.yaml").read_text())
+        assert tpl["retrieval"]["snapshot_date_rule"] == acq.BULK_SNAPSHOT_RULE, name
+
+
 @case
 def orcid_normalisation():
     o = fx.oid(1)  # ends in X

@@ -132,7 +132,7 @@ check_cache() {
     grep -qx '{"served_for":"10.1002/a/b"}' "${dir}/${pfx}-${KEY_A_B}.json" 2>/dev/null || problems+=" ${pfx}-${KEY_A_B}.json missing or wrong;"
   done
   n_files="$(find "$dir" -maxdepth 1 -type f -name '*.json' 2>/dev/null | wc -l)"
-  [[ "$n_files" == "$((2 * $#))" ]] || problems+=" ${n_files} cache files (want $((2 * $#))): $(ls "$dir" 2>/dev/null | tr '\n' ' ');"
+  [[ "$n_files" == "$((2 * $#))" ]] || problems+=" ${n_files} cache files (want $((2 * $#))): $(find "$dir" -mindepth 1 -maxdepth 1 2>/dev/null | sed 's#.*/##' | sort | tr '\n' ' ');"
   if [[ -n "$problems" ]]; then ko "$label" "$problems"; else ok "$label"; fi
 }
 
