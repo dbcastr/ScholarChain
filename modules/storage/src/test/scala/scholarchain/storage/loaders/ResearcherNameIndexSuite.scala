@@ -218,7 +218,13 @@ class ResearcherNameIndexSuite extends munit.FunSuite {
     )
     def codesOf(k: String): Set[String] =
       b.rejects.filter(_.recordKey == k).flatMap(_.codes).toSet
-    assertEquals(codesOf(r(2)), Set(RejectCode.NotAccepted))
+    // r2 (one CONFLICT among complete decisions) is a policy exclusion, never a reject.
+    assertEquals(codesOf(r(2)), Set.empty[String])
+    assert(!b.rejects.exists(_.codes.contains(RejectCode.NotAccepted)), b.rejects)
+    assertEquals(
+      b.exclusions.map(e => (e.researcherId, e.reason, e.outcomes)),
+      Vector((r(2), RejectCode.NotAccepted, Vector(ExcludedOutcomeCount("CONFLICT", 1))))
+    )
     assertEquals(codesOf(r(3)), Set(RejectCode.DecisionsIncomplete))
     assertEquals(codesOf(r(5)), Set(RejectCode.ConflictingDuplicate))
     assertEquals(codesOf(m(9)), Set(RejectCode.ConflictingDuplicate))
@@ -241,6 +247,133 @@ class ResearcherNameIndexSuite extends munit.FunSuite {
       b.markers.sortBy(m => (m.nameKey, m.markerId))(Ordering.Tuple2(IdOrdering, IdOrdering))
     )
     assert(!b.markers.exists(_.researcherId.contains(r(4))))
+  }
+
+  // ---- policy exclusions (Phase 15 work order 27) -------------------------------------------------
+
+  private val mixedR: String = rid("mixed-outcomes")
+  private val mixedRecord: CanonicalResearcher =
+    researcher(
+      mixedR,
+      "Lena Novak",
+      Vector("Lena Novak", "L. Novak"),
+      Vector(Mit),
+      Vector(m(40), m(41), m(42), m(43), m(44))
+    )
+
+  /** One researcher with every non-ACCEPTED outcome, plus an accepted one. */
+  private def mixedInput(maxIds: Int = 100): (NameIndexInput, NameIndexBounds) =
+    (
+      input(
+        researchers = Vector(
+          json(mixedRecord),
+          json(researcher(rid("ok"), "Omar Haddad", Vector.empty, Vector.empty, Vector(m(45))))
+        ),
+        assignments = Vector(
+          assignment(m(40), mixedR, MatchOutcome.Accepted, 0.99),
+          assignment(m(41), mixedR, MatchOutcome.Conflict, 0.51),
+          assignment(m(42), mixedR, MatchOutcome.Conflict, 0.52),
+          assignment(m(43), mixedR, MatchOutcome.Rejected, 0.20),
+          assignment(m(44), mixedR, MatchOutcome.Unresolved, 0.60),
+          assignment(m(45), rid("ok"), MatchOutcome.Accepted, 0.99)
+        ).map(json(_)),
+        names = None
+      ),
+      bounds(maxIds = maxIds)
+    )
+
+  test("a policy exclusion lists its outcomes, mentions, markers and provenance; it is no reject") {
+    val (in, bd) = mixedInput(maxIds = 2)
+    val b = ResearcherNameIndexBuilder.build(in, bd).fold(e => fail(e.toString), identity)
+    assertEquals(b.candidates.map(_.researcherId), Vector(rid("ok")))
+    assertEquals(b.rejects, Vector.empty, "a policy exclusion is not a reject")
+    assertEquals(b.exclusions.size, 1)
+    val e = b.exclusions.head
+    assertEquals(e.schemaVersion, NameIndexExclusion.SchemaVersion)
+    assertEquals((e.target, e.dataset), (ResearcherNameIndexBuilder.Target, "er-researchers"))
+    assertEquals((e.researcherId, e.reason), (mixedR, RejectCode.NotAccepted))
+    assertEquals(
+      e.outcomes,
+      Vector(
+        ExcludedOutcomeCount("CONFLICT", 2),
+        ExcludedOutcomeCount("REJECTED", 1),
+        ExcludedOutcomeCount("UNRESOLVED", 1)
+      )
+    )
+    assertEquals(e.mentionCount, 5L)
+    // Bounded by maxIdsPerList (2) with the true count beside it; the ACCEPTED m40 is not listed.
+    assertEquals(
+      e.notAcceptedMentionIds,
+      IdOrdering.canonicalSet(Vector(m(41), m(42), m(43), m(44))).take(2)
+    )
+    assertEquals(e.notAcceptedMentionCount, 4)
+    assertEquals((e.erPolicyVersion, e.erRunId, e.sourceUri), (ErPolicy, ErRun, Uri))
+    assertEquals(e.provenance.runId, ErRun)
+    assertEquals(e.provenance.sources, Vector(Dblp))
+    assertEquals(e.provenance.sourceRecordIds, Vector(mixedR))
+    assertEquals(e.provenance.producerVersion, ResearcherNameIndex.Version)
+    assertEquals(
+      e.provenance.contentHash,
+      Some(ContentHash.ofText(CoreJson.encode(mixedRecord).toOption.get))
+    )
+    // The markers stay exactly as before: one NOT_ACCEPTED marker per name key.
+    assertEquals(
+      b.markers.map(x => (x.nameKey, x.markerId, x.researcherId, x.reason)),
+      Vector(
+        (key("L. Novak"), mixedR, Some(mixedR), RejectCode.NotAccepted),
+        (key("Lena Novak"), mixedR, Some(mixedR), RejectCode.NotAccepted)
+      )
+    )
+    assertEquals(e.markerCount, 2)
+    assertEquals(b.markers.size, b.exclusions.map(_.markerCount).sum, "markersBuilt = sum of keys")
+    // Summary counts: researchers per outcome (one researcher under several) and decisions.
+    assertEquals(
+      NameIndexExclusion.researchersByOutcome(b.exclusions),
+      Vector("CONFLICT" -> 1, "REJECTED" -> 1, "UNRESOLVED" -> 1)
+    )
+    assertEquals(
+      NameIndexExclusion.assignmentsByOutcome(b.exclusions),
+      Vector("CONFLICT" -> 2, "REJECTED" -> 1, "UNRESOLVED" -> 1)
+    )
+    // The loader writes the markers, passes the exclusions through and reports no reject.
+    val store = new InMemoryDynamoStore
+    val rep = new ResearcherNameIndexLoader(store, retrier()).load(in, bd)
+      .fold(e => fail(e.toString), identity)
+    assertEquals(rep.rejects, Vector.empty)
+    assertEquals(rep.exclusions, b.exclusions)
+    assertEquals((rep.candidatesCreated, rep.markersCreated), (1, 2))
+    val l =
+      index(store).candidatesByName(key("Lena Novak"), 5).fold(e => fail(e.toString), identity)
+    assertEquals(l.candidates, Vector.empty)
+    assertEquals(
+      l.markers.map(x => (x.markerId, x.reason)),
+      Vector(mixedR -> RejectCode.NotAccepted)
+    )
+  }
+
+  test("integrity before policy: missing decisions are DECISIONS_INCOMPLETE even with a CONFLICT") {
+    val (in, bd) = mixedInput()
+    // m44 (UNRESOLVED) has no decision any more: 4 decisions for 5 mentions.
+    val dropped = in.copy(assignments =
+      source(
+        "er-assignments",
+        Vector(
+          assignment(m(40), mixedR, MatchOutcome.Accepted, 0.99),
+          assignment(m(41), mixedR, MatchOutcome.Conflict, 0.51),
+          assignment(m(42), mixedR, MatchOutcome.Conflict, 0.52),
+          assignment(m(43), mixedR, MatchOutcome.Rejected, 0.20),
+          assignment(m(45), rid("ok"), MatchOutcome.Accepted, 0.99)
+        ).map(json(_))
+      )
+    )
+    val b = ResearcherNameIndexBuilder.build(dropped, bd).fold(e => fail(e.toString), identity)
+    assertEquals(b.exclusions, Vector.empty, "an incomplete researcher is never a policy exclusion")
+    assertEquals(
+      b.rejects.map(x => (x.recordKey, x.codes)),
+      Vector(mixedR -> Vector(RejectCode.DecisionsIncomplete))
+    )
+    assert(b.rejects.head.detail.contains("CONFLICT=2"), b.rejects.head.detail)
+    assertEquals(b.markers.map(_.reason).distinct, Vector(RejectCode.DecisionsIncomplete))
   }
 
   test(

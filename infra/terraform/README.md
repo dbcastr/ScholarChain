@@ -821,9 +821,19 @@ docs/incidents/2026-11-24-p15-10k-01-er-step-failure.md). The earlier flat 4 GiB
 measured. m5.xlarge is now **measured**: before ER the primary showed 15791 MiB total, 8398 MiB
 available, no swap (instance-state log of 00:45), so 16384 - 8398 = 7986 MiB is not available
 against the nominal 16 GiB; plus 1024 MiB of ResolveCli non-heap (estimate) and a 1024 MiB margin
-gives 9.80 GiB, rounded to **10 GiB**: at most **6 GiB** of heap, which the 10k input uses
-(preflight of p15-10k-01: candidates 842092, mentions 139941, liveFloor 2.66 GiB, recommendedXmx
-4.00 GiB). The other types are **derived** from the documented EMR default daemon heaps (13 GiB for
+gives 9.80 GiB, rounded to **10 GiB**: at most **6 GiB** of heap, which the 10k input uses.
+
+10K heap evidence (Phase 15 work order 29; agent-report-59). The preflight is
+`er-memory-preflight-v2` (3250 B per candidate, 7800 B per mention, GC headroom 1.5, calibrated
+on run p15-10k-02; v1 used 2400 / 6000 B and estimated 2.66 / 4.00 GiB for the same counts, about
+17% below the observed live heap). At the 10K counts its line is
+`entity-resolution: memory preflight er-memory-preflight-v2: candidates=842092 mentions=139941 liveFloor=3.57 GiB recommendedXmx=5.35 GiB maxHeap=6.00 GiB verdict=OK`.
+Observed in p15-10k-02 at `-Xmx6g`: maximum heap after GC 3280 MiB, 0 Full GC, peak job-tree RSS
+5,835,440 kB (about 5.57 GiB) and minimum MemAvailable 2,772,188 kB (about 2.64 GiB) on the
+m5.xlarge primary. The 10k heap stays **6 GiB**: 1.12x the v2 recommendation and 1.68x the floor.
+The margin is thin: a 10K input with about 12% more candidates and mentions is `LOW_HEADROOM`
+(the run proceeds), and one with about 68% more is `INSUFFICIENT` (the run is refused before
+decoding). The calibration rests on one data point. The other types are **derived** from the documented EMR default daemon heaps (13 GiB for
 m5.2xlarge and r5.xlarge, 20 for m5.4xlarge and r5.2xlarge, 32 for r5.4xlarge) and must be
 re-measured on their first run.
 
@@ -850,9 +860,12 @@ How fast a signal is handled:
 - The trap's own record publish adds up to 30 s.
 - Every case stays inside `emr_stage_timeout_minutes`. The ER stage
 record carries `jvmMaxHeap`, `erStderr` (the job's
-`entity-resolution: memory preflight er-memory-preflight-v1: ... verdict=<V>` and
+`entity-resolution: memory preflight er-memory-preflight-v<N>: ... verdict=<V>` and
 `entity-resolution: resources ... readMs=.. resolveMs=.. writeMs=..` lines, verbatim, each only when
-it has its exact shape) and the parsed `memoryPreflight` and `resources`. The state machine reads
+it has its exact shape) and the parsed `memoryPreflight` and `resources`. `memoryPreflight.version`
+is the label the line carries (`er-memory-preflight-v2` since work order 28; historical records
+hold `er-memory-preflight-v1`, and v1 lines still parse; work order 29). Before work order 29 the
+stage accepted v1 lines only, so a v2 line would have left both members null. The state machine reads
 that record (ReadEntityResolutionRecord), so the lines are in the execution history, where
 experiment-engineer's derivation reads them for the 50K go/no-go. A preflight refusal (exit 2,
 `resolve-failed`) carries its verdict in the FAILED record too.
@@ -860,7 +873,12 @@ experiment-engineer's derivation reads them for the 50K go/no-go. A preflight re
 Option (a) decided the 50K run after the 10K run: project the 50K candidates from the 10K run's
 `MATCH_CANDIDATES` through the preflight formula, and run 50K on m5.xlarge if they fit about
 12 GiB. Since work order 22 option (a) is not possible: an m5.xlarge primary allows at most 6 GiB,
-so a plan with `pipeline_input = "50k"` on m5.xlarge is refused by the toggle guards. The 50K run
+so a plan with `pipeline_input = "50k"` on m5.xlarge is refused by the toggle guards.
+**Risk, recorded only (work order 29; not changed):** `er-memory-preflight-v2` projects for 50K
+(5x the 10K mentions) a recommendedXmx of 26.74 GiB at 5x the 10K candidates and 45.86 GiB at 10x
+(liveFloor 17.83 / 30.57 GiB). Both are `INSUFFICIENT` against the configured
+`er_jvm_max_heap_gib_by_input["50k"]` = 12. The 50K heap, the primary instance type and the
+capacity are decided at the 50K go/no-go, from a 50K measurement where possible. The 50K run
 needs option (b), a separate plan and cost approval:
 `emr_primary_instance_type` (for example `r5.2xlarge`, 64 GiB; empty today, so the primary node
 uses `emr_instance_type` like every node), a larger `er_jvm_max_heap_gib_by_input["50k"]`, a longer

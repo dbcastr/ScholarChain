@@ -1,0 +1,145 @@
+==> [run-bounded-pipeline] STEP gate: clean source tree
+==> [run-bounded-pipeline] STEP gate: approval record and commit binding
+    [run-bounded-pipeline] HEAD b79ca9ce0d47731919fa2652a839cc534c9926fd = approved commit e1442f07fe8221a403562a0772d532f40be711ed plus only the approval record docs/agent-runs/phase-15/pipeline-approval-p15-10k-02.md
+    [run-bounded-pipeline] run p15-10k-02 approved by Daniel until 2026-11-26T12:00:00Z; cost bound USD 10
+==> [run-bounded-pipeline] STEP gate: committed deployment outputs bound to the record
+==> [run-bounded-pipeline] STEP gate: run_id p15-10k-02 not used by an earlier run manifest
+==> [run-bounded-pipeline] STEP gate: deployed configuration equals the committed infra/config/scholarchain-config-course.yaml
+==> [run-bounded-pipeline] STEP gate: P e1442f07fe8221a403562a0772d532f40be711ed differs from the deployed commit C 72cd839d93e66489b1ddbe667f62278b0d6a063c only in reports/** and docs/agent-runs/**
+    [run-bounded-pipeline] C..P changes 14 path(s), all under reports/ or docs/agent-runs/
+==> [run-bounded-pipeline] STEP gate: egress for the transient EMR cluster and the loader tasks
+==> [run-bounded-pipeline] STEP gate: Neptune opt-in (neptune_load: true) agrees with the deployment
+==> [run-bounded-pipeline] STEP gate: account
+==> [run-bounded-pipeline] STEP gate: Neptune cluster scholarchain-course-graph holds no graph run (ArtifactRegistry neptune-graph/scholarchain-course-graph CURRENT)
+    [run-bounded-pipeline] no graph lock on cluster scholarchain-course-graph: this run may load Neptune
+==> [run-bounded-pipeline] STEP gate: no execution named run-e1442f07fe82-p15-10k-02 exists
+==> [run-bounded-pipeline] STEP gate: job jar provenance (built at e1442f07fe8221a403562a0772d532f40be711ed, clean, newer than the commit and its build inputs)
+    hadoop: modules/hadoop/target/scala-3.3.8/scholarchain-hadoop-0.1.0.jar sha256=2f6588df38fcd8db9dbe5ab3b01808b3e5653806a31c54a38ce5dfec78b42cff built at e1442f07fe8221a403562a0772d532f40be711ed
+    entityResolution: modules/entity-resolution/target/scala-3.3.8/scholarchain-entityResolution-0.1.0.jar sha256=586ba32926cb29a4a66538a9b6434bc3477e95c240b37929d4a567dd18f33590 built at e1442f07fe8221a403562a0772d532f40be711ed
+    sparkAnalytics: modules/spark/target/scala-2.13/scholarchain-sparkAnalytics-0.1.0.jar sha256=dd974c602cec0159788ef15221b1a47fde94bc9c55a3ad80b18338e70f00319e built at e1442f07fe8221a403562a0772d532f40be711ed
+2f6588df38fcd8db9dbe5ab3b01808b3e5653806a31c54a38ce5dfec78b42cff  hadoop.jar
+586ba32926cb29a4a66538a9b6434bc3477e95c240b37929d4a567dd18f33590  entity-resolution.jar
+dd974c602cec0159788ef15221b1a47fde94bc9c55a3ad80b18338e70f00319e  spark-analytics.jar
+==> [run-bounded-pipeline] STEP upload release artifacts
+    [run-bounded-pipeline] uploaded s3://scholarchain-course-artifacts-577638354140/releases/e1442f07fe8221a403562a0772d532f40be711ed/hadoop.jar
+    [run-bounded-pipeline] uploaded s3://scholarchain-course-artifacts-577638354140/releases/e1442f07fe8221a403562a0772d532f40be711ed/entity-resolution.jar
+    [run-bounded-pipeline] uploaded s3://scholarchain-course-artifacts-577638354140/releases/e1442f07fe8221a403562a0772d532f40be711ed/spark-analytics.jar
+    [run-bounded-pipeline] uploaded s3://scholarchain-course-artifacts-577638354140/releases/e1442f07fe8221a403562a0772d532f40be711ed/SHA256SUMS
+==> [run-bounded-pipeline] STEP start the pipeline execution run-e1442f07fe82-p15-10k-02
+    [run-bounded-pipeline] execution arn:aws:states:us-east-1:577638354140:execution:scholarchain-course-pipeline:run-e1442f07fe82-p15-10k-02
+==> [run-bounded-pipeline] STEP wait for the execution (at most 740 minutes; the state machine has its own timeout)
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status RUNNING
+    [run-bounded-pipeline] status FAILED
+    [run-bounded-pipeline] manifest reports/deployments/pipeline-runs/20261124T065527Z-e1442f07fe82-p15-10k-02/run-manifest.json (commit it before the next run)
+ERROR [run-bounded-pipeline] execution run-e1442f07fe82-p15-10k-02 ended FAILED; see the execution history and the EMR step logs in the logs bucket
+==> [run-bounded-pipeline] RESULT FAIL exit=70 execution run-e1442f07fe82-p15-10k-02 ended FAILED; see the execution history and the EMR step logs in the logs bucket
+
+[exited with code 70]

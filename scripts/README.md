@@ -513,12 +513,22 @@ resolve. The tests cover:
   - (Phase 15 work order 13, J9) `--jvm-max-heap 10g` runs
     `java -cp <jar> -XX:+ExitOnOutOfMemoryError -Xlog:gc:stdout:time,uptime -Xmx10g ResolveCli` (the
     first two options since work order 22, also without `--jvm-max-heap`); the
-    ER record carries `jvmMaxHeap`, `erStderr` (the `memory preflight er-memory-preflight-v1 ...
+    ER record carries `jvmMaxHeap`, `erStderr` (the `memory preflight er-memory-preflight-v<N> ...
     verdict=` and `resources ... readMs resolveMs writeMs` lines verbatim, wrong-shape lines
     ignored) and the parsed `memoryPreflight` and `resources`, also in a preflight refusal's
     FAILED record; malformed values and the option on another stage are exit 2; mutations MJ11
     (the `-Xmx` dropped), MJ12 (the stderr members emptied) and MJ14 (the out-of-memory exit
     option dropped) make it fail.
+  - (Phase 15 work order 29, J9b, after `er-memory-preflight-v2`) the step script's regex captures
+    the version label of a v1, a v2 and a future v3 line and rejects malformed labels and an
+    unknown verdict; the real 10K v2 line
+    (`candidates=842092 mentions=139941 liveFloor=3.57 GiB recommendedXmx=5.35 GiB maxHeap=6.00 GiB verdict=OK`)
+    is recorded verbatim with `memoryPreflight.version` `er-memory-preflight-v2`; a historical v1
+    line still parses with version `er-memory-preflight-v1`; malformed lines after the v2 line
+    leave it in the record. The stub `ResolveCli` prints the v2 label by default, and
+    `STUB_ER_PREFLIGHT_LINES` replaces its preflight line. Mutations MJ22 (the v1-only label of
+    before work order 29), MJ23 (the literal v1 label in the record) and MJ24 (any label
+    accepted) make it fail.
   - (Phase 15 work order 22, J10, after pipeline run p15-10k-01) with a stub job that hangs after
     its preflight line: a RUNNING record (phase `resolve`, heap, JVM, the preflight line) is
     published before the job ends; SIGTERM or SIGINT to the stage's bash ends it within 8 s with

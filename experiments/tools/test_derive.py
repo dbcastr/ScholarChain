@@ -38,8 +38,14 @@ Phase 15 work order 14 (derive v8): the 10K and 50K scale inputs (orcid.INPUT_SP
 counters, the oversize membership share against the blocking job's MAP_OUTPUT_RECORDS, the ER step duration, the
 export record total of the five datasets embed-enqueue opens, the ER preflight and resources lines found inside a
 stage record string of the execution history) and the option (a) projection of A to the 50K input through a mirror
-of er-memory-preflight-v1 (OK, LOW_HEADROOM and INSUFFICIENT at 12 GiB, its boundaries, and the mirror checked
+of the ER memory preflight (OK, LOW_HEADROOM and INSUFFICIENT at 12 GiB, its boundaries, and the mirror checked
 against the Scala constants); missing inputs give null, never a met condition; B gets no projection.
+
+Phase 15 work order 30 (derive v9): preflight lines keyed by their version token. A v1 line (historical) and a v2 line
+(the real 10K line of agent-report-59) are each recomputed with their own version's coefficients; a v2-labelled line
+carrying v1 numbers is flagged inconsistent; a line with an unknown version is refused (not interpreted, flagged in
+summary.md) and refuses A's burst projection. The projection uses the current version (er-memory-preflight-v2), and
+the mirror test pins v2 and the v1 history against MemoryPreflight.scala.
 """
 
 from __future__ import annotations
@@ -51,6 +57,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -271,7 +278,7 @@ class DeriveTests(unittest.TestCase):
         man = load_json(os.path.join(out, "derived-manifest.json"))
         self.assertEqual(len(man["inputs"]), 4)
         self.assertEqual(man["unlistedRawFiles"], [])
-        self.assertEqual(man["generator"]["version"], "scholarchain-experiment-derive-v8")
+        self.assertEqual(man["generator"]["version"], "scholarchain-experiment-derive-v9")
 
     def test_refuses_output_inside_raw(self):
         fx = self.query_load_fixture()
@@ -1252,8 +1259,16 @@ class DeriveTests(unittest.TestCase):
     # ----------------------------------------------------------------------------------------
     # derive v8: scale inputs of the 10K and 50K runs and the option (a) burst projection
     # ----------------------------------------------------------------------------------------
-    PREFLIGHT = ("entity-resolution: memory preflight er-memory-preflight-v1: candidates={c} mentions={m} "
-                 "liveFloor=1.56 GiB recommendedXmx=2.35 GiB maxHeap=10.00 GiB verdict=OK")
+    # v9: a line of the current version (er-memory-preflight-v2) for 200000 candidates and 120000 mentions:
+    # 200000 x 3250 + 120000 x 7800 = 1,586,000,000 bytes = 1.48 GiB; x 1.5 = 2,379,000,000 = 2.22 GiB.
+    PREFLIGHT = ("entity-resolution: memory preflight er-memory-preflight-v2: candidates={c} mentions={m} "
+                 "liveFloor=1.48 GiB recommendedXmx=2.22 GiB maxHeap=10.00 GiB verdict=OK")
+    # A historical v1 line for the same counts: 200000 x 2400 + 120000 x 6000 = 1.2e9 = 1.12 GiB; x 1.5 = 1.68 GiB.
+    PREFLIGHT_V1 = ("entity-resolution: memory preflight er-memory-preflight-v1: candidates={c} mentions={m} "
+                    "liveFloor=1.12 GiB recommendedXmx=1.68 GiB maxHeap=10.00 GiB verdict=OK")
+    # The real 10K line of pipeline run p15-10k-02 under v2 (agent-report-59, work order 30).
+    PREFLIGHT_10K_V2 = ("entity-resolution: memory preflight er-memory-preflight-v2: candidates=842092 mentions=139941 "
+                        "liveFloor=3.57 GiB recommendedXmx=5.35 GiB maxHeap=6.00 GiB verdict=OK")
     RESOURCES = ("entity-resolution: resources candidates={c} mentions={m} readMs=41000 resolveMs=250000 writeMs=90000 "
                  "maxHeapBytes=10737418240")
 
@@ -1292,7 +1307,9 @@ class DeriveTests(unittest.TestCase):
         return fx.seal()
 
     @staticmethod
-    def hadoop_10k(candidates_researcher=300000.0):
+    def hadoop_10k(candidates_researcher=100000.0):
+        # v9: 100000 researcher + 100000 work candidates by default (OK at 5x under er-memory-preflight-v2); v8 used
+        # 300000 researcher candidates, which v2 projects to LOW_HEADROOM (the second fixture of the burst test).
         # Counter values as floats, as ujson writes them (Long counters through toDouble).
         return {"schemaVersion": "hadoop-pipeline-report-v1", "runId": "hrun-10k", "stages": [
             {"stage": "normalize", "status": "RAN", "counters": {
@@ -1323,8 +1340,8 @@ class DeriveTests(unittest.TestCase):
 
     def test_burst_projection_from_10k_counters(self):
         # The preflight line twice (a stage record that repeats it): counted once.
-        lines = [self.PREFLIGHT.format(c=400000, m=120000), self.PREFLIGHT.format(c=400000, m=120000),
-                 self.RESOURCES.format(c=400000, m=120000)]
+        lines = [self.PREFLIGHT.format(c=200000, m=120000), self.PREFLIGHT.format(c=200000, m=120000),
+                 self.RESOURCES.format(c=200000, m=120000)]
         fx = self.scale_fixture("a-pipeline-baseline", "selftest-a10k", "pipeline-baseline", self.hadoop_10k(),
                                 self.spark_10k(), record_lines=lines)
         before = tree_hashes(fx.raw)
@@ -1335,8 +1352,8 @@ class DeriveTests(unittest.TestCase):
         self.assertEqual((si["orcidInputSplits"], si["orcidInputRecords"], si["orcidAccepted"], si["orcidRejected"]),
                          (4, 9000, 8950, 50))
         self.assertEqual((si["mentionsWritten"], si["worksWritten"]), (120000, 30000))
-        self.assertEqual(si["matchCandidates"], {"RESEARCHER": 300000, "WORK": 100000})
-        self.assertEqual((si["matchCandidatesTotal"], si["candidateDuplicates"], si["candidateConflicts"]), (400000, 50000, 0))
+        self.assertEqual(si["matchCandidates"], {"RESEARCHER": 100000, "WORK": 100000})
+        self.assertEqual((si["matchCandidatesTotal"], si["candidateDuplicates"], si["candidateConflicts"]), (200000, 50000, 0))
         self.assertEqual((si["blocks"], si["singletonBlocks"], si["candidateDrafts"], si["oversizeBlocks"],
                           si["oversizeBlockMembers"]), (50000, 20000, 450000, 12, 2000))
         # 2000 oversize memberships of the blocking job's 400000 map output records.
@@ -1344,28 +1361,38 @@ class DeriveTests(unittest.TestCase):
         self.assertEqual((si["largestBlock"], si["largestExpandedBlock"], si["largestIdGroup"], si["oversizeIdGroups"]),
                          (140, 50, 310, 1))
         self.assertEqual(si["erStepDurationS"], 600)
-        self.assertEqual(si["erPreflight"], {"candidates": 400000, "mentions": 120000, "liveFloorGiB": 1.56,
-                                             "recommendedXmxGiB": 2.35, "maxHeapGiB": 10.0, "verdict": "OK"})
+        self.assertEqual(si["erPreflight"], {"version": "er-memory-preflight-v2", "candidates": 200000, "mentions": 120000,
+                                             "liveFloorGiB": 1.48, "recommendedXmxGiB": 2.22, "maxHeapGiB": 10.0,
+                                             "verdict": "OK", "liveFloorGiBByVersionCoefficients": 1.48,
+                                             "recommendedXmxGiBByVersionCoefficients": 2.22,
+                                             "consistentWithVersionCoefficients": True})
         self.assertEqual(si["erPreflightLines"], 1)
+        self.assertEqual((si["erPreflightVersions"], si["erPreflightConsistentWithVersionCoefficients"],
+                          si["erPreflightUnknownVersions"], si["erPreflightMalformedVersions"]),
+                         (["er-memory-preflight-v2"], True, [], []))
         self.assertEqual(si["erResources"]["resolveMs"], 250000)
         self.assertIs(si["erPreflightAgreesWithHadoopCounters"], True)
         # 100000 + 150000 + 90000 + 60000 + 80000; integrity-violations is not opened by embed-enqueue.
         self.assertEqual((si["exportRecordsDeclaredEquivalent"], si["exportDatasetsMissing"]), (480000, []))
 
         bp = s["burstProjection"]
-        # 10K: 400000 x 2400 + 120000 x 6000 = 1,680,000,000 bytes; x 1.5 = 2,520,000,000.
-        self.assertEqual((bp["measured10k"]["liveFloorBytes"], bp["measured10k"]["recommendedHeapBytes"]),
-                         (1680000000, 2520000000))
+        self.assertEqual((bp["preflightVersion"], bp["runPreflightVersions"], bp["projectionRefused"]),
+                         ("er-memory-preflight-v2", ["er-memory-preflight-v2"], None))
+        self.assertEqual(bp["preflightCoefficients"], {"liveBytesPerCandidate": 3250, "liveBytesPerMention": 7800,
+                                                       "gcHeadroom": 1.5})
+        # 10K: 200000 x 3250 + 120000 x 7800 = 1,586,000,000 bytes; x 1.5 = 2,379,000,000.
+        self.assertEqual((bp["measured10k"]["liveFloorBytes"], bp["measured10k"]["recommendedHeapBytes"],
+                          bp["measured10k"]["version"]), (1586000000, 2379000000, "er-memory-preflight-v2"))
         self.assertIsNone(bp["measured10k"]["verdict"])
-        # Linear x 5: 2,000,000 x 2400 + 600,000 x 6000 = 8.4e9; recommended 1.26e10 <= 12 GiB (12,884,901,888): OK.
+        # Linear x 5: 1,000,000 x 3250 + 600,000 x 7800 = 7.93e9; recommended 1.1895e10 <= 12 GiB (12,884,901,888): OK.
         lin = bp["linear"]
         self.assertEqual((lin["candidates"], lin["mentions"], lin["liveFloorBytes"], lin["recommendedHeapBytes"]),
-                         (2000000, 600000, 8400000000, 12600000000))
-        self.assertEqual((lin["recommendedHeapGiB"], lin["heapBytes"], lin["verdict"]), (11.73, 12 * 1024 ** 3, "OK"))
-        # Quadratic sensitivity: candidates x 25 = 10,000,000: floor 2.76e10 > 12 GiB: INSUFFICIENT.
+                         (1000000, 600000, 7930000000, 11895000000))
+        self.assertEqual((lin["recommendedHeapGiB"], lin["heapBytes"], lin["verdict"]), (11.08, 12 * 1024 ** 3, "OK"))
+        # Quadratic sensitivity: candidates x 25 = 5,000,000: floor 2.093e10 > 12 GiB: INSUFFICIENT; recommended 29.24 GiB.
         q = bp["quadraticSensitivity"]
         self.assertEqual((q["candidates"], q["mentions"], q["liveFloorBytes"], q["verdict"]),
-                         (10000000, 600000, 27600000000, "INSUFFICIENT"))
+                         (5000000, 600000, 20930000000, "INSUFFICIENT"))
         self.assertEqual((bp["erStepDurationProjectedLinearS"], bp["erStepDurationProjectedQuadraticS"]), (3000, 15000))
         self.assertEqual((bp["exportRecordsProjected"], bp["exportFitsBurstLimit"]), (2400000, True))
         self.assertIs(bp["linearVerdictOk"], True)
@@ -1381,20 +1408,27 @@ class DeriveTests(unittest.TestCase):
         with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
             md = f.read()
         self.assertIn("**BURST PRECONDITION (option (a), computed from this run's raw counters; the human decides): ER at 5x "
-                      "(linear) needs a recommended -Xmx of 11.73 GiB, verdict at 12 GiB OK; quadratic sensitivity "
-                      "(candidates x 25) 38.56 GiB, INSUFFICIENT; export records 5 x 480000 = 2400000 against 2500000: fits; "
-                      "all conditions met: true. See burstProjection.**", md)
+                      "(linear, er-memory-preflight-v2) needs a recommended -Xmx of 11.08 GiB, verdict at 12 GiB OK; "
+                      "quadratic sensitivity (candidates x 25) 29.24 GiB, INSUFFICIENT; export records 5 x 480000 = "
+                      "2400000 against 2500000: fits; all conditions met: true. See burstProjection.**", md)
         self.assertLess(md.index("BURST PRECONDITION"), md.index("| Field | Value |"))
         self.assertIn("## burstProjection", md)
+        self.assertNotIn("ER PREFLIGHT VERSION UNKNOWN", md)
+        self.assertNotIn("ER PREFLIGHT LINE INCONSISTENT", md)
 
-        # Over the line: 450,000 researcher candidates make 550,000 at 10K, 2.75M linear: floor 1.02e10, recommended
-        # 1.53e10 > 12 GiB >= floor: LOW_HEADROOM, so the computed rule is not met.
+        # Over the line: the v8 fixture's 300,000 researcher candidates make 400,000 at 10K, 2M linear: floor
+        # 2,000,000 x 3250 + 600,000 x 7800 = 1.118e10 <= 12 GiB, recommended 1.677e10 > 12 GiB: LOW_HEADROOM, so the
+        # computed rule is not met. Under v1 the same counts were OK (8.4e9 floor, 1.26e10 recommended).
         fx2 = self.scale_fixture("a-pipeline-baseline", "selftest-a10k-low", "pipeline-baseline",
-                                 self.hadoop_10k(candidates_researcher=450000.0), self.spark_10k(), record_lines=lines)
+                                 self.hadoop_10k(candidates_researcher=300000.0), self.spark_10k(), record_lines=lines)
         s2 = load_json(os.path.join(derive.derive(fx2.raw), "summary.json"))
-        self.assertEqual(s2["burstProjection"]["linear"]["verdict"], "LOW_HEADROOM")
+        lin2 = s2["burstProjection"]["linear"]
+        self.assertEqual((lin2["liveFloorBytes"], lin2["recommendedHeapBytes"], lin2["verdict"]),
+                         (11180000000, 16770000000, "LOW_HEADROOM"))
         self.assertIs(s2["burstProjection"]["allConditionsMet"], False)
-        # The stage record's line names 400000 candidates; the Hadoop counters now give 550000.
+        self.assertEqual(derive.er_preflight_estimate(2000000, 600000, 12 * 1024 ** 3, "er-memory-preflight-v1")["verdict"],
+                         "OK")
+        # The stage record's line names 200000 candidates; the Hadoop counters now give 400000.
         self.assertIs(s2["scaleInputs"]["erPreflightAgreesWithHadoopCounters"], False)
 
     def test_burst_projection_inputs_missing_and_burst_kind(self):
@@ -1404,7 +1438,10 @@ class DeriveTests(unittest.TestCase):
         out = derive.derive(fx.raw)
         s = load_json(os.path.join(out, "summary.json"))
         si, bp = s["scaleInputs"], s["burstProjection"]
-        self.assertTrue(si["erPreflight"].startswith("not collected: no er-memory-preflight-v1 line"))
+        self.assertTrue(si["erPreflight"].startswith("not collected: no ER memory preflight line of a known version "
+                                                     "(er-memory-preflight-v1, er-memory-preflight-v2)"))
+        self.assertEqual((si["erPreflightVersions"], si["erPreflightUnknownVersions"]), ([], []))
+        self.assertIsNone(si["erPreflightConsistentWithVersionCoefficients"])
         self.assertTrue(si["erResources"].startswith("not collected: no entity-resolution: resources line"))
         self.assertEqual(si["erPreflightLines"], 0)
         self.assertIsNone(si["erPreflightAgreesWithHadoopCounters"])
@@ -1439,16 +1476,144 @@ class DeriveTests(unittest.TestCase):
         with open(os.path.join(out3, "summary.md"), encoding="utf-8") as f:
             self.assertNotIn("BURST PRECONDITION", f.read())
 
+    # v9 (work order 30): each case runs end to end first, so it fails against derive v8 on its own (v8 parses only
+    # v1 lines, without a version field, and has no unknown-version refusal).
+    def test_er_preflight_v1_line_read_with_v1_coefficients(self):
+        # End to end, kind A with a historical v1 line: parsed with v1's coefficients; the projection still uses v2.
+        fx = self.scale_fixture("a-pipeline-baseline", "selftest-a-v1line", "pipeline-baseline", self.hadoop_10k(),
+                                self.spark_10k(), record_lines=[self.PREFLIGHT_V1.format(c=200000, m=120000)])
+        s = load_json(os.path.join(derive.derive(fx.raw), "summary.json"))
+        si, bp = s["scaleInputs"], s["burstProjection"]
+        self.assertEqual((si["erPreflight"]["version"], si["erPreflight"]["liveFloorGiBByVersionCoefficients"],
+                          si["erPreflightConsistentWithVersionCoefficients"], si["erPreflightVersions"]),
+                         ("er-memory-preflight-v1", 1.12, True, ["er-memory-preflight-v1"]))
+        self.assertIs(si["erPreflightAgreesWithHadoopCounters"], True)
+        self.assertEqual((bp["preflightVersion"], bp["runPreflightVersions"], bp["linear"]["liveFloorBytes"],
+                          bp["linear"]["verdict"]),
+                         ("er-memory-preflight-v2", ["er-memory-preflight-v1"], 7930000000, "OK"))
+
+        lines_in = derive.er_preflight_lines_in
+        # A historical v1 line: 400000 x 2400 + 120000 x 6000 = 1.68e9 = 1.56 GiB; x 1.5 = 2.35 GiB, with v1's numbers.
+        v1 = ("entity-resolution: memory preflight er-memory-preflight-v1: candidates=400000 mentions=120000 "
+              "liveFloor=1.56 GiB recommendedXmx=2.35 GiB maxHeap=10.00 GiB verdict=OK")
+        parsed, unknown, malformed = lines_in(v1)
+        self.assertEqual((unknown, malformed), ([], []))
+        self.assertEqual(parsed, [{"version": "er-memory-preflight-v1", "candidates": 400000, "mentions": 120000,
+                                   "liveFloorGiB": 1.56, "recommendedXmxGiB": 2.35, "maxHeapGiB": 10.0, "verdict": "OK",
+                                   "liveFloorGiBByVersionCoefficients": 1.56,
+                                   "recommendedXmxGiBByVersionCoefficients": 2.35,
+                                   "consistentWithVersionCoefficients": True}])
+
+    def test_er_preflight_v2_line_read_with_v2_coefficients(self):
+        # Kind B with the real 10K v2 line (agent-report-59): parsed, recomputed with v2's coefficients, consistent.
+        fx = self.scale_fixture("b-pipeline-burst", "selftest-b-v2line", "pipeline-burst", self.hadoop_10k(),
+                                self.spark_10k(), record_lines=[self.PREFLIGHT_10K_V2])
+        si = load_json(os.path.join(derive.derive(fx.raw), "summary.json"))["scaleInputs"]
+        self.assertEqual((si["erPreflight"]["version"], si["erPreflight"]["candidates"], si["erPreflight"]["mentions"],
+                          si["erPreflight"]["liveFloorGiBByVersionCoefficients"],
+                          si["erPreflight"]["recommendedXmxGiBByVersionCoefficients"],
+                          si["erPreflightConsistentWithVersionCoefficients"], si["erPreflightVersions"]),
+                         ("er-memory-preflight-v2", 842092, 139941, 3.57, 5.35, True, ["er-memory-preflight-v2"]))
+
+        # Kind B with a v2-labelled line carrying v1 numbers: flagged inconsistent, no projection.
+        bad = self.PREFLIGHT.format(c=200000, m=120000).replace("liveFloor=1.48", "liveFloor=1.12").replace(
+            "recommendedXmx=2.22", "recommendedXmx=1.68")
+        fx3 = self.scale_fixture("b-pipeline-burst", "selftest-b-mixed", "pipeline-burst", self.hadoop_10k(),
+                                 self.spark_10k(), record_lines=[bad])
+        out3 = derive.derive(fx3.raw)
+        s3 = load_json(os.path.join(out3, "summary.json"))
+        self.assertIs(s3["scaleInputs"]["erPreflightConsistentWithVersionCoefficients"], False)
+        self.assertNotIn("burstProjection", s3)
+        with open(os.path.join(out3, "summary.md"), encoding="utf-8") as f:
+            self.assertIn("**ER PREFLIGHT LINE INCONSISTENT: ", f.read())
+
+        lines_in = derive.er_preflight_lines_in
+        # The real 10K v2 line: 842092 x 3250 + 139941 x 7800 = 3,828,338,800 = 3.57 GiB; x 1.5 = 5.35 GiB. Under v1 it
+        # would be 2.66 and 4.00 GiB, so reading it with the wrong coefficients would be flagged.
+        parsed, unknown, malformed = lines_in("prefix " + self.PREFLIGHT_10K_V2 + " suffix")
+        self.assertEqual((unknown, malformed, len(parsed)), ([], [], 1))
+        p = parsed[0]
+        self.assertEqual((p["version"], p["candidates"], p["mentions"], p["liveFloorGiB"], p["recommendedXmxGiB"],
+                          p["maxHeapGiB"], p["verdict"]),
+                         ("er-memory-preflight-v2", 842092, 139941, 3.57, 5.35, 6.0, "OK"))
+        self.assertEqual((p["liveFloorGiBByVersionCoefficients"], p["recommendedXmxGiBByVersionCoefficients"],
+                          p["consistentWithVersionCoefficients"]), (3.57, 5.35, True))
+        # A v2-labelled line carrying v1's numbers: read with v2's coefficients (keyed by its token), so inconsistent.
+        mixed = self.PREFLIGHT_10K_V2.replace("liveFloor=3.57", "liveFloor=2.66").replace("recommendedXmx=5.35",
+                                                                                          "recommendedXmx=4.00")
+        p = lines_in(mixed)[0][0]
+        self.assertEqual((p["version"], p["liveFloorGiB"], p["liveFloorGiBByVersionCoefficients"],
+                          p["consistentWithVersionCoefficients"]), ("er-memory-preflight-v2", 2.66, 3.57, False))
+        # The same numbers under the v1 token are consistent.
+        self.assertIs(lines_in(mixed.replace("-v2:", "-v1:"))[0][0]["consistentWithVersionCoefficients"], True)
+        # A decimal comma (the JVM default locale) is read as a point.
+        p = lines_in(self.PREFLIGHT_10K_V2.replace("3.57", "3,57").replace("5.35", "5,35").replace("6.00", "6,00"))[0][0]
+        self.assertEqual((p["liveFloorGiB"], p["maxHeapGiB"], p["consistentWithVersionCoefficients"]), (3.57, 6.0, True))
+        # Java %.2f rounds half up: 0.125 GiB prints 0.13 (Python's format would print 0.12).
+        self.assertEqual(derive.gib_as_printed(1024 ** 3 // 8), 0.13)
+
+    def test_er_preflight_unknown_version_refused(self):
+        # Kind A with an unknown version: the line is refused and so is the projection; summary.md flags both.
+        fx2 = self.scale_fixture("a-pipeline-baseline", "selftest-a-v3line", "pipeline-baseline", self.hadoop_10k(),
+                                 self.spark_10k(), record_lines=[self.PREFLIGHT.format(c=200000, m=120000).replace(
+                                     "er-memory-preflight-v2", "er-memory-preflight-v3")])
+        out2 = derive.derive(fx2.raw)
+        s2 = load_json(os.path.join(out2, "summary.json"))
+        si2, bp2 = s2["scaleInputs"], s2["burstProjection"]
+        self.assertTrue(si2["erPreflight"].startswith("refused: the ER memory preflight line names er-memory-preflight-v3, "
+                                                      "which scholarchain-experiment-derive-v9 does not know"))
+        self.assertEqual((si2["erPreflightLines"], si2["erPreflightUnknownVersions"], si2["erPreflightVersions"]),
+                         (0, ["er-memory-preflight-v3"], []))
+        self.assertIsNone(si2["erPreflightAgreesWithHadoopCounters"])
+        self.assertTrue(bp2["projectionRefused"].startswith("refused: this run's ER memory preflight line names "
+                                                            "er-memory-preflight-v3"))
+        self.assertEqual((bp2["measured10k"], bp2["linear"], bp2["quadraticSensitivity"], bp2["linearVerdictOk"],
+                          bp2["allConditionsMet"]), (None, None, None, None, None))
+        with open(os.path.join(out2, "summary.md"), encoding="utf-8") as f:
+            md2 = f.read()
+        self.assertIn("**ER PREFLIGHT VERSION UNKNOWN: memory preflight line(s) naming er-memory-preflight-v3 were refused "
+                      "(not interpreted); scholarchain-experiment-derive-v9 knows er-memory-preflight-v1, "
+                      "er-memory-preflight-v2. See scaleInputs.**", md2)
+        self.assertIn("ER projection refused (unknown preflight version, see projectionRefused); export records 5 x 480000 "
+                      "= 2400000 against 2500000: fits; all conditions met: unknown", md2)
+
+        lines_in = derive.er_preflight_lines_in
+        # An unknown version is refused, also with a body format derive does not know; never read with v1 or v2.
+        v3 = self.PREFLIGHT_10K_V2.replace("er-memory-preflight-v2", "er-memory-preflight-v3")
+        self.assertEqual(lines_in(v3), ([], ["er-memory-preflight-v3"], []))
+        self.assertEqual(lines_in("entity-resolution: memory preflight er-memory-preflight-v3: candidates=1 mentions=2 "
+                                  "floorBytes=10"), ([], ["er-memory-preflight-v3"], []))
+        # A known version with another body format is not interpreted either.
+        self.assertEqual(lines_in("entity-resolution: memory preflight er-memory-preflight-v2: candidates=1 mentions=2 "
+                                  "liveFloor=abc"), ([], [], ["er-memory-preflight-v2"]))
+        # The refusal message and the stage script's progress text are not preflight lines.
+        self.assertEqual(lines_in("memory preflight er-memory-preflight-v2 refused the run before decoding: 1 candidates"),
+                         ([], [], []))
+        self.assertEqual(lines_in("entity-resolution: memory preflight line seen; publish the RUNNING record"), ([], [], []))
+        with self.assertRaises(derive.DeriveError):
+            derive.er_preflight_estimate(1, 1, None, "er-memory-preflight-v3")
+
     def test_er_preflight_mirror(self):
         est = derive.er_preflight_estimate
-        # mentions 1000: floor 6,000,000, recommended 9,000,000. Boundaries as in MemoryPreflight.evaluate.
-        self.assertEqual(est(0, 1000, 9000000)["verdict"], "OK")
-        self.assertEqual(est(0, 1000, 8999999)["verdict"], "LOW_HEADROOM")
-        self.assertEqual(est(0, 1000, 6000000)["verdict"], "LOW_HEADROOM")
-        self.assertEqual(est(0, 1000, 5999999)["verdict"], "INSUFFICIENT")
-        self.assertEqual(est(1, 1, None)["recommendedHeapBytes"], 12600)
+        # Current version er-memory-preflight-v2. mentions 1000: floor 7,800,000, recommended 11,700,000. Boundaries as
+        # in MemoryPreflight.evaluate.
+        self.assertEqual(derive.ER_PREFLIGHT_CURRENT, "er-memory-preflight-v2")
+        self.assertEqual(est(0, 1000, 11700000)["verdict"], "OK")
+        self.assertEqual(est(0, 1000, 11699999)["verdict"], "LOW_HEADROOM")
+        self.assertEqual(est(0, 1000, 7800000)["verdict"], "LOW_HEADROOM")
+        self.assertEqual(est(0, 1000, 7799999)["verdict"], "INSUFFICIENT")
+        self.assertEqual(est(1, 0, 4875)["verdict"], "OK")  # 3250 x 1.5
+        self.assertEqual(est(1, 0, 4874)["verdict"], "LOW_HEADROOM")
+        self.assertEqual(est(1, 1, None)["recommendedHeapBytes"], 16575)  # (3250 + 7800) x 1.5
+        self.assertEqual(est(1, 1, None)["version"], "er-memory-preflight-v2")
         self.assertIsNone(est(None, 1, 1))
         self.assertIsNone(est(1.5, 1, 1))
+        # The v1 history is frozen (Phase 15 work order 14): 2400, 6000, 1.5.
+        self.assertEqual(derive.ER_PREFLIGHT_COEFFICIENTS, {"er-memory-preflight-v1": (2400, 6000, 1.5),
+                                                            "er-memory-preflight-v2": (3250, 7800, 1.5)})
+        self.assertEqual(est(1, 1, None, "er-memory-preflight-v1")["recommendedHeapBytes"], 12600)
+        self.assertEqual(est(0, 1000, 5999999, "er-memory-preflight-v1")["verdict"], "INSUFFICIENT")
+        self.assertEqual(est(0, 1000, 6000000, "er-memory-preflight-v1")["verdict"], "LOW_HEADROOM")
         # The mirror must equal the ER module's constants and line formats (read-only; skipped outside the repository).
         root = os.path.dirname(os.path.dirname(HERE))
         src = os.path.join(root, "modules", "entity-resolution", "src", "main", "scala", "scholarchain", "er", "pipeline")
@@ -1458,10 +1623,17 @@ class DeriveTests(unittest.TestCase):
             mp = f.read()
         with open(os.path.join(src, "ResolveCli.scala"), encoding="utf-8") as f:
             cli = f.read()
-        self.assertIn('val Version = "er-memory-preflight-v1"', mp)
-        self.assertIn(f"val LiveBytesPerCandidate: Long = {derive.ER_LIVE_BYTES_PER_CANDIDATE}L", mp)
-        self.assertIn(f"val LiveBytesPerMention: Long = {derive.ER_LIVE_BYTES_PER_MENTION}L", mp)
-        self.assertIn(f"val GcHeadroom: Double = {derive.ER_GC_HEADROOM}", mp)
+        self.assertIn(f'val Version = "{derive.ER_PREFLIGHT_CURRENT}"', mp)
+        per_candidate, per_mention, headroom = derive.ER_PREFLIGHT_COEFFICIENTS[derive.ER_PREFLIGHT_CURRENT]
+        self.assertEqual((derive.ER_LIVE_BYTES_PER_CANDIDATE, derive.ER_LIVE_BYTES_PER_MENTION, derive.ER_GC_HEADROOM),
+                         (per_candidate, per_mention, headroom))
+        self.assertIn(f"val LiveBytesPerCandidate: Long = {per_candidate}L", mp)
+        self.assertIn(f"val LiveBytesPerMention: Long = {per_mention}L", mp)
+        self.assertIn(f"val GcHeadroom: Double = {headroom}", mp)
+        # The calibration counts of the Scala source, through the mirror, give the floor its documentation states.
+        cand = int(re.search(r"val ObservedCandidates: Long = (\d+)L", mp).group(1))
+        ment = int(re.search(r"val ObservedMentions: Long = (\d+)L", mp).group(1))
+        self.assertIn(f"the floor is {est(cand, ment, None)['liveFloorBytes']:,} bytes", mp)
         for key in ("memory preflight $Version: candidates=$candidates mentions=$mentions ", "liveFloor=${gib(liveFloorBytes)} ",
                     "recommendedXmx=${gib(recommendedHeapBytes)} ", "maxHeap=${gib(maxHeapBytes)} verdict=${verdict.wire}",
                     'f"${b / 1073741824.0}%.2f GiB"'):

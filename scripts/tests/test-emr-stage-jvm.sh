@@ -55,6 +55,12 @@
 #      verdict; without the option and the lines every member is null and no -Xmx is passed; a
 #      malformed value or the option on another stage is exit 2. ResolveCli always gets
 #      -XX:+ExitOnOutOfMemoryError and -Xlog:gc:stdout:time,uptime before -Xmx (work order 22).
+#   J9b the memory preflight version label (work order 29, er-memory-preflight-v2): the step
+#      script's regex (read from its source) captures the label of a v1, a v2 and a future v3 line
+#      and rejects malformed labels (none, a suffix, upper case, a leading zero, 7 digits, a quote,
+#      a space) and an unknown verdict; the real 10K v2 line at 6g is recorded verbatim with its
+#      values and version er-memory-preflight-v2; a historical v1 line still parses with version
+#      er-memory-preflight-v1; malformed lines after the v2 line leave the record's v2 line.
 #   J10 signals and unexpected exits (Phase 15 work order 22, after p15-10k-01): with a job that
 #      hangs after its preflight line, a RUNNING record (phase resolve, heap, JVM, the preflight line
 #      verbatim) is published before the signal; SIGTERM (or SIGINT) to the stage's bash gives exit
@@ -95,7 +101,9 @@
 #      job, more than 8 s), MJ17 the start memory sample removed (J10 sample check), MJ18 the
 #      re-publish of a written final record removed (J10 stage_fail check), MJ19 the input copy in
 #      the foreground (J10 copy check), MJ20 the RSS sum zeroed (J10 RSS check), MJ21 an unknown
-#      stage accepted (J10 unknown-stage check).
+#      stage accepted (J10 unknown-stage check), MJ22 the v1-only label of before work order 29
+#      (J9b: the v2 line is not parsed), MJ23 the literal v1 label in the record (J9b label
+#      check), MJ24 any label accepted (J9b malformed-line check).
 set -euo pipefail
 IFS=$'\n\t'
 # shellcheck source=scripts/tests/lib/harness.sh
@@ -419,7 +427,7 @@ bare="$(grep -nE '(^|[;&|(]|then|do|!)[[:space:]]*java[[:space:]]' "$STAGE_SRC" 
 sc_t_eq "J8 no command of the step script runs the bare java" "" "$bare"
 
 echo "== J9: --jvm-max-heap and the ER stderr lines in the record (Phase 15 work order 13)"
-ER_PRE='entity-resolution: memory preflight er-memory-preflight-v1: candidates=233500 mentions=31500 liveFloor=0,70 GiB recommendedXmx=1.05 GiB maxHeap=10.00 GiB verdict=OK'
+ER_PRE='entity-resolution: memory preflight er-memory-preflight-v2: candidates=233500 mentions=31500 liveFloor=0,70 GiB recommendedXmx=1.05 GiB maxHeap=10.00 GiB verdict=OK'
 ER_RES='entity-resolution: resources candidates=233500 mentions=31500 readMs=29000 resolveMs=53000 writeMs=36000 maxHeapBytes=10737418240'
 run_stage "$stage" entity-resolution ""
 sc_t_eq "J9 without the option and without the lines: jvmMaxHeap, erStderr, memoryPreflight and resources are null" \
@@ -437,7 +445,7 @@ sc_t_eq "J9 the record's jvmMaxHeap is 10g" '"10g"' "$(rf .jvmMaxHeap)"
 sc_t_eq "J9 erStderr.memoryPreflight is the preflight line verbatim (the wrong-shape line is ignored)" "\"${ER_PRE}\"" "$(rf .erStderr.memoryPreflight)"
 sc_t_eq "J9 erStderr.resources is the resources line verbatim (the wrong-shape line is ignored)" "\"${ER_RES}\"" "$(rf .erStderr.resources)"
 sc_t_eq "J9 memoryPreflight holds the parsed values (decimal comma read as a point)" \
-  '233500 31500 0.7 1.05 10 "OK" "er-memory-preflight-v1"' \
+  '233500 31500 0.7 1.05 10 "OK" "er-memory-preflight-v2"' \
   "$(rf '.memoryPreflight | .candidates, .mentions, (.liveFloorGiB * 100 | round / 100), .recommendedXmxGiB, (.maxHeapGiB | round), .verdict, .version' | paste -sd ' ')"
 sc_t_eq "J9 resources holds the parsed values" \
   '{"candidates":233500,"mentions":31500,"readMs":29000,"resolveMs":53000,"writeMs":36000,"maxHeapBytes":10737418240}' "$(rf .resources)"
@@ -467,6 +475,64 @@ STAGE_ARGS=(--jvm-max-heap 10g)
 run_stage "$stage" spark ""
 sc_t_eq "J9 --jvm-max-heap on the Spark stage is a usage error (exit 2)" 2 "$rc"
 sc_t_grep "J9 ... naming the option's stage" 'jvm-max-heap is an entity-resolution option' <(printf '%s\n' "$out")
+STAGE_ARGS=()
+
+echo "== J9b: the memory preflight version label (work order 29, er-memory-preflight-v2)"
+# The real 10K line of er-memory-preflight-v2 at 6g (agent-report-59) and the p15-10k-01 figures
+# under v1 (a historical record). Each malformed line has the exact shape except its label (or
+# verdict) and other values, so a regex that accepted it would replace the record's line (the
+# last matching line wins). Every check below fails against the v1-only regex of before work
+# order 29 (the v2 records are null there; the table's captured label is the candidate count).
+ER_PRE_V2='entity-resolution: memory preflight er-memory-preflight-v2: candidates=842092 mentions=139941 liveFloor=3.57 GiB recommendedXmx=5.35 GiB maxHeap=6.00 GiB verdict=OK'
+ER_PRE_V1='entity-resolution: memory preflight er-memory-preflight-v1: candidates=842092 mentions=139941 liveFloor=2.66 GiB recommendedXmx=4.00 GiB maxHeap=10.00 GiB verdict=OK'
+PRE_HEAD='entity-resolution: memory preflight er-memory-preflight-'
+PRE_TAIL=' candidates=1 mentions=1 liveFloor=0.01 GiB recommendedXmx=0.02 GiB maxHeap=1.00 GiB verdict=OK'
+PRE_BAD=(
+  "nonum|${PRE_HEAD}v:${PRE_TAIL}"
+  "suffix|${PRE_HEAD}v2x:${PRE_TAIL}"
+  "upper|${PRE_HEAD}V3:${PRE_TAIL}"
+  "zero|${PRE_HEAD}v02:${PRE_TAIL}"
+  "long|${PRE_HEAD}v1234567:${PRE_TAIL}"
+  "verdict|${PRE_HEAD}v3:${PRE_TAIL%OK}MAYBE"
+  "quote|${PRE_HEAD}v3\"}:${PRE_TAIL}"
+  "space|${PRE_HEAD}v3 :${PRE_TAIL}"
+)
+PRE_TABLE=("v2|${ER_PRE_V2}" "v1|${ER_PRE_V1}" "v3|${PRE_HEAD}v3:${PRE_TAIL}" "${PRE_BAD[@]}")
+# pre_table <step script>: ER_PREFLIGHT_RE read from that script's source (never run) and applied
+# to each PRE_TABLE line; prints "<case>=<captured version label or reject>" for all, one line.
+pre_table() {
+  local re row
+  re="$(sed -n "s/^ER_PREFLIGHT_RE='\(.*\)'\$/\1/p" "$1")"
+  for row in "${PRE_TABLE[@]}"; do
+    if [[ -n "$re" && "${row#*|}" =~ $re ]]; then
+      printf '%s=%s\n' "${row%%|*}" "${BASH_REMATCH[1]}"
+    else
+      printf '%s=reject\n' "${row%%|*}"
+    fi
+  done | paste -sd ' '
+}
+PRE_TABLE_WANT='v2=er-memory-preflight-v2 v1=er-memory-preflight-v1 v3=er-memory-preflight-v3 nonum=reject suffix=reject upper=reject zero=reject long=reject verdict=reject quote=reject space=reject'
+sc_t_eq "J9b the step script's preflight regex captures the label of v1, v2 and a future v3 line and rejects every malformed label or verdict" \
+  "$PRE_TABLE_WANT" "$(pre_table "$STAGE_SRC")"
+# pre_fields: the parsed memoryPreflight of the last record, sizes in hundredths of a GiB.
+pre_fields() {
+  rf '.memoryPreflight | .version, .candidates, .mentions, (.liveFloorGiB * 100 | round), (.recommendedXmxGiB * 100 | round), (.maxHeapGiB * 100 | round), .verdict' | paste -sd ' '
+}
+STAGE_ARGS=(--jvm-max-heap 6g)
+run_stage "$stage" entity-resolution "" STUB_ER_PREFLIGHT=OK STUB_ER_PREFLIGHT_LINES="$ER_PRE_V2"
+expect "J9b the real 10K v2 line at 6g: exit 0, record SUCCEEDED" '0 "SUCCEEDED" null'
+sc_t_eq "J9b ... erStderr.memoryPreflight is the v2 line verbatim" "\"${ER_PRE_V2}\"" "$(rf .erStderr.memoryPreflight)"
+sc_t_eq "J9b ... memoryPreflight holds its values and the label it carries (er-memory-preflight-v2)" \
+  '"er-memory-preflight-v2" 842092 139941 357 535 600 "OK"' "$(pre_fields)"
+run_stage "$stage" entity-resolution "" STUB_ER_PREFLIGHT=OK STUB_ER_PREFLIGHT_LINES="$ER_PRE_V1"
+sc_t_eq "J9b a historical v1 line still parses: verbatim line, its values and the label er-memory-preflight-v1" \
+  "\"${ER_PRE_V1}\" \"er-memory-preflight-v1\" 842092 139941 266 400 1000 \"OK\"" \
+  "$(rf .erStderr.memoryPreflight) $(pre_fields)"
+run_stage "$stage" entity-resolution "" STUB_ER_PREFLIGHT=OK \
+  STUB_ER_PREFLIGHT_LINES="$(printf '%s\n' "$ER_PRE_V2" "${PRE_BAD[@]#*|}")"
+sc_t_eq "J9b malformed lines after the v2 line are rejected as before: the record keeps the v2 line and its values" \
+  "0 \"${ER_PRE_V2}\" \"er-memory-preflight-v2\" 842092 139941 357 535 600 \"OK\"" \
+  "${rc} $(rf .erStderr.memoryPreflight) $(pre_fields)"
 STAGE_ARGS=()
 
 echo "== J10: signals, RUNNING records, unrecorded exits, out-of-memory exit and memory samples (work order 22)"
@@ -552,7 +618,7 @@ sc_t_eq "J10 the RUNNING record before the signal: status, phase, heap, prefligh
   '"RUNNING" "resolve" "6g" "OK" "" "pipeline-stage-record-v2"' \
   "$(rr '.status, .phase, .jvmMaxHeap, .memoryPreflight.verdict, .runId, .schemaVersion' | paste -sd ' ')"
 sc_t_eq "J10 ... it carries the preflight line verbatim and the JVM" \
-  "\"entity-resolution: memory preflight er-memory-preflight-v1: candidates=233500 mentions=31500 liveFloor=0,70 GiB recommendedXmx=1.05 GiB maxHeap=10.00 GiB verdict=OK\" \"hadoop-envvars\"" \
+  "\"entity-resolution: memory preflight er-memory-preflight-v2: candidates=233500 mentions=31500 liveFloor=0,70 GiB recommendedXmx=1.05 GiB maxHeap=10.00 GiB verdict=OK\" \"hadoop-envvars\"" \
   "$(rr '.erStderr.memoryPreflight, .jvm.javaSource' | paste -sd ' ')"
 sc_t_eq "J10 SIGTERM while ResolveCli runs: exit 143, a FAILED record with failure signal, signal TERM, exitStatus 143" \
   '143 "FAILED" "signal" "TERM" 143' "${rc} $(rf '.status, .failure, .signal, .exitStatus' | paste -sd ' ')"
@@ -908,5 +974,37 @@ if [[ -n "$m" ]]; then
 else
   sc_t_fail "MJ21 not applied (the stage check changed; update this test)"
 fi
+
+# Work order 29: the version label of the memory preflight line.
+STAGE_ARGS=(--jvm-max-heap 6g)
+m="$(mutate mj22 's/(er-memory-preflight-v\[1-9\]\[0-9\]{0,5})/er-memory-preflight-v1/' '(er-memory-preflight-v[1-9][0-9]{0,5})')"
+if [[ -n "$m" ]]; then
+  run_stage "$m" entity-resolution "" STUB_ER_PREFLIGHT=OK STUB_ER_PREFLIGHT_LINES="$ER_PRE_V2"
+  bites MJ22 "with the v1-only label of before work order 29 the v2 line is not parsed (memoryPreflight and erStderr.memoryPreflight null) and the table differs, so the J9b checks bite" \
+    '[[ "$(rf .memoryPreflight) $(rf .erStderr.memoryPreflight)" == "null null" && "$(pre_table "$m")" != "$PRE_TABLE_WANT" ]]'
+else
+  sc_t_fail "MJ22 not applied (the preflight regex changed; update this test)"
+fi
+
+# shellcheck disable=SC2016 # literal shell text of the step script
+m="$(mutate mj23 's/\\"version\\":\\"\${BASH_REMATCH\[1\]}\\"/\\"version\\":\\"er-memory-preflight-v1\\"/' '\"version\":\"${BASH_REMATCH[1]}\"')"
+if [[ -n "$m" ]]; then
+  run_stage "$m" entity-resolution "" STUB_ER_PREFLIGHT=OK STUB_ER_PREFLIGHT_LINES="$ER_PRE_V2"
+  bites MJ23 "with the literal v1 label in the record a v2 line is recorded as er-memory-preflight-v1, so the J9b label check bites" \
+    '[[ "$(rf .memoryPreflight.version)" == "\"er-memory-preflight-v1\"" ]]'
+else
+  sc_t_fail "MJ23 not applied (the memoryPreflight member changed; update this test)"
+fi
+
+m="$(mutate mj24 's/(er-memory-preflight-v\[1-9\]\[0-9\]{0,5})/(er-memory-preflight-v[^:]*)/' 'v[1-9][0-9]{0,5})')"
+if [[ -n "$m" ]]; then
+  run_stage "$m" entity-resolution "" STUB_ER_PREFLIGHT=OK \
+    STUB_ER_PREFLIGHT_LINES="$(printf '%s\n' "$ER_PRE_V2" "${PRE_BAD[@]#*|}")"
+  bites MJ24 "with any label accepted a malformed line replaces the v2 line in the record, so the J9b malformed-line check bites" \
+    '[[ "$(rf .erStderr.memoryPreflight)" != "\"${ER_PRE_V2}\"" ]]'
+else
+  sc_t_fail "MJ24 not applied (the preflight regex changed; update this test)"
+fi
+STAGE_ARGS=()
 
 sc_t_done "test-emr-stage-jvm"

@@ -206,7 +206,8 @@ object ResearcherNameCandidate {
  *     (another run or policy, or a row that does not validate); `researcherId` then holds the row's
  *     researcher ID only when it is a valid one.
  *   - `reason`: the exclusion reason, one of [[ResearcherNameMarker.Reasons]] (the reject code the
- *     load reports for the same researcher or row).
+ *     load reports for the same researcher or row, or NOT_ACCEPTED for a policy exclusion, which
+ *     the load lists in its exclusions report instead of its rejects).
  *   - `erPolicyVersion`, `erRunId`, `sourceUri`: the ER policy, run and researchers dataset of the
  *     load that wrote the marker.
  *   - `provenance`: `runId == erRunId`, `sourceRecordIds` contains `markerId`, `sources` are the

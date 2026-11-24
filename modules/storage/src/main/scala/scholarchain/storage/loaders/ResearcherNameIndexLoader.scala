@@ -48,7 +48,8 @@ import scholarchain.storage.dynamodb.{
   WriteOutcome
 }
 import scholarchain.storage.rows.{RowError, RowSource, SourceRow, SparkExportRows}
-import upickle.default.Reader
+import scholarchain.storage.s3.{ObjectMetadata, ObjectStore, PutOutcome, S3Layout, S3Zone}
+import upickle.default.{macroRW, Reader, ReadWriter}
 
 /**
  * Institution names for affiliations: the Spark `graph-nodes` dataset (`graph-node-v1`) of one
@@ -99,18 +100,115 @@ object NameIndexBounds {
 
 /**
  * The candidates of one load (researcher-ID order), the markers of every excluded researcher or
- * researcher row (ordered by name key, then marker ID), and every refused record or name.
+ * researcher row (ordered by name key, then marker ID), every refused record or name (integrity
+ * rejects, counted against `--max-rejects`), and the policy exclusions (researcher-ID order; never
+ * rejects, see [[NameIndexExclusion]]).
  */
 final case class NameIndexBuild(
     candidates: Vector[ResearcherNameCandidate],
     markers: Vector[ResearcherNameMarker],
-    rejects: Vector[RejectedRecord]
+    rejects: Vector[RejectedRecord],
+    exclusions: Vector[NameIndexExclusion] = Vector.empty
 )
+
+/** How many of an excluded researcher's assignment decisions have one non-ACCEPTED outcome. */
+final case class ExcludedOutcomeCount(outcome: String, assignments: Int)
+
+object ExcludedOutcomeCount {
+  implicit val rw: ReadWriter[ExcludedOutcomeCount] = macroRW
+}
+
+/**
+ * A researcher excluded from the name index by the entity-resolution policy, not by a data or
+ * contract fault (schema `storage-name-index-exclusion-v1`). Today the only reason is NOT_ACCEPTED:
+ * the researcher's assignment decisions are complete (exactly `mentionCount`, none missing, none
+ * conflicting) and at least one of them is CONFLICT, REJECTED or UNRESOLVED (for example a mention
+ * whose ORCID the ER over-merge guard found contested). Such a researcher is not a candidate and is
+ * marked under each of its name keys exactly like any other exclusion (`researcher-name-marker-v1`,
+ * reason NOT_ACCEPTED), but it is not a reject: it does not count against `--max-rejects`.
+ *
+ * Fields: `outcomes` the non-ACCEPTED decisions by outcome (outcome order); `notAcceptedMentionIds`
+ * their mention IDs (canonical order, at most `maxIdsPerList`) and `notAcceptedMentionCount` how
+ * many there are; `markerCount` the name keys it is marked under; `erPolicyVersion`, `erRunId`,
+ * `sourceUri` the load's ER policy, run and researchers dataset; `provenance` the researcher's
+ * source datasets, its ID as source record, the ER run, this producer and version, and the hash of
+ * the researcher record.
+ */
+final case class NameIndexExclusion(
+    schemaVersion: String,
+    target: String,
+    dataset: String,
+    researcherId: String,
+    reason: String,
+    outcomes: Vector[ExcludedOutcomeCount],
+    mentionCount: Long,
+    notAcceptedMentionIds: Vector[String],
+    notAcceptedMentionCount: Int,
+    markerCount: Int,
+    erPolicyVersion: String,
+    erRunId: String,
+    sourceUri: String,
+    provenance: Provenance
+)
+
+object NameIndexExclusion {
+  val SchemaVersion = "storage-name-index-exclusion-v1"
+  implicit val rw: ReadWriter[NameIndexExclusion] = macroRW
+
+  /** The non-ACCEPTED assignment outcomes, in report order. */
+  val Outcomes: Vector[String] =
+    Vector(MatchOutcome.Conflict, MatchOutcome.Rejected, MatchOutcome.Unresolved).map(_.wire)
+
+  /** JSON Lines, one exclusion per line, in the order given. */
+  def toJsonLines(es: Vector[NameIndexExclusion]): String =
+    es.map(e => upickle.default.write(e)).mkString("", "\n", if (es.isEmpty) "" else "\n")
+
+  /** Excluded researchers per outcome: a researcher counts once under every outcome it has. */
+  def researchersByOutcome(es: Vector[NameIndexExclusion]): Vector[(String, Int)] =
+    Outcomes.map(o => o -> es.count(_.outcomes.exists(_.outcome == o)))
+
+  /** Non-ACCEPTED assignment decisions of the excluded researchers, per outcome. */
+  def assignmentsByOutcome(es: Vector[NameIndexExclusion]): Vector[(String, Int)] =
+    Outcomes.map(o => o -> es.flatMap(_.outcomes).filter(_.outcome == o).map(_.assignments).sum)
+}
+
+/**
+ * Writes the policy exclusions of a name-index load to the reports zone (JSON Lines, researcher-ID
+ * order, put-if-absent: a rerun with the same exclusions is a no-op), at
+ * `reports/storage-load/run=<erRunId>/rejects/<target>.exclusions.jsonl` ([[S3Layout.exclusions]]).
+ */
+object NameIndexExclusionReport {
+  def write(
+      objects: ObjectStore,
+      layout: S3Layout,
+      runId: String,
+      target: String,
+      exclusions: Vector[NameIndexExclusion]
+  ): Either[StorageError, PutOutcome] = {
+    val ordered = exclusions.sortBy(_.researcherId)(IdOrdering)
+    val bytes = NameIndexExclusion.toJsonLines(ordered).getBytes(StandardCharsets.UTF_8)
+    for {
+      loc <- layout.exclusions(runId, target).left.map(StorageError.Invalid(_))
+      out <- objects.putIfAbsent(
+        loc,
+        bytes,
+        ObjectMetadata(
+          ContentHash.ofBytes(bytes),
+          NameIndexExclusion.SchemaVersion,
+          runId,
+          "application/x-ndjson",
+          Vector(s"${S3Zone.Reports.prefix}:$target")
+        )
+      )
+    } yield out
+  }
+}
 
 /**
  * Builds name-index candidates from entity-resolution outputs. Pure: no store is touched.
  *
- * Rules (nothing is defaulted, every refusal is a reject with a stable code):
+ * Rules (nothing is defaulted, every refusal is a reject with a stable code, except the policy
+ * exclusions of the ACCEPTED-only rule, which are listed apart and are not rejects):
  *   - Assignments: each row must decode and validate as a `core` MatchDecision (MALFORMED_ROW,
  *     CONTRACT_VIOLATION or MISSING_PROVENANCE otherwise), be a RESEARCHER decision, and belong to
  *     the load's ER run (RUN_MISMATCH) and policy (POLICY_MISMATCH). Identical duplicates collapse;
@@ -121,16 +219,20 @@ final case class NameIndexBuild(
  *     run (`provenance.runId`) and policy (`resolutionPolicyVersion`); different records with one
  *     researcher ID are CONFLICTING_DUPLICATE.
  *   - ACCEPTED only: a researcher is indexed only when it has exactly `mentionCount` assignment
- *     decisions and every one is ACCEPTED. Any CONFLICT, REJECTED or UNRESOLVED assignment is
- *     NOT_ACCEPTED, a missing or surplus decision DECISIONS_INCOMPLETE, a tainted researcher
- *     CONFLICTING_DUPLICATE; such a researcher is not a candidate.
+ *     decisions and every one is ACCEPTED. In this order: a tainted researcher is
+ *     CONFLICTING_DUPLICATE; a missing or surplus decision is DECISIONS_INCOMPLETE (also when some
+ *     decisions are not ACCEPTED: an integrity fault is never hidden behind a policy outcome);
+ *     otherwise any CONFLICT, REJECTED or UNRESOLVED assignment makes the researcher a policy
+ *     exclusion with reason NOT_ACCEPTED ([[NameIndexExclusion]], in `exclusions`, not in
+ *     `rejects`). Such a researcher is not a candidate.
  *   - Names: the keys are `core` NameKey.of of the display name and every name variant. A name
  *     without a key, or whose key exceeds ResearcherNameIndex.MaxNameKeyBytes, is not indexed
  *     (NAME_KEY_UNAVAILABLE, the candidate is still written). More distinct keys than
  *     `maxIdsPerList` is OVERSIZE (not a candidate).
  *   - Markers (`researcher-name-marker-v1`): everything excluded from candidacy whose name keys are
  *     known leaves one [[ResearcherNameMarker]] under each of those keys, with the exclusion's
- *     reject code as `reason`, so a lookup of the name reveals the excluded homonym:
+ *     reject code (NOT_ACCEPTED for a policy exclusion) as `reason`, so a lookup of the name
+ *     reveals the excluded homonym:
  *     - a decoded researcher of the run that is NOT_ACCEPTED, DECISIONS_INCOMPLETE,
  *       CONFLICTING_DUPLICATE (a tainted mention, or several differing records with its ID),
  *       OVERSIZE, or whose candidate does not validate (`markerId` = researcher ID);
@@ -296,6 +398,10 @@ object ResearcherNameIndexBuilder {
     ): Unit = {
       rejects += RejectedRecord.of(Target, dataset, key, Vector(code), detail, Some(run), h); ()
     }
+    val exclusions = Vector.newBuilder[NameIndexExclusion]
+    def outcomeCounts(ds: Vector[MatchDecision]): String =
+      ds.groupBy(_.decision.wire).toVector.sortBy(_._1).map { case (k, v) => s"$k=${v.size}" }
+        .mkString(",")
 
     // ---- markers -----------------------------------------------------------------------------
     val markers = Vector.newBuilder[ResearcherNameMarker]
@@ -610,21 +716,51 @@ object ResearcherNameIndexBuilder {
         )
         markResearcher(r, RejectCode.ConflictingDuplicate)
         None
-      } else if (notAccepted.nonEmpty) {
-        val counts = notAccepted.groupBy(_.decision.wire).toVector.sortBy(_._1)
-          .map { case (k, v) => s"$k=${v.size}" }.mkString(",")
-        reject(rs, rid, RejectCode.NotAccepted, s"assignments not ACCEPTED: $counts", None)
-        markResearcher(r, RejectCode.NotAccepted)
-        None
       } else if (mine.isEmpty || mine.size.toLong != r.mentionCount) {
+        // Integrity before policy: an incomplete researcher is a reject even when some of its
+        // decisions are not ACCEPTED.
+        val also =
+          if (notAccepted.isEmpty) ""
+          else s"; assignments not ACCEPTED: ${outcomeCounts(notAccepted)}"
         reject(
           rs,
           rid,
           RejectCode.DecisionsIncomplete,
-          s"${mine.size} assignment decisions for ${r.mentionCount} mentions",
+          s"${mine.size} assignment decisions for ${r.mentionCount} mentions$also",
           None
         )
         markResearcher(r, RejectCode.DecisionsIncomplete)
+        None
+      } else if (notAccepted.nonEmpty) {
+        // A policy exclusion, not a reject: marked exactly like any exclusion, listed apart.
+        markResearcher(r, RejectCode.NotAccepted)
+        val notAcceptedMentions = IdOrdering.canonicalSet(notAccepted.map(_.sourceId))
+        exclusions += NameIndexExclusion(
+          NameIndexExclusion.SchemaVersion,
+          Target,
+          rs,
+          rid,
+          RejectCode.NotAccepted,
+          NameIndexExclusion.Outcomes.flatMap { o =>
+            val n = notAccepted.count(_.decision.wire == o)
+            Option.when(n > 0)(ExcludedOutcomeCount(o, n))
+          },
+          r.mentionCount,
+          notAcceptedMentions.take(max),
+          notAcceptedMentions.size,
+          keysOf(r.displayName +: r.nameVariants).size,
+          policy,
+          run,
+          input.researchersUri,
+          Provenance.canonical(
+            r.provenance.sources,
+            Vector(rid),
+            run,
+            Producer,
+            ResearcherNameIndex.Version,
+            Some(ContentHash.ofText(CoreJson.writeUnchecked(r)))
+          )
+        )
         None
       } else {
         val keyed = (r.displayName +: r.nameVariants).distinct.map(n => n -> NameKey.of(n))
@@ -726,7 +862,8 @@ object ResearcherNameIndexBuilder {
         ),
         rejects.result().sortBy(r => (r.dataset, r.recordKey, r.codes.mkString(",")))(
           Ordering.Tuple3(IdOrdering, IdOrdering, IdOrdering)
-        )
+        ),
+        exclusions.result().sortBy(_.researcherId)(IdOrdering)
       )
     )
   }
@@ -734,7 +871,8 @@ object ResearcherNameIndexBuilder {
 
 /**
  * The outcome of one name-index load: candidate items (EL4), candidate name entries and marker
- * entries (EL5) created or found unchanged, and every reject (builder and write-time).
+ * entries (EL5) created or found unchanged, every reject (builder and write-time), and the build's
+ * policy exclusions (not rejects; their markers are among the markers counted here).
  */
 final case class NameIndexLoadReport(
     candidatesCreated: Int,
@@ -744,7 +882,8 @@ final case class NameIndexLoadReport(
     markersCreated: Int,
     markersUnchanged: Int,
     rejects: Vector[RejectedRecord],
-    storeCalls: StoreCallCounts = StoreCallCounts.zero
+    storeCalls: StoreCallCounts = StoreCallCounts.zero,
+    exclusions: Vector[NameIndexExclusion] = Vector.empty
 )
 
 /**
@@ -1006,7 +1145,8 @@ final class ResearcherNameIndexLoader(
             rejects.result().sortBy(r => (r.dataset, r.recordKey, r.codes.mkString(",")))(
               Ordering.Tuple3(IdOrdering, IdOrdering, IdOrdering)
             ),
-            stats.snapshot
+            stats.snapshot,
+            build.exclusions
           )
         )
     }

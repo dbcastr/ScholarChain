@@ -8,11 +8,96 @@ import scholarchain.er.Fx
 import scholarchain.er.pipeline.{ExportFixture, MemoryPreflight, ResolveCli}
 import scholarchain.er.review.Repo
 
-/** `er-memory-preflight-v1`: verdicts, and the refusal before any decoding or output. */
+/**
+ * `er-memory-preflight-v2`: calibration, verdicts, and the refusal before any decoding or output.
+ */
 class MemoryPreflightSuite extends munit.FunSuite {
   import MemoryPreflight.*
 
   private val GiB = 1024L * 1024L * 1024L
+  private val MiB = 1024L * 1024L
+
+  // p15-10k-02 (work order 28): 842,092 candidates, 139,941 mentions, -Xmx6g, and the G1 log's
+  // largest heap after any pause, 3280 MiB. Written out here, not read from `Calibration`, so a
+  // change of the recorded evidence also fails this suite.
+  private val TenKCandidates = 842092L
+  private val TenKMentions = 139941L
+  private val TenKObservedBytes = 3280L * MiB
+  private val TenKHeap = 6 * GiB
+
+  test("calibration: the 10K floor covers the observed 3280 MiB peak with at least a 10% margin") {
+    val e = evaluate(TenKCandidates, TenKMentions, TenKHeap)
+    // v1 (2400 / 6000 bytes) estimated 2,860,666,800 bytes here, 17% below the observation.
+    assert(e.liveFloorBytes >= TenKObservedBytes, e.line)
+    assert(e.liveFloorBytes.toDouble >= TenKObservedBytes * 1.10, e.line)
+    assertEquals(e.liveFloorBytes, 3828338800L)
+    assertEquals(e.recommendedHeapBytes, 5742508200L)
+    assertEquals(
+      (Calibration.ObservedCandidates, Calibration.ObservedMentions),
+      (TenKCandidates, TenKMentions)
+    )
+    assertEquals(Calibration.ObservedPeakHeapAfterGcBytes, TenKObservedBytes)
+    assert(e.liveFloorBytes.toDouble >= TenKObservedBytes * Calibration.SafetyMargin)
+  }
+
+  test("calibration: the 10K run's 6 GiB heap stays OK, with the exact v2 preflight line") {
+    val e = evaluate(TenKCandidates, TenKMentions, TenKHeap)
+    assertEquals(e.verdict, Verdict.Ok)
+    // The GiB values follow the JVM's default locale (the stage script accepts '.' or ',').
+    assertEquals(
+      e.line.replace(',', '.'),
+      "entity-resolution: memory preflight er-memory-preflight-v2: candidates=842092 " +
+        "mentions=139941 liveFloor=3.57 GiB recommendedXmx=5.35 GiB maxHeap=6.00 GiB verdict=OK"
+    )
+  }
+
+  test(
+    "calibration: a heap equal to the observed after-GC peak is INSUFFICIENT, not LOW_HEADROOM"
+  ) {
+    // The 10K run never had less than 3280 MiB of occupied heap after a pause; a -Xmx of exactly
+    // that leaves no room to allocate. v1 called it LOW_HEADROOM and let the run start.
+    assertEquals(
+      evaluate(TenKCandidates, TenKMentions, TenKObservedBytes).verdict,
+      Verdict.Insufficient
+    )
+    // The heap the 10K run reported as committed in its last minute (5380 MiB) is LOW_HEADROOM.
+    assertEquals(evaluate(TenKCandidates, TenKMentions, 5380L * MiB).verdict, Verdict.LowHeadroom)
+  }
+
+  test("calibration: the synthetic scale-probe observations stay below their estimates") {
+    // ScaleProbe, Phase 15: 31.5k mentions with 108.4k or 233.5k candidates peaked at 463 MB and
+    // 776 MB (decimal megabytes).
+    assert(evaluate(108400L, 31500L, 64 * GiB).liveFloorBytes >= 463000000L)
+    assert(evaluate(233500L, 31500L, 64 * GiB).liveFloorBytes >= 776000000L)
+  }
+
+  test("verdict boundaries at the 10K counts: OK, LOW_HEADROOM and INSUFFICIENT, byte-exact") {
+    val e = evaluate(TenKCandidates, TenKMentions, TenKHeap)
+    def at(h: Long) = evaluate(TenKCandidates, TenKMentions, h).verdict
+    assertEquals(at(e.recommendedHeapBytes), Verdict.Ok)
+    assertEquals(at(e.recommendedHeapBytes - 1), Verdict.LowHeadroom)
+    assertEquals(at(e.liveFloorBytes), Verdict.LowHeadroom)
+    assertEquals(at(e.liveFloorBytes - 1), Verdict.Insufficient)
+  }
+
+  test("50K projections at the planned 12 GiB heap (5x mentions; 5x and 10x candidates)") {
+    val heap = 12 * GiB
+    val five = evaluate(5 * TenKCandidates, 5 * TenKMentions, heap)
+    assertEquals(five.liveFloorBytes, 19141694000L)
+    assertEquals(five.recommendedHeapBytes, 28712541000L)
+    assertEquals(five.verdict, Verdict.Insufficient)
+    val ten = evaluate(10 * TenKCandidates, 5 * TenKMentions, heap)
+    assertEquals(ten.liveFloorBytes, 32825689000L)
+    assertEquals(ten.recommendedHeapBytes, 49238533500L)
+    assertEquals(ten.verdict, Verdict.Insufficient)
+    // The largest ER heap of an r5.2xlarge primary (44 GiB, agent-report-50) holds the 5x
+    // recommendation, but only the 10x floor.
+    assertEquals(evaluate(5 * TenKCandidates, 5 * TenKMentions, 44 * GiB).verdict, Verdict.Ok)
+    assertEquals(
+      evaluate(10 * TenKCandidates, 5 * TenKMentions, 44 * GiB).verdict,
+      Verdict.LowHeadroom
+    )
+  }
 
   test("the floor is linear in candidates and mentions, and the recommendation adds GC headroom") {
     val e = evaluate(1000000L, 140000L, 16 * GiB)

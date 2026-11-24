@@ -807,6 +807,149 @@ class LoaderCliSuite extends munit.FunSuite {
     assertEquals(rt2.dynamo.writeCount, 0)
   }
 
+  // ---- name-index-load: policy exclusions (Phase 15 work order 27) ------------------------------
+
+  private def withOutcome(v: ujson.Value, o: MatchOutcome): ujson.Value = {
+    val x = ujson.Obj.from(v.obj.toVector)
+    x("decision") = o.wire
+    x
+  }
+
+  private val nameTarget = "dynamodb-researcher-name-index"
+
+  private def exclusionsReport(rt: Rt, run: String): Option[String] =
+    rt.objects.get(new S3Layout(storageConfig).exclusions(run, nameTarget).toOption.get).toOption
+      .flatten.map(_.text)
+
+  private def lines(s: String): Vector[ujson.Value] =
+    s.split("\n").toVector.filter(_.nonEmpty).map(ujson.read(_))
+
+  test(
+    "name-index-load: NOT_ACCEPTED researchers are policy exclusions; --max-rejects 0 still loads"
+  ) {
+    // p15-10k-02: 1961 researchers with a CONFLICT assignment failed the load with exit 4.
+    val rt = new Rt
+    val m = erManifest(erPolicy)
+    val (rs, ds) = erRows(m.runId, 4)
+    // Grace Hopper CONFLICT (the ORCID over-merge guard), Alan Turing REJECTED.
+    val uri = writeErRun(
+      rt,
+      m,
+      rs,
+      ds.updated(1, withOutcome(ds(1), MatchOutcome.Conflict))
+        .updated(2, withOutcome(ds(2), MatchOutcome.Rejected))
+    )
+    val r = run(rt, nameArgs(m, uri, 0): _*)
+    assertEquals(r.code, ExitCodes.Ok, r.err.toString + r.out.toString)
+    assertEquals(r.long("rejected"), 0L)
+    assertEquals(r.details("rejectCodes"), ujson.Obj())
+    assertEquals(r.details("written").bool, true)
+    assertEquals(r.details("candidatesBuilt").num.toInt, 2)
+    assertEquals(r.details("candidatesCreated").num.toInt, 2)
+    assertEquals(r.details("markersBuilt").num.toInt, 2)
+    assertEquals(r.details("markersCreated").num.toInt, 2)
+    assertEquals(r.details("policyExclusions").num.toInt, 2)
+    assertEquals(
+      r.details("policyExclusionsByOutcome"),
+      ujson.Obj("CONFLICT" -> 1, "REJECTED" -> 1, "UNRESOLVED" -> 0)
+    )
+    assertEquals(
+      r.details("policyExcludedAssignmentsByOutcome"),
+      ujson.Obj("CONFLICT" -> 1, "REJECTED" -> 1, "UNRESOLVED" -> 0)
+    )
+    // The index: accepted researchers resolve; excluded ones are markers, never candidates.
+    val idx = ResearcherNameIndex.fromConfig(rt.dynamo, rt.retrier, cfg.entityResolution, m.runId)
+      .fold(e => fail(e.toString), identity)
+    assertEquals(idx.candidatesByName("ada lovelace", 5).map(_.candidates.size), Right(1))
+    val grace = idx.candidatesByName("grace hopper", 5).fold(e => fail(e.toString), identity)
+    assertEquals(grace.candidates, Vector.empty)
+    assertEquals(grace.markers.map(_.reason), Vector("NOT_ACCEPTED"))
+    // The run-scoped reports: no reject; every exclusion with its provenance.
+    assertEquals(rejectsReport(rt, m.runId, nameTarget), Some(""))
+    val layout = new S3Layout(storageConfig)
+    assertEquals(
+      layout.exclusions(m.runId, nameTarget).map(_.key),
+      Right(s"reports/storage-load/run=${m.runId}/rejects/$nameTarget.exclusions.jsonl")
+    )
+    val ex = lines(exclusionsReport(rt, m.runId).getOrElse(fail("no exclusions report")))
+    assertEquals(ex.size, 2)
+    assertEquals(
+      ex.map(e => (e("researcherId").str, e("reason").str, e("outcomes")(0)("outcome").str)).toSet,
+      Set(
+        (rs(1)("researcherId").str, "NOT_ACCEPTED", "CONFLICT"),
+        (rs(2)("researcherId").str, "NOT_ACCEPTED", "REJECTED")
+      )
+    )
+    ex.foreach { e =>
+      assertEquals(e("schemaVersion").str, "storage-name-index-exclusion-v1")
+      assertEquals((e("erRunId").str, e("erPolicyVersion").str), (m.runId, erPolicy))
+      assertEquals(e("provenance")("runId").str, m.runId)
+      assertEquals(
+        e("provenance")("sourceRecordIds").arr.map(_.str).toVector,
+        Vector(e("researcherId").str)
+      )
+    }
+    // A rerun writes nothing new, and the same exclusions report is found unchanged.
+    val writes = rt.dynamo.writeCount
+    val again = run(rt, nameArgs(m, uri, 0): _*)
+    assertEquals(again.code, ExitCodes.Ok, again.err.toString)
+    assertEquals(again.long("loaded"), 0L)
+    assertEquals(again.details("policyExclusions").num.toInt, 2)
+    assertEquals(rt.dynamo.writeCount, writes)
+  }
+
+  test("name-index-load: an integrity reject still fails with exit 4 beside policy exclusions") {
+    val rt = new Rt
+    val m = erManifest(erPolicy)
+    val (rs, ds) = erRows(m.runId, 3)
+    // One CONFLICT (an exclusion) and one decision without provenance (two integrity rejects:
+    // MISSING_PROVENANCE, then DECISIONS_INCOMPLETE for its researcher).
+    val uri = writeErRun(
+      rt,
+      m,
+      rs,
+      ds.updated(0, withOutcome(ds(0), MatchOutcome.Conflict)).updated(1, withoutProvenance(ds(1)))
+    )
+    val r = run(rt, nameArgs(m, uri, 0): _*)
+    assertEquals(r.code, ExitCodes.Input)
+    assertEquals(r.details("written").bool, false)
+    assertEquals(r.long("rejected"), 2L)
+    assertEquals(
+      r.details("rejectCodes"),
+      ujson.Obj("DECISIONS_INCOMPLETE" -> 1, "MISSING_PROVENANCE" -> 1)
+    )
+    assertEquals(r.details("policyExclusions").num.toInt, 1)
+    assert(r.summary("error").str.contains("2 rejected records exceed --max-rejects 0"), r.summary)
+    assertEquals(rt.dynamo.writeCount, 0, "nothing reaches DynamoDB")
+    val rejected = lines(rejectsReport(rt, m.runId, nameTarget).getOrElse(fail("no rejects")))
+    assertEquals(
+      rejected.flatMap(_("codes").arr.map(_.str)).toSet,
+      Set("DECISIONS_INCOMPLETE", "MISSING_PROVENANCE")
+    )
+    assertEquals(
+      lines(exclusionsReport(
+        rt,
+        m.runId
+      ).getOrElse(fail("no exclusions report"))).map(_("researcherId").str),
+      Vector(rs(0)("researcherId").str)
+    )
+  }
+
+  test("name-index-load: exclusions with no candidate left refuse the load (exit 4, no write)") {
+    val rt = new Rt
+    val m = erManifest(erPolicy)
+    val (rs, ds) = erRows(m.runId, 2)
+    val uri = writeErRun(rt, m, rs, ds.map(withOutcome(_, MatchOutcome.Unresolved)))
+    val r = run(rt, nameArgs(m, uri, 0): _*)
+    assertEquals(r.code, ExitCodes.Input)
+    assertEquals(r.details("written").bool, false)
+    assertEquals(r.long("rejected"), 0L)
+    assertEquals(r.details("policyExclusions").num.toInt, 2)
+    assert(r.summary("error").str.contains("no candidate remains"), r.summary)
+    assertEquals(rt.dynamo.writeCount, 0)
+    assertEquals(lines(exclusionsReport(rt, m.runId).getOrElse(fail("no report"))).size, 2)
+  }
+
   // ---- vector-load -------------------------------------------------------------------------------
 
   private def vectorRt(): Rt = {

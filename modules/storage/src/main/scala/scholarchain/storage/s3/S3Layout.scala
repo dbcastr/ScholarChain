@@ -204,6 +204,24 @@ final class S3Layout(config: StorageConfig) {
       _ <- S3Layout.requireStage(target)
       loc <- runObject(S3Zone.Reports, S3Layout.StorageLoadStage, runId, s"rejects/$target.jsonl")
     } yield loc
+
+  /**
+   * Policy exclusions of one load (records a loader leaves out by policy, never counted as
+   * rejects): `reports/storage-load/run=<runId>/rejects/<target>.exclusions.jsonl`. It sits beside
+   * the rejects report under the same `rejects/` prefix, so it shares that report's write grant and
+   * retention; a target never contains '.', so the name cannot be taken for another target's
+   * rejects report.
+   */
+  def exclusions(runId: String, target: String): Either[String, S3Location] =
+    for {
+      _ <- S3Layout.requireStage(target)
+      loc <- runObject(
+        S3Zone.Reports,
+        S3Layout.StorageLoadStage,
+        runId,
+        s"rejects/$target.exclusions.jsonl"
+      )
+    } yield loc
 }
 
 object S3Layout {

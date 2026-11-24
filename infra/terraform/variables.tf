@@ -813,22 +813,29 @@ variable "emr_stage_timeout_minutes" {
 
 # Entity resolution runs as one JVM on the EMR primary node (infra/emr/steps/scholarchain-stage.sh,
 # ResolveCli). Without -Xmx the JVM takes a quarter of the node's memory (4 GiB on m5.xlarge), and
-# the er-memory-preflight-v1 check of entity resolution refuses a run whose heap is below its
-# estimate (Phase 15 agent-report-22: about 9-10 GiB for the 10K input at the upper estimate).
+# the memory preflight of entity resolution (er-memory-preflight-v2 since Phase 15 work order 28,
+# agent-report-59; v1 before) refuses a run whose heap is below its live-heap floor.
 # The toggle guards keep the heap at most the primary node's memory (local.emr_instance_memory_gib)
 # minus the headroom of its instance type (local.er_heap_headroom_gib_by_type: 10 GiB on
 # m5.xlarge, measured in Phase 15 work order 22), for the node's daemons and the JVM's non-heap
 # memory. Keyed by pipeline_input, so selecting an input selects its heap.
-#   10k: 6 GiB. Pipeline run p15-10k-01 measured candidates=842092 mentions=139941, liveFloor
-#     2.66 GiB, recommendedXmx 4.00 GiB (er-memory-preflight-v1, step stderr); 6 GiB is 1.5x the
-#     recommendation and 2.25x the floor, and the most an m5.xlarge primary allows. At -Xmx10g the
-#     primary node starved and the step was stopped (docs/incidents/2026-11-24-p15-10k-01-er-step-failure.md).
+#   10k: 6 GiB, kept. At candidates=842092 mentions=139941 er-memory-preflight-v2 gives liveFloor
+#     3.57 GiB, recommendedXmx 5.35 GiB, verdict OK at 6.00 GiB (agent-report-59; v1 had estimated
+#     2.66 / 4.00 GiB). Observed in pipeline run p15-10k-02 at -Xmx6g: maximum heap after GC
+#     3280 MiB, no Full GC, peak job-tree RSS 5,835,440 kB, minimum MemAvailable 2,772,188 kB.
+#     6 GiB is 1.12x the v2 recommendation and 1.68x the floor, and the most an m5.xlarge primary
+#     allows, so a 10K input with about 12% more candidates and mentions than p15-10k-02 reaches
+#     LOW_HEADROOM and one with about 68% more is INSUFFICIENT (refused). At -Xmx10g the primary node starved and the step was stopped
+#     (docs/incidents/2026-11-24-p15-10k-01-er-step-failure.md).
 #   samples: 6 GiB (the samples need far less; 10 no longer fits the m5.xlarge guard).
 #   50k: 12 GiB is kept from decision-08 option (a), but option (a) is no longer possible: 12 GiB
 #     exceeds the 6 GiB an m5.xlarge primary allows, so a plan with pipeline_input = "50k" is
 #     refused until the human chooses option (b), a larger primary node through
 #     emr_primary_instance_type with a value here sized from the 10K counters, as a separate plan
-#     and cost approval (work order 22 report).
+#     and cost approval (work order 22 report). Not changed by work order 29: er-memory-preflight-v2
+#     projects recommendedXmx 26.74 GiB at 5x the 10K candidates and 45.86 GiB at 10x (liveFloor
+#     17.83 / 30.57 GiB), both INSUFFICIENT against this 12 GiB (agent-report-59, one calibration
+#     point); the value, the primary instance type and the capacity are decided at the 50K go/no-go.
 variable "er_jvm_max_heap_gib_by_input" {
   description = "Maximum heap (-Xmx, GiB) of the entity-resolution JVM on the EMR primary node, per pipeline_input. 6 for samples and 10k (m5.xlarge, 16 GiB, minus its measured 10 GiB headroom; work order 22), 12 for 50k, which needs a larger primary node (decision-08 option (b)). At most the primary node's memory minus the headroom of its instance type (toggle guards)."
   type        = map(number)
@@ -909,7 +916,7 @@ variable "record_manifest_task_timeout_seconds" {
 }
 
 variable "loader_max_rejects" {
-  description = "--max-rejects of every loader except record-run-manifest (which has no such flag) and of embed-enqueue: rejected records (for example a row without provenance) above it fail the stage. 0: any rejected record fails the run."
+  description = "--max-rejects of every loader except record-run-manifest (which has no such flag) and of embed-enqueue: rejected records (for example a row without provenance) above it fail the stage. 0: any rejected record fails the run. name-index-load policy exclusions (researchers with a CONFLICT, REJECTED or UNRESOLVED decision, reported as policyExclusions in rejects/<target>.exclusions.jsonl) are not rejects and are not counted here."
   type        = number
   default     = 0
 

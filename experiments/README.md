@@ -15,7 +15,7 @@ with an experiment approval record (`scripts/run-experiment.sh`).
 | `<id>/manifest.json` | Experiment manifest (`scholarchain-experiment-manifest-v1`, schema in `scripts/lib/experiment.sh`). Bounds only: no command, path or URL |
 | `<id>/raw/<run_id>/` | Raw results written by `scripts/run-experiment.sh`. Immutable: never edited, deleted or re-derived in place. A FAILED run is kept |
 | `<id>/derived/<run_id>/` | Tables (CSV, JSON), plots (SVG) and `summary.md`, regenerated from `raw/` only by `tools/derive.py` |
-| `tools/derive.py` | Derivation, standard library only (generator `scholarchain-experiment-derive-v8`). Checks every raw file against the sha256 in `run-record.json` before reading it. Refuses an output directory that resolves (realpath) inside any `experiments/<id>/raw/` tree, of this or any other experiment. Output is byte-identical on a re-run. See "derive.py v4" to "derive.py v8" below |
+| `tools/derive.py` | Derivation, standard library only (generator `scholarchain-experiment-derive-v9`). Checks every raw file against the sha256 in `run-record.json` before reading it. Refuses an output directory that resolves (realpath) inside any `experiments/<id>/raw/` tree, of this or any other experiment. Output is byte-identical on a re-run. See "derive.py v4" to "derive.py v9" below |
 | `tools/test_derive.py` | Self-test on synthetic raw directories built in a temporary directory |
 
 ```text
@@ -65,12 +65,12 @@ MapReduce jobs does not grow with the input, and the job-history bounds still ca
 ### B go/no-go under option (a)
 
 The human chose option (a) for the 50K input (decision-08). The 50K run goes ahead on the m5.xlarge primary only when
-A's counters project that it fits. derive.py v8 computes this from A's raw files as `summary.json` `burstProjection`,
+A's counters project that it fits. derive.py (v8, with the preflight version handling of v9) computes this from A's raw files as `summary.json` `burstProjection`,
 and puts a **BURST PRECONDITION** line at the top of A's `summary.md`. The human decides; derive only computes.
 
 | Condition | Inputs (A's raw files) | Rule |
 |---|---|---|
-| (1) ER memory | candidates = sum of `scholarchain.candidates/<kind>.MATCH_CANDIDATES`; mentions = `scholarchain.normalize/written.mentions` (the export's author-mentions, which ER counts) | Each x 5, through er-memory-preflight-v1: floor = candidates x 2400 + mentions x 6000 bytes, recommended -Xmx = ceil(floor x 1.5). Go when the verdict at a 12 GiB heap is **OK** (12 GiB at least the recommended value). LOW_HEADROOM (12 GiB holds the floor only) and INSUFFICIENT are not a go |
+| (1) ER memory | candidates = sum of `scholarchain.candidates/<kind>.MATCH_CANDIDATES`; mentions = `scholarchain.normalize/written.mentions` (the export's author-mentions, which ER counts) | Each x 5, through the current preflight version er-memory-preflight-v2 (derive v9; Phase 15 work order 28): floor = candidates x 3250 + mentions x 7800 bytes, recommended -Xmx = ceil(floor x 1.5). (Under er-memory-preflight-v1, derive v8, it was 2400 and 6000.) Go when the verdict at a 12 GiB heap is **OK** (12 GiB at least the recommended value). LOW_HEADROOM (12 GiB holds the floor only) and INSUFFICIENT are not a go |
 | (2) Embedding export | `spark-run-report.json` recordCount of `coauthor-edges`, `graph-edges`, `graph-nodes`, `researcher-metrics`, `semantic-summaries` (equal to embed-enqueue `exportRecordsDeclared`) | 5 x total at most 2,500,000 (agent-report-24) |
 
 Also read before deciding (agent-report-22 Q4), all in `scaleInputs` and `er_scale_counters.csv`:
@@ -85,7 +85,8 @@ Also read before deciding (agent-report-22 Q4), all in `scaleInputs` and `er_sca
 - `erStepDurationProjectedLinearS` and `...QuadraticS` (the ER step time x 5 and x 25) against the
   `emr_stage_timeout_minutes` of the 50K plan;
 - the ER `memory preflight` and `resources` lines. The ER stage record carries them verbatim (`erStderr`,
-  agent-report-26), so they reach `execution-history.json`. They read "not collected" only when absent.
+  agent-report-26), so they reach `execution-history.json`. They read "not collected" only when absent. From v9
+  each preflight line is read by its version token (see "derive.py v9").
 
 **Fallback (b).** If (1) fails: a larger primary node for the 50K run only, plus a longer step timeout and more disk.
 That is a separate plan and cost approval (infra-engineer, human). ER runs in one JVM on the primary node, so the
@@ -171,7 +172,7 @@ plan and the run records bind them, and each run record must show them.
 | `er_jvm_max_heap_gib_by_input` | 10k: 10; 50k: 12 (condition (1)) | A, B |
 | `emr_stage_timeout_minutes`, EBS size, `emr_instance_type` | unchanged until option (a) decides; `emr_primary_instance_type` (empty means `emr_instance_type`) exists for fallback (b) | B |
 | `hadoop_split_max_bytes` | 33554432 (`-D mapreduce.input.fileinputformat.split.maxsize`) | A, B |
-| ER stage record | `erStderr` (the `er-memory-preflight-v1` and `resources` lines verbatim), parsed `memoryPreflight`, `resources` and `jvmMaxHeap`; derive reads the lines from `execution-history.json` | A, B |
+| ER stage record | `erStderr` (the memory preflight and `resources` lines verbatim; the preflight line is `er-memory-preflight-v2` from Phase 15 work order 28, `-v1` before; the stage script keeps it only while its own pattern accepts that version, see "derive.py v9"), parsed `memoryPreflight`, `resources` and `jvmMaxHeap`; derive reads the lines from `execution-history.json` | A, B |
 | EMR step name `entity-resolution`, MapReduce job name `scholarchain-blocking` | as today | derive v8 |
 | `service_autoscaling_request_target` | 4 (course.tfvars) | `d-query-scaling` |
 
@@ -781,7 +782,8 @@ New outputs for kinds A and B:
   the export total x 5 against 2,500,000, `linearVerdictOk` and `allConditionsMet`. `allConditionsMet` is null, never
   true, when an input is missing. The **BURST PRECONDITION** line opens A's `summary.md`.
 
-The preflight constants mirror `MemoryPreflight.scala` (2400, 6000, 1.5, er-memory-preflight-v1). A test reads that
+The preflight constants mirror `MemoryPreflight.scala` (2400, 6000, 1.5, er-memory-preflight-v1; superseded by v2 in
+derive v9, below). A test reads that
 file and `ResolveCli.scala` (read-only) and fails if the constants or the line formats drift. A new preflight version
 therefore needs a new derive version.
 
@@ -799,6 +801,49 @@ Five reverts in scratch copies were each caught:
 - every Spark dataset counted;
 - an unknown input treated as met;
 - repeated preflight lines not de-duplicated.
+
+## derive.py v9 (Phase 15 work order 30)
+
+entity-resolution-engineer recalibrated the ER memory preflight on the real 10K run (work order 28,
+agent-report-59): `er-memory-preflight-v2`, 3250 bytes per candidate and 7800 per mention (v1: 2400 and 6000),
+headroom 1.5 unchanged. The line format and the verdict rule are unchanged apart from the version token. The
+generator is now `scholarchain-experiment-derive-v9`. No raw format changed, and no derived output exists yet (no raw
+run is committed), so nothing is re-derived.
+
+| Item | v9 behaviour |
+|---|---|
+| Preflight versions | `ER_PREFLIGHT_COEFFICIENTS` maps each known version token to its coefficients: `er-memory-preflight-v1` (2400, 6000, 1.5), `er-memory-preflight-v2` (3250, 7800, 1.5). The current version (`ER_PREFLIGHT_CURRENT`) is v2 |
+| Preflight line | Read by its version token. The line's numbers are kept as printed, and `liveFloor` and `recommendedXmx` are recomputed from its candidates and mentions with **that version's** coefficients, at the 2 decimals the line prints (Java `%.2f`, half up). `scaleInputs.erPreflight` gains `version`, `liveFloorGiBByVersionCoefficients`, `recommendedXmxGiBByVersionCoefficients` and `consistentWithVersionCoefficients`. A decimal comma (JVM default locale) is read as a point |
+| Unknown version | A line whose token is not known is **refused**: its numbers are not interpreted, it is listed in `scaleInputs.erPreflightUnknownVersions`, `summary.md` opens with **ER PREFLIGHT VERSION UNKNOWN**, and A's `burstProjection` is refused (`projectionRefused` set; `measured10k`, `linear`, `quadraticSensitivity` and `allConditionsMet` null), because the ER code is then newer than the mirror. A known token with another body format is listed in `erPreflightMalformedVersions` and not interpreted |
+| Inconsistent line | `erPreflightConsistentWithVersionCoefficients` false, and a **ER PREFLIGHT LINE INCONSISTENT** line in `summary.md` (for example a v2 token with v1 numbers) |
+| Burst projection (A) | Always through the current version (v2), the preflight the next run's ER applies, whatever version the run's own line names. New fields `preflightVersion`, `preflightCoefficients` and `runPreflightVersions`. The BURST PRECONDITION line names the version. At the same counts v2 needs 1.30 (mentions) to 1.35 (candidates) times the v1 heap, so a 10K run that projected OK under v1 can project LOW_HEADROOM under v2 (the self-test shows one) |
+| Other new fields | `scaleInputs.erPreflightVersions` (in event order) and `erPreflightVersionPolicy` |
+
+The mirror test pins the current version, its three coefficients and the line format against `MemoryPreflight.scala`
+(read-only), checks that the Scala calibration counts give the floor its documentation states (3,828,338,800 bytes),
+and pins the frozen v1 history (2400, 6000, 1.5).
+
+Limits:
+- The verdict of a parsed line is not re-checked: `maxHeap` is printed rounded to 2 decimals, so the exact heap is
+  unknown.
+- Until infra-engineer updates `infra/emr/steps/scholarchain-stage.sh` (its `ER_PREFLIGHT_RE` accepts only the v1
+  token, agent-report-59), a v2 run's stage record has `erStderr.memoryPreflight` null, so derive normally reports the
+  preflight line as "not collected". derive itself reads v2 lines.
+- One real data point calibrates v2 (agent-report-59). The projection inherits that weakness.
+
+The self-test has **33 cases**. New or changed: a v1 line read with v1's coefficients (end to end and direct), a v2
+line read with v2's coefficients (the real 10K line, a v2 token with v1 numbers, a decimal comma, Java half-up
+rounding), an unknown version refused (line and projection, `summary.md` flags, a changed body format, a malformed
+known-version line, the refusal message not taken as a line), the burst projection recomputed under v2 (OK at 11.08 GiB
+linear, LOW_HEADROOM for the v8 fixture's counts), and the mirror test on v2. Each of the three new cases, the mirror
+test and the burst test fail against derive v8. Seven mutants in scratch copies were each caught:
+- every line read with the current coefficients;
+- an unknown version read as the current one;
+- the projection not refused on an unknown version;
+- the v2 coefficients reverted to 2400 and 6000;
+- Python rounding instead of Java half up;
+- the decimal comma not accepted;
+- the current version left at v1.
 
 ## Budget and which runs are essential
 

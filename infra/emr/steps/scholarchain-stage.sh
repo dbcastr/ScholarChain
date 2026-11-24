@@ -15,10 +15,12 @@
 #       The record carries splitMaxBytes (null without the option).
 #   --jvm-max-heap <n>g  (entity-resolution) runs ResolveCli with -Xmx<n>g (agent-report-22). The
 #       record carries jvmMaxHeap (null without the option), and erStderr: the job's
-#       `entity-resolution: memory preflight er-memory-preflight-v1: ... verdict=<V>` and
+#       `entity-resolution: memory preflight er-memory-preflight-v<N>: ... verdict=<V>` and
 #       `entity-resolution: resources ... readMs=.. resolveMs=.. writeMs=..` lines verbatim (each
-#       only when it matches its exact shape, which holds counts, sizes and an enumerated verdict
-#       only; otherwise null), plus memoryPreflight and resources with the parsed values. FAILED
+#       only when it matches its exact shape, which holds a version label, counts, sizes and an
+#       enumerated verdict only; otherwise null), plus memoryPreflight (with the version label the
+#       line carries: v1 in historical records, v2 since Phase 15 work order 28) and resources with
+#       the parsed values. FAILED
 #       records carry them too once ResolveCli has run, so a preflight refusal (exit 2) shows its
 #       verdict. Without an option the stage runs exactly as before.
 #
@@ -538,21 +540,24 @@ jvm_max_heap_json="null"
 # Entity-resolution stderr lines kept in the record (header). ER_STDERR_JSON is empty until
 # er_stderr_members has read the job's stderr; stage_fail and the SUCCEEDED record then append it.
 ER_STDERR_JSON=""
-ER_PREFLIGHT_RE='^entity-resolution: memory preflight er-memory-preflight-v1: candidates=([0-9]{1,15}) mentions=([0-9]{1,15}) liveFloor=([0-9]{1,6}[.,][0-9]{2}) GiB recommendedXmx=([0-9]{1,6}[.,][0-9]{2}) GiB maxHeap=([0-9]{1,6}[.,][0-9]{2}) GiB verdict=(OK|LOW_HEADROOM|INSUFFICIENT)$'
+ER_PREFLIGHT_RE='^entity-resolution: memory preflight (er-memory-preflight-v[1-9][0-9]{0,5}): candidates=([0-9]{1,15}) mentions=([0-9]{1,15}) liveFloor=([0-9]{1,6}[.,][0-9]{2}) GiB recommendedXmx=([0-9]{1,6}[.,][0-9]{2}) GiB maxHeap=([0-9]{1,6}[.,][0-9]{2}) GiB verdict=(OK|LOW_HEADROOM|INSUFFICIENT)$'
 ER_RESOURCES_RE='^entity-resolution: resources candidates=([0-9]{1,15}) mentions=([0-9]{1,15}) readMs=([0-9]{1,15}) resolveMs=([0-9]{1,15}) writeMs=([0-9]{1,15}) maxHeapBytes=([0-9]{1,20})$'
 
 # er_stderr_members <stderr file>: sets ER_STDERR_JSON to the members erStderr
 # {memoryPreflight, resources} (the last line of each exact shape, verbatim, or null), and
 # memoryPreflight and resources with the parsed values (or null). Every value comes from a regex
-# capture of digits, a decimal size or the enumerated verdict, so the lines hold nothing else.
+# capture of digits, a decimal size, the enumerated verdict or the version label
+# er-memory-preflight-v<N> (N 1-999999, no leading zero; work order 29), so the lines hold nothing
+# else. v1 lines (historical runs) and v2 lines (er-memory-preflight-v2) both parse, and
+# memoryPreflight.version is the label the line carries, never a literal.
 er_stderr_members() {
   local errf="$1" line pre_line="" res_line="" pre_json="null" res_json="null" g1 g2 g3
   while IFS= read -r line; do
     line="${line%$'\r'}"
     if [[ "$line" =~ $ER_PREFLIGHT_RE ]]; then
       pre_line="$line"
-      g1="${BASH_REMATCH[3]/,/.}" g2="${BASH_REMATCH[4]/,/.}" g3="${BASH_REMATCH[5]/,/.}"
-      pre_json="{\"version\":\"er-memory-preflight-v1\",\"candidates\":${BASH_REMATCH[1]},\"mentions\":${BASH_REMATCH[2]},\"liveFloorGiB\":${g1},\"recommendedXmxGiB\":${g2},\"maxHeapGiB\":${g3},\"verdict\":\"${BASH_REMATCH[6]}\"}"
+      g1="${BASH_REMATCH[4]/,/.}" g2="${BASH_REMATCH[5]/,/.}" g3="${BASH_REMATCH[6]/,/.}"
+      pre_json="{\"version\":\"${BASH_REMATCH[1]}\",\"candidates\":${BASH_REMATCH[2]},\"mentions\":${BASH_REMATCH[3]},\"liveFloorGiB\":${g1},\"recommendedXmxGiB\":${g2},\"maxHeapGiB\":${g3},\"verdict\":\"${BASH_REMATCH[7]}\"}"
     elif [[ "$line" =~ $ER_RESOURCES_RE ]]; then
       res_line="$line"
       res_json="{\"candidates\":${BASH_REMATCH[1]},\"mentions\":${BASH_REMATCH[2]},\"readMs\":${BASH_REMATCH[3]},\"resolveMs\":${BASH_REMATCH[4]},\"writeMs\":${BASH_REMATCH[5]},\"maxHeapBytes\":${BASH_REMATCH[6]}}"

@@ -101,8 +101,9 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
 #         e-mail address and a token=value pair that the excerpt must redact) and exits with it;
 #         else writes <--out>/run=$STUB_ER_RUN_ID/{run-manifest.json,part-0} (STUB_ER_NO_MANIFEST=1
 #         leaves out the manifest) and prints the run line; with STUB_ER_PREFLIGHT=<verdict> it
-#         first prints the er-memory-preflight-v1 line on stderr, and on success the resources
-#         line (STUB_ER_PREFLIGHT_JUNK=1 adds wrong-shape lines);
+#         first prints the er-memory-preflight-v2 line on stderr (or, with
+#         STUB_ER_PREFLIGHT_LINES set, those lines verbatim instead: work order 29), and on
+#         success the resources line (STUB_ER_PREFLIGHT_JUNK=1 adds wrong-shape lines);
 #       GraphAnalyticsJob: with STUB_SPARK_RC != 0 prints an exception on stderr and exits with it;
 #         else prints "graph analytics run $STUB_SPARK_RUN_ID -> <run dir>" (the run directory is
 #         $STUB_SPARK_PRINTED or the s3a spelling of the canonical one).
@@ -166,11 +167,18 @@ case "$main" in
       shift
     done
     # STUB_ER_PREFLIGHT=<verdict>: the memory preflight line on stderr first (MemoryPreflight.line
-    # shape), and on success the resources line; STUB_ER_PREFLIGHT_JUNK=1 adds lines of a wrong shape.
+    # shape, label er-memory-preflight-v2 since Phase 15 work order 28), and on success the
+    # resources line; STUB_ER_PREFLIGHT_JUNK=1 adds lines of a wrong shape. STUB_ER_PREFLIGHT_LINES
+    # (newline-separated, work order 29) replaces the default preflight line with these lines,
+    # verbatim and in order (a real v2 line, a historical v1 line, malformed lines).
     if [[ -n "${STUB_ER_PREFLIGHT:-}" ]]; then
       [[ "${STUB_ER_PREFLIGHT_JUNK:-0}" != "1" ]] ||
-        echo "entity-resolution: memory preflight er-memory-preflight-v1: candidates=12 'Ada Example' verdict=OK" >&2
-      echo "entity-resolution: memory preflight er-memory-preflight-v1: candidates=233500 mentions=31500 liveFloor=0,70 GiB recommendedXmx=1.05 GiB maxHeap=10.00 GiB verdict=${STUB_ER_PREFLIGHT}" >&2
+        echo "entity-resolution: memory preflight er-memory-preflight-v2: candidates=12 'Ada Example' verdict=OK" >&2
+      if [[ -n "${STUB_ER_PREFLIGHT_LINES:-}" ]]; then
+        printf '%s\n' "$STUB_ER_PREFLIGHT_LINES" >&2
+      else
+        echo "entity-resolution: memory preflight er-memory-preflight-v2: candidates=233500 mentions=31500 liveFloor=0,70 GiB recommendedXmx=1.05 GiB maxHeap=10.00 GiB verdict=${STUB_ER_PREFLIGHT}" >&2
+      fi
     fi
     # STUB_RESOLVE_HANG=<seconds> (work order 22): after the preflight line, write this process's
     # ID to $STUB_RESOLVE_PIDFILE and sleep, so a test can signal the stage while the job runs.

@@ -57,7 +57,9 @@ Derived outputs per kind:
             scale_events.csv, cost_estimate.json, capacity.svg, emr_instances.csv,
             emr_instance_events.csv, mapreduce_jobs.csv, hadoop_stage_counters.csv,
             spark_datasets.csv, er_scale_counters.csv (v8); summary.json scaleInputs (A, B) and
-            burstProjection (A only), and for A a BURST PRECONDITION line at the top of summary.md
+            burstProjection (A only), and for A a BURST PRECONDITION line at the top of summary.md;
+            (v9) an ER PREFLIGHT VERSION UNKNOWN line when a preflight line names an unknown version,
+            and an ER PREFLIGHT LINE INCONSISTENT line when a line disagrees with its version
     C    stages.csv, failures.csv, embed_sessions.csv, queue_timeline.csv, queue.svg
     D       levels.csv, status_counts.csv, abstention_codes.csv, level_metrics.csv,
             requests_per_minute.csv, requests_per_target.csv, ecs_scale_events.csv,
@@ -155,11 +157,20 @@ Definitions (stated so the numbers can be checked by hand):
                     total = spark-run-report.json recordCount summed over the five datasets embed-enqueue opens
                     (equal to its exportRecordsDeclared). embeddingSelection.* and loader storeCalls are not in any
                     raw file and are listed as not collected
-    burst projection (v8, A only; option (a)) the 10K counters x 5 through a mirror of er-memory-preflight-v1
-                    (floor = candidates x 2400 + mentions x 6000 bytes, recommended = ceil(floor x 1.5), verdict at
-                    a 12 GiB heap: OK when 12 GiB >= recommended, LOW_HEADROOM when >= floor, else INSUFFICIENT),
-                    plus a quadratic sensitivity (candidates x 25); export total x 5 against 2,500,000;
-                    allConditionsMet = linear verdict OK and the export fits (null when an input is missing)
+    preflight line  (v9) "memory preflight <version>: candidates=... verdict=..." keyed by its version token:
+                    er-memory-preflight-v1 (2400 B per candidate, 6000 B per mention, headroom 1.5) and
+                    er-memory-preflight-v2 (3250, 7800, 1.5; Phase 15 work order 28). The line's liveFloor and
+                    recommendedXmx are recomputed with ITS version's coefficients and compared at the 2 decimals the
+                    line prints (consistentWithVersionCoefficients). A line with any other version token is refused:
+                    its numbers are not interpreted, it is listed (erPreflightUnknownVersions), summary.md flags it,
+                    and A's burst projection is refused, because the ER code is then newer than this mirror
+    burst projection (v8, A only; option (a)) the 10K counters x 5 through a mirror of the CURRENT preflight
+                    version (v9: er-memory-preflight-v2, the version the next run's ER applies, whatever version the
+                    run's own line names): floor = candidates x 3250 + mentions x 7800 bytes, recommended =
+                    ceil(floor x 1.5), verdict at a 12 GiB heap: OK when 12 GiB >= recommended, LOW_HEADROOM when
+                    >= floor, else INSUFFICIENT), plus a quadratic sensitivity (candidates x 25); export total x 5
+                    against 2,500,000; allConditionsMet = linear verdict OK and the export fits (null when an input
+                    is missing or the projection is refused)
 """
 
 from __future__ import annotations
@@ -174,8 +185,9 @@ import os
 import re
 import sys
 from datetime import datetime, timezone
+from decimal import ROUND_HALF_UP, Decimal
 
-GENERATOR_VERSION = "scholarchain-experiment-derive-v8"
+GENERATOR_VERSION = "scholarchain-experiment-derive-v9"
 RUN_SCHEMA = "scholarchain-experiment-run-v1"
 CW_SCHEMA = "cloudwatch-export-v1"
 DEFAULT_USD_PER_INSTANCE_HOUR = 0.24
@@ -188,21 +200,31 @@ DEFAULT_USD_PER_M_OUTPUT = 5.0
 # environment value: the applied quota itself is read by the runner (bedrock-quotas.json).
 SYNTHESIS_FIRST_ATTEMPT_BOUND_PER_MINUTE = 8
 # Option (a) go/no-go for experiment B (decision-07, decision-08, agent-report-22 Q4, agent-report-24), derive v8. Design
-# values of the A and B manifests, not environment values. The ER coefficients MIRROR er-memory-preflight-v1
-# (modules/entity-resolution .../pipeline/MemoryPreflight.scala); a new preflight version needs a new derive version.
+# values of the A and B manifests, not environment values.
 BURST_INPUT_FACTOR = 5  # 50K / 10K DBLP works
 GIB = 1024 ** 3
-ER_LIVE_BYTES_PER_CANDIDATE = 2400
-ER_LIVE_BYTES_PER_MENTION = 6000
-ER_GC_HEADROOM = 1.5
+# The ER memory preflight versions derive can interpret (derive v9), keyed by the version token of the line. Each entry
+# MIRRORS modules/entity-resolution .../pipeline/MemoryPreflight.scala at that version: (LiveBytesPerCandidate,
+# LiveBytesPerMention, GcHeadroom). v1: Phase 15 work order 14 (synthetic calibration); v2: Phase 15 work order 28
+# (agent-report-59, calibrated on the real 10K run p15-10k-02). A line with any other token is refused, never guessed.
+# A new preflight version needs a new entry here, a new ER_PREFLIGHT_CURRENT and a new derive version.
+ER_PREFLIGHT_COEFFICIENTS = {
+    "er-memory-preflight-v1": (2400, 6000, 1.5),
+    "er-memory-preflight-v2": (3250, 7800, 1.5),
+}
+ER_PREFLIGHT_CURRENT = "er-memory-preflight-v2"  # MemoryPreflight.Version; the burst projection uses it
+ER_LIVE_BYTES_PER_CANDIDATE, ER_LIVE_BYTES_PER_MENTION, ER_GC_HEADROOM = ER_PREFLIGHT_COEFFICIENTS[ER_PREFLIGHT_CURRENT]
 ER_BURST_HEAP_BYTES = 12 * GIB  # decision-08: "fits a heap of about 12 GiB" on the m5.xlarge primary
 BURST_EXPORT_MAX_RECORDS = 2_500_000  # agent-report-24: embed-enqueue --max-export-records for the 50K run
 EXPORT_DATASETS = ("coauthor-edges", "graph-edges", "graph-nodes", "researcher-metrics", "semantic-summaries")
 ER_STEP_NAME = "entity-resolution"  # EMR step name (infra/terraform/workflow.tf)
 BLOCKING_JOB_NAME = "scholarchain-blocking"  # MapReduce job name (modules/hadoop BlockingJob.configure)
-ER_PREFLIGHT_RE = re.compile(
-    r"memory preflight er-memory-preflight-v1: candidates=(\d+) mentions=(\d+) liveFloor=(\d+(?:\.\d+)?) GiB "
-    r"recommendedXmx=(\d+(?:\.\d+)?) GiB maxHeap=(\d+(?:\.\d+)?) GiB verdict=(OK|LOW_HEADROOM|INSUFFICIENT)")
+# v9: the version token is read first (any token followed by ": candidates="), then the body. The decimal separator may
+# be "," as well as ".", because the line is printed with the JVM's default locale (the stage script accepts both).
+ER_PREFLIGHT_TOKEN_RE = re.compile(r"memory preflight ([A-Za-z0-9._-]{1,64}): (?=candidates=)")
+ER_PREFLIGHT_BODY_RE = re.compile(
+    r"candidates=(\d+) mentions=(\d+) liveFloor=(\d+(?:[.,]\d+)?) GiB "
+    r"recommendedXmx=(\d+(?:[.,]\d+)?) GiB maxHeap=(\d+(?:[.,]\d+)?) GiB verdict=(OK|LOW_HEADROOM|INSUFFICIENT)")
 ER_RESOURCES_RE = re.compile(
     r"entity-resolution: resources candidates=(\d+) mentions=(\d+) readMs=(\d+) resolveMs=(\d+) writeMs=(\d+) "
     r"maxHeapBytes=(\d+)")
@@ -1005,20 +1027,57 @@ def as_int(v):
     return int(v) if isinstance(v, float) and v.is_integer() else v
 
 
-def er_preflight_estimate(candidates, mentions, heap_bytes):
-    """er-memory-preflight-v1 (modules/entity-resolution MemoryPreflight.evaluate), mirrored: floor = candidates x 2400 +
-    mentions x 6000 bytes, recommended -Xmx = ceil(floor x 1.5), verdict OK / LOW_HEADROOM / INSUFFICIENT against
-    heap_bytes. None when an input is missing."""
+def er_preflight_estimate(candidates, mentions, heap_bytes, version=ER_PREFLIGHT_CURRENT):
+    """MemoryPreflight.evaluate (modules/entity-resolution) at `version`, mirrored: floor = candidates x
+    LiveBytesPerCandidate + mentions x LiveBytesPerMention bytes, recommended -Xmx = ceil(floor x GcHeadroom), verdict
+    OK / LOW_HEADROOM / INSUFFICIENT against heap_bytes, with the coefficients of ER_PREFLIGHT_COEFFICIENTS[version].
+    None when an input is missing. An unknown version is refused (DeriveError), never mapped to another one."""
+    if version not in ER_PREFLIGHT_COEFFICIENTS:
+        raise DeriveError(f"unknown ER memory preflight version {version!r}; {GENERATOR_VERSION} knows "
+                          + ", ".join(ER_PREFLIGHT_COEFFICIENTS))
     if not isinstance(candidates, int) or not isinstance(mentions, int):
         return None
-    floor = candidates * ER_LIVE_BYTES_PER_CANDIDATE + mentions * ER_LIVE_BYTES_PER_MENTION
-    recommended = math.ceil(floor * ER_GC_HEADROOM)
+    per_candidate, per_mention, headroom = ER_PREFLIGHT_COEFFICIENTS[version]
+    floor = candidates * per_candidate + mentions * per_mention
+    recommended = math.ceil(floor * headroom)
     verdict = None
     if heap_bytes is not None:
         verdict = "OK" if heap_bytes >= recommended else ("LOW_HEADROOM" if heap_bytes >= floor else "INSUFFICIENT")
-    return {"candidates": candidates, "mentions": mentions, "liveFloorBytes": floor,
+    return {"version": version, "candidates": candidates, "mentions": mentions, "liveFloorBytes": floor,
             "recommendedHeapBytes": recommended, "recommendedHeapGiB": rnd(recommended / GIB, 2),
             "heapBytes": heap_bytes, "verdict": verdict}
+
+
+def gib_as_printed(b: int) -> float:
+    """Bytes in GiB at the 2 decimals MemoryPreflight.Estimate.line prints (Java %.2f of b / 1073741824.0, which rounds
+    the shortest decimal form of the double half up; Decimal(repr(x)) is that form in Python)."""
+    return float(Decimal(repr(b / GIB)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
+def er_preflight_lines_in(s: str):
+    """The ER memory preflight lines of one string, keyed by their version token: (parsed, unknown, malformed).
+    parsed: a dict per line of a known version, with the line's numbers and their recomputation under THAT version's
+    coefficients. unknown: the tokens of lines whose version derive does not know (refused, numbers not interpreted).
+    malformed: the tokens of known-version lines whose body does not have the known format (not interpreted)."""
+    parsed, unknown, malformed = [], [], []
+    for t in ER_PREFLIGHT_TOKEN_RE.finditer(s):
+        version = t.group(1)
+        if version not in ER_PREFLIGHT_COEFFICIENTS:
+            unknown.append(version)
+            continue
+        m = ER_PREFLIGHT_BODY_RE.match(s, t.end())
+        if m is None:
+            malformed.append(version)
+            continue
+        candidates, mentions = int(m.group(1)), int(m.group(2))
+        live, rec, heap = (float(m.group(i).replace(",", ".")) for i in (3, 4, 5))
+        est = er_preflight_estimate(candidates, mentions, None, version)
+        live_v, rec_v = gib_as_printed(est["liveFloorBytes"]), gib_as_printed(est["recommendedHeapBytes"])
+        parsed.append({"version": version, "candidates": candidates, "mentions": mentions, "liveFloorGiB": live,
+                       "recommendedXmxGiB": rec, "maxHeapGiB": heap, "verdict": m.group(6),
+                       "liveFloorGiBByVersionCoefficients": live_v, "recommendedXmxGiBByVersionCoefficients": rec_v,
+                       "consistentWithVersionCoefficients": live == live_v and rec == rec_v})
+    return parsed, unknown, malformed
 
 
 def strings_in(v):
@@ -1034,23 +1093,24 @@ def strings_in(v):
 
 
 def er_log_lines(files):
-    """(preflight lines, resources lines) parsed from the entity-resolution stderr lines wherever they appear in a string
-    of execution-history.json (for example a stage record that surfaces them). The line formats are the stable keys of
-    ResolveCli and MemoryPreflight.Estimate.line; only the numbers and the verdict are kept. Distinct, in event order."""
-    pre, res = [], []
+    """(preflight lines, resources lines, unknown preflight versions, malformed preflight versions) parsed from the
+    entity-resolution stderr lines wherever they appear in a string of execution-history.json (for example a stage
+    record that surfaces them). The line formats are the stable keys of ResolveCli and MemoryPreflight.Estimate.line;
+    only the numbers, the verdict and the preflight version are kept. Distinct, in event order."""
+    pre, res, unknown, malformed = [], [], [], []
     for e in history_events(files):
         for s in strings_in(e):
-            for m in ER_PREFLIGHT_RE.finditer(s):
-                d = {"candidates": int(m.group(1)), "mentions": int(m.group(2)), "liveFloorGiB": float(m.group(3)),
-                     "recommendedXmxGiB": float(m.group(4)), "maxHeapGiB": float(m.group(5)), "verdict": m.group(6)}
-                if d not in pre:
-                    pre.append(d)
+            parsed, unk, bad = er_preflight_lines_in(s)
+            for acc, items in ((pre, parsed), (unknown, unk), (malformed, bad)):
+                for d in items:
+                    if d not in acc:
+                        acc.append(d)
             for m in ER_RESOURCES_RE.finditer(s):
                 d = {"candidates": int(m.group(1)), "mentions": int(m.group(2)), "readMs": int(m.group(3)),
                      "resolveMs": int(m.group(4)), "writeMs": int(m.group(5)), "maxHeapBytes": int(m.group(6))}
                 if d not in res:
                     res.append(d)
-    return pre, res
+    return pre, res, unknown, malformed
 
 
 def derive_scale_inputs(out: Outputs, files, summary, step_rows):
@@ -1098,13 +1158,23 @@ def derive_scale_inputs(out: Outputs, files, summary, step_rows):
     er_steps = [r for r in step_rows if r[0] == ER_STEP_NAME and r[1] == "COMPLETED" and r[4] is not None]
     er_step_s = er_steps[-1][4] if er_steps else None
 
-    pre, res = er_log_lines(files)
+    pre, res, unknown_versions, malformed_versions = er_log_lines(files)
     last_pre = pre[-1] if pre else None
     agree = None
     if last_pre is not None and candidates is not None and mentions is not None:
         agree = last_pre["candidates"] == candidates and last_pre["mentions"] == mentions
-    not_surfaced = ("not collected: no er-memory-preflight-v1 line in any string of execution-history.json (the step's "
-                    "standard error is not a raw file; it appears only if the stage record surfaces it)")
+    known = ", ".join(ER_PREFLIGHT_COEFFICIENTS)
+    where = ("in any string of execution-history.json (the step's standard error is not a raw file; it appears only if "
+             "the stage record surfaces it)")
+    if last_pre is not None:
+        pre_value = last_pre
+    elif unknown_versions:
+        pre_value = (f"refused: the ER memory preflight line names {', '.join(unknown_versions)}, which {GENERATOR_VERSION} "
+                     f"does not know (it knows {known}); its numbers are not interpreted. A new preflight version needs "
+                     "a new derive version")
+    else:
+        pre_value = f"not collected: no ER memory preflight line of a known version ({known}) {where}"
+    consistent = all(p["consistentWithVersionCoefficients"] for p in pre) if pre else None
     summary["scaleInputs"] = {
         "source": "hadoop-pipeline-report.json counters and stats, mapreduce-job-events.jsonl, emr-steps.json, "
                   "spark-run-report.json, execution-history.json; missing values are not collected, never 0",
@@ -1123,9 +1193,16 @@ def derive_scale_inputs(out: Outputs, files, summary, step_rows):
         "largestBlock": stats.get("largestBlock"), "largestExpandedBlock": stats.get("largestExpandedBlock"),
         "largestIdGroup": stats.get("largestIdGroup"),
         "erStepDurationS": er_step_s,
-        "erPreflight": last_pre if last_pre is not None else not_surfaced,
+        "erPreflight": pre_value,
         "erPreflightLines": len(pre),
-        "erResources": res[-1] if res else not_surfaced.replace("er-memory-preflight-v1", "entity-resolution: resources"),
+        "erPreflightVersions": list(dict.fromkeys(p["version"] for p in pre)),
+        "erPreflightConsistentWithVersionCoefficients": consistent,
+        "erPreflightUnknownVersions": unknown_versions,
+        "erPreflightMalformedVersions": malformed_versions,
+        "erPreflightVersionPolicy": (f"each line is read by its version token; {known} are known and their liveFloor and "
+                                     "recommendedXmx are recomputed with that version's coefficients; a line with "
+                                     "another token, or a known token with another format, is not interpreted"),
+        "erResources": res[-1] if res else f"not collected: no entity-resolution: resources line {where}",
         "erPreflightAgreesWithHadoopCounters": agree,
         "exportRecordsDeclaredEquivalent": export_total,
         "exportDatasetsMissing": missing_ds,
@@ -1139,21 +1216,37 @@ def derive_scale_inputs(out: Outputs, files, summary, step_rows):
 
     def scaled(v, f):
         return v * f if isinstance(v, int) else None
-    lin = er_preflight_estimate(scaled(candidates, BURST_INPUT_FACTOR), scaled(mentions, BURST_INPUT_FACTOR), ER_BURST_HEAP_BYTES)
-    quad = er_preflight_estimate(scaled(candidates, BURST_INPUT_FACTOR ** 2), scaled(mentions, BURST_INPUT_FACTOR),
-                                 ER_BURST_HEAP_BYTES)
+    refused = None
+    if unknown_versions:
+        refused = (f"refused: this run's ER memory preflight line names {', '.join(unknown_versions)}, unknown to "
+                   f"{GENERATOR_VERSION} (it knows {known}), so the ER code is newer than this mirror and a projection "
+                   f"through {ER_PREFLIGHT_CURRENT} would be a guess. Update derive.py first")
+    lin = quad = measured = None
+    if refused is None:
+        lin = er_preflight_estimate(scaled(candidates, BURST_INPUT_FACTOR), scaled(mentions, BURST_INPUT_FACTOR),
+                                    ER_BURST_HEAP_BYTES)
+        quad = er_preflight_estimate(scaled(candidates, BURST_INPUT_FACTOR ** 2), scaled(mentions, BURST_INPUT_FACTOR),
+                                     ER_BURST_HEAP_BYTES)
+        measured = er_preflight_estimate(candidates, mentions, None)
     export_proj = scaled(export_total, BURST_INPUT_FACTOR)
     export_fits = export_proj <= BURST_EXPORT_MAX_RECORDS if export_proj is not None else None
     er_ok = (lin["verdict"] == "OK") if lin is not None else None
     met = None if er_ok is None or export_fits is None else (er_ok and export_fits)
+    per_candidate, per_mention, headroom = ER_PREFLIGHT_COEFFICIENTS[ER_PREFLIGHT_CURRENT]
     summary["burstProjection"] = {
         "rule": ("option (a), decision-08: project the 50K candidates and mentions from this 10K run through "
-                 "er-memory-preflight-v1 and run the 50K input on the m5.xlarge primary only when the linear projection "
+                 f"{ER_PREFLIGHT_CURRENT} (the preflight the next run's ER applies, whatever version this run's own line "
+                 "names) and run the 50K input on the m5.xlarge primary only when the linear projection "
                  "is OK at a 12 GiB heap (recommended -Xmx at most 12 GiB), and only when 5 x the export record total is "
                  "at most 2,500,000 (agent-report-24). Computed from raw counters; the human decides"),
+        "preflightVersion": ER_PREFLIGHT_CURRENT,
+        "preflightCoefficients": {"liveBytesPerCandidate": per_candidate, "liveBytesPerMention": per_mention,
+                                  "gcHeadroom": headroom},
+        "runPreflightVersions": list(dict.fromkeys(p["version"] for p in pre)),
+        "projectionRefused": refused,
         "inputFactor": BURST_INPUT_FACTOR,
         "heapBytes": ER_BURST_HEAP_BYTES,
-        "measured10k": er_preflight_estimate(candidates, mentions, None),
+        "measured10k": measured,
         "linear": lin,
         "quadraticSensitivity": quad,
         "quadraticNote": ("candidates x 25, mentions x 5: every bounded block grows 5x and none crosses the block-size "
@@ -2071,13 +2164,24 @@ def summary_md(summary) -> str:
                   "the audited code is in the explain record). levels.csv answered_* columns exclude them.**", ""]
     if ql and not recorded and (ql.get("requestsCsv") or {}).get("format") == "requests-csv-9-columns":
         lines += [f"**REQUESTS.CSV FORMAT: {ql['requestsCsv']['description']}.**", ""]
+    si = summary.get("scaleInputs") or {}
+    if si.get("erPreflightUnknownVersions"):
+        lines += [f"**ER PREFLIGHT VERSION UNKNOWN: memory preflight line(s) naming "
+                  f"{', '.join(si['erPreflightUnknownVersions'])} were refused (not interpreted); {GENERATOR_VERSION} "
+                  f"knows {', '.join(ER_PREFLIGHT_COEFFICIENTS)}. See scaleInputs.**", ""]
+    if si.get("erPreflightConsistentWithVersionCoefficients") is False:
+        lines += ["**ER PREFLIGHT LINE INCONSISTENT: a memory preflight line's liveFloor or recommendedXmx differs from "
+                  "the value its own version's coefficients give for its candidates and mentions. See "
+                  "scaleInputs.erPreflight.**", ""]
     bp = summary.get("burstProjection")
     if bp:
         lin, quad = bp.get("linear") or {}, bp.get("quadraticSensitivity") or {}
-        er = (f"ER at {bp['inputFactor']}x (linear) needs a recommended -Xmx of {num(lin.get('recommendedHeapGiB'))} GiB, "
+        er = (f"ER at {bp['inputFactor']}x (linear, {bp['preflightVersion']}) needs a recommended -Xmx of "
+              f"{num(lin.get('recommendedHeapGiB'))} GiB, "
               f"verdict at 12 GiB {lin.get('verdict')}; quadratic sensitivity (candidates x 25) "
               f"{num(quad.get('recommendedHeapGiB'))} GiB, {quad.get('verdict')}" if lin else
-              "ER projection not computable (candidate or mention counters not collected)")
+              "ER projection refused (unknown preflight version, see projectionRefused)" if bp.get("projectionRefused")
+              else "ER projection not computable (candidate or mention counters not collected)")
         ex = (f"export records {bp['inputFactor']} x {num(bp['exportRecordsDeclared10k'])} = "
               f"{num(bp['exportRecordsProjected'])} against {num(bp['exportMaxRecordsBurst'])}: "
               f"{'fits' if bp['exportFitsBurstLimit'] else 'does not fit'}" if bp["exportRecordsProjected"] is not None else

@@ -5,6 +5,7 @@ import java.util.Locale
 import scholarchain.core.ids.RunId
 import scholarchain.storage.common.{
   CollectingRejectSink,
+  RejectCode,
   RejectedRecord,
   StoreCallCounts,
   WriteConcurrency
@@ -15,6 +16,8 @@ import scholarchain.storage.loaders.{
   InstitutionNameSource,
   MetricsLoadReport,
   NameIndexBounds,
+  NameIndexExclusion,
+  NameIndexExclusionReport,
   NameIndexInput,
   RejectReport,
   ResearcherNameIndexBuilder
@@ -451,11 +454,21 @@ object MetricsLoadCommand extends LoaderCommand {
  *
  * Reads the ER run directory ([[ErRunReader]]: the run manifest must name the run and the
  * configured ER policy), optionally the institution names of a Spark graph run (`graph-nodes` of
- * its verified load export), builds the index (pure), writes the rejects report and refuses before
- * any DynamoDB write when the build's rejects exceed `--max-rejects`, then writes markers,
- * candidates and name entries with conditional puts (a rerun finds them unchanged). Input is
- * bounded by `storageRuntime.load.maxRecords` rows per dataset and every stored list by
- * `--max-ids-per-list`.
+ * its verified load export), builds the index (pure), writes the exclusions report (policy
+ * exclusions, see below), writes the rejects report and refuses before any DynamoDB write when the
+ * build's rejects exceed `--max-rejects`, then writes markers, candidates and name entries with
+ * conditional puts (a rerun finds them unchanged). Input is bounded by
+ * `storageRuntime.load.maxRecords` rows per dataset and every stored list by `--max-ids-per-list`.
+ *
+ * Policy exclusions ([[NameIndexExclusion]]: researchers with complete decisions of which at least
+ * one is CONFLICT, REJECTED or UNRESOLVED) are not candidates and are marked like every exclusion,
+ * but they are not rejects: they never count against `--max-rejects` and are not in `rejected` or
+ * `rejectCodes`. The summary reports them as `policyExclusions`, `policyExclusionsByOutcome` and
+ * `policyExcludedAssignmentsByOutcome`; each is listed with its provenance in
+ * `reports/storage-load/run=<erRunId>/rejects/<target>.exclusions.jsonl`, written (put-if-absent)
+ * before any DynamoDB write, also when the load is refused. Fail closed without a flag: a build
+ * with policy exclusions and no candidate at all is refused (exit 4, nothing written), since an
+ * index that is empty only because the policy excluded everyone must not pass as a successful load.
  */
 object NameIndexLoadCommand extends LoaderCommand {
   final case class Args(
@@ -493,6 +506,35 @@ object NameIndexLoadCommand extends LoaderCommand {
           Left(CliFailure.usage("--graph-run-id and --graph-run-dir must be given together"))
       }
     } yield Args(run, dir, ids, max, graph)
+
+  /**
+   * The summary fields of the policy exclusions: `policyExclusions` (researchers),
+   * `policyExclusionsByOutcome` (researchers with at least one decision of each non-ACCEPTED
+   * outcome; one researcher can count under several), `policyExcludedAssignmentsByOutcome` (their
+   * non-ACCEPTED decisions per outcome). Every outcome is always present, zero included.
+   */
+  def exclusionCounts(es: Vector[NameIndexExclusion]): Vector[(String, ujson.Value)] = {
+    def obj(kv: Vector[(String, Int)]): ujson.Value =
+      ujson.Obj.from(kv.map { case (k, v) => k -> ujson.Num(v.toDouble) })
+    Vector(
+      "policyExclusions" -> ujson.Num(es.size.toDouble),
+      "policyExclusionsByOutcome" -> obj(NameIndexExclusion.researchersByOutcome(es)),
+      "policyExcludedAssignmentsByOutcome" -> obj(NameIndexExclusion.assignmentsByOutcome(es))
+    )
+  }
+
+  /** Writes the exclusions report ([[NameIndexExclusionReport]]); every run writes one. */
+  def exclusionsReport(
+      ctx: LoaderContext,
+      runId: String,
+      target: String,
+      es: Vector[NameIndexExclusion]
+  ): Either[CliFailure, Unit] = {
+    val c = ctx.components
+    val where = c.layout.exclusions(runId, target).map(_.uri).getOrElse(target)
+    NameIndexExclusionReport.write(c.objects, c.layout, runId, target, es).left
+      .map(CliFailure.store(s"exclusions report $where", _)).map(_ => ())
+  }
 
   def run(a: Args, ctx: LoaderContext): CommandOutcome = {
     val run = Some(a.erRunId)
@@ -537,11 +579,31 @@ object NameIndexLoadCommand extends LoaderCommand {
           "markersBuilt" -> build.markers.size,
           "erPolicyVersion" -> ctx.config.entityResolution.policyVersion
         )
-        if (build.rejects.size > a.maxRejects) {
-          val f = LoaderSteps.rejects(ctx, a.erRunId, target, build.rejects, a.maxRejects)
+        exclusionCounts(build.exclusions).foreach { case (k, v) => planned(k) = v }
+        def refused(f: Option[CliFailure]): CommandOutcome = {
           planned("written") = false
           planned("rejectCodes") = LoaderSteps.codeCounts(build.rejects)
-          CommandOutcome(run, 0, 0, build.rejects.size.toLong, planned, f.left.toOption)
+          CommandOutcome(run, 0, 0, build.rejects.size.toLong, planned, f)
+        }
+        // The exclusions report first: it exists whatever happens next, before any DynamoDB write.
+        val excluded = exclusionsReport(ctx, a.erRunId, target, build.exclusions)
+        if (excluded.isLeft) refused(excluded.left.toOption)
+        else if (build.rejects.size > a.maxRejects) {
+          val f = LoaderSteps.rejects(ctx, a.erRunId, target, build.rejects, a.maxRejects)
+          refused(f.left.toOption)
+        } else if (build.candidates.isEmpty && build.exclusions.nonEmpty) {
+          // Fail closed: a policy that excludes every researcher would leave an empty index that
+          // looks like a successful load.
+          val where = c.layout.exclusions(a.erRunId, target).map(_.uri).getOrElse(target)
+          val f = LoaderSteps.rejects(ctx, a.erRunId, target, build.rejects, a.maxRejects).flatMap {
+            _ =>
+              Left(CliFailure.input(
+                s"no candidate remains while ${build.exclusions.size} researcher(s) are policy " +
+                  s"exclusions (${RejectCode.NotAccepted}); refusing an empty name index " +
+                  s"(nothing was written); see $where"
+              ))
+          }
+          refused(f.left.toOption)
         } else
           c.researcherNameIndexLoader.write(build, dataset) match {
             case Left(e) =>
