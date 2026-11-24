@@ -167,6 +167,29 @@ attempt, leaving 6086 ms of the 15000 ms deadline; one retry needs at least 1606
 literal. A client that sends `constraints.timeoutMs` below 23000 now gets 400 INVALID_REQUEST
 (outside `minTimeoutMs..maxTimeoutMs`). `test-config-rag-runtime.sh` checks every relation in the table.
 
+## Read API time limits (Phase 15 work order 24)
+
+Deploy 3 failed smoke check X1 with `504 TIMEOUT` at 2678 ms (INC-20261124-deploy3-explain-504,
+`docs/incidents/2026-11-24-deploy3-explain-504.md`). One explain request runs 4 sequential
+DynamoDB calls plus hash verification and decode/encode under a single store limit on 0.25 vCPU.
+Every recorded explain request took 1558-2765 ms, and 2 of 7 exceeded the old 2500 ms. DynamoDB
+took at most 46 ms per call, so a longer limit adds no load on the store.
+
+| Value (course file and its three inputs) | Before | Now | Constraint it meets |
+|---|---|---|---|
+| `servicesRuntime.explain.timeoutMs` | 2500 | 6000 | >= 2 x 2765 ms (5530); + 5 s transport margin <= the X1 curl `--max-time` (15 s) |
+| `servicesRuntime.evidence.timeoutMs` | 2500 | 2500 | >= 2 x 954 ms (1908, cold E1 of deploy 2); + 5 s <= the E1 curl `--max-time` (15 s) |
+| `servicesRuntime.http.drainSeconds` | 60 s | 60 s | > both limits, so a draining task finishes the request |
+| `servicesRuntime.http.maxRequestSeconds` | 120 s | 120 s | > both limits |
+| ALB `idle_timeout` (`infra/terraform/ingress.tf`) | 130 s | 130 s | > both limits |
+
+No service calls explain or evidence over HTTP: query-api and jobs-api only return the explain
+link. The smoke test's X1 and E1 limits stay literal 15 s. The test reads them from
+`smoke-test.sh`, so a shorter curl limit fails it. Neither a smoke-test retry nor a warm-up request
+was added: either would hide a first-request 504 that users would also see.
+`test-config-read-timeouts.sh` checks every relation in the table. The configuration's sha256
+changes, so the next plan replaces the configuration object, whose key carries the sha256.
+
 ## Known limitation: readiness through the ALB is inferred (accepted)
 
 Human decision 2026-11-11 (Phase 13 repair 01): the ALB routes only `/v1/...` paths, so the
@@ -256,6 +279,14 @@ resolve. The tests cover:
   `infra/terraform/ingress.tf` and the smoke test's curl margin read from `smoke-test.sh`; scratch
   copies with a 15000 deadline, a minimum equal to the deadline, a default below the minimum, a
   deadline equal to the default and a 119000 maximum must fail.
+- The read API time limits (`test-config-read-timeouts.sh`, Phase 15 work order 24; see "Read API
+  time limits" above): `servicesRuntime.explain.timeoutMs` and `evidence.timeoutMs` in the course
+  file and its three input files are within core's range (read from `ServicesRuntimeConfig.scala`)
+  and at least 2 x the worst recorded latency (2765 and 954 ms). With a 5 s transport margin they
+  fit within the smoke test's X1 and E1 curl limits, read from `smoke-test.sh`. They also stay below
+  `drainSeconds`, `maxRequestSeconds` and the ALB idle timeout, read from `ingress.tf`. The pinned
+  values are 6000 and 2500. Scratch copies with explain 2500 (deploy 3), 5000, 10001 and 300001,
+  evidence 1500, a 10 s X1 curl limit and a 5 s ALB idle timeout must fail.
 - `scripts/lib/experiment.sh` (`test-experiment-lib.sh`): the manifest contract, the optional
   `failure_trigger` key, the raw-result secret scan, and the run guard (a FAILED
   `run-record.json` with reason and times after a `set -e` failure, an `sc_die`, a failed

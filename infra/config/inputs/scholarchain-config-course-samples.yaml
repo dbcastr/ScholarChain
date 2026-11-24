@@ -349,6 +349,10 @@ servicesRuntime:
     queueCapacity: 100
     dependencyConcurrency: 8
     dependencyQueue: 32
+    # timeoutMs 2500 is unchanged (Phase 15 work order 24): evidence-api makes 2 GetItem calls and
+    # decodes one item; its slowest recorded request took 954 ms on a cold task (deploy 2 E1;
+    # docs/incidents/2026-11-24-deploy3-explain-504.md section 5), so 2500 is 2.6 times that and
+    # above the 2x headroom floor of 1908 ms that scripts/tests/test-config-read-timeouts.sh checks.
     timeoutMs: 2500
     breaker:
       failureThreshold: 5
@@ -378,7 +382,21 @@ servicesRuntime:
     queueCapacity: 100
     dependencyConcurrency: 8
     dependencyQueue: 32
-    timeoutMs: 2500
+    # timeoutMs 6000 (Phase 15 work order 24, fix F1; was 2500). One explain request runs 4
+    # sequential DynamoDB calls (audit, plan, bundle header, EV# query) plus hash verification and
+    # decode/encode under this single limit, on 0.25 vCPU; a timeout is 504 TIMEOUT (modules/services
+    # ReadServices.scala ExplainService, Resilience.scala Downstream.call). Every recorded explain
+    # request took 1558-2765 ms and 2 of 7 timed out at 2500; deploy 3 failed smoke check X1 with a
+    # 504 at 2678 ms on a storage-cold first request (INC-20261124-deploy3-explain-504,
+    # docs/incidents/2026-11-24-deploy3-explain-504.md). DynamoDB took at most 46 ms per call, so
+    # the time is spent in the JVM and a longer limit adds no load on the store. 6000 is at least
+    # 2 x the worst case (5530 ms) and stays below every outer limit: the smoke test's X1 curl
+    # --max-time 15 s less a 5 s transport margin, http.drainSeconds (60 s), http.maxRequestSeconds
+    # (120 s) and the ALB idle timeout (130 s, infra/terraform/ingress.tf). No service calls explain
+    # (query-api and jobs-api only return its link), so no client time limit sits in between.
+    # scripts/tests/test-config-read-timeouts.sh checks these relations. A larger value would only
+    # hold bulkhead permits (dependencyConcurrency 8) longer when DynamoDB really fails.
+    timeoutMs: 6000
     breaker:
       failureThreshold: 5
       openMs: 30000
