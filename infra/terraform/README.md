@@ -116,7 +116,7 @@ deployments differ in more than these three:
 | Per-input value | 10k | 50k |
 |---|---|---|
 | `hadoop.inputs` globs (the input file) | `subset-v2-10k/...` | `subset-v2-50k/...` |
-| `embedding_max_export_records_by_input` (`--max-export-records`) | unset (bound `storageRuntime.load.maxRecords`, 1,000,000) | 2,500,000 |
+| `embedding_max_export_records_by_input` (`--max-export-records`) | 1,500,000 (course.tfvars, work order 33; the export declares 1,065,082 records) | 2,500,000 |
 | `er_jvm_max_heap_gib_by_input` (ER `-Xmx`) | 6 (work order 22) | 12 (needs a larger primary node; refused on m5.xlarge) |
 
 Deploy 2 (50k) also needs decision-08 option (b), as a separate plan and cost approval:
@@ -211,10 +211,10 @@ the deployed file and set `"50k"`.
 byte-identical copy of the input file `pipeline_input` names, or in which a glob lies outside
 `samples/` or `subset-v2-<input>/`. The output `pipeline_config` records `input` and
 `input_file`. Values that follow the input through maps keyed by `pipeline_input` (so step 3 needs
-no other edit): `embedding_max_export_records_by_input` (`--max-export-records`, 2,500,000 for
-50k only) and `er_jvm_max_heap_gib_by_input` (6 for samples and 10k, 12 for 50k; since work
-order 22 the 50k value does not fit an m5.xlarge primary, so deploy 2 also needs
-`emr_primary_instance_type`, a separate plan and cost approval).
+no other edit): `embedding_max_export_records_by_input` (`--max-export-records`, 1,500,000 for
+10k and 2,500,000 for 50k in course.tfvars) and `er_jvm_max_heap_gib_by_input` (6 for samples
+and 10k, 12 for 50k; since work order 22 the 50k value does not fit an m5.xlarge primary, so
+deploy 2 also needs `emr_primary_instance_type`, a separate plan and cost approval).
 
 **Scale of the real inputs (work order 17 item 3).** ORCID records average about 150 KB
 (acquisition-record-01), about 10 times the 15-40 KB that hadoop-engineer's H-1 split estimate and
@@ -802,9 +802,11 @@ three times) needs an equal cut elsewhere, and the toggle guard refuses the plan
   CLI's cross-flag rules at plan time: target <= `embedding_max_units` (20000) and <=
   `embeddingQueue.maxEnqueuePerRun` (20000), candidate cap >= target.
 - `--max-export-records` (agent-report-24): from `embedding_max_export_records_by_input` for the
-  deployed input; omitted for samples and 10k (bound `storageRuntime.load.maxRecords`,
-  1,000,000), 2,500,000 for 50k (the most an 8192 MiB embed-enqueue task holds with headroom; an
-  export above it is refused cleanly). It does not change the rag run ID.
+  deployed input; omitted for samples (bound `storageRuntime.load.maxRecords`, 1,000,000),
+  1,500,000 for 10k in course.tfvars (work order 33: run p15-10k-03's export declared 1,065,082
+  records and was refused at the 1,000,000 bound; the variables.tf default still omits it),
+  2,500,000 for 50k (the most an 8192 MiB embed-enqueue task holds with headroom; an export above
+  it is refused cleanly). It does not change the rag run ID.
 
 **Entity-resolution heap and memory preflight (agent-report-22; decision-08 option (a)).** The ER
 step passes `--jvm-max-heap <n>g` (from `er_jvm_max_heap_gib_by_input`: 6 for samples and 10k,
@@ -822,6 +824,9 @@ measured. m5.xlarge is now **measured**: before ER the primary showed 15791 MiB 
 available, no swap (instance-state log of 00:45), so 16384 - 8398 = 7986 MiB is not available
 against the nominal 16 GiB; plus 1024 MiB of ResolveCli non-heap (estimate) and a 1024 MiB margin
 gives 9.80 GiB, rounded to **10 GiB**: at most **6 GiB** of heap, which the 10k input uses.
+The other types are **derived** from the documented EMR default daemon heaps (13 GiB for
+m5.2xlarge and r5.xlarge, 20 for m5.4xlarge and r5.2xlarge, 32 for r5.4xlarge) and must be
+re-measured on their first run.
 
 10K heap evidence (Phase 15 work order 29; agent-report-59). The preflight is
 `er-memory-preflight-v2` (3250 B per candidate, 7800 B per mention, GC headroom 1.5, calibrated
@@ -833,9 +838,7 @@ Observed in p15-10k-02 at `-Xmx6g`: maximum heap after GC 3280 MiB, 0 Full GC, p
 m5.xlarge primary. The 10k heap stays **6 GiB**: 1.12x the v2 recommendation and 1.68x the floor.
 The margin is thin: a 10K input with about 12% more candidates and mentions is `LOW_HEADROOM`
 (the run proceeds), and one with about 68% more is `INSUFFICIENT` (the run is refused before
-decoding). The calibration rests on one data point. The other types are **derived** from the documented EMR default daemon heaps (13 GiB for
-m5.2xlarge and r5.xlarge, 20 for m5.4xlarge and r5.2xlarge, 32 for r5.4xlarge) and must be
-re-measured on their first run.
+decoding). The calibration rests on one data point.
 
 Stage-script hardening (same work order; infra/emr/steps/scholarchain-stage.sh, header "Signals"):
 - A RUNNING ER record is published before the JVM starts, and again with the memory-preflight line.

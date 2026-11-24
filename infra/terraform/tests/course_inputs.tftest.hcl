@@ -71,8 +71,8 @@ run "course_values" {
     error_message = "selection: cmd_enqueue must pass embedding-selection-v1, target 9250 and candidate cap 400000: ${local.cmd_enqueue}"
   }
   assert {
-    condition     = !strcontains(local.cmd_enqueue, "--max-export-records")
-    error_message = "export limit: the 10k input passes no --max-export-records."
+    condition     = endswith(local.cmd_enqueue, "'--max-export-records', '1500000'")
+    error_message = "export limit: the 10k input must pass --max-export-records 1500000 (course.tfvars; work order 33, the 10K export declares 1,065,082 records): ${local.cmd_enqueue}"
   }
   assert {
     condition = (
@@ -130,8 +130,11 @@ run "no_neptune_worst_case" {
 
 run "selection_off_is_the_earlier_command" {
   command = plan
+  # The export bound omitted as well (course.tfvars sets 10k to 1500000 since work order 33), so the
+  # command is exactly the earlier one.
   variables {
-    embedding_selection_policy = "none"
+    embedding_selection_policy            = "none"
+    embedding_max_export_records_by_input = { samples = 0, "10k" = 0, "50k" = 2500000 }
   }
   assert {
     condition     = !strcontains(local.cmd_enqueue, "--selection") && !strcontains(local.cmd_enqueue, "--max-candidate-units") && endswith(local.cmd_enqueue, "'--max-rejects', '0'")

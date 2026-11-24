@@ -1033,9 +1033,11 @@ variable "embedding_max_candidate_units" {
 # bound for embed-enqueue only; 2,500,000 is the most an 8192 MiB task holds with headroom, and an
 # export above it is refused cleanly instead of running out of memory. The flag does not change the
 # rag run ID. Keyed by pipeline_input, so selecting an input selects its bound; 0 omits the flag
-# (the bound is then storageRuntime.load.maxRecords).
+# (the bound is then storageRuntime.load.maxRecords). The defaults omit it for 10k (agent-report-24
+# estimated 0.3-0.5M rows); the 10K export of run p15-10k-03 declared 1,065,082 records, so the
+# course environment sets 10k to 1,500,000 (environments/course.tfvars; Phase 15 work order 33).
 variable "embedding_max_export_records_by_input" {
-  description = "--max-export-records of embed-enqueue per pipeline_input (0: flag omitted, the bound is storageRuntime.load.maxRecords). Course: unset for samples and 10k, 2500000 for 50k (agent-report-24; needs pipeline_task_size embed-enqueue 8192 MiB)."
+  description = "--max-export-records of embed-enqueue per pipeline_input (0: flag omitted, the bound is storageRuntime.load.maxRecords). Defaults: omitted for samples and 10k, 2500000 for 50k (agent-report-24). Course (environments/course.tfvars, work order 33): omitted for samples, 1500000 for 10k (its export declares 1,065,082 records), 2500000 for 50k; both need pipeline_task_size embed-enqueue 8192 MiB."
   type        = map(number)
   default = {
     samples = 0

@@ -124,9 +124,23 @@ pipeline_input = "10k"
 # vectors per run, at most 10,000): the target and candidate cap are the variables.tf defaults
 # (9250 and 400000). The embedding timeout rebalance (embed_work_max_duration_seconds 3600,
 # embed_enqueue_timeout_seconds 900, pipeline_timeout_minutes 720) is in the variables.tf defaults.
-# --max-export-records follows pipeline_input (embedding_max_export_records_by_input: 2500000 for
-# 50k only).
+# --max-export-records follows pipeline_input (embedding_max_export_records_by_input below).
 embedding_selection_policy = "embedding-selection-v1"
+
+# --max-export-records of embed-enqueue per input (Phase 15 work order 33, after run p15-10k-03
+# failed at EmbedEnqueue: the 10K Spark export declares 1,065,082 records, above the 1,000,000 of
+# storageRuntime.load.maxRecords; agent-report-65). 10k: 1,500,000 (about 40% above the observed
+# 1,065,082). From agent-report-24's probe (about 2.1 KB per row at its peak with synthetic rows,
+# and its 1.3-1.5x factor for real rows), 1,065,082 rows need about 2.2 GB of heap (2.9-3.3 GB
+# with real rows) and 1,500,000 rows about 3.1 GB (4.1-4.7 GB with real rows). The heap is 6 GiB
+# (75% of the 8192 MiB embed-enqueue task below). An export above the bound is refused cleanly
+# (exit 4, nothing written). 50k: unchanged at the variables.tf default 2,500,000. samples: flag
+# omitted.
+embedding_max_export_records_by_input = {
+  samples = 0
+  "10k"   = 1500000
+  "50k"   = 2500000
+}
 
 # FLAGGED SCALE CHANGE for the human at plan review (agent-reports 21 and 24): storage-loader and
 # embed-enqueue at 8192 MiB (was 4096), cpu unchanged at 1024. storage-loader needs it for the 10K

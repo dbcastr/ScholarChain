@@ -74,8 +74,8 @@ run "filled_input" {
     error_message = "values: partitions 6/3/6/6/6, maxRecords 1000000, maxConnections >= 8, Spark partitions 8."
   }
   assert {
-    condition     = strcontains(local.cmd_enqueue, "--max-export-records") == (var.pipeline_input == "50k") && (var.pipeline_input != "50k" || endswith(local.cmd_enqueue, "'--max-export-records', '2500000'"))
-    error_message = "export limit: 2500000 for 50k, none for 10k: ${local.cmd_enqueue}"
+    condition     = endswith(local.cmd_enqueue, "'--max-export-records', '${var.pipeline_input == "50k" ? 2500000 : 1500000}'")
+    error_message = "export limit: 2500000 for 50k, 1500000 for 10k (course.tfvars; work order 33): ${local.cmd_enqueue}"
   }
   assert {
     condition     = endswith(local.pipeline_definition.States.EntityResolutionStage.Parameters.Step.HadoopJarStep["Args.$"], "'--jvm-max-heap', '${var.pipeline_input == "50k" ? 12 : 6}g')")
