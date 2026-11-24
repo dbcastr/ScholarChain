@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "pre-deploy-state-v1",
+  "deploymentId": "20261124T085001Z-5f3eecf16c44",
+  "account": "577638354140",
+  "region": "us-east-1",
+  "cluster": "scholarchain-course-cluster",
+  "previousImageTag": "72cd839d93e66489b1ddbe667f62278b0d6a063c",
+  "rollbackStateMachineArn": "arn:aws:states:us-east-1:577638354140:stateMachine:scholarchain-course-service-rollback",
+  "services": {
+    "evidence-api": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:17",
+    "explain-api": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:17",
+    "graph-api": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:17",
+    "jobs-api": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:17",
+    "query-api": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:17",
+    "query-worker": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:17"
+  }
+}
