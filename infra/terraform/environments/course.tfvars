@@ -113,7 +113,9 @@ api_domain_name      = "api.scholarchaindcast24.click"
 # infra/config/inputs/scholarchain-config-course-10k.yaml. The OpenAlex and Crossref snapshot
 # dates of both dblp-subset-v2 input files are filled in (2026-11-23, the retrieval date recorded
 # in the return set datasets/subsets/subset-v2/). Deploy 2 (50K burst): copy the 50k file byte for
-# byte over the deployed file and set "50k". The samples input stays the default of
+# byte over the deployed file and set "50k"; since work order 22 its 12 GiB ER heap also needs a
+# larger primary node (emr_primary_instance_type, a separate plan and cost approval), because an
+# m5.xlarge primary allows at most 6 GiB. The samples input stays the default of
 # scripts/run-bounded-pipeline.sh --local. config.tf refuses a plan whose deployed file is not the
 # named input's file or holds a snapshot that is not a date.
 pipeline_input = "10k"

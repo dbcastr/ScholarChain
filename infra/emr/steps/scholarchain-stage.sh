@@ -222,6 +222,67 @@
 # hdfs:///scholarchain/ckpt/<execution>; the stage prints fs.defaultFS from core-site.xml as a
 # diagnostic (not enforced).
 #
+# Signals, unexpected exits and RUNNING records (Phase 15 work order 22). Pipeline run p15-10k-01
+# left no entity-resolution record: the EMR instance controller restarted on the starved primary
+# node and the step's process got SIGTERM (ret 143) while ResolveCli ran in the foreground, so no
+# failure path of this script ran (docs/incidents/2026-11-24-p15-10k-01-er-step-failure.md). Now:
+#   - Bash runs a trap only after the foreground command returns. So every long command runs in
+#     the background, and this script waits for it in short waits that a trapped signal
+#     interrupts:
+#       - the jobs (PipelineDriver, ResolveCli, spark-submit) through run_job, which polls every
+#         1 s;
+#       - the other cloud calls through run_aux, which polls every 0.2 s: the ER input copy and
+#         publish copies, `hadoop fs -test` and `-cat`, the YARN listings and the waits between
+#         them, the marker read and write, and every stage-record publish (RUNNING and final).
+#     A TERM or INT during any of these is handled within about 1 s.
+#     Still in the foreground, so a signal waits for them to return:
+#       - the preflight probes, each bounded by its own timeout: `hadoop classpath --glob`
+#         (120 s), `hadoop envvars` (60 s), each JVM version probe (60 s), sourcing
+#         spark-env.sh (60 s);
+#       - local python3 checks on local files (class probes, json_check, the stderr excerpt; no
+#         network, seconds).
+#     A signal is therefore handled within 120 s in the worst case, and within about 1 s while
+#     a job or cloud call runs. The trap's own record publish adds up to 30 s.
+#   - Once the stage record can be published (after pipeline.env is read), traps are set for TERM
+#     and INT and for EXIT.
+#   - On TERM or INT:
+#       - every descendant process of this script gets SIGTERM: the job's whole tree and any
+#         run_aux call, found with pgrep -P from this shell's PID, so a job started a moment
+#         before its PID was stored is found too, and no orphaned JVM keeps the node busy;
+#       - then the record is settled:
+#           - a final record already published (RECORD_PUBLISHED) is kept as it is;
+#           - a final record written but not yet confirmed is published again unchanged
+#             (stage_fail, unrecorded-exit or SUCCEEDED; the publish interrupted by the signal
+#             is repeated);
+#           - otherwise a FAILED record is published with failure "signal", signal "TERM" or
+#             "INT" and exitStatus 128 + the signal number (call timeout 30 s);
+#       - the script exits with 128 + the signal number.
+#   - On any other non-zero exit that has not published or attempted a final record (an
+#     unrecorded die, or an unchecked command under set -e), the EXIT trap ignores further TERM
+#     and INT, stops the descendants, and publishes a FAILED record with failure
+#     "unrecorded-exit", exitStatus and the last die message as failureDetail.
+#   - SIGKILL cannot be trapped; the RUNNING record covers it. The stage name is validated (exit
+#     2) before the traps are set, so no record is ever written under an unknown stage key.
+#   - The entity-resolution stage publishes a RUNNING record (phase "resolve") just before the JVM
+#     starts, and again as soon as the memory-preflight line appears on the job's stderr, so a step
+#     that is killed still shows its heap, JVM and preflight verdict. A RUNNING record publish that
+#     fails only warns.
+#   - ResolveCli runs with -XX:+ExitOnOutOfMemoryError (an OutOfMemoryError ends the JVM at once
+#     with exit 3 and "Terminating due to java.lang.OutOfMemoryError: <kind>" on its stdout, instead
+#     of collecting garbage until the node starves; the FAILED record then carries outOfMemory true
+#     and failureDetail names the kind, for example "Java heap space" or "Metaspace")
+#     and -Xlog:gc:stdout:time,uptime (one line per collection with the heap before, after and
+#     committed, in the step's stdout log, which EMR uploads).
+#   - While ResolveCli runs, the stage prints a memory sample of the node (MemTotal, MemAvailable,
+#     SwapTotal, SwapFree from /proc/meminfo, and the summed RSS in kB of the job's process tree) at the
+#     start, every MEM_SAMPLE_SECONDS (30 s) and at the end, as
+#     `==> [scholarchain-stage] entity-resolution: memory sample <start|running|end>: ...`.
+# Record compatibility: the schema stays pipeline-stage-record-v2. The additions are the status
+# value RUNNING and the members phase, signal and outOfMemory. No reader treats RUNNING as success:
+# the state machine's CheckStageRecords requires status SUCCEEDED, and
+# scripts/run-bounded-pipeline.sh embeds whole records and reads only stage, runId and
+# runDirectory (both "" in a RUNNING record, as in a FAILED record before the run ID is known).
+#
 # Exit codes: 0 stage succeeded; 2 usage; 3 environment or handover missing (including YARN
 # applications that cannot be listed before the Hadoop job, no python3, an EMR S3 classpath that
 # cannot be resolved, and no JVM that can run the job jar); 4 stage failed
@@ -288,11 +349,25 @@ JAR_REQ=""
 # Run ID and run directory of the entity-resolution or Spark stage once known (FAILED records).
 STAGE_RUN_ID=""
 STAGE_RUN_DIR=""
+# Signals and unexpected exits (header): the message of the last die (failureDetail of an
+# unrecorded exit), whether a final (SUCCEEDED or FAILED) record was published or attempted, the
+# process ID of the running job (run_job), the function run_job calls about once a second while
+# the job runs, whether run_job prints memory samples, and their interval.
+LAST_ERROR=""
+RECORD_FINAL=0
+RECORD_PUBLISHED=0
+JOB_PID=""
+AUX_PID=""
+JOB_POLL_HOOK=""
+JOB_MEM_SAMPLES=0
+MEM_SAMPLE_SECONDS=30
+MEMINFO=/proc/meminfo
 
 step() { printf '==> [scholarchain-stage] %s\n' "$*"; }
 die() {
   local code="$1"
   shift
+  LAST_ERROR="$*"
   printf 'ERROR [scholarchain-stage] %s\n' "$*" >&2
   exit "$code"
 }
@@ -300,6 +375,12 @@ die() {
 [[ $# -ge 1 ]] || die 2 "usage: scholarchain-stage.sh hadoop|entity-resolution|spark --code-version SHA --attempt N --execution NAME"
 stage="$1"
 shift
+# The stage name keys the record object and is written into it (header "Signals"): validated
+# before anything else, so the EXIT trap never publishes under an unknown name.
+case "$stage" in
+  hadoop | entity-resolution | spark) ;;
+  *) die 2 "unknown stage: ${stage//[^A-Za-z0-9_-]/?} (hadoop, entity-resolution or spark)" ;;
+esac
 
 code_version=""
 attempt=""
@@ -356,14 +437,30 @@ started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 # from validated values only (YARN application IDs, JVM paths of a plain shape, integers, json_text
 # strings, and the JSON array that jvm_tool excerpt prints).
 record() {
-  local run_id="$1" run_dir="$2" status="$3" extra="${4:-}" ended
+  publish_record "$1" "$2" "$3" "${4:-}" 120 || die 5 "could not publish the ${stage} stage record"
+  # Header "Signals": a final record confirmed in the bucket is never replaced by the TERM/INT trap.
+  [[ "$3" == "RUNNING" ]] || RECORD_PUBLISHED=1
+}
+
+# publish_record <run-id> <run-directory> <status> <extra-members> <timeout seconds>: write the
+# record and copy it to the reports bucket; returns the copy's status (never exits). RUNNING records
+# carry endedAt as the time of the update. A final record (SUCCEEDED or FAILED) counts as recorded
+# (RECORD_FINAL) once its file is written, so neither trap replaces its failure code; the TERM/INT
+# trap publishes that file again when the signal interrupted its copy (header "Signals").
+publish_record() {
+  local run_id="$1" run_dir="$2" status="$3" extra="$4" secs="$5" ended
   ended="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   printf '{"schemaVersion":"pipeline-stage-record-v2","execution":"%s","stage":"%s","codeVersion":"%s","configSha256":"%s","attempt":%s,"runId":"%s","runDirectory":"%s","status":"%s","startedAt":"%s","endedAt":"%s"%s}\n' \
     "$execution" "$stage" "$code_version" "$config_sha256" "$attempt" "$run_id" "$run_dir" "$status" "$started" "$ended" "$extra" >"$work/${stage}.json"
-  # Explicit SSE-KMS with the data key (same as the bucket default).
-  timeout 120 aws s3 cp --only-show-errors --sse aws:kms --sse-kms-key-id "$SCHOLARCHAIN_EMR_DATA_KMS_KEY_ARN" "$work/${stage}.json" \
-    "s3://${SCHOLARCHAIN_REPORTS_BUCKET}/reports/pipeline/${execution}/${stage}.json" ||
-    die 5 "could not publish the ${stage} stage record"
+  [[ "$status" == "RUNNING" ]] || RECORD_FINAL=1
+  publish_file "$secs"
+}
+
+# publish_file <timeout seconds>: copy the written record file to the reports bucket (run_aux, so a
+# signal interrupts the wait). Explicit SSE-KMS with the data key (same as the bucket default).
+publish_file() {
+  run_aux timeout "$1" aws s3 cp --only-show-errors --sse aws:kms --sse-kms-key-id "$SCHOLARCHAIN_EMR_DATA_KMS_KEY_ARN" "$work/${stage}.json" \
+    "s3://${SCHOLARCHAIN_REPORTS_BUCKET}/reports/pipeline/${execution}/${stage}.json"
 }
 
 # join_words <word>...: the words separated by single spaces (IFS is newline and tab here).
@@ -466,6 +563,162 @@ er_stderr_members() {
   [[ -z "$res_line" ]] || res_text="\"$(json_text "$res_line")\""
   ER_STDERR_JSON=",\"erStderr\":{\"memoryPreflight\":${pre_text},\"resources\":${res_text}},\"memoryPreflight\":${pre_json},\"resources\":${res_json}"
 }
+
+# ---- Signals, unexpected exits, job launch and memory samples (header "Signals") ----------------
+
+# job_tree <pid>...: the process IDs and, recursively, those of their children (pgrep -P; only the
+# given IDs when pgrep is missing).
+job_tree() {
+  local p c
+  for p in "$@"; do
+    printf '%s\n' "$p"
+    for c in $(pgrep -P "$p" 2>/dev/null || true); do
+      job_tree "$c"
+    done
+  done
+}
+
+# stop_job: SIGTERM to every descendant process of this script (the job's whole tree, any run_aux
+# call): the children of this shell's PID found with pgrep -P, so a job started a moment before its
+# PID was stored is stopped too; plus JOB_PID and AUX_PID when pgrep is missing.
+stop_job() {
+  local kids="" kid
+  local -a pids=() roots=()
+  kids="$(pgrep -P "$$")" || kids=""
+  for kid in $kids; do
+    [[ ! "$kid" =~ ^[0-9]+$ ]] || roots+=("$kid")
+  done
+  [[ -z "$JOB_PID" ]] || roots+=("$JOB_PID")
+  [[ -z "$AUX_PID" ]] || roots+=("$AUX_PID")
+  JOB_PID="" AUX_PID=""
+  ((${#roots[@]} > 0)) || return 0
+  mapfile -t pids < <(job_tree "${roots[@]}" | awk '!seen[$0]++')
+  step "${stage}: stopping the job (SIGTERM to the processes $(join_words "${pids[@]}"))"
+  kill -TERM "${pids[@]}" 2>/dev/null || true
+}
+
+# mem_sample <label>: one line with the node's memory (/proc/meminfo, kB) and the summed RSS (kB)
+# of the job's process tree (ps pads its column with blanks, so awk sums it); never fails.
+mem_sample() {
+  local mem rss=0
+  mem="$(awk '$1 ~ /^(MemTotal|MemAvailable|SwapTotal|SwapFree):$/ { printf "%s%s=%skB", sep, substr($1, 1, length($1) - 1), $2; sep = " " }' "$MEMINFO" 2>/dev/null)" || mem=""
+  if [[ -n "$JOB_PID" ]]; then
+    rss="$({ ps -o rss= -p "$(job_tree "$JOB_PID" | paste -sd ',' -)" 2>/dev/null || true; } | awk '$1 ~ /^[0-9]+$/ { s += $1 } END { print s + 0 }')" || rss=0
+  fi
+  step "${stage}: memory sample ${1}: ${mem:-meminfo unreadable} jobTreeRss=${rss}kB"
+}
+
+# run_aux <command>...: a cloud call or a wait (header "Signals") run in the background and waited
+# for in interruptible 0.2-second waits; returns its exit status. Its output goes where the caller's
+# goes. It uses AUX_PID, never JOB_PID, so the ResolveCli poll hook can publish while the job runs.
+run_aux() {
+  local rc=0
+  "$@" &
+  AUX_PID=$!
+  while kill -0 "$AUX_PID" 2>/dev/null; do
+    sleep 0.2 &
+    wait "$!" || true
+  done
+  wait "$AUX_PID" || rc=$?
+  AUX_PID=""
+  return "$rc"
+}
+
+# run_aux_to <file> <command>...: run_aux with the command's standard output written to <file>.
+run_aux_to() {
+  local f="$1"
+  shift
+  run_aux to_file "$f" "$@"
+}
+to_file() {
+  local f="$1"
+  shift
+  "$@" >"$f"
+}
+
+# run_job <command>...: runs the command in the background and waits for it in interruptible
+# one-second waits, so the TERM/INT trap runs within about 1 s; calls JOB_POLL_HOOK (when set) on every
+# poll and, with JOB_MEM_SAMPLES=1, prints memory samples at the start, every MEM_SAMPLE_SECONDS
+# and at the end. Returns the command's exit status.
+run_job() {
+  local rc=0 waited=0
+  "$@" &
+  JOB_PID=$!
+  [[ "$JOB_MEM_SAMPLES" != "1" ]] || mem_sample start
+  while kill -0 "$JOB_PID" 2>/dev/null; do
+    [[ -z "$JOB_POLL_HOOK" ]] || "$JOB_POLL_HOOK"
+    sleep 1 &
+    wait "$!" || true
+    waited=$((waited + 1))
+    if [[ "$JOB_MEM_SAMPLES" == "1" ]] && ((waited % MEM_SAMPLE_SECONDS == 0)); then
+      mem_sample running
+    fi
+  done
+  wait "$JOB_PID" || rc=$?
+  [[ "$JOB_MEM_SAMPLES" != "1" ]] || mem_sample end
+  JOB_PID=""
+  return "$rc"
+}
+
+# trap_record <failure> <detail> <exit status> <signal name or empty>: publish this stage's FAILED
+# record from a trap, with the members of the stage's own FAILED records (Hadoop: framework
+# unverified, application IDs, split bound; ER and Spark: jvm, ER heap and stderr lines) plus
+# signal. A publish failure only warns: the trap must still exit.
+trap_record() {
+  local failure="$1" msg="$2" status="$3" sig="$4" sig_json="null" extra run_id run_dir
+  [[ -z "$sig" ]] || sig_json="\"${sig}\""
+  extra=",\"failure\":\"${failure}\",\"failureDetail\":\"$(json_text "$msg")\",\"exitStatus\":${status},\"signal\":${sig_json}"
+  if [[ "$stage" == "hadoop" ]]; then
+    run_id="$hadoop_run_id" run_dir="$hadoop_run_dir"
+    extra="${extra},\"mapreduceFramework\":\"unverified\",\"yarnApplicationIds\":[${hadoop_yarn_ids_json}],\"splitMaxBytes\":${split_max_json}"
+  else
+    run_id="$STAGE_RUN_ID" run_dir="$STAGE_RUN_DIR"
+    [[ -z "$JVM_JSON" ]] || extra="${extra},\"jvm\":${JVM_JSON}"
+    if [[ "$stage" == "entity-resolution" ]]; then
+      [[ ! -f "$work/er.err" ]] || er_stderr_members "$work/er.err"
+      extra="${extra},\"jvmMaxHeap\":${jvm_max_heap_json}${ER_STDERR_JSON}"
+    fi
+  fi
+  publish_record "$run_id" "$run_dir" "FAILED" "$extra" 30 ||
+    printf 'ERROR [scholarchain-stage] could not publish the %s stage record from the %s trap\n' "$stage" "$failure" >&2
+}
+
+# on_signal <name> <number>: TERM or INT (header "Signals"). A final record already published is
+# kept; one written but not confirmed (its copy interrupted by this signal) is published again
+# unchanged; otherwise a FAILED/signal record is published.
+on_signal() {
+  local code=$((128 + $2))
+  trap '' TERM INT
+  printf 'ERROR [scholarchain-stage] %s stage received SIG%s\n' "$stage" "$1" >&2
+  stop_job
+  if [[ "$RECORD_PUBLISHED" == "1" ]]; then
+    printf 'ERROR [scholarchain-stage] the %s stage record was already published; kept\n' "$stage" >&2
+  elif [[ "$RECORD_FINAL" == "1" && -s "$work/${stage}.json" ]]; then
+    printf 'ERROR [scholarchain-stage] publishing the written %s stage record again (its copy was interrupted)\n' "$stage" >&2
+    publish_file 30 ||
+      printf 'ERROR [scholarchain-stage] could not publish the %s stage record from the signal trap\n' "$stage" >&2
+  else
+    trap_record signal "the ${stage} stage received SIG${1} (for example the EMR step was cancelled, or the EMR instance controller stopped the step's process); the job was stopped" "$code" "$1"
+  fi
+  exit "$code"
+}
+
+# on_exit: any exit; publishes a FAILED record only for a non-zero exit without a final record.
+on_exit() {
+  local rc=$?
+  trap '' TERM INT
+  trap - EXIT
+  ((rc == 0)) || stop_job
+  if ((rc != 0)) && [[ "$RECORD_FINAL" != "1" ]]; then
+    trap_record unrecorded-exit "the ${stage} stage exited ${rc} without a stage record: ${LAST_ERROR:-an unchecked command failed}" "$rc" ""
+  fi
+  exit "$rc"
+}
+
+# From here on every exit leaves a stage record (header "Signals").
+trap 'on_signal TERM 15' TERM
+trap 'on_signal INT 2' INT
+trap on_exit EXIT
 
 # marker_entry <stage> <outcome> <id,id,...> <execution>: one verification-marker stage entry
 # (JSON). Returns 1 on a malformed application ID.
@@ -1163,17 +1416,23 @@ case "$stage" in
     # MapReduce on YARN (header): the applications that exist before the job are excluded (a
     # standing cluster may hold earlier ones).
     step "hadoop: list YARN MAPREDUCE applications before the job (read-only)"
-    yarn_before="$(mapreduce_apps ALL)" ||
+    # Header "Signals": the listings run through run_aux, their output in a file.
+    run_aux_to "$work/yarn-before.tsv" mapreduce_apps ALL ||
       die 3 "could not list YARN applications (yarn application -list failed or timed out); the MapReduce job was not started"
+    yarn_before="$(cat "$work/yarn-before.tsv")"
     # Stage sizing options (header): the split bound is a generic option like the two above.
     split_opts=()
     [[ -z "$split_max_bytes" ]] || split_opts=(-D "mapreduce.input.fileinputformat.split.maxsize=${split_max_bytes}")
     step "hadoop: PipelineDriver code=${code_version} attempt=${attempt} -D mapreduce.framework.name=yarn -D mapreduce.application.classpath=(above)${split_max_bytes:+ -D mapreduce.input.fileinputformat.split.maxsize=${split_max_bytes}}"
-    if ! HADOOP_CLASSPATH="$LIB/hadoop.jar:${S3_CLIENT_CP}" hadoop scholarchain.hadoop.pipeline.PipelineDriver \
-      -D mapreduce.framework.name=yarn \
-      -D "mapreduce.application.classpath=${MR_APP_CP}" \
-      "${split_opts[@]}" \
-      --config "$CONFIG" --code-version "$code_version" --attempt "$attempt" | tee "$work/hadoop.out"; then
+    # The driver runs through run_job (header "Signals"), so a TERM or INT is handled within about 1 s.
+    hadoop_driver() {
+      HADOOP_CLASSPATH="$LIB/hadoop.jar:${S3_CLIENT_CP}" hadoop scholarchain.hadoop.pipeline.PipelineDriver \
+        -D mapreduce.framework.name=yarn \
+        -D "mapreduce.application.classpath=${MR_APP_CP}" \
+        "${split_opts[@]}" \
+        --config "$CONFIG" --code-version "$code_version" --attempt "$attempt" | tee "$work/hadoop.out"
+    }
+    if ! run_job hadoop_driver; then
       hadoop_fail_closed unverified driver-failed "hadoop stage failed (PipelineDriver exited non-zero; a sub-stage directory left without _SUCCESS stops every later run of the same run ID)"
     fi
     printed_run_id="$(sed -n 's/^runId=//p' "$work/hadoop.out" | tail -n 1)"
@@ -1218,7 +1477,7 @@ case "$stage" in
     if [[ ${#skipped[@]} -gt 0 ]]; then
       step "hadoop: sub-stage(s) skipped as already complete: $(join_words "${skipped[@]}"); read the YARN verification marker ${marker_uri} (read-only)"
       rm -f "$work/hadoop-marker-in.json"
-      if ! timeout 120 aws s3 cp --only-show-errors "$marker_uri" "$work/hadoop-marker-in.json"; then
+      if ! run_aux timeout 120 aws s3 cp --only-show-errors "$marker_uri" "$work/hadoop-marker-in.json"; then
         hadoop_fail_closed unverified marker-missing "sub-stage(s) $(join_words "${skipped[@]}") were skipped as already complete, but the YARN verification marker ${marker_uri} is missing or unreadable, so their outputs are not verified as MapReduce on YARN (an earlier execution of this run ID did not pass verification, for example its jobs ran in LocalJobRunner)"
       fi
       if ! marker_out="$(json_check marker "$work/hadoop-marker-in.json" "$hadoop_run_id" "$hadoop_run_dir" \
@@ -1249,7 +1508,8 @@ case "$stage" in
       while :; do
         poll=$((poll + 1))
         step "hadoop: list YARN MAPREDUCE applications after the job (read-only, ${poll}/${YARN_POLL_ATTEMPTS})"
-        if yarn_after="$(mapreduce_apps FINISHED,FAILED,KILLED)"; then
+        if run_aux_to "$work/yarn-after.tsv" mapreduce_apps FINISHED,FAILED,KILLED; then
+          yarn_after="$(cat "$work/yarn-after.tsv")"
           yarn_listed=yes
           missing=()
           for sub in "${ran[@]}"; do
@@ -1268,7 +1528,7 @@ case "$stage" in
         if ((poll >= YARN_POLL_ATTEMPTS)); then
           break
         fi
-        sleep "$YARN_POLL_SECONDS"
+        run_aux sleep "$YARN_POLL_SECONDS"
       done
       [[ "$yarn_listed" == "yes" ]] ||
         hadoop_fail_closed unverified yarn-unlisted "could not list YARN applications after the job; MapReduce on YARN is not verified"
@@ -1291,7 +1551,7 @@ case "$stage" in
       report_uri="${hadoop_run_dir%/}/reports/pipeline-report.json"
       step "hadoop: read ${report_uri} (job counters of the RAN sub-stages, read-only)"
       rm -f "$work/pipeline-report.json"
-      if ! timeout 300 hadoop fs -cat "$report_uri" >"$work/pipeline-report.json"; then
+      if ! run_aux_to "$work/pipeline-report.json" timeout 300 hadoop fs -cat "$report_uri"; then
         hadoop_fail_closed yarn counters-unreadable "could not read ${report_uri}, so the job counters of the RAN sub-stage(s) are not verified"
       fi
       if ! counters_out="$(json_check report "$work/pipeline-report.json" "$hadoop_run_id" "${report_pairs[@]}" 2>&1)"; then
@@ -1321,7 +1581,7 @@ case "$stage" in
       "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$execution" "$entries" >"$work/hadoop-marker-out.json"
     if ((ran_jobs > 0)); then framework="yarn"; else framework="no-job-submitted"; fi
     step "hadoop: write the YARN verification marker ${marker_uri}"
-    if ! timeout 120 aws s3 cp --only-show-errors --sse aws:kms --sse-kms-key-id "$SCHOLARCHAIN_EMR_DATA_KMS_KEY_ARN" \
+    if ! run_aux timeout 120 aws s3 cp --only-show-errors --sse aws:kms --sse-kms-key-id "$SCHOLARCHAIN_EMR_DATA_KMS_KEY_ARN" \
       "$work/hadoop-marker-out.json" "$marker_uri"; then
       record "$hadoop_run_id" "$hadoop_run_dir" "FAILED" ",\"mapreduceFramework\":\"${framework}\",\"yarnApplicationIds\":[${hadoop_yarn_ids_json}],\"failure\":\"marker-unpublished\",\"splitMaxBytes\":${split_max_json}"
       die 5 "could not publish the YARN verification marker ${marker_uri}; ${retry_hint}"
@@ -1349,19 +1609,46 @@ case "$stage" in
     mkdir -p "$export_dir" "$out_dir"
     step "entity-resolution: copy Hadoop export ${hadoop_run} to local disk"
     rc=0
-    run_teed "$work/er-copy.out" "$work/er-copy.err" timeout 1800 hadoop fs -copyToLocal "${hadoop_run}/*" "$export_dir/" || rc=$?
+    run_aux run_teed "$work/er-copy.out" "$work/er-copy.err" timeout 1800 hadoop fs -copyToLocal "${hadoop_run}/*" "$export_dir/" || rc=$?
     ((rc == 0)) ||
       stage_fail 4 input-copy-failed "could not copy the Hadoop export ${hadoop_run} to local disk (hadoop fs -copyToLocal exited ${rc})" "$rc" "$work/er-copy.err"
-    # Stage sizing options (header): -Xmx after the class path, before the main class.
-    heap_opts=()
-    [[ -z "$jvm_max_heap" ]] || heap_opts=("-Xmx${jvm_max_heap}")
-    step "entity-resolution: ResolveCli adjudicator=${adjudicator} on ${SEL_JAVA}${jvm_max_heap:+ with -Xmx${jvm_max_heap}}"
+    # JVM options after the class path, before the main class: header "Signals" (out-of-memory exit
+    # and GC log, always) and "Stage sizing options" (-Xmx).
+    jvm_opts=(-XX:+ExitOnOutOfMemoryError "-Xlog:gc:stdout:time,uptime")
+    [[ -z "$jvm_max_heap" ]] || jvm_opts+=("-Xmx${jvm_max_heap}")
+    step "entity-resolution: ResolveCli adjudicator=${adjudicator} on ${SEL_JAVA} with $(join_words "${jvm_opts[@]}")"
+    # RUNNING record before the JVM starts, and again once the memory preflight line is on stderr
+    # (header "Signals").
+    : >"$work/er.err"
+    er_stderr_members "$work/er.err"
+    er_running_extra() { printf ',"phase":"resolve","jvm":%s,"jvmMaxHeap":%s%s' "$JVM_JSON" "$jvm_max_heap_json" "$ER_STDERR_JSON"; }
+    publish_record "" "" "RUNNING" "$(er_running_extra)" 60 ||
+      step "entity-resolution: WARNING could not publish the RUNNING record; continuing"
+    er_preflight_published=0
+    er_poll() {
+      [[ "$er_preflight_published" == "0" ]] || return 0
+      grep -q '^entity-resolution: memory preflight ' "$work/er.err" 2>/dev/null || return 0
+      er_preflight_published=1
+      er_stderr_members "$work/er.err"
+      step "entity-resolution: memory preflight line seen; publish the RUNNING record with it"
+      publish_record "" "" "RUNNING" "$(er_running_extra)" 60 ||
+        step "entity-resolution: WARNING could not publish the RUNNING record with the preflight line; continuing"
+    }
     rc=0
-    run_teed "$work/er.out" "$work/er.err" "$SEL_JAVA" -cp "$LIB/entity-resolution.jar" "${heap_opts[@]}" scholarchain.er.pipeline.ResolveCli \
+    JOB_POLL_HOOK=er_poll JOB_MEM_SAMPLES=1
+    run_job run_teed "$work/er.out" "$work/er.err" "$SEL_JAVA" -cp "$LIB/entity-resolution.jar" "${jvm_opts[@]}" scholarchain.er.pipeline.ResolveCli \
       --export "$export_dir" --config "$CONFIG" --out "$out_dir" \
       --code-version "$code_version" --attempt "$attempt" --adjudicator "$adjudicator" || rc=$?
+    JOB_POLL_HOOK="" JOB_MEM_SAMPLES=0
     # The memory preflight verdict and the resources line (header), for this record and a FAILED one.
     er_stderr_members "$work/er.err"
+    if ((rc == 3)) && grep -q '^Terminating due to java.lang.OutOfMemoryError' "$work/er.out" "$work/er.err" 2>/dev/null; then
+      # The kind of OutOfMemoryError as HotSpot prints it ("Java heap space", "Metaspace", ...),
+      # reduced to letters, digits, blanks and . _ - (header "Signals").
+      oom_kind="$(sed -n 's/^Terminating due to java\.lang\.OutOfMemoryError: *//p' "$work/er.out" "$work/er.err" 2>/dev/null | head -n 1 | tr -c 'A-Za-z0-9 ._\n-' '?' | cut -c 1-80)" || oom_kind=""
+      ER_STDERR_JSON="${ER_STDERR_JSON},\"outOfMemory\":true"
+      stage_fail 4 resolve-failed "ResolveCli exited 3: the JVM ran out of memory (OutOfMemoryError: ${oom_kind:-kind not printed}) at -Xmx${jvm_max_heap:-default} and stopped (-XX:+ExitOnOutOfMemoryError); see memoryPreflight and the GC lines in the step stdout" "$rc" "$work/er.err"
+    fi
     ((rc == 0)) ||
       stage_fail 4 resolve-failed "ResolveCli exited ${rc} (exit 2: the job refused its input or configuration, or the memory preflight refused the heap; see failureExcerpt and memoryPreflight)" "$rc" "$work/er.err"
     mapfile -t runs < <(find "$out_dir" -mindepth 1 -maxdepth 1 -type d -name 'run=*' -printf '%f\n')
@@ -1380,12 +1667,12 @@ case "$stage" in
     STAGE_RUN_DIR="${er_run}/"
     step "entity-resolution: publish ${er_run}/"
     rc=0
-    run_teed "$work/er-publish.out" "$work/er-publish.err" timeout 1800 hadoop fs -mkdir -p "$er_parent" || rc=$?
+    run_aux run_teed "$work/er-publish.out" "$work/er-publish.err" timeout 1800 hadoop fs -mkdir -p "$er_parent" || rc=$?
     ((rc == 0)) || stage_fail 5 publish-failed "could not create ${er_parent} (hadoop fs -mkdir exited ${rc})" "$rc" "$work/er-publish.err"
-    run_teed "$work/er-publish.out" "$work/er-publish.err" timeout 1800 hadoop fs -copyFromLocal "$out_dir/${runs[0]}" "${er_parent}/" || rc=$?
+    run_aux run_teed "$work/er-publish.out" "$work/er-publish.err" timeout 1800 hadoop fs -copyFromLocal "$out_dir/${runs[0]}" "${er_parent}/" || rc=$?
     ((rc == 0)) ||
       stage_fail 5 publish-failed "could not publish the entity-resolution run to ${er_run}/ (hadoop fs -copyFromLocal exited ${rc})" "$rc" "$work/er-publish.err"
-    timeout 300 hadoop fs -test -f "${er_run}/run-manifest.json" ||
+    run_aux timeout 300 hadoop fs -test -f "${er_run}/run-manifest.json" ||
       stage_fail 5 publish-failed "the published entity-resolution run has no ${er_run}/run-manifest.json (the copy did not land at the canonical run prefix)"
     printf '%s\n' "$er_run" >"$work/er-run-dir"
     record "$er_run_id" "${er_run}/" "SUCCEEDED" ",\"jvm\":${JVM_JSON},\"jvmMaxHeap\":${jvm_max_heap_json}${ER_STDERR_JSON}"
@@ -1444,7 +1731,8 @@ case "$stage" in
     [[ -z "$SEL_HOME" ]] || submit_env=(env "JAVA_HOME=${SEL_HOME}")
     step "spark: GraphAnalyticsJob hadoop=${hadoop_run} er=${er_run} (spark-submit --master yarn --deploy-mode client, JVM ${spark_java})"
     rc=0
-    run_teed "$work/spark.out" "$work/spark.err" "${submit_env[@]}" spark-submit --master yarn --deploy-mode client \
+    # Through run_job (header "Signals"), so a TERM or INT is handled within about 1 s.
+    run_job run_teed "$work/spark.out" "$work/spark.err" "${submit_env[@]}" spark-submit --master yarn --deploy-mode client \
       --class scholarchain.spark.cli.GraphAnalyticsJob "$LIB/spark-analytics.jar" \
       --config "$CONFIG" --hadoop-run "$hadoop_run" --er-run "$er_run" --out "$out_root" \
       --code-version "$code_version" --attempt "$attempt" \

@@ -78,8 +78,8 @@ run "filled_input" {
     error_message = "export limit: 2500000 for 50k, none for 10k: ${local.cmd_enqueue}"
   }
   assert {
-    condition     = endswith(local.pipeline_definition.States.EntityResolutionStage.Parameters.Step.HadoopJarStep["Args.$"], "'--jvm-max-heap', '${var.pipeline_input == "50k" ? 12 : 10}g')")
-    error_message = "ER heap: 10g for 10k, 12g for 50k (decision-08 option (a))."
+    condition     = endswith(local.pipeline_definition.States.EntityResolutionStage.Parameters.Step.HadoopJarStep["Args.$"], "'--jvm-max-heap', '${var.pipeline_input == "50k" ? 12 : 6}g')")
+    error_message = "ER heap: 6g for 10k (work order 22), 12g for 50k (refused on an m5.xlarge primary; scripts/tests/test-terraform-course-inputs.sh plans the 50k copy with a larger primary node)."
   }
   assert {
     condition     = output.pipeline_config.input == var.pipeline_input && output.pipeline_config.input_file == "infra/config/inputs/scholarchain-config-course-${var.pipeline_input}.yaml"

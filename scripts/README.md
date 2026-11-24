@@ -479,16 +479,48 @@ resolve. The tests cover:
     command in the step script;
   - ten mutations, each observed to make the test fail. One of them runs `ResolveCli` on the bare
     `java` again, which reproduces p14-sample-06;
-  - (Phase 15 work order 13, J9) `--jvm-max-heap 10g` runs `java -cp <jar> -Xmx10g ResolveCli`; the
+  - (Phase 15 work order 13, J9) `--jvm-max-heap 10g` runs
+    `java -cp <jar> -XX:+ExitOnOutOfMemoryError -Xlog:gc:stdout:time,uptime -Xmx10g ResolveCli` (the
+    first two options since work order 22, also without `--jvm-max-heap`); the
     ER record carries `jvmMaxHeap`, `erStderr` (the `memory preflight er-memory-preflight-v1 ...
     verdict=` and `resources ... readMs resolveMs writeMs` lines verbatim, wrong-shape lines
     ignored) and the parsed `memoryPreflight` and `resources`, also in a preflight refusal's
     FAILED record; malformed values and the option on another stage are exit 2; mutations MJ11
-    (the `-Xmx` dropped) and MJ12 (the stderr not read) make it fail.
+    (the `-Xmx` dropped), MJ12 (the stderr members emptied) and MJ14 (the out-of-memory exit
+    option dropped) make it fail.
+  - (Phase 15 work order 22, J10, after pipeline run p15-10k-01) with a stub job that hangs after
+    its preflight line: a RUNNING record (phase `resolve`, heap, JVM, the preflight line) is
+    published before the job ends; SIGTERM or SIGINT to the stage's bash ends it within 8 s with
+    exit 143 or 130, a FAILED record with `failure` `signal`, `signal` `TERM` or `INT`,
+    `exitStatus` and the preflight verdict, and the job's process tree stopped; an injected
+    unchecked failure and an injected die without a record each publish FAILED/`unrecorded-exit`
+    with the exit status (and the die message); a recorded failure keeps its code; an
+    out-of-memory exit (3) is `resolve-failed` with `outOfMemory` true and the GC line in the step
+    stdout; memory samples (`/proc/meminfo` and the job tree's RSS) at the start and end of
+    ResolveCli, none for Spark. Mutations MJ13 (no TERM trap: the record stays RUNNING, as in
+    p15-10k-01), MJ15 (no RUNNING record), MJ16 (the job in the foreground: the trap waits for
+    it) and MJ17 (no start sample) make it fail.
+    Review report 14 additions:
+    - jobTreeRss above 0 while the job runs;
+    - a non-heap OutOfMemoryError named as such;
+    - SIGTERM to the whole process group;
+    - SIGTERM during the ER input copy, handled within 8 s;
+    - SIGTERM during the slow publish of a stage_fail record (the record is kept);
+    - SIGTERM while spark-submit runs;
+    - an unknown stage: exit 2, no object written.
+    Mutations MJ18 to MJ21 make it fail.
+  - (J11) the machine's real JVM: `java -XX:+ExitOnOutOfMemoryError -Xlog:gc:stdout:time,uptime
+    -version` exits 0, and a compiled class that fills a 32 MiB heap exits 3 with the
+    `Terminating due to java.lang.OutOfMemoryError: Java heap space` line and decorated GC lines on
+    stdout. It is skipped with a `SKIP` line when no java (or no javac for the second check) is
+    found.
 - `test-emr-stage-script.sh` section Z (Phase 15 work order 13): `--split-max-bytes 33554432` adds
   `-D mapreduce.input.fileinputformat.split.maxsize=33554432` as the driver's third generic option;
   SUCCEEDED and fail-closed records carry `splitMaxBytes`; out-of-range values and the option on
-  another stage are exit 2; mutation MZ makes it fail.
+  another stage are exit 2; mutation MZ makes it fail. Section G (Phase 15 work order 22): SIGTERM
+  while the driver hangs, and during the YARN listing after the job, gives exit 143 within 8 s, a
+  FAILED record with `failure` `signal`, `signal` `TERM`, `mapreduceFramework` `unverified` and the
+  application IDs known so far, the hung process stopped, and no marker.
 - `test-config-course-inputs.sh` (Phase 15 work order 13, offline; `lib/config-inputs.py`, read-only
   Python): the 10k and 50k input files differ only in the input name; the deployed file is a
   byte-identical copy of the input `course.tfvars` names; the dblp-subset-v2 inputs differ from the
@@ -509,14 +541,18 @@ resolve. The tests cover:
   embed-work 4860 s bounds; worst case 719 minutes with Neptune within `pipeline_timeout_minutes`
   720, the variable's own validation bound, and 666 without;
   selection flags 9250/400000; no export limit for 10k; 8192 MiB storage-loader and
-  embed-enqueue; `--split-max-bytes 33554432`; `--jvm-max-heap 10g`), the per-input maps, a larger
-  primary node only, and ten refusals (target 10001 and 0, target above `embedding_max_units`,
-  candidate cap below the target, export limit above 5,000,000, heap above the primary's memory
-  minus 4 GiB, an unrecorded instance type, an unknown input, an input declared while another is
-  deployed). In private copies whose deployed file is the 10k or 50k input: with the two retrieval
+  embed-enqueue; `--split-max-bytes 33554432`; `--jvm-max-heap 6g` with the measured 10 GiB ER
+  headroom of m5.xlarge, work order 22), the per-input maps, a larger primary node only (r5.2xlarge
+  accepts 44 GiB, r5.xlarge 19 GiB), and twelve refusals (target 10001 and 0, target above
+  `embedding_max_units`, candidate cap below the target, export limit above 5,000,000, the 10 GiB
+  heap of run p15-10k-01, 7 GiB and 13 GiB on m5.xlarge, 45 GiB on r5.2xlarge, an unrecorded
+  instance type, an unknown input, an input declared while another is deployed). In private copies
+  whose deployed file is the 10k or 50k input (the 50k copies with an r5.2xlarge primary fixture,
+  because its 12 GiB heap does not fit m5.xlarge): with the two retrieval
   dates put back to the placeholder (exactly two lines differ from the committed file),
   `course_inputs_unfilled.tftest.hcl` (refused by exactly `terraform_data.config_dates`); as
-  committed (dates 2026-11-23), `course_inputs_filled.tftest.hcl` passes. Three
+  committed (dates 2026-11-23), `course_inputs_filled.tftest.hcl` passes; the 50k copy on the
+  m5.xlarge primary is refused by the ER heap guard. Three
   mutations (a deployed copy one line longer, the `config_dates` condition disabled, a samples glob
   in the 10k input) make the tests fail.
 - `test-terraform-tags.sh` (Phase 14 repairs 05 and 06): every resource `tags` in

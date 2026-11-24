@@ -815,17 +815,26 @@ variable "emr_stage_timeout_minutes" {
 # ResolveCli). Without -Xmx the JVM takes a quarter of the node's memory (4 GiB on m5.xlarge), and
 # the er-memory-preflight-v1 check of entity resolution refuses a run whose heap is below its
 # estimate (Phase 15 agent-report-22: about 9-10 GiB for the 10K input at the upper estimate).
-# The toggle guards keep the heap at least 4 GiB below the primary node's memory
-# (local.emr_instance_memory_gib), for the node's own daemons. Keyed by pipeline_input, so
-# selecting an input selects its heap (decision-08 option (a): 50K goes ahead on m5.xlarge if the
-# 10K run's counters project into about 12 GiB; otherwise option (b), a larger primary node through
-# emr_primary_instance_type and a larger value here, is a separate plan and cost approval).
+# The toggle guards keep the heap at most the primary node's memory (local.emr_instance_memory_gib)
+# minus the headroom of its instance type (local.er_heap_headroom_gib_by_type: 10 GiB on
+# m5.xlarge, measured in Phase 15 work order 22), for the node's daemons and the JVM's non-heap
+# memory. Keyed by pipeline_input, so selecting an input selects its heap.
+#   10k: 6 GiB. Pipeline run p15-10k-01 measured candidates=842092 mentions=139941, liveFloor
+#     2.66 GiB, recommendedXmx 4.00 GiB (er-memory-preflight-v1, step stderr); 6 GiB is 1.5x the
+#     recommendation and 2.25x the floor, and the most an m5.xlarge primary allows. At -Xmx10g the
+#     primary node starved and the step was stopped (docs/incidents/2026-11-24-p15-10k-01-er-step-failure.md).
+#   samples: 6 GiB (the samples need far less; 10 no longer fits the m5.xlarge guard).
+#   50k: 12 GiB is kept from decision-08 option (a), but option (a) is no longer possible: 12 GiB
+#     exceeds the 6 GiB an m5.xlarge primary allows, so a plan with pipeline_input = "50k" is
+#     refused until the human chooses option (b), a larger primary node through
+#     emr_primary_instance_type with a value here sized from the 10K counters, as a separate plan
+#     and cost approval (work order 22 report).
 variable "er_jvm_max_heap_gib_by_input" {
-  description = "Maximum heap (-Xmx, GiB) of the entity-resolution JVM on the EMR primary node, per pipeline_input. 10 for samples and 10k, 12 for 50k on m5.xlarge (16 GiB; agent-report-22, decision-08 option (a)). At most the primary node's memory minus 4 GiB (toggle guards)."
+  description = "Maximum heap (-Xmx, GiB) of the entity-resolution JVM on the EMR primary node, per pipeline_input. 6 for samples and 10k (m5.xlarge, 16 GiB, minus its measured 10 GiB headroom; work order 22), 12 for 50k, which needs a larger primary node (decision-08 option (b)). At most the primary node's memory minus the headroom of its instance type (toggle guards)."
   type        = map(number)
   default = {
-    samples = 10
-    "10k"   = 10
+    samples = 6
+    "10k"   = 6
     "50k"   = 12
   }
 

@@ -50,6 +50,11 @@
 #      --config; SUCCEEDED and fail-closed records carry splitMaxBytes (null without the option);
 #      out-of-range or malformed values and the option on another stage are exit 2; mutation MZ
 #      (the option dropped) makes the driver check fail.
+#   G  signals (Phase 15 work order 22, review report 14 findings 2 and 6): SIGTERM while the driver
+#      hangs, and while the YARN listing after the job hangs, gives exit 143 within 8 s, a FAILED
+#      record with failure signal, signal TERM, mapreduceFramework unverified, yarnApplicationIds
+#      [], splitMaxBytes null (and the run ID once the driver printed it), the hung process
+#      stopped, and no marker.
 #   M  mutations of the private copy, each must make one of the checks above fail: M1 the -D option
 #      removed, M2 the YARN comparison disabled, M3 the before/after exclusion removed, M4 one
 #      listing only, M5 the marker check and the marker-build guard disabled (R1 passes; M5b: with
@@ -123,7 +128,8 @@ emr_node_fixture "$ROOT"
 #    applications with final state ${STUB_HADOOP_FINAL:-SUCCEEDED} to the stub ResourceManager's
 #    table $STUB_YARN_DB, named scholarchain-<stage> after the RAN lines in order (or
 #    $STUB_HADOOP_APP_NAME). With STUB_HADOOP_RC != 0 it prints nothing on stdout and fails, like
-#    the driver on an error.
+#    the driver on an error. With STUB_HADOOP_HANG=<seconds> (work order 22) it first writes its
+#    process ID to $STUB_PIDFILE and sleeps, so a test can signal the stage while the driver runs.
 cat >"$BIN/hadoop" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -161,6 +167,10 @@ if [[ "${1:-}" == "fs" ]]; then
   exit 0
 fi
 printf '%s\n' "$@" >"$STUB_HADOOP_ARGS"
+if [[ -n "${STUB_HADOOP_HANG:-}" ]]; then
+  printf '%s\n' "$$" >"$STUB_PIDFILE"
+  sleep "$STUB_HADOOP_HANG"
+fi
 if [[ "${STUB_HADOOP_RC:-0}" != "0" ]]; then
   echo "scholarchain-hadoop: stub failure requested" >&2
   exit "$STUB_HADOOP_RC"
@@ -186,7 +196,8 @@ STUB
 # Stub yarn: `yarn application -list -appStates S -appTypes T`, answered from $STUB_YARN_DB in the
 # Hadoop 3 ApplicationCLI layout (tab-separated, space-padded columns, a log line on stderr).
 # Each call is logged to $STUB_YARN_LOG; call number $STUB_YARN_FAIL_AT (1-based) fails, and so
-# does every call from number $STUB_YARN_FAIL_FROM on. After answering, it moves FINAL_SAVING
+# does every call from number $STUB_YARN_FAIL_FROM on; call number $STUB_YARN_HANG_AT writes its
+# process ID to $STUB_PIDFILE and sleeps 30 s first (work order 22). After answering, it moves FINAL_SAVING
 # applications to FINISHED (the ResourceManager trailing the job client).
 cat >"$BIN/yarn" <<'STUB'
 #!/usr/bin/env bash
@@ -196,6 +207,10 @@ calls="$(wc -l <"$STUB_YARN_LOG")"
 [[ "$calls" != "${STUB_YARN_FAIL_AT:-0}" ]] || { echo "stub yarn: failure requested" >&2; exit 255; }
 [[ "${STUB_YARN_FAIL_FROM:-0}" -eq 0 || "$calls" -lt "${STUB_YARN_FAIL_FROM:-0}" ]] || { echo "stub yarn: failure requested" >&2; exit 255; }
 [[ "${1:-} ${2:-}" == "application -list" ]] || { echo "stub yarn: unexpected call: $*" >&2; exit 254; }
+if [[ "$calls" == "${STUB_YARN_HANG_AT:-0}" ]]; then
+  printf '%s\n' "$$" >"$STUB_PIDFILE"
+  sleep 30
+fi
 states="" types=""
 shift 2
 while [[ $# -gt 0 ]]; do
@@ -222,7 +237,7 @@ sc_t_eq "yarn resolves to this test's stub" "${BIN}/yarn" "$(command -v yarn)"
 
 export STUB_LOG="${SC_T_TMP}/aws-calls.log" STUB_S3_DIR="${SC_T_TMP}/s3" STUB_RUN_ID="$RUN_ID"
 export STUB_HADOOP_ARGS="${SC_T_TMP}/hadoop.args" STUB_YARN_DB="${SC_T_TMP}/yarn.db" STUB_YARN_LOG="${SC_T_TMP}/yarn.log"
-export STUB_HADOOP_FS_LOG="${SC_T_TMP}/hadoop-fs.log"
+export STUB_HADOOP_FS_LOG="${SC_T_TMP}/hadoop-fs.log" STUB_PIDFILE="${SC_T_TMP}/stub.pid"
 export STUB_EMR_NODE_LIB="${SC_T_REPO}/scripts/tests/lib/emr-node.sh" STUB_EMR_ROOT="$ROOT"
 MARKER="${STUB_S3_DIR}/stub-reports/reports/pipeline/hadoop-runs/${RUN_ID}.json"
 MARKER_URI="s3://stub-reports/reports/pipeline/hadoop-runs/${RUN_ID}.json"
@@ -632,6 +647,61 @@ else
   sc_t_fail "MZ not applied (the split option line changed; update this test)"
 fi
 
+echo "== G: signals in the Hadoop stage (Phase 15 work order 22, review finding 6)"
+# sig_hadoop <script> [VAR=value...]: the Hadoop stage in the background (through a launcher that
+# restores the default SIGINT disposition), SIGTERM once the hung stub wrote $STUB_PIDFILE (at most
+# 15 s), then wait. Sets rc, out, RECORD and SIG_SECONDS.
+sig_hadoop() {
+  local script="$1" i pid t0
+  shift
+  rm -rf "$ROOT/mnt/scholarchain" "$STUB_S3_DIR" "$STUB_PIDFILE"
+  mkdir -p "$ROOT/mnt/scholarchain" "$STUB_S3_DIR"
+  : >"$STUB_YARN_DB"
+  : >"$STUB_YARN_LOG"
+  : >"$STUB_LOG"
+  RECORD="${STUB_S3_DIR}/stub-reports/reports/pipeline/exec-1/hadoop.json"
+  env "$@" python3 -I -S -c 'import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp(sys.argv[1], sys.argv[1:])' \
+    bash "$script" hadoop --code-version "$SHA" --attempt 1 --execution exec-1 >"${SC_T_TMP}/sig-hadoop.out" 2>&1 &
+  pid=$!
+  for ((i = 0; i < 150; i++)); do
+    [[ ! -s "$STUB_PIDFILE" ]] || break
+    sleep 0.1
+  done
+  t0=$SECONDS
+  kill -s TERM "$pid" 2>/dev/null || true
+  set +e
+  wait "$pid"
+  rc=$?
+  set -e
+  SIG_SECONDS=$((SECONDS - t0))
+  out="$(cat "${SC_T_TMP}/sig-hadoop.out")"
+}
+# stub_gone: the hung stub (its process ID in $STUB_PIDFILE) no longer runs (checked for up to 3 s).
+stub_gone() {
+  local p i
+  p="$(cat "$STUB_PIDFILE" 2>/dev/null || true)"
+  [[ "$p" =~ ^[0-9]+$ ]] || return 1
+  for ((i = 0; i < 30; i++)); do
+    kill -0 "$p" 2>/dev/null || return 0
+    sleep 0.1
+  done
+  return 1
+}
+sig_hadoop "$stage" STUB_HADOOP_STAGES="$TWO_RAN" STUB_HADOOP_SUBMIT=2 STUB_HADOOP_HANG=30
+sc_t_eq "G1 SIGTERM while PipelineDriver runs: exit 143, FAILED, failure signal, signal TERM, exitStatus 143" \
+  '143 "FAILED" "signal" "TERM" 143' "${rc} $(record_field '.status, .failure, .signal, .exitStatus' | paste -sd ' ')"
+sc_t_eq "G1 ... the Hadoop members: framework unverified, no application IDs yet, splitMaxBytes null, no run ID yet" \
+  '"unverified" [] null ""' "$(record_field '.mapreduceFramework, .yarnApplicationIds, .splitMaxBytes, .runId' | paste -sd ' ')"
+if ((SIG_SECONDS <= 8)); then sc_t_pass "G1 ... within 8 s (${SIG_SECONDS} s)"; else sc_t_fail "G1 ... within 8 s (took ${SIG_SECONDS} s)"; fi
+if stub_gone; then sc_t_pass "G1 ... the driver was stopped"; else sc_t_fail "G1 ... the driver was stopped"; fi
+sc_t_eq "G1 ... no verification marker" absent "$(marker_state)"
+sig_hadoop "$stage" STUB_HADOOP_STAGES="$TWO_RAN" STUB_HADOOP_SUBMIT=2 STUB_YARN_HANG_AT=2
+sc_t_eq "G2 SIGTERM during the YARN listing after the job (review finding 2): exit 143, FAILED, signal TERM, the run ID already known" \
+  "143 \"FAILED\" \"signal\" \"TERM\" \"${RUN_ID}\" \"unverified\"" \
+  "${rc} $(record_field '.status, .failure, .signal, .runId, .mapreduceFramework' | paste -sd ' ')"
+if ((SIG_SECONDS <= 8)); then sc_t_pass "G2 ... within 8 s (${SIG_SECONDS} s; the listing would hang 30 s)"; else sc_t_fail "G2 ... within 8 s (took ${SIG_SECONDS} s)"; fi
+if stub_gone; then sc_t_pass "G2 ... the yarn client was stopped"; else sc_t_fail "G2 ... the yarn client was stopped"; fi
+
 echo "== M mutations of the private copy (each check must bite)"
 # mutate <name> <sed script> <fixed text that must be gone (or present when prefixed with +)>: a
 # mutated copy; prints its path, or nothing when the mutation did not apply.
@@ -644,7 +714,7 @@ mutate() {
 }
 
 # shellcheck disable=SC1003 # the trailing backslash is literal text of the step script
-m="$(mutate m1 '/^      -D mapreduce\.framework\.name=yarn \\$/d' 'mapreduce.framework.name=yarn \')"
+m="$(mutate m1 '/^        -D mapreduce\.framework\.name=yarn \\$/d' 'mapreduce.framework.name=yarn \')"
 if [[ -n "$m" ]]; then
   run_hadoop "$m" STUB_HADOOP_STAGES="$TWO_RAN" STUB_HADOOP_SUBMIT=2
   if dash_d_ok; then sc_t_fail "M1 without the -D option the S1 check still passes"; else sc_t_pass "M1 without the -D option the S1 check fails"; fi

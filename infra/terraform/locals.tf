@@ -388,15 +388,18 @@ resource "terraform_data" "toggle_guards" {
       )
       error_message = "embedding selection: embedding_selection_target (${var.embedding_selection_target}) must not exceed embedding_max_units (${var.embedding_max_units}) or embeddingQueue.maxEnqueuePerRun of the configuration (${try(local.pipeline_config.embeddingQueue.maxEnqueuePerRun, "missing")}), and embedding_max_candidate_units (${var.embedding_max_candidate_units}) must be at least the target."
     }
-    # Phase 15 agent-report-22: the selected input's entity-resolution heap fits the primary node
-    # with 4 GiB left for its own daemons, on an instance type whose memory is recorded
-    # (workflow.tf local.emr_instance_memory_gib).
+    # Phase 15 agent-report-22 and work order 22: the selected input's entity-resolution heap fits
+    # the primary node with the measured (m5.xlarge) or derived headroom of its instance type left
+    # for the node's daemons and the JVM's non-heap memory, on an instance type whose memory and
+    # headroom are recorded (workflow.tf local.emr_instance_memory_gib and
+    # local.er_heap_headroom_gib_by_type). On m5.xlarge: at most 6 GiB.
     precondition {
       condition = (
         contains(keys(local.emr_instance_memory_gib), local.emr_primary_instance_type) &&
+        local.er_heap_headroom_recorded &&
         local.er_jvm_max_heap_gib <= lookup(local.emr_instance_memory_gib, local.emr_primary_instance_type, 0) - local.er_heap_headroom_gib
       )
-      error_message = "er_jvm_max_heap_gib_by_input[\"${var.pipeline_input}\"] (${local.er_jvm_max_heap_gib} GiB) must be at most the memory of the EMR primary node type ${local.emr_primary_instance_type} minus ${local.er_heap_headroom_gib} GiB (${contains(keys(local.emr_instance_memory_gib), local.emr_primary_instance_type) ? "${local.emr_instance_memory_gib[local.emr_primary_instance_type] - local.er_heap_headroom_gib} GiB" : "memory NOT recorded in local.emr_instance_memory_gib (workflow.tf); record it from ec2 DescribeInstanceTypes first"})."
+      error_message = "er_jvm_max_heap_gib_by_input[\"${var.pipeline_input}\"] (${local.er_jvm_max_heap_gib} GiB) must be at most the memory of the EMR primary node type ${local.emr_primary_instance_type} minus its headroom of ${local.er_heap_headroom_gib} GiB (${contains(keys(local.emr_instance_memory_gib), local.emr_primary_instance_type) && local.er_heap_headroom_recorded ? "${local.emr_instance_memory_gib[local.emr_primary_instance_type] - local.er_heap_headroom_gib} GiB" : "memory or headroom NOT recorded in local.emr_instance_memory_gib / local.er_heap_headroom_gib_by_type (workflow.tf); record them first"}). A larger heap needs a larger primary node (emr_primary_instance_type), an expensive scale change with its own plan and cost approval."
     }
     precondition {
       condition     = alltrue([for k, n in var.service_desired_counts : contains(keys(local.services), k) && n >= 0 && n <= var.max_tasks_per_service])

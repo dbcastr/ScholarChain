@@ -457,7 +457,7 @@ else
 fi
 
 # shellcheck disable=SC2016,SC1003 # literal shell text and a trailing backslash of the step script
-m="$(mutate mb '/^      -D "mapreduce\.application\.classpath=\${MR_APP_CP}" \\$/d' 'mapreduce.application.classpath=${MR_APP_CP}')"
+m="$(mutate mb '/^        -D "mapreduce\.application\.classpath=\${MR_APP_CP}" \\$/d' 'mapreduce.application.classpath=${MR_APP_CP}')"
 if [[ -n "$m" ]]; then
   run_stage "$m" hadoop
   if [[ "$rc" -eq 4 ]] && grep -q 'task attempt_' <<<"$out"; then

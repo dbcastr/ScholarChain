@@ -280,6 +280,13 @@ case "${service} ${op}" in
       cp -- "$obj" "$dst"
     else
       [[ -f "$src" && "$dst" =~ $s3_key_re ]] || { echo "stub aws: s3 cp supports only <local file> s3://<bucket>/<key> and s3://<bucket>/<key> <local file>, got ${src} ${dst}" >&2; exit 252; }
+      # STUB_S3_SLOW_FAILED=<seconds> (work order 22): an upload of a file holding
+      # "status":"FAILED" (a final stage record) first touches $STUB_S3_DIR/.slow-upload-started
+      # and sleeps, so a test can signal the stage while that record is being published.
+      if [[ -n "${STUB_S3_SLOW_FAILED:-}" ]] && grep -q '"status":"FAILED"' "$src"; then
+        : >"${STUB_S3_DIR}/.slow-upload-started"
+        sleep "$STUB_S3_SLOW_FAILED"
+      fi
       mkdir -p "$(dirname "${STUB_S3_DIR}/${dst#s3://}")"
       cp -- "$src" "${STUB_S3_DIR}/${dst#s3://}"
     fi ;;

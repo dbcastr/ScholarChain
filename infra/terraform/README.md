@@ -109,16 +109,27 @@ Two course inputs of real DBLP works, about 10,000 (10K, the baseline: experimen
 Neptune load, and C, D and F) and about 50,000 (50K, the burst: experiment B), each with its
 DOI-driven OpenAlex and Crossref subsets and its ORCID records (dataset manifest
 `conventions.subset_v2`, rule dblp-subset-v2; the 10K input is a strict subset of the 50K input).
-The two deployments differ in exactly three values, all selected by `pipeline_input`:
+Three per-input values are selected by `pipeline_input` (table below). Since Phase 15 work order
+22 the 50k deployment also needs values that `pipeline_input` does not select, so the two
+deployments differ in more than these three:
 
 | Per-input value | 10k | 50k |
 |---|---|---|
 | `hadoop.inputs` globs (the input file) | `subset-v2-10k/...` | `subset-v2-50k/...` |
 | `embedding_max_export_records_by_input` (`--max-export-records`) | unset (bound `storageRuntime.load.maxRecords`, 1,000,000) | 2,500,000 |
-| `er_jvm_max_heap_gib_by_input` (ER `-Xmx`) | 10 | 12 |
+| `er_jvm_max_heap_gib_by_input` (ER `-Xmx`) | 6 (work order 22) | 12 (needs a larger primary node; refused on m5.xlarge) |
 
-Everything else is the same on both, including storage-loader and embed-enqueue at 8192 MiB, the
-partitions, the selection target and the timeouts.
+Deploy 2 (50k) also needs decision-08 option (b), as a separate plan and cost approval:
+- `emr_primary_instance_type`: a larger primary node, because the 12 GiB heap does not fit the
+  6 GiB that an m5.xlarge primary allows, so the toggle guards refuse 50k on m5.xlarge;
+- a longer `emr_stage_timeout_minutes`: agent-report-22 estimates 12-83 minutes for ER at 50K,
+  against the 60-minute default;
+- a larger `emr_ebs_size_gb`: 8-55 GB of ER disk at 50K, against the 64 GiB default.
+
+These values and the larger 50k heap are chosen at that approval (work order 22 report). They are
+not in `environments/course.tfvars` yet. Otherwise the two deployments are the same, including
+storage-loader and embed-enqueue at 8192 MiB, the partitions, the selection target and the
+embedding timeouts.
 
 **Files.** Each input has one complete, reviewed configuration file:
 
@@ -201,7 +212,9 @@ byte-identical copy of the input file `pipeline_input` names, or in which a glob
 `samples/` or `subset-v2-<input>/`. The output `pipeline_config` records `input` and
 `input_file`. Values that follow the input through maps keyed by `pipeline_input` (so step 3 needs
 no other edit): `embedding_max_export_records_by_input` (`--max-export-records`, 2,500,000 for
-50k only) and `er_jvm_max_heap_gib_by_input` (10 for samples and 10k, 12 for 50k).
+50k only) and `er_jvm_max_heap_gib_by_input` (6 for samples and 10k, 12 for 50k; since work
+order 22 the 50k value does not fit an m5.xlarge primary, so deploy 2 also needs
+`emr_primary_instance_type`, a separate plan and cost approval).
 
 **Scale of the real inputs (work order 17 item 3).** ORCID records average about 150 KB
 (acquisition-record-01), about 10 times the 15-40 KB that hadoop-engineer's H-1 split estimate and
@@ -794,11 +807,48 @@ three times) needs an equal cut elsewhere, and the toggle guard refuses the plan
   export above it is refused cleanly). It does not change the rag run ID.
 
 **Entity-resolution heap and memory preflight (agent-report-22; decision-08 option (a)).** The ER
-step passes `--jvm-max-heap <n>g` (from `er_jvm_max_heap_gib_by_input`: 10 for samples and 10k,
-12 for 50k), and the stage runs `java -cp <jar> -Xmx<n>g ResolveCli`. Without it the JVM default is
-a quarter of the node (4 GiB on m5.xlarge), which fits about 0.9M candidates. The toggle guards keep
-the heap at most the primary node's memory minus 4 GiB (12 on m5.xlarge), for instance types
-recorded in `local.emr_instance_memory_gib` (an unrecorded type refuses the plan). The ER stage
+step passes `--jvm-max-heap <n>g` (from `er_jvm_max_heap_gib_by_input`: 6 for samples and 10k,
+12 for 50k), and the stage runs
+`java -cp <jar> -XX:+ExitOnOutOfMemoryError -Xlog:gc:stdout:time,uptime -Xmx<n>g ResolveCli`.
+Without `-Xmx` the JVM default is a quarter of the node (4 GiB on m5.xlarge), which fits about 0.9M
+candidates. The toggle guards keep the heap at most the primary node's memory minus the headroom of
+its instance type (`local.er_heap_headroom_gib_by_type` in workflow.tf), for instance types
+recorded in `local.emr_instance_memory_gib` and that map (an unrecorded type refuses the plan).
+
+ER headroom (Phase 15 work order 22, after run p15-10k-01, whose ER step at `-Xmx10g` starved the
+m5.xlarge primary until the EMR instance controller restarted and stopped the step with SIGTERM;
+docs/incidents/2026-11-24-p15-10k-01-er-step-failure.md). The earlier flat 4 GiB was never
+measured. m5.xlarge is now **measured**: before ER the primary showed 15791 MiB total, 8398 MiB
+available, no swap (instance-state log of 00:45), so 16384 - 8398 = 7986 MiB is not available
+against the nominal 16 GiB; plus 1024 MiB of ResolveCli non-heap (estimate) and a 1024 MiB margin
+gives 9.80 GiB, rounded to **10 GiB**: at most **6 GiB** of heap, which the 10k input uses
+(preflight of p15-10k-01: candidates 842092, mentions 139941, liveFloor 2.66 GiB, recommendedXmx
+4.00 GiB). The other types are **derived** from the documented EMR default daemon heaps (13 GiB for
+m5.2xlarge and r5.xlarge, 20 for m5.4xlarge and r5.2xlarge, 32 for r5.4xlarge) and must be
+re-measured on their first run.
+
+Stage-script hardening (same work order; infra/emr/steps/scholarchain-stage.sh, header "Signals"):
+- A RUNNING ER record is published before the JVM starts, and again with the memory-preflight line.
+- The TERM/INT and EXIT traps stop every descendant process and publish a FAILED record (failure
+  `signal` or `unrecorded-exit`). A final record that is already written is kept, or published
+  again unchanged when the signal interrupted its copy.
+- The stage name is checked (exit 2) before the traps are set.
+- ResolveCli exits at once on an OutOfMemoryError (`outOfMemory` true; the detail names the kind),
+  and logs every collection to the step stdout.
+- The stage prints node memory samples every 30 s while ResolveCli runs.
+
+How fast a signal is handled:
+- Within about 1 s while one of these runs, because they all run in the background behind short
+  interruptible waits:
+  - the jobs;
+  - the ER input copy and publish copies, `hadoop fs -test` and `-cat`;
+  - the YARN listings and the waits between them;
+  - the marker read and write, and every record publish.
+- Up to the probe's own timeout while a preflight probe runs, because the probes still run in the
+  foreground: `hadoop classpath --glob` 120 s, `hadoop envvars` 60 s, each JVM version probe 60 s,
+  sourcing spark-env.sh 60 s.
+- The trap's own record publish adds up to 30 s.
+- Every case stays inside `emr_stage_timeout_minutes`. The ER stage
 record carries `jvmMaxHeap`, `erStderr` (the job's
 `entity-resolution: memory preflight er-memory-preflight-v1: ... verdict=<V>` and
 `entity-resolution: resources ... readMs=.. resolveMs=.. writeMs=..` lines, verbatim, each only when
@@ -807,9 +857,11 @@ that record (ReadEntityResolutionRecord), so the lines are in the execution hist
 experiment-engineer's derivation reads them for the 50K go/no-go. A preflight refusal (exit 2,
 `resolve-failed`) carries its verdict in the FAILED record too.
 
-Option (a) decides the 50K run after the 10K run: project the 50K candidates from the 10K run's
-`MATCH_CANDIDATES` through the preflight formula. If they fit about 12 GiB, 50K runs on m5.xlarge
-with no Terraform change beyond the input. Otherwise option (b), a separate plan and cost approval:
+Option (a) decided the 50K run after the 10K run: project the 50K candidates from the 10K run's
+`MATCH_CANDIDATES` through the preflight formula, and run 50K on m5.xlarge if they fit about
+12 GiB. Since work order 22 option (a) is not possible: an m5.xlarge primary allows at most 6 GiB,
+so a plan with `pipeline_input = "50k"` on m5.xlarge is refused by the toggle guards. The 50K run
+needs option (b), a separate plan and cost approval:
 `emr_primary_instance_type` (for example `r5.2xlarge`, 64 GiB; empty today, so the primary node
 uses `emr_instance_type` like every node), a larger `er_jvm_max_heap_gib_by_input["50k"]`, a longer
 `emr_stage_timeout_minutes` and a larger `emr_ebs_size_gb` (each counted in the worst case that

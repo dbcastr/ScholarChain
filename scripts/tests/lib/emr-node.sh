@@ -92,8 +92,8 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
 # models the JVM behaviour the step script relies on (Phase 14 repair 25):
 #   java -XshowSettings:properties -version  prints java.class.version and java.specification.version
 #     on stderr (exit 1 with a VM error when STUB_JAVA_PROPS_FAIL names this home);
-#   java -cp <jar> [-Xmx<n>g] <main class> <args>  (the -Xmx word, Phase 15 work order 13, is only
-#                                            logged) reads the main class's class file major version from the
+#   java -cp <jar> [-X...]... <main class> <args>  (the -X words, Phase 15 work orders 13 and 22, are
+#                                            only logged) reads the main class's class file major version from the
 #     jar and, when it is above <class version>, fails exactly like the JVM of p14-sample-06 (JNI
 #     error, UnsupportedClassVersionError naming both versions, exit 1); a missing class is "Could
 #     not find or load main class" (exit 1). Otherwise it runs the stub program of the main class:
@@ -138,9 +138,10 @@ fi
 [[ -z "${STUB_HCALLS:-}" ]] || printf 'java|%s\n' "${HADOOP_CLASSPATH:-}" >>"$STUB_HCALLS"
 jar="$2"
 shift 2
-# An optional -Xmx<size> between the class path and the main class (Phase 15 work order 13),
-# recorded in $STUB_JAVA_LOG with every other argument.
-if [[ "${1:-}" =~ ^-Xmx[0-9]+[gGmM]$ ]]; then shift; fi
+# JVM options between the class path and the main class (-Xmx<size>, Phase 15 work order 13;
+# -XX:+ExitOnOutOfMemoryError and -Xlog:..., work order 22), recorded in $STUB_JAVA_LOG with every
+# other argument.
+while [[ "${1:-}" == -X* ]]; do shift; done
 [[ $# -ge 1 ]] || { echo "stub java: no main class" >&2; exit 254; }
 main="$1"
 shift
@@ -171,6 +172,19 @@ case "$main" in
         echo "entity-resolution: memory preflight er-memory-preflight-v1: candidates=12 'Ada Example' verdict=OK" >&2
       echo "entity-resolution: memory preflight er-memory-preflight-v1: candidates=233500 mentions=31500 liveFloor=0,70 GiB recommendedXmx=1.05 GiB maxHeap=10.00 GiB verdict=${STUB_ER_PREFLIGHT}" >&2
     fi
+    # STUB_RESOLVE_HANG=<seconds> (work order 22): after the preflight line, write this process's
+    # ID to $STUB_RESOLVE_PIDFILE and sleep, so a test can signal the stage while the job runs.
+    # STUB_RESOLVE_OOM=1: exit like -XX:+ExitOnOutOfMemoryError (message on stdout, exit 3), with
+    # the kind STUB_RESOLVE_OOM_KIND (default "Java heap space").
+    if [[ -n "${STUB_RESOLVE_HANG:-}" ]]; then
+      printf '%s\n' "$$" >"${STUB_RESOLVE_PIDFILE:-/dev/null}"
+      sleep "$STUB_RESOLVE_HANG"
+    fi
+    if [[ "${STUB_RESOLVE_OOM:-0}" == "1" ]]; then
+      echo "[0.512s][info][gc] GC(7) Pause Full (G1 Compaction Pause) 6141M->6139M(6144M) 812.000ms"
+      echo "Terminating due to java.lang.OutOfMemoryError: ${STUB_RESOLVE_OOM_KIND:-Java heap space}"
+      exit 3
+    fi
     if [[ "${STUB_RESOLVE_RC:-0}" != "0" ]]; then
       echo "entity-resolution: export record 'Ada Example' (ada@example.org) is malformed; token=abc123" >&2
       exit "$STUB_RESOLVE_RC"
@@ -186,6 +200,12 @@ case "$main" in
     echo "entity-resolution run ${STUB_ER_RUN_ID} -> ${out}/run=${STUB_ER_RUN_ID}"
     ;;
   scholarchain.spark.cli.GraphAnalyticsJob)
+    # STUB_SPARK_HANG=<seconds> (work order 22): write this process's ID to $STUB_RESOLVE_PIDFILE and
+    # sleep, so a test can signal the Spark stage while the job runs.
+    if [[ -n "${STUB_SPARK_HANG:-}" ]]; then
+      printf '%s\n' "$$" >"${STUB_RESOLVE_PIDFILE:-/dev/null}"
+      sleep "$STUB_SPARK_HANG"
+    fi
     if [[ "${STUB_SPARK_RC:-0}" != "0" ]]; then
       echo 'Exception in thread "main" java.io.FileNotFoundException: No such file or directory: s3://stub-curated/curated/entity-resolution/run=x/run-manifest.json' >&2
       echo '        at org.apache.hadoop.fs.s3a.S3AFileSystem.s3GetFileStatus(S3AFileSystem.java:4123)' >&2

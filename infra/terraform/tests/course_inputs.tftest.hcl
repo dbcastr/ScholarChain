@@ -88,8 +88,16 @@ run "course_values" {
     error_message = "dblp splits: the Hadoop step must pass --split-max-bytes 33554432."
   }
   assert {
-    condition     = endswith(local.pipeline_definition.States.EntityResolutionStage.Parameters.Step.HadoopJarStep["Args.$"], "'--adjudicator', $.adjudicator, '--jvm-max-heap', '10g')")
-    error_message = "ER heap: the entity-resolution step must pass --jvm-max-heap 10g for the 10k input."
+    condition     = endswith(local.pipeline_definition.States.EntityResolutionStage.Parameters.Step.HadoopJarStep["Args.$"], "'--adjudicator', $.adjudicator, '--jvm-max-heap', '6g')")
+    error_message = "ER heap: the entity-resolution step must pass --jvm-max-heap 6g for the 10k input (work order 22)."
+  }
+  assert {
+    condition     = local.er_heap_headroom_gib == 10 && local.emr_instance_memory_gib["m5.xlarge"] - local.er_heap_headroom_gib == 6 && local.er_jvm_max_heap_gib == 6
+    error_message = "ER headroom: m5.xlarge keeps the measured 10 GiB headroom, so the 6 GiB 10k heap is the most it allows (work order 22; got headroom ${local.er_heap_headroom_gib})."
+  }
+  assert {
+    condition     = sort(keys(local.er_heap_headroom_gib_by_type)) == sort(keys(local.emr_instance_memory_gib)) && alltrue([for k, h in local.er_heap_headroom_gib_by_type : h >= 10 && h < local.emr_instance_memory_gib[k]])
+    error_message = "ER headroom: every instance type with a recorded memory has a headroom of at least the measured m5.xlarge 10 GiB and below its memory."
   }
   assert {
     condition     = local.emr_instance_groups[0].InstanceType == "m5.xlarge" && local.emr_instance_groups[1].InstanceType == "m5.xlarge"
@@ -135,15 +143,15 @@ run "per_input_values_follow_the_input" {
   command = plan
   variables {
     embedding_max_export_records_by_input = { samples = 0, "10k" = 2500000, "50k" = 0 }
-    er_jvm_max_heap_gib_by_input          = { samples = 10, "10k" = 12, "50k" = 10 }
+    er_jvm_max_heap_gib_by_input          = { samples = 6, "10k" = 5, "50k" = 6 }
   }
   assert {
     condition     = endswith(local.cmd_enqueue, "'--max-export-records', '2500000'")
     error_message = "export limit: the selected input's value must be passed as --max-export-records: ${local.cmd_enqueue}"
   }
   assert {
-    condition     = endswith(local.pipeline_definition.States.EntityResolutionStage.Parameters.Step.HadoopJarStep["Args.$"], "'--jvm-max-heap', '12g')")
-    error_message = "ER heap: the selected input's heap (12) must be passed."
+    condition     = endswith(local.pipeline_definition.States.EntityResolutionStage.Parameters.Step.HadoopJarStep["Args.$"], "'--jvm-max-heap', '5g')")
+    error_message = "ER heap: the selected input's heap (5) must be passed."
   }
 }
 
@@ -151,11 +159,36 @@ run "larger_primary_node_only" {
   command = plan
   variables {
     emr_primary_instance_type    = "r5.2xlarge"
-    er_jvm_max_heap_gib_by_input = { samples = 10, "10k" = 40, "50k" = 12 }
+    er_jvm_max_heap_gib_by_input = { samples = 6, "10k" = 44, "50k" = 12 }
   }
   assert {
     condition     = local.emr_instance_groups[0].InstanceType == "r5.2xlarge" && local.emr_instance_groups[1].InstanceType == "m5.xlarge"
     error_message = "option (b): emr_primary_instance_type changes the primary node only."
+  }
+  assert {
+    condition     = local.er_heap_headroom_gib == 20 && endswith(local.pipeline_definition.States.EntityResolutionStage.Parameters.Step.HadoopJarStep["Args.$"], "'--jvm-max-heap', '44g')")
+    error_message = "option (b): r5.2xlarge has the derived 20 GiB headroom, so 44 GiB (64 - 20) is accepted."
+  }
+}
+
+run "larger_primary_above_its_headroom" {
+  command = plan
+  variables {
+    emr_primary_instance_type    = "r5.2xlarge"
+    er_jvm_max_heap_gib_by_input = { samples = 6, "10k" = 45, "50k" = 12 }
+  }
+  expect_failures = [terraform_data.toggle_guards]
+}
+
+run "r5_xlarge_primary_bound" {
+  command = plan
+  variables {
+    emr_primary_instance_type    = "r5.xlarge"
+    er_jvm_max_heap_gib_by_input = { samples = 6, "10k" = 19, "50k" = 12 }
+  }
+  assert {
+    condition     = local.er_heap_headroom_gib == 13 && local.er_jvm_max_heap_gib == 19
+    error_message = "option (b): r5.xlarge has the derived 13 GiB headroom, so 19 GiB (32 - 13) is accepted."
   }
 }
 
@@ -199,10 +232,28 @@ run "export_records_out_of_range" {
   expect_failures = [var.embedding_max_export_records_by_input]
 }
 
+# Work order 22: the measured m5.xlarge headroom (10 GiB) refuses the 10 GiB heap of pipeline run
+# p15-10k-01, and every heap above 6 GiB.
+run "headroom_refuses_the_p15_10k_01_heap" {
+  command = plan
+  variables {
+    er_jvm_max_heap_gib_by_input = { samples = 6, "10k" = 10, "50k" = 12 }
+  }
+  expect_failures = [terraform_data.toggle_guards]
+}
+
+run "heap_one_above_the_m5_xlarge_bound" {
+  command = plan
+  variables {
+    er_jvm_max_heap_gib_by_input = { samples = 6, "10k" = 7, "50k" = 12 }
+  }
+  expect_failures = [terraform_data.toggle_guards]
+}
+
 run "heap_above_primary_memory" {
   command = plan
   variables {
-    er_jvm_max_heap_gib_by_input = { samples = 10, "10k" = 13, "50k" = 12 }
+    er_jvm_max_heap_gib_by_input = { samples = 6, "10k" = 13, "50k" = 12 }
   }
   expect_failures = [terraform_data.toggle_guards]
 }
@@ -227,6 +278,9 @@ run "input_declared_but_not_deployed" {
   command = plan
   variables {
     pipeline_input = "50k"
+    # The 50k heap (12 GiB) does not fit an m5.xlarge primary (work order 22); a larger primary
+    # isolates the binding refusal from the heap guard.
+    emr_primary_instance_type = "r5.2xlarge"
   }
   expect_failures = [terraform_data.config_input_binding]
 }

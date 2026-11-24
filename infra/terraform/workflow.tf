@@ -302,7 +302,7 @@ locals {
 
   # Memory (GiB) of the EMR instance types this stack may use, for the entity-resolution heap guard
   # (toggle guards: the selected input's er_jvm_max_heap_gib_by_input value <= the primary node's
-  # memory - 4 GiB for its own daemons).
+  # memory - local.er_heap_headroom_gib_by_type of that type).
   # Recorded from the EC2 instance type specifications (https://docs.aws.amazon.com/ec2/latest/
   # instancetypes/gp.html and mo.html; not re-read in this change). Another type needs an entry,
   # checked with ec2 DescribeInstanceTypes, in the same reviewed change (Phase 15 decision-08
@@ -315,8 +315,51 @@ locals {
     "r5.2xlarge" = 64
     "r5.4xlarge" = 128
   }
-  er_heap_headroom_gib = 4
-  er_jvm_max_heap_gib  = lookup(var.er_jvm_max_heap_gib_by_input, var.pipeline_input, 0)
+  # Primary-node memory (GiB) that the entity-resolution heap must leave free, per instance type
+  # (Phase 15 work order 22, after pipeline run p15-10k-01). It replaces the earlier flat 4 GiB,
+  # which was never measured: at -Xmx10g on an m5.xlarge primary the node starved (no swap, CPU at
+  # 99.8 %), the EMR instance controller restarted, and the step's process was stopped with SIGTERM
+  # (ret 143; docs/incidents/2026-11-24-p15-10k-01-er-step-failure.md, work order 22 evidence).
+  #
+  # m5.xlarge, MEASURED from the primary's instance-state.log-2026-11-24-00-45 (`free -m` at
+  # 00:47:53, after the Hadoop stage and 92 s before ResolveCli started; read by the human from
+  # s3://<logs>/logs/emr/j-020841118FHF2H3D1AKQ/node/i-0e43b98313c0a93f7/daemons/instance-state/):
+  #   total 15791 MiB visible to the OS, used 7022, available 8398, no swap; 15 daemon JVMs with an
+  #   RSS sum of about 7110 MiB (two hadoop-user JVMs at 1861 and 835 MiB the largest).
+  #   Not available to ResolveCli, against the nominal 16 GiB (16384 MiB) this guard compares with:
+  #     16384 - 8398                                             = 7986 MiB
+  #     (593 MiB the OS never sees + 7393 MiB of daemons, kernel and unreclaimable cache)
+  #   ResolveCli's own memory outside -Xmx (metaspace, code cache, G1 remembered sets and marking
+  #     bitmaps, thread stacks, direct buffers; an estimate, not measured with NMT) = 1024 MiB
+  #   Margin for daemon growth during the step (their configured -Xmx are higher than their RSS:
+  #     the EMR defaults on m5.xlarge are ResourceManager, proxy and job history 2416 MiB each and
+  #     NameNode 1843 MiB), the stage's own aws/hadoop client processes and the page cache the
+  #     resolver's reads and writes need                             = 1024 MiB
+  #   Sum 10034 MiB = 9.80 GiB, rounded up: 10 GiB, so at most 16 - 10 = 6 GiB of heap. The old
+  #   10 GiB is refused. 6 GiB + about 1 GiB non-heap = 7 GiB of the 8.2 GiB that was available.
+  # Other types, DERIVED (not measured; re-measure from the instance-state log of the first run on
+  # the type and replace the value in a reviewed change): the measured 7393 MiB of daemons, kernel
+  # and cache, plus the 2048 MiB of non-heap and margin above, plus the increase of the documented
+  # EMR default heaps of the primary daemons over m5.xlarge (ResourceManager, proxy, job history,
+  # NameNode; https://docs.aws.amazon.com/emr/latest/ReleaseGuide/emr-hadoop-daemons.html, read
+  # 2026-11-24; whether emr-spark-8.1.0 applies the same table is UNVERIFIED), plus 3.6 % of the
+  # nominal memory for the part the OS does not see (593 of 16384 MiB on m5.xlarge), rounded up
+  # (the same formula gives 10 for m5.xlarge):
+  #   m5.2xlarge, r5.xlarge (daemon heaps 2744 x 3 + 3481 = 11713 MiB, +2622): 13 GiB
+  #   m5.4xlarge, r5.2xlarge (3399 x 3 + 6758 = 16955 MiB, +7864): 20 GiB
+  #   r5.4xlarge (4710 x 3 + 13312 = 27442 MiB, +18351): 32 GiB
+  # An instance type needs an entry here and in emr_instance_memory_gib, or the plan is refused.
+  er_heap_headroom_gib_by_type = {
+    "m5.xlarge"  = 10
+    "m5.2xlarge" = 13
+    "m5.4xlarge" = 20
+    "r5.xlarge"  = 13
+    "r5.2xlarge" = 20
+    "r5.4xlarge" = 32
+  }
+  er_heap_headroom_recorded = contains(keys(local.er_heap_headroom_gib_by_type), local.emr_primary_instance_type)
+  er_heap_headroom_gib      = lookup(local.er_heap_headroom_gib_by_type, local.emr_primary_instance_type, 0)
+  er_jvm_max_heap_gib       = lookup(var.er_jvm_max_heap_gib_by_input, var.pipeline_input, 0)
 
   stage_script = "/opt/scholarchain/bin/scholarchain-stage.sh"
 

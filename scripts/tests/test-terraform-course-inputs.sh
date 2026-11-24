@@ -9,21 +9,26 @@
 #      3600 s bounds, 719-minute worst case with Neptune within pipeline_timeout_minutes 720 (the
 #      variable's own validation bound) and 666 without, the
 #      selection flags 9250/400000, no export limit for 10k, 8192 MiB storage-loader and
-#      embed-enqueue, --split-max-bytes 33554432, --jvm-max-heap 10g, m5.xlarge), the per-input
-#      maps, a larger primary node only, and the refusals: target 10001 and 0 (variable
-#      validation), target above embedding_max_units and candidate cap below the target (toggle
-#      guards), export limit above 5,000,000, a heap above the primary's memory minus 4 GiB and an
-#      unrecorded instance type (toggle guards), an unknown input, and an input declared while the
-#      deployed file is another (config_input_binding).
+#      embed-enqueue, --split-max-bytes 33554432, --jvm-max-heap 6g, m5.xlarge with its measured
+#      10 GiB ER headroom (work order 22)), the per-input maps, a larger primary node only (r5.2xlarge
+#      accepts 44 GiB and refuses 45, r5.xlarge accepts 19), and the refusals: target 10001 and 0
+#      (variable validation), target above embedding_max_units and candidate cap below the target
+#      (toggle guards), export limit above 5,000,000, the 10 GiB heap of run p15-10k-01, 7 GiB and
+#      13 GiB on m5.xlarge and an unrecorded instance type (toggle guards), an unknown input, and an
+#      input declared while the deployed file is another (config_input_binding).
 #   T2 the placeholder refusal: for 10k and 50k, in a private copy where the two filled retrieval
 #      dates of the committed input file are put back to RETRIEVAL-DATE-UNSET (the diff to the
 #      committed file is exactly those two lines), the deployed file is a byte-identical copy of it
 #      and an extra variable file sets pipeline_input, tests/course_inputs_unfilled.tftest.hcl
-#      passes, so the plan is refused by exactly terraform_data.config_dates.
+#      passes, so the plan is refused by exactly terraform_data.config_dates. The 50k copy also sets
+#      emr_primary_instance_type = "r5.2xlarge" (a test fixture, not a decision): its 12 GiB heap
+#      does not fit an m5.xlarge primary (work order 22), and the toggle guards would refuse too.
 #   T3 the committed inputs (work order 17): for 10k and 50k, the committed input file holds no
 #      placeholder outside comments and its openalex and crossref snapshots are the return set's
 #      retrieval date (2026-11-23); in a private copy whose deployed file is a copy of it,
-#      tests/course_inputs_filled.tftest.hcl passes.
+#      tests/course_inputs_filled.tftest.hcl passes (50k with the r5.2xlarge fixture as in T2). On
+#      the m5.xlarge primary the 50k filled plan is refused by the ER heap guard (12 GiB above the
+#      6 GiB that m5.xlarge minus its 10 GiB headroom allows; work order 22).
 #   T4 mutations, each in a private copy, each must make a test fail:
 #      a. the deployed file differs from the 10k input by one comment line: the filled test fails
 #         on the binding ("must be a byte-identical copy");
@@ -84,9 +89,10 @@ expect_fail() {
   fi
 }
 
-# input_copy <name> <input> <unfilled: yes|no>: a private copy whose deployed file is a copy of the
-# input file (with its openalex and crossref snapshot values put back to the placeholder when
-# asked) and whose environments/zz-input.tfvars sets pipeline_input; prints the copy's infra path.
+# input_copy <name> <input> <unfilled: yes|no> [<primary type>]: a private copy whose deployed file
+# is a copy of the input file (with its openalex and crossref snapshot values put back to the
+# placeholder when asked) and whose environments/zz-input.tfvars sets pipeline_input (and
+# emr_primary_instance_type when given); prints the copy's infra path.
 input_copy() {
   local copy f
   copy="$(infra_copy "$1")"
@@ -96,8 +102,12 @@ input_copy() {
   fi
   cp -- "$f" "${copy}/config/scholarchain-config-course.yaml"
   printf 'pipeline_input = "%s"\n' "$2" >"${copy}/terraform/environments/zz-input.tfvars"
+  [[ -z "${4:-}" ]] || printf 'emr_primary_instance_type = "%s"\n' "$4" >>"${copy}/terraform/environments/zz-input.tfvars"
   printf '%s' "$copy"
 }
+
+# primary_for <input>: the primary node fixture of the 50k copies (empty for 10k: m5.xlarge).
+primary_for() { if [[ "$1" == "50k" ]]; then printf 'r5.2xlarge'; fi; }
 
 echo "T1 rules on the repository files (terraform test, mocked AWS provider)"
 copy="$(infra_copy rules)"
@@ -110,7 +120,7 @@ expect_pass t1 "$copy" "$RULES" course.tfvars
 
 echo "T2 the placeholder refuses the plan (config_dates)"
 for input in 10k 50k; do
-  copy="$(input_copy "unfilled-${input}" "$input" yes)"
+  copy="$(input_copy "unfilled-${input}" "$input" yes "$(primary_for "$input")")"
   sc_t_eq "${input}: the unfilled copy differs from the committed file in exactly the two date lines" \
     "$(printf '<     crossref: "%s"\n<     openalex: "%s"\n>     crossref: "%s"\n>     openalex: "%s"' "$FILL_DATE" "$FILL_DATE" "$PH" "$PH")" \
     "$(diff "${SC_T_REPO}/infra/config/inputs/scholarchain-config-course-${input}.yaml" "${copy}/config/inputs/scholarchain-config-course-${input}.yaml" | grep '^[<>]' | LC_ALL=C sort || true)"
@@ -127,9 +137,11 @@ for input in 10k 50k; do
   sc_t_eq "${input}: openalex and crossref are ${FILL_DATE}" \
     "$(printf '    crossref: "%s"\n    openalex: "%s"' "$FILL_DATE" "$FILL_DATE")" \
     "$(grep -E '^    (openalex|crossref): ' "$f" | LC_ALL=C sort)"
-  copy="$(input_copy "filled-${input}" "$input" no)"
+  copy="$(input_copy "filled-${input}" "$input" no "$(primary_for "$input")")"
   expect_pass "t3-${input}" "$copy" "$FILLED" course.tfvars zz-input.tfvars
 done
+copy="$(input_copy filled-50k-m5 50k no)"
+expect_fail t3-50k-m5xlarge "$copy" "$FILLED" 'er_jvm_max_heap_gib_by_input["50k"] (12 GiB) must be at most the memory of the EMR primary node type m5.xlarge minus its headroom of 10 GiB (6 GiB)' course.tfvars zz-input.tfvars
 
 echo "T4 mutations"
 copy="$(input_copy mutated-a 10k no)"
