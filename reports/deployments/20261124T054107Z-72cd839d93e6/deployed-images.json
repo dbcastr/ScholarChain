@@ -1,0 +1,141 @@
+{
+  "schemaVersion": "deployed-images-v1",
+  "deploymentId": "20261124T054107Z-72cd839d93e6",
+  "imageTag": "72cd839d93e66489b1ddbe667f62278b0d6a063c",
+  "repository": "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services",
+  "imageDigest": "sha256:c644df753953b966197c27a16d7b27c544b9036723d367c799f89a127564d275",
+  "imageReference": "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services@sha256:c644df753953b966197c27a16d7b27c544b9036723d367c799f89a127564d275",
+  "taskDefinitions": [
+    {
+      "name": "evidence-api",
+      "arn": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:17",
+      "family": "scholarchain-course-evidence-api",
+      "revision": 17,
+      "status": "ACTIVE",
+      "image": "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services:72cd839d93e66489b1ddbe667f62278b0d6a063c"
+    },
+    {
+      "name": "explain-api",
+      "arn": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:17",
+      "family": "scholarchain-course-explain-api",
+      "revision": 17,
+      "status": "ACTIVE",
+      "image": "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services:72cd839d93e66489b1ddbe667f62278b0d6a063c"
+    },
+    {
+      "name": "graph-api",
+      "arn": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:17",
+      "family": "scholarchain-course-graph-api",
+      "revision": 17,
+      "status": "ACTIVE",
+      "image": "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services:72cd839d93e66489b1ddbe667f62278b0d6a063c"
+    },
+    {
+      "name": "jobs-api",
+      "arn": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:17",
+      "family": "scholarchain-course-jobs-api",
+      "revision": 17,
+      "status": "ACTIVE",
+      "image": "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services:72cd839d93e66489b1ddbe667f62278b0d6a063c"
+    },
+    {
+      "name": "query-api",
+      "arn": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:17",
+      "family": "scholarchain-course-query-api",
+      "revision": 17,
+      "status": "ACTIVE",
+      "image": "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services:72cd839d93e66489b1ddbe667f62278b0d6a063c"
+    },
+    {
+      "name": "query-worker",
+      "arn": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:17",
+      "family": "scholarchain-course-query-worker",
+      "revision": 17,
+      "status": "ACTIVE",
+      "image": "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services:72cd839d93e66489b1ddbe667f62278b0d6a063c"
+    },
+    {
+      "name": "pipeline-embed-enqueue",
+      "arn": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:17",
+      "family": "scholarchain-course-pipeline-embed-enqueue",
+      "revision": 17,
+      "status": "ACTIVE",
+      "image": "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services:72cd839d93e66489b1ddbe667f62278b0d6a063c"
+    },
+    {
+      "name": "pipeline-embed-work",
+      "arn": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:17",
+      "family": "scholarchain-course-pipeline-embed-work",
+      "revision": 17,
+      "status": "ACTIVE",
+      "image": "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services:72cd839d93e66489b1ddbe667f62278b0d6a063c"
+    },
+    {
+      "name": "pipeline-storage-loader",
+      "arn": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:17",
+      "family": "scholarchain-course-pipeline-storage-loader",
+      "revision": 17,
+      "status": "ACTIVE",
+      "image": "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services:72cd839d93e66489b1ddbe667f62278b0d6a063c"
+    }
+  ],
+  "services": [
+    {
+      "service": "evidence-api",
+      "primaryTaskDefinition": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:17",
+      "runningTasks": [
+        {
+          "task": "arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/6b9ee02b6dd24f4f8b1fa01254b2723c",
+          "taskDefinition": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:17",
+          "imageDigest": "sha256:c644df753953b966197c27a16d7b27c544b9036723d367c799f89a127564d275"
+        }
+      ]
+    },
+    {
+      "service": "explain-api",
+      "primaryTaskDefinition": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:17",
+      "runningTasks": [
+        {
+          "task": "arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/fa64cbf73dcd499ea31c3c1066f386f9",
+          "taskDefinition": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:17",
+          "imageDigest": "sha256:c644df753953b966197c27a16d7b27c544b9036723d367c799f89a127564d275"
+        }
+      ]
+    },
+    {
+      "service": "jobs-api",
+      "primaryTaskDefinition": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:17",
+      "runningTasks": [
+        {
+          "task": "arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/718ca2893ff643b796b5bfac021d29a0",
+          "taskDefinition": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:17",
+          "imageDigest": "sha256:c644df753953b966197c27a16d7b27c544b9036723d367c799f89a127564d275"
+        }
+      ]
+    },
+    {
+      "service": "query-api",
+      "primaryTaskDefinition": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:17",
+      "runningTasks": [
+        {
+          "task": "arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/aba6571f16464bf4bdc24c54398c0a44",
+          "taskDefinition": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:17",
+          "imageDigest": "sha256:c644df753953b966197c27a16d7b27c544b9036723d367c799f89a127564d275"
+        }
+      ]
+    },
+    {
+      "service": "query-worker",
+      "primaryTaskDefinition": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:17",
+      "runningTasks": [
+        {
+          "task": "arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/02ce53c5e1ac4b60b2037838b4577e1e",
+          "taskDefinition": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:17",
+          "imageDigest": "sha256:c644df753953b966197c27a16d7b27c544b9036723d367c799f89a127564d275"
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "recordedAt": "2026-11-24T05:45:05Z"
+}
