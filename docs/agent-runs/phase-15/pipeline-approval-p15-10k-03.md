@@ -1,0 +1,11 @@
+environment: course
+region: us-east-1
+account_id: 577638354140
+git_sha: 9ab70a8004d51e8786c3f2aca4b7d9643ca0df5e
+outputs_sha256: 7f1a957349c3bd2a943c90dcd19f85bcc25b777b8944d7ab6d67641c9b603c26
+run_id: p15-10k-03
+expires_utc: 2026-11-26T12:00:00Z
+cost_bound_usd: 10
+approved_by: Daniel
+pipeline_run_approved: true
+neptune_load: true
