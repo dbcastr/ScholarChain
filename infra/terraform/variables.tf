@@ -1148,7 +1148,7 @@ variable "embed_work_max_duration_seconds" {
 }
 
 variable "embed_work_max_input_tokens" {
-  description = "--max-input-tokens of one embed-work session (provider-reported tokens; overshoot at most receiveBatchSize x 8192 = 81920 tokens). Across sessions the spend is bounded by embed_work_max_iterations x (this + 81920). 5M holds a whole 10,500-unit selection in one session (about 3.2M estimated tokens; run p15-10k-04 reported about 224 Titan tokens per unit)."
+  description = "--max-input-tokens of one embed-work session (provider-reported tokens). The bound is checked between received batches, so one session may overshoot it by at most one received batch: receiveBatchSize x the per-text input limit of the active model, 10 x 8192 = 81920 tokens under bedrock (Titan Text Embeddings V2) and 10 x 32000 = 320000 tokens under voyage (voyage-4-lite, about 4x more). Across sessions the spend is bounded by embed_work_max_iterations x (this + 81920) under bedrock and embed_work_max_iterations x (this + 320000) under voyage. 5M holds a whole 10,500-unit selection in one session (about 3.2M estimated tokens; run p15-10k-04 reported about 224 Titan tokens per unit)."
   type        = number
   default     = 5000000
 

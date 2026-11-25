@@ -294,7 +294,8 @@ object BedrockEmbedder {
       new BedrockBackend(embedder, attempt),
       new EmbeddingRateLimiter(settings.embeddingRequestsPerMinute, None, clock, sleeper),
       EmbeddingCallPolicy.documents(config, attempt),
-      EmbeddingCallPolicy.queries(config, attempt),
+      // The SDK client bounds each attempt by apiCallAttemptTimeoutMs; the policy says the same.
+      EmbeddingCallPolicy.queries(config, EmbeddingCallPolicy.queryAttemptMs(config, attempt)),
       clock,
       sleeper,
       jitter

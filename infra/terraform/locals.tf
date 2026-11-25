@@ -227,8 +227,10 @@ locals {
   # -------------------------------------------------------------------------------------------
   # Embedding provider (Phase 15 decision-14; variables.tf embedding_provider). `embeds` above marks
   # the services that embed query text at runtime: query-api and query-worker, the two processes
-  # whose engine opens the embedder (modules/services/.../runtime/AwsRuntime.scala engineFor; jobs,
-  # evidence, explain and graph never embed). Of the pipeline tasks only embed-work embeds
+  # whose engine opens the embedder (modules/services/.../runtime/Composition.scala openEngine,
+  # reached from Composition.service for query-api and Composition.openWorker for the worker, with
+  # the embedder opener from AwsRuntime's Openers; jobs, evidence, explain and graph never embed).
+  # Of the pipeline tasks only embed-work embeds
   # (compute.tf local.pipeline_tasks; rag embed-work needsModel = true, embed-enqueue false).
   # Under voyage exactly these task definitions receive SCHOLARCHAIN_VOYAGE_API_KEY from Secrets
   # Manager (compute.tf), and the execution role may read that one secret (iam.tf); under bedrock

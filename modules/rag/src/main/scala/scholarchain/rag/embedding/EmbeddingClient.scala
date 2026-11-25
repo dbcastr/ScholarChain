@@ -99,8 +99,14 @@ trait EmbeddingBackend {
   /** The most estimated tokens one request may carry. */
   def maxTokensPerRequest: Long
 
-  /** The per-request time bound (the attempt timeout of the call policy). */
+  /** The per-request time bound of document requests (the document policy's attempt timeout). */
   def attemptTimeoutMs: Long
+
+  /**
+   * The per-request time bound of query requests (the query policy's attempt timeout); at most
+   * [[attemptTimeoutMs]]. Queries are interactive, so a provider may bound them more tightly.
+   */
+  def queryAttemptTimeoutMs: Long = attemptTimeoutMs
 
   /** The input rules of the family (empty, unpaired surrogate, too long): Permanent otherwise. */
   def checkInput(text: String): Either[EmbedFailure, Unit]
@@ -114,11 +120,14 @@ trait EmbeddingBackend {
 }
 
 /**
- * The time and attempt bounds of one request chain (pacing waits, attempts and backoffs):
- *   - `maxAttempts`: attempts per chain;
+ * The time and attempt bounds of one client call ([[EmbeddingClient.embedDocuments]] or
+ * [[EmbeddingClient.embedQuery]]) and its request chains (pacing waits, attempts and backoffs):
+ *   - `maxAttempts`: attempts per request chain;
  *   - `attemptTimeoutMs`: the bound of one attempt; an attempt starts only while it can finish
  *     inside the budget;
- *   - `budgetMs`: the wall-clock bound of the whole chain, from its first rate-limit reservation;
+ *   - `budgetMs`: the wall-clock bound of the whole call, from its start: one deadline shared by
+ *     every request chain of the call (each request group of a document call, and the per-text
+ *     retries of a refused multi-text request), so no chain gets a budget of its own;
  *   - `baseDelayMs`, `maxDelayMs`: capped exponential backoff with full jitter after a retryable
  *     failure (`jitter * min(maxDelayMs, baseDelayMs * 2^(n-1))` after attempt n).
  */
@@ -162,8 +171,13 @@ object EmbeddingCallPolicy {
   /**
    * The `core` visibility-timeout rule's bound of one embedding call chain
    * (`EmbeddingQueueConfig.worstCaseBatchMs`, per message): `retry.maxAttempts *
-   * http.apiCallTimeoutMs + (retry.maxAttempts - 1) * retry.maxDelayMs`. Keeping every document
-   * chain inside it keeps a received batch inside `embeddingQueue.visibilityTimeoutSeconds`.
+   * http.apiCallTimeoutMs + (retry.maxAttempts - 1) * retry.maxDelayMs`. Each
+   * [[EmbeddingClient.embedDocuments]] call (one coalesced Voyage batch, or one Bedrock text) ends
+   * inside it: the whole call (every request group, every per-text request of a refused batch,
+   * every attempt and every backoff) shares one deadline of the [[documents]] budget, and an
+   * attempt starts only while it can finish before that deadline (the transport bounds the whole
+   * exchange, body included, to the attempt timeout). So a received batch stays inside
+   * `embeddingQueue.visibilityTimeoutSeconds`.
    */
   def perMessageBoundMs(c: ScholarChainConfig): Long = {
     val r = c.storageRuntime.retry
@@ -172,10 +186,11 @@ object EmbeddingCallPolicy {
   }
 
   /**
-   * Document chains: up to [[MaxDocumentAttempts]] attempts of `attemptTimeoutMs`, backoff from
-   * `storageRuntime.retry`, within [[perMessageBoundMs]] less [[CoalesceLingerMs]]. Throttling is
-   * therefore retried in-process for up to the time `core` already budgets per message, instead of
-   * returning the message to the queue and using up one of its `maxReceiveCount` receives.
+   * Document calls: up to [[MaxDocumentAttempts]] attempts of `attemptTimeoutMs` per request chain,
+   * backoff from `storageRuntime.retry`, the whole call within [[perMessageBoundMs]] less
+   * [[CoalesceLingerMs]]. Throttling is therefore retried in-process for up to the time `core`
+   * already budgets per message, instead of returning the message to the queue and using up one of
+   * its `maxReceiveCount` receives.
    */
   def documents(c: ScholarChainConfig, attemptTimeoutMs: Long): EmbeddingCallPolicy = {
     val r = c.storageRuntime.retry
@@ -188,7 +203,16 @@ object EmbeddingCallPolicy {
     )
   }
 
-  /** Query chains: one attempt, at most [[QueryMaxPacingWaitMs]] of pacing before it. */
+  /**
+   * The attempt bound of query embedding: the provider's own request bound, but never above
+   * `storageRuntime.http.apiCallAttemptTimeoutMs` (the attempt bound of the services' other runtime
+   * calls). A slow query embedding then ends well inside the clients' time limits and the workflow
+   * answers with SEMANTIC_UNAVAILABLE (graph evidence only), instead of the request timing out.
+   */
+  def queryAttemptMs(c: ScholarChainConfig, providerAttemptMs: Long): Long =
+    math.max(1L, math.min(providerAttemptMs, c.storageRuntime.http.apiCallAttemptTimeoutMs.toLong))
+
+  /** Query calls: one attempt, at most [[QueryMaxPacingWaitMs]] of pacing before it. */
   def queries(c: ScholarChainConfig, attemptTimeoutMs: Long): EmbeddingCallPolicy = {
     val r = c.storageRuntime.retry
     EmbeddingCallPolicy(
@@ -207,10 +231,12 @@ object EmbeddingCallPolicy {
  *   - document texts are checked one by one (a refused text fails alone), then grouped in order
  *     into requests of at most `maxTextsPerRequest` texts and `maxTokensPerRequest` estimated
  *     tokens; a text whose estimate alone exceeds the token bound is refused;
- *   - every attempt first reserves a rate-limit slot that starts early enough to finish inside the
- *     chain's budget; a chain that cannot start in time fails transiently without a call;
+ *   - every call has one deadline (the policy's budget from the call's start), shared by all its
+ *     request chains: the request groups, and the per-text retries of a refused multi-text request;
+ *   - every attempt first reserves a rate-limit slot that starts early enough to finish before the
+ *     call's deadline; a chain that cannot start in time fails transiently without a call;
  *   - retryable failures (429, 5xx, timeouts, malformed responses) are retried with capped
- *     exponential backoff and full jitter, within the policy's attempts and budget, so a throttle
+ *     exponential backoff and full jitter, within the policy's attempts and deadline, so a throttle
  *     never reaches storage's worker while the budget lasts;
  *   - a refused multi-text request is split: each of its texts is retried alone, so one bad text
  *     does not fail the others;
@@ -269,6 +295,9 @@ final class ResilientEmbeddingClient(
   }
 
   def embedDocuments(texts: Vector[String]): Vector[Either[EmbedFailure, Vector[Float]]] = {
+    // One deadline for the whole call: every group, split and retry below shares it, so a received
+    // batch ends inside core's per-message bound (EmbeddingCallPolicy.perMessageBoundMs).
+    val deadline = clock.nowMillis() + documentPolicy.budgetMs
     val results = Array.fill[Either[EmbedFailure, Vector[Float]]](texts.size)(
       Left(EmbedFailure.Transient("not embedded"))
     )
@@ -284,14 +313,21 @@ final class ResilientEmbeddingClient(
     val tokensOf = estimates.toMap
     group(estimates).foreach { idx =>
       val batch = idx.map(texts)
-      chain(batch, idx.map(tokensOf).sum, EmbeddingInputType.Document, documentPolicy) match {
+      val tokens = idx.map(tokensOf).sum
+      chain(batch, tokens, EmbeddingInputType.Document, documentPolicy, deadline) match {
         case Right(rs) => idx.zip(rs).foreach { case (i, r) => results(i) = r }
         case Left(RequestFailure.Refused(_)) if idx.size > 1 =>
-          // Find the refused text(s): each text alone, each a paced request of its own.
+          // Find the refused text(s): each text alone, each a paced request of its own, all before
+          // the call's deadline (a text whose turn comes too late fails transiently, unsent).
           idx.foreach { i =>
             results(i) =
-              chain(Vector(texts(i)), tokensOf(i), EmbeddingInputType.Document, documentPolicy)
-                .fold(f => Left(toEmbed(f)), _.head)
+              chain(
+                Vector(texts(i)),
+                tokensOf(i),
+                EmbeddingInputType.Document,
+                documentPolicy,
+                deadline
+              ).fold(f => Left(toEmbed(f)), _.head)
           }
         case Left(f) => idx.foreach(i => results(i) = Left(toEmbed(f)))
       }
@@ -301,7 +337,8 @@ final class ResilientEmbeddingClient(
 
   def embedQuery(text: String): Either[EmbedFailure, Vector[Float]] =
     checked(text).flatMap { t =>
-      chain(Vector(text), t, EmbeddingInputType.Query, queryPolicy) match {
+      val deadline = clock.nowMillis() + queryPolicy.budgetMs
+      chain(Vector(text), t, EmbeddingInputType.Query, queryPolicy, deadline) match {
         case Right(rs) => rs.head
         case Left(f) => Left(toEmbed(f))
       }
@@ -322,14 +359,18 @@ final class ResilientEmbeddingClient(
     else if (v.forall(_ == 0f)) Left(EmbedFailure.Permanent("embedding is the zero vector"))
     else Right(v)
 
-  /** One request chain: pacing, attempts and backoff inside the policy's budget. */
+  /**
+   * One request chain: pacing, attempts and backoff, ending by `deadline` (the one deadline of the
+   * calling [[embedDocuments]] or [[embedQuery]]); an attempt starts only while it can finish by
+   * then.
+   */
   private def chain(
       texts: Vector[String],
       estimatedTokens: Long,
       inputType: EmbeddingInputType,
-      policy: EmbeddingCallPolicy
+      policy: EmbeddingCallPolicy,
+      deadline: Long
   ): Either[RequestFailure, Vector[Either[EmbedFailure, Vector[Float]]]] = {
-    val deadline = clock.nowMillis() + policy.budgetMs
     val latestStart = deadline - policy.attemptTimeoutMs
     var attempt = 0
     var outcome: Option[Either[RequestFailure, Vector[Either[EmbedFailure, Vector[Float]]]]] =
@@ -341,7 +382,7 @@ final class ResilientEmbeddingClient(
         case Left(slot) =>
           stats.budgetRefusals.incrementAndGet()
           val why = s"the rate limit's next slot is ${math.max(0L, slot - clock.nowMillis())} ms " +
-            s"away, beyond the ${policy.budgetMs} ms request budget"
+            s"away, beyond the deadline of the call's ${policy.budgetMs} ms budget"
           outcome = Some(Left(RequestFailure.Retryable(
             last.fold(s"embedding request not started: $why")(l => s"${l.message}; $why")
           )))

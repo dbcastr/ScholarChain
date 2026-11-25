@@ -50,7 +50,10 @@ object EmbeddingTransports {
  *     `models.bedrock.embeddingRequestsPerMinute`;
  *   - `voyage`: [[voyage]], batched requests to `models.voyage.apiBaseUrl`, paced to
  *     `requestsPerMinute` and `tokensPerMinute`, with the API key from the environment variable
- *     [[VoyageApiKey.EnvVar]]. A missing or empty key, or a `requestTimeoutSeconds` above
+ *     [[VoyageApiKey.EnvVar]]. Document requests are bounded by `requestTimeoutSeconds`, query
+ *     requests by [[EmbeddingCallPolicy.queryAttemptMs]] (at most
+ *     `storageRuntime.http.apiCallAttemptTimeoutMs`), each over the whole HTTP exchange
+ *     ([[JdkHttpPort]]). A missing or empty key, or a `requestTimeoutSeconds` above
  *     `storageRuntime.http.apiCallTimeoutMs` (the attempt bound `core`'s visibility-timeout rule
  *     budgets per message), refuses the client before any transport is opened.
  */
@@ -89,7 +92,14 @@ object EmbeddingClients {
       sleeper: Sleeper,
       jitter: () => Double
   ): ResilientEmbeddingClient = {
-    val backend = new VoyageEmbedder(port, version, settings, key)
+    val document = settings.requestTimeoutSeconds.toLong * 1000L
+    val backend = new VoyageEmbedder(
+      port,
+      version,
+      settings,
+      key,
+      EmbeddingCallPolicy.queryAttemptMs(config, document)
+    )
     new ResilientEmbeddingClient(
       backend,
       new EmbeddingRateLimiter(
@@ -99,7 +109,7 @@ object EmbeddingClients {
         sleeper
       ),
       EmbeddingCallPolicy.documents(config, backend.attemptTimeoutMs),
-      EmbeddingCallPolicy.queries(config, backend.attemptTimeoutMs),
+      EmbeddingCallPolicy.queries(config, backend.queryAttemptTimeoutMs),
       clock,
       sleeper,
       jitter

@@ -713,9 +713,11 @@ below) selects:
 | Network | NAT or interface endpoints | NAT required (toggle guard; `api.voyageai.com:443` through the existing `workload_https_nat` rules) |
 
 The services that embed query text are `query-api` and `query-worker`, the two processes whose
-engine opens the embedder (`modules/services/.../runtime/AwsRuntime.scala` `engineFor`); jobs,
-evidence, explain and graph never embed. In the pipeline only `embed-work` embeds
-(`embed-enqueue` renders, selects and queues units). Pipeline and query embedding always use the
+engine opens the embedder (`modules/services/.../runtime/Composition.scala` `openEngine`, reached
+from `Composition.service` for `query-api` and `Composition.openWorker` for the worker, with the
+embedder opener supplied by `AwsRuntime`'s `Openers`); jobs, evidence, explain and graph never
+embed. In the pipeline only `embed-work` embeds (`embed-enqueue` renders, selects and queues
+units). Pipeline and query embedding always use the
 same provider and model: every runtime reads the same file and environment.
 
 Both index sets always exist in the one vector bucket (`aws_s3vectors_index.this` keeps the -v1

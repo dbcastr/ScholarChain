@@ -156,9 +156,9 @@ pipeline_input = "10k"
 # 3300, three sessions, pipeline_timeout_minutes 720; worst case 709 minutes with Neptune).
 # --max-export-records follows pipeline_input (embedding_max_export_records_by_input below).
 embedding_selection_policy = "embedding-selection-v1"
-embedding_provider         = "bedrock"
-embedding_selection_target = 9250
-embedding_max_units        = 20000
+embedding_provider         = "voyage"
+embedding_selection_target = 10250
+embedding_max_units        = 10500
 
 # --max-export-records of embed-enqueue per input (Phase 15 work order 33, after run p15-10k-03
 # failed at EmbedEnqueue: the 10K Spark export declares 1,065,082 records, above the 1,000,000 of

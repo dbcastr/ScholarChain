@@ -1,10 +1,20 @@
 package scholarchain.rag.embedding
 
-import java.io.InputStream
 import java.net.URI
 import java.net.http.{HttpClient, HttpRequest, HttpResponse, HttpTimeoutException}
+import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.time.Duration
+import java.util.concurrent.{
+  CompletableFuture,
+  CompletionException,
+  CompletionStage,
+  ExecutionException,
+  Flow,
+  TimeUnit,
+  TimeoutException
+}
+import java.util.concurrent.atomic.AtomicReference
 
 import scala.util.control.NonFatal
 
@@ -93,25 +103,44 @@ trait HttpPort {
 }
 
 /**
- * The JDK `java.net.http.HttpClient` as an [[HttpPort]]: the request's own timeout, no redirects
- * (the bearer credential is never sent to another host), and a response body read up to the
- * request's byte bound. The client is thread-safe.
+ * The JDK `java.net.http.HttpClient` as an [[HttpPort]]: no redirects (the bearer credential is
+ * never sent to another host), a response body collected up to the request's byte bound, and the
+ * request's `timeoutMs` as the bound of the **whole exchange**: connecting, sending, the response
+ * headers and reading the whole body. (`HttpRequest.timeout` alone ends at the response headers, so
+ * a body that stalls mid-read would block without a deadline.) On the bound the exchange is
+ * cancelled (the body subscription and the request future) and `HttpTimeoutException` is thrown,
+ * which [[VoyageEmbedder]] classes as retryable. The client is thread-safe.
  */
 final class JdkHttpPort(client: HttpClient) extends HttpPort {
   def post(request: HttpPost): HttpReply = {
+    val timeoutMs = math.max(1L, request.timeoutMs)
     val b = HttpRequest
       .newBuilder(request.uri)
-      .timeout(Duration.ofMillis(math.max(1L, request.timeoutMs)))
+      .timeout(Duration.ofMillis(timeoutMs))
       .header("Content-Type", "application/json")
       .header("Accept", "application/json")
     request.headers.foreach { case (k, v) => b.header(k, v) }
-    val response = client.send(
-      b.POST(HttpRequest.BodyPublishers.ofByteArray(request.body)).build(),
-      HttpResponse.BodyHandlers.ofInputStream()
-    )
-    val in = response.body()
-    try HttpReply(response.statusCode(), JdkHttpPort.readBounded(in, request.maxResponseBytes))
-    finally in.close()
+    val body = new JdkHttpPort.BoundedBody(request.maxResponseBytes)
+    val handler: HttpResponse.BodyHandler[Array[Byte]] = _ => body
+    val exchange =
+      client.sendAsync(
+        b.POST(HttpRequest.BodyPublishers.ofByteArray(request.body)).build(),
+        handler
+      )
+    try {
+      val response = exchange.get(timeoutMs, TimeUnit.MILLISECONDS)
+      HttpReply(response.statusCode(), response.body())
+    } catch {
+      case _: TimeoutException =>
+        body.cancel()
+        exchange.cancel(true): Unit
+        throw new HttpTimeoutException(s"HTTP exchange not complete within $timeoutMs ms")
+      case e: ExecutionException => throw JdkHttpPort.cause(e)
+      case e: InterruptedException =>
+        body.cancel()
+        exchange.cancel(true): Unit
+        throw e
+    }
   }
 }
 
@@ -125,19 +154,69 @@ object JdkHttpPort {
       .followRedirects(HttpClient.Redirect.NEVER)
       .build()
 
-  /** Reads `in` whole, failing with [[ResponseTooLarge]] beyond `limit` bytes. */
-  def readBounded(in: InputStream, limit: Long): Array[Byte] = {
-    val out = new java.io.ByteArrayOutputStream
-    val buf = new Array[Byte](64 * 1024)
-    var total = 0L
-    var n = in.read(buf)
-    while (n >= 0) {
-      total += n
-      if (total > limit) throw new ResponseTooLarge(limit)
-      out.write(buf, 0, n)
-      n = in.read(buf)
+  /**
+   * The exception a failed exchange carries: a [[ResponseTooLarge]] or `HttpTimeoutException`
+   * anywhere in the cause chain, else the first exception below the future's wrappers (an
+   * `IOException` where the client gave one).
+   */
+  private[embedding] def cause(e: Throwable): Throwable = {
+    val chain = Iterator.iterate(e)(_.getCause).takeWhile(_ != null).take(16).toVector
+    chain.collectFirst {
+      case t: ResponseTooLarge => t
+      case t: HttpTimeoutException => t
+    }.getOrElse {
+      chain.find(c => !c.isInstanceOf[ExecutionException] && !c.isInstanceOf[CompletionException])
+        .getOrElse(e) match {
+        case io: java.io.IOException => io
+        case r: RuntimeException => r
+        case other => new java.io.IOException(other.getClass.getSimpleName)
+      }
     }
-    out.toByteArray
+  }
+
+  /**
+   * A response body collected into memory, failing with [[ResponseTooLarge]] (and cancelling the
+   * subscription, which closes the stream) beyond `limit` bytes. `cancel` ends the subscription on
+   * the caller's deadline. Reactive-streams signals are serial, so the buffer needs no lock.
+   */
+  final class BoundedBody(limit: Long) extends HttpResponse.BodySubscriber[Array[Byte]] {
+    private val result = new CompletableFuture[Array[Byte]]()
+    private val out = new java.io.ByteArrayOutputStream
+    private var total = 0L
+    private val subscription = new AtomicReference[Flow.Subscription](null)
+
+    def getBody: CompletionStage[Array[Byte]] = result
+
+    def onSubscribe(s: Flow.Subscription): Unit =
+      if (!subscription.compareAndSet(null, s) || result.isDone) s.cancel()
+      else s.request(Long.MaxValue)
+
+    def onNext(items: java.util.List[ByteBuffer]): Unit =
+      if (!result.isDone) {
+        val it = items.iterator()
+        while (it.hasNext && !result.isDone) {
+          val buf = it.next()
+          total += buf.remaining().toLong
+          if (total > limit) {
+            result.completeExceptionally(new ResponseTooLarge(limit)): Unit
+            Option(subscription.get()).foreach(_.cancel())
+          } else {
+            val bytes = new Array[Byte](buf.remaining())
+            buf.get(bytes)
+            out.write(bytes, 0, bytes.length)
+          }
+        }
+      }
+
+    def onError(t: Throwable): Unit = result.completeExceptionally(t): Unit
+
+    def onComplete(): Unit = result.complete(out.toByteArray): Unit
+
+    /** Ends the exchange from the caller's side (deadline or interrupt). */
+    def cancel(): Unit = {
+      result.completeExceptionally(new HttpTimeoutException("HTTP exchange cancelled")): Unit
+      Option(subscription.get()).foreach(_.cancel())
+    }
   }
 }
 
@@ -252,7 +331,9 @@ object VoyageCodec {
  * The Voyage embeddings API as an [[EmbeddingBackend]]: one `POST {apiBaseUrl}/embeddings` per
  * request with `Authorization: Bearer <key>`, at most `maxTextsPerRequest` texts and
  * `maxTokensPerRequest` estimated tokens (`models.voyage`), `output_dimension` =
- * `s3Vectors.dimension`, timeout `requestTimeoutSeconds`.
+ * `s3Vectors.dimension`. Time bound of one request (the whole HTTP exchange, body included):
+ * `requestTimeoutSeconds` for documents, `queryAttemptTimeoutMs` (at most that; the services pass
+ * [[EmbeddingCallPolicy.queryAttemptMs]]) for queries.
  *
  * Failure classes: HTTP 429, 408 and 5xx, timeouts, network errors, an oversized or malformed 200
  * response: retryable. 401 and 403: unauthorized. Other statuses: refused (the texts). Messages
@@ -265,17 +346,28 @@ final class VoyageEmbedder(
     port: HttpPort,
     val version: EmbeddingModelVersion,
     settings: VoyageEmbeddingConfig,
-    key: VoyageApiKey
+    key: VoyageApiKey,
+    override val queryAttemptTimeoutMs: Long
 ) extends EmbeddingBackend {
   require(
     version.family == EmbeddingFamily.VoyageText4Lite,
     s"${version.family.id} is not a Voyage family"
   )
+  def attemptTimeoutMs: Long = settings.requestTimeoutSeconds.toLong * 1000L
+  require(
+    queryAttemptTimeoutMs >= 1L && queryAttemptTimeoutMs <= attemptTimeoutMs,
+    "queryAttemptTimeoutMs must be in 1..requestTimeoutSeconds * 1000"
+  )
   val stats = new EmbedderStats
   val endpoint: URI = URI.create(settings.apiBaseUrl + "/embeddings")
   def maxTextsPerRequest: Int = settings.maxTextsPerRequest
   def maxTokensPerRequest: Long = settings.maxTokensPerRequest.toLong
-  def attemptTimeoutMs: Long = settings.requestTimeoutSeconds.toLong * 1000L
+
+  /** The time bound of one request of `inputType`. */
+  def timeoutMs(inputType: EmbeddingInputType): Long = inputType match {
+    case EmbeddingInputType.Document => attemptTimeoutMs
+    case EmbeddingInputType.Query => queryAttemptTimeoutMs
+  }
 
   def checkInput(text: String): Either[EmbedFailure, Unit] =
     VoyageCodec.checkInput(text, version.family)
@@ -286,7 +378,7 @@ final class VoyageEmbedder(
       endpoint,
       Vector("Authorization" -> s"Bearer ${key.value}"),
       VoyageCodec.requestJson(texts, version, inputType).getBytes(StandardCharsets.UTF_8),
-      attemptTimeoutMs,
+      timeoutMs(inputType),
       // Generous: about 24 characters per float component, plus the envelope.
       texts.size.toLong * version.dimension.toLong * 32L + 65536L
     )
