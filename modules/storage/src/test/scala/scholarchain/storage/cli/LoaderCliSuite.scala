@@ -30,8 +30,10 @@ import scholarchain.storage.loaders.{EmbeddedUnit, EmbeddedUnitFile, MetricsRead
 import scholarchain.storage.neptune.{
   BulkLoadRequest,
   InMemoryNeptuneBulkLoader,
+  LoadDiagnostics,
   LoadStatus,
-  NeptuneBulkLoader
+  NeptuneBulkLoader,
+  PlannedRowFixture
 }
 import scholarchain.storage.rows.{LoadExportFixture, SparkLoadExport}
 import scholarchain.storage.s3.{InMemoryObjectStore, S3Layout, S3Location}
@@ -69,12 +71,32 @@ class LoaderCliSuite extends munit.FunSuite {
     val polls = scala.collection.mutable.Map.empty[String, Int]
     def submitted: Vector[BulkLoadRequest] = inner.submitted
     def start(request: BulkLoadRequest): Either[StorageError, String] = inner.start(request)
+
+    /** Per-job status scripts (poll n gets element n-1, the last repeats); overrides the above. */
+    var scripted: Map[String, Vector[LoadStatus]] = Map.empty
+
+    /** Per-job loader details; a job without an entry gets the trait's status-only default. */
+    var details: Map[String, LoadDiagnostics] = Map.empty
+    var detailsFailure: Option[StorageError] = None
+    val detailRequests = scala.collection.mutable.ArrayBuffer.empty[(String, Int)]
     def status(loadId: String): Either[StorageError, LoadStatus] =
       inner.status(loadId).map { _ =>
         val n = polls.getOrElse(loadId, 0) + 1
         polls.update(loadId, n)
-        if (n <= inProgressPolls) LoadStatus.InProgress else terminal
+        scripted.get(loadId) match {
+          case Some(script) => script(math.min(n, script.size) - 1)
+          case None => if (n <= inProgressPolls) LoadStatus.InProgress else terminal
+        }
       }
+    override def diagnostics(loadId: String, maxErrors: Int)
+        : Either[StorageError, LoadDiagnostics] = {
+      detailRequests += (loadId -> maxErrors)
+      detailsFailure match {
+        case Some(e) => Left(e)
+        case None =>
+          details.get(loadId).map(Right(_)).getOrElse(super.diagnostics(loadId, maxErrors))
+      }
+    }
   }
 
   class Rt extends LoaderRuntime {
@@ -551,6 +573,212 @@ class LoaderCliSuite extends munit.FunSuite {
     assertEquals(resumed.code, ExitCodes.Ok)
     assertEquals(resumed.details("vertexLoad")("state").str, "ALREADY_SUBMITTED")
     assertEquals(slow.bulk.submitted.size, 2)
+  }
+
+  private val loaderBucket = "graph-123456789012"
+  private def loaderUri(file: String) =
+    s"s3://$loaderBucket/graph/neptune-load/run=r/plan=p/nodes/$file"
+
+  /**
+   * The loader's payload for the p15-10k-06 vertex failure, with error messages that quote real
+   * planned rows (an AuthorMention and a Researcher row, PlannedRowFixture), whose personal names
+   * fall inside the old 120-code-point bound (work order 63).
+   */
+  private def cancelledPayload(loadId: String): ujson.Obj = ujson.Obj(
+    "feedCount" -> ujson.Arr(ujson.Obj("LOAD_FAILED" -> 1), ujson.Obj("LOAD_NOT_STARTED" -> 6)),
+    "overallStatus" -> ujson.Obj(
+      "status" -> "LOAD_CANCELLED_DUE_TO_ERRORS",
+      "totalRecords" -> 139941,
+      "totalTimeSpent" -> 29,
+      "insertErrors" -> 0,
+      "parsingErrors" -> 1,
+      "datatypeMismatchErrors" -> 0,
+      "retryNumber" -> 0
+    ),
+    "failedFeeds" -> ujson.Arr(ujson.Obj(
+      "fullUri" -> loaderUri("AuthorMention-00000.csv"),
+      "status" -> "LOAD_FAILED"
+    )),
+    "errors" -> ujson.Obj(
+      "errorLogs" -> ujson.Arr(
+        ujson.Obj(
+          "errorCode" -> "PARSING_ERROR",
+          "errorMessage" ->
+            ("Unable to parse record (role arn:aws:iam::123456789012:role/configured-loader): " +
+              PlannedRowFixture.mention.line),
+          "fileName" -> loaderUri("AuthorMention-00000.csv"),
+          "recordNum" -> 4242
+        ),
+        ujson.Obj(
+          "errorCode" -> "PARSING_ERROR",
+          "errorMessage" ->
+            (s"Unable to parse record in https://$loaderBucket.s3.us-east-1.amazonaws.com/" +
+              s"graph/x.csv of account 123456789012 at line 17: " +
+              PlannedRowFixture.researcher.line),
+          "fileName" -> loaderUri("Researcher-00000.csv"),
+          "recordNum" -> 17
+        )
+      )
+    )
+  )
+
+  test(
+    "neptune-load: a failed vertex load logs the loader's codes, counts and first errors, and the " +
+      "dependent relationship load's final status; exit 6 is unchanged"
+  ) {
+    val rt = new Rt
+    writeExport(rt, LoadExportFixture.build().all)
+    val (vertex, rels) = ("load-00000001", "load-00000002")
+    rt.bulk.scripted = Map(
+      vertex -> Vector(LoadStatus.Failed("LOAD_CANCELLED_DUE_TO_ERRORS")),
+      rels -> Vector(
+        LoadStatus.InQueue,
+        LoadStatus.Failed("LOAD_FAILED_BECAUSE_DEPENDENCY_NOT_SATISFIED")
+      )
+    )
+    rt.bulk.details = Map(vertex ->
+      LoadDiagnostics
+        .fromPayload(vertex, cancelledPayload(vertex), 10)
+        .fold(e => fail(e), identity))
+    val r = run(rt, neptuneArgs(): _*)
+    assertEquals(r.code, ExitCodes.NeptuneLoadFailed, r.err.mkString("\n"))
+    val error = r.summary("error").str
+    assert(error.startsWith(s"Neptune load $vertex: LOAD_CANCELLED_DUE_TO_ERRORS"), error)
+    assert(error.contains("loader error codes: PARSING_ERROR"), error)
+    // Details are requested for both jobs, with the bounded page size.
+    assertEquals(rt.bulk.detailRequests.toVector, Vector(vertex -> 10, rels -> 10))
+    // The dependent was still queued when the vertex failure was seen: one more poll settled it.
+    assertEquals(rt.sleeper.slept.toVector, Vector(5000L))
+    val err = r.err.mkString("\n")
+    assert(
+      err.contains(
+        s"neptune-load: load $vertex status=LOAD_CANCELLED_DUE_TO_ERRORS totalRecords=139941 " +
+          "totalTimeSpent=29.0 insertErrors=0 parsingErrors=1 datatypeMismatchErrors=0 " +
+          "retryNumber=0"
+      ),
+      err
+    )
+    assert(err.contains("errorCodes=PARSING_ERROR"), err)
+    assert(err.contains(s"load $vertex failed feed nodes/AuthorMention-00000.csv LOAD_FAILED"), err)
+    val errorLines = r.err.filter(_.startsWith(s"neptune-load: load $vertex error "))
+    assertEquals(
+      errorLines,
+      Vector(
+        s"neptune-load: load $vertex error 1/2 code=PARSING_ERROR " +
+          "file=nodes/AuthorMention-00000.csv record=4242 " +
+          "message=\"Unable to parse record (role <arn>)\"",
+        s"neptune-load: load $vertex error 2/2 code=PARSING_ERROR " +
+          "file=nodes/Researcher-00000.csv record=17 " +
+          "message=\"Unable to parse record in <url> of account <account> at line 17\""
+      )
+    )
+    assert(err.contains(s"load $rels status=LOAD_FAILED_BECAUSE_DEPENDENCY_NOT_SATISFIED"), err)
+    val diags = r.details("loadDiagnostics").arr.map(_.obj)
+    assertEquals(diags.map(_("loadId").str).toVector, Vector(vertex, rels))
+    assertEquals(diags.head("parsingErrors").num.toLong, 1L)
+    assertEquals(diags.head("errorCodes").arr.map(_.str).toVector, Vector("PARSING_ERROR"))
+    assertEquals(diags(1)("status").str, "LOAD_FAILED_BECAUSE_DEPENDENCY_NOT_SATISFIED")
+    assertEquals(
+      diags.head("errorLogs").arr.map(e => (e("file").str, e("recordNum").num.toLong)).toVector,
+      Vector("nodes/AuthorMention-00000.csv" -> 4242L, "nodes/Researcher-00000.csv" -> 17L)
+    )
+    // No name, no field value of either row, no account ID, bucket, URL or role, in the logged
+    // lines or in details.loadDiagnostics (work order 63).
+    val logged = (errorLines :+ ujson.write(r.details("loadDiagnostics"))).mkString("\n")
+    import PlannedRowFixture.{mention, researcher}
+    PlannedRowFixture.Names.foreach(n => assert(!logged.contains(n), s"name '$n': $logged"))
+    (mention.distinctiveValues(4) ++ researcher.distinctiveValues(4)).foreach { v =>
+      assert(!logged.contains(v), s"field value '$v': $logged")
+    }
+    val values = (mention.fields ++ researcher.fields).filter(_.length >= 2).distinct
+    diags.head("errorLogs").arr.map(_("errorMessage").str).foreach { m =>
+      values.foreach(v => assert(!m.contains(v), s"'$v' in $m"))
+    }
+    assertEquals("""\b\d{12}\b""".r.findFirstIn(logged), None, logged)
+    Seq(loaderBucket, "arn:aws", "https://", "amazonaws", "configured-loader").foreach { s =>
+      assert(!logged.contains(s), s"'$s': $logged")
+    }
+    PlannedRowFixture.Names.foreach(n => assert(!r.out.last.contains(n), n))
+
+    // A rerun submits nothing and reports the same loader errors again.
+    val again = run(rt, neptuneArgs(): _*)
+    assertEquals(again.code, ExitCodes.NeptuneLoadFailed)
+    assertEquals(again.details("vertexLoad")("state").str, "ALREADY_SUBMITTED")
+    assertEquals(rt.bulk.submitted.size, 2)
+    assert(again.err.mkString("\n").contains("code=PARSING_ERROR"))
+  }
+
+  test("neptune-load: loader details that cannot be read are logged and never change exit 6") {
+    val rt = new Rt
+    writeExport(rt, LoadExportFixture.build().all)
+    rt.bulk.terminal = LoadStatus.Failed("LOAD_CANCELLED_DUE_TO_ERRORS")
+    rt.bulk.detailsFailure = Some(StorageError.AccessDenied("neptune-db:GetLoaderJobStatus"))
+    val r = run(rt, neptuneArgs(): _*)
+    assertEquals(r.code, ExitCodes.NeptuneLoadFailed)
+    assertEquals(
+      r.summary("error").str,
+      "Neptune load load-00000001: LOAD_CANCELLED_DUE_TO_ERRORS"
+    )
+    assert(r.err.exists(_.contains("loader details of load-00000001 unavailable")), r.err.toString)
+    assert(!r.details.value.contains("loadDiagnostics"))
+    // Both jobs were already terminal: no settle wait.
+    assertEquals(rt.sleeper.slept.toVector, Vector(5000L))
+  }
+
+  /**
+   * A vertex load that fails on its first poll and a dependent relationship load that stays
+   * LOAD_IN_QUEUE forever; both jobs have loader details, so every status call is a poll.
+   */
+  private def stuckDependent(maxWaitSeconds: Int): (Rt, Result, String) = {
+    val rt = new Rt
+    writeExport(rt, LoadExportFixture.build().all)
+    val (vertex, rels) = ("load-00000001", "load-00000002")
+    rt.bulk.scripted = Map(
+      vertex -> Vector(LoadStatus.Failed("LOAD_CANCELLED_DUE_TO_ERRORS")),
+      rels -> Vector(LoadStatus.InQueue)
+    )
+    rt.bulk.details = Map(
+      vertex ->
+        LoadDiagnostics.statusOnly(vertex, LoadStatus.Failed("LOAD_CANCELLED_DUE_TO_ERRORS")),
+      rels -> LoadDiagnostics.statusOnly(rels, LoadStatus.InQueue)
+    )
+    val args = neptuneArgs().dropRight(4) ++
+      Vector("--max-wait-seconds", maxWaitSeconds.toString, "--poll-interval-seconds", "5")
+    val r = run(rt, args: _*)
+    assertEquals(r.code, ExitCodes.NeptuneLoadFailed, r.err.mkString("\n"))
+    assertEquals(r.summary("error").str, s"Neptune load $vertex: LOAD_CANCELLED_DUE_TO_ERRORS")
+    assertEquals(rt.bulk.polls.get(vertex), Some(1), "a failed job is never polled again")
+    assertEquals(rt.bulk.detailRequests.toVector, Vector(vertex -> 10, rels -> 10))
+    (rt, r, rels)
+  }
+
+  test("neptune-load: settling a stuck dependent load never sleeps past --max-wait-seconds") {
+    val (rt, r, rels) = stuckDependent(12)
+    val slept = rt.sleeper.slept.toVector
+    // The poll starts at the fake clock's origin; only the sleeper advances the clock.
+    val reached = slept.scanLeft(0L)(_ + _)
+    assert(reached.forall(_ <= 12000L), s"a sleep passed 12 s: $slept")
+    assert(rt.clock.now - 1000000L <= 12000L)
+    // Settle polls at 5 and 10 s; a third (to 15 s) would pass the bound.
+    assertEquals(slept, Vector(5000L, 5000L))
+    assertEquals(rt.bulk.polls.get(rels), Some(1 + 2), "first round plus 2 bounded settle polls")
+    assertEquals(r.err.count(_.contains(s"waiting for the final status of $rels")), 2)
+    assert(
+      r.err.exists(_.contains(s"neptune-load: load $rels status=LOAD_IN_QUEUE")),
+      r.err.mkString("\n")
+    )
+  }
+
+  test("neptune-load: with a long max wait, a stuck dependent load gets at most 3 settle rounds") {
+    val (rt, r, rels) = stuckDependent(3600)
+    assertEquals(rt.sleeper.slept.toVector, Vector.fill(3)(5000L))
+    assertEquals(
+      rt.bulk.polls.get(rels),
+      Some(1 + NeptuneLoadCommand.DependentSettleRounds),
+      "first round plus at most DependentSettleRounds settle polls"
+    )
+    assertEquals(NeptuneLoadCommand.DependentSettleRounds, 3)
+    assertEquals(r.err.count(_.contains(s"waiting for the final status of $rels")), 3)
   }
 
   test("neptune-load: rejects over --max-rejects stop before Neptune; provenance is required") {

@@ -668,9 +668,12 @@ class AwsAdaptersSuite extends munit.FunSuite {
         Map("loadId" -> s"load-${loads.size}").asJava
       ).build()
     }
+    val statusRequests = ArrayBuffer.empty[nep.GetLoaderJobStatusRequest]
     override def getLoaderJobStatus(r: nep.GetLoaderJobStatusRequest)
-        : nep.GetLoaderJobStatusResponse =
+        : nep.GetLoaderJobStatusResponse = {
+      statusRequests += r
       nep.GetLoaderJobStatusResponse.builder().status("200 OK").payload(status).build()
+    }
     override def executeOpenCypherQuery(
         r: nep.ExecuteOpenCypherQueryRequest
     ): nep.ExecuteOpenCypherQueryResponse = {
@@ -716,6 +719,66 @@ class AwsAdaptersSuite extends munit.FunSuite {
     assertEquals(loader.status("load-1"), Right(LoadStatus.Failed("LOAD_S3_ACCESS_DENIED_ERROR")))
     stub.status = SdkCodecs.toDocument(ujson.Obj("feedCount" -> ujson.Arr()))
     assert(loader.status("load-1").left.exists(_.isInstanceOf[StorageError.Corrupt]))
+  }
+
+  test(
+    "Neptune loader details: status asks for nothing extra; diagnostics ask details=true, " +
+      "errors=true, page 1, a bounded errorsPerPage, and map the documented payload"
+  ) {
+    val stub = new StubNeptune
+    val loader = new AwsNeptuneBulkLoader(stub)
+    stub.status = SdkCodecs.toDocument(ujson.Obj(
+      "feedCount" -> ujson.Arr(ujson.Obj("LOAD_FAILED" -> 1)),
+      "overallStatus" -> ujson.Obj(
+        "status" -> "LOAD_CANCELLED_DUE_TO_ERRORS",
+        "totalRecords" -> 139941,
+        "totalTimeSpent" -> 29,
+        "insertErrors" -> 0,
+        "parsingErrors" -> 1,
+        "datatypeMismatchErrors" -> 0,
+        "retryNumber" -> 0
+      ),
+      "errors" -> ujson.Obj(
+        "startIndex" -> 1,
+        "endIndex" -> 1,
+        "errorLogs" -> ujson.Arr(ujson.Obj(
+          "errorCode" -> "PARSING_ERROR",
+          "errorMessage" -> "bad field",
+          "fileName" ->
+            "s3://graph-bucket-123456789012/graph/neptune-load/run=x/plan=y/nodes/Work-00000.csv",
+          "recordNum" -> 7
+        ))
+      )
+    ))
+    // The polling call stays a plain status read.
+    assertEquals(loader.status("load-1"), Right(LoadStatus.Failed("LOAD_CANCELLED_DUE_TO_ERRORS")))
+    val plain = stub.statusRequests.last
+    assertEquals((plain.details(), plain.errors(), plain.errorsPerPage()), (null, null, null))
+
+    val d = loader.diagnostics("load-1", 10).fold(e => fail(e.toString), identity)
+    val req = stub.statusRequests.last
+    assertEquals(req.loadId(), "load-1")
+    assertEquals(req.details(), java.lang.Boolean.TRUE)
+    assertEquals(req.errors(), java.lang.Boolean.TRUE)
+    assertEquals(req.page(), Integer.valueOf(1))
+    assertEquals(req.errorsPerPage(), Integer.valueOf(10))
+    assertEquals(d.status, "LOAD_CANCELLED_DUE_TO_ERRORS")
+    assertEquals(
+      (d.totalRecords, d.parsingErrors, d.insertErrors),
+      (Some(139941L), Some(1L), Some(0L))
+    )
+    assertEquals(d.errorCodes, Vector("PARSING_ERROR"))
+    assertEquals(d.errorLogs.head.file, "nodes/Work-00000.csv")
+    assertEquals(d.errorLogs.head.recordNum, Some(7L))
+    assert(!d.logLines.mkString.contains("123456789012"))
+    // The page size is bounded both ways.
+    loader.diagnostics("load-1", 500)
+    assertEquals(stub.statusRequests.last.errorsPerPage(), Integer.valueOf(10))
+    loader.diagnostics("load-1", 0)
+    assertEquals(stub.statusRequests.last.errorsPerPage(), Integer.valueOf(1))
+    // A payload without a status is corrupt, not a default.
+    stub.status = SdkCodecs.toDocument(ujson.Obj("feedCount" -> ujson.Arr()))
+    assert(loader.diagnostics("load-1", 10).left.exists(_.isInstanceOf[StorageError.Corrupt]))
   }
 
   test(

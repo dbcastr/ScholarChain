@@ -24,6 +24,7 @@ import scholarchain.storage.loaders.{
 }
 import scholarchain.storage.neptune.{
   CoauthorSource,
+  LoadDiagnostics,
   LoadExecution,
   LoadStatus,
   LoadStep,
@@ -129,11 +130,14 @@ object LoaderSteps {
  * `--max-rejects`; execute the plan ([[scholarchain.storage.neptune.NeptuneLoader]]: put-if-absent
  * CSV files, the cluster graph lock, conditional load claims in the RunLedger); then poll every
  * submitted job every `--poll-interval-seconds` until all are LOAD_COMPLETED (exit 0), one fails
- * (exit 6) or `--max-wait-seconds` passes (exit 7). A rerun finds its files and claims present and
- * polls the recorded jobs again, so retrying after a timeout is safe. The loader request carries
- * format `opencypher` (the only format the planner writes), `neptune.bulkLoadRoleArn`,
- * `neptune.loadParallelism` and `application.region`. The cluster key of the graph lock is the
- * cluster identifier, the first DNS label of `neptune.endpoint`.
+ * (exit 6) or `--max-wait-seconds` passes (exit 7). On exit 6 the loader's details and first error
+ * page of every job that did not complete (the failed job and its dependent) go to standard error
+ * and to `details.loadDiagnostics`, truncated and redacted ([[poll]]). A rerun finds its files and
+ * claims present and polls the recorded jobs again, so retrying after a timeout is safe, and a
+ * rerun after exit 6 reports the failed jobs' loader errors again without resubmitting. The loader
+ * request carries format `opencypher` (the only format the planner writes),
+ * `neptune.bulkLoadRoleArn`, `neptune.loadParallelism` and `application.region`. The cluster key of
+ * the graph lock is the cluster identifier, the first DNS label of `neptune.endpoint`.
  */
 object NeptuneLoadCommand extends LoaderCommand {
   final case class Args(
@@ -188,37 +192,120 @@ object NeptuneLoadCommand extends LoaderCommand {
     case _ => None
   }
 
-  /** Polls every job until all completed, one failed, or the time bound passes. */
+  /** Error entries requested from the loader for each failed job (the loader's page bound). */
+  val DiagnosticErrorsPerPage: Int = LoadDiagnostics.MaxErrorsPerPage
+
+  /**
+   * After one job fails, the other polled jobs (the dependent relationship load) are polled at most
+   * this many more times, within `--max-wait-seconds`, so their final status is reported too.
+   */
+  val DependentSettleRounds = 3
+
+  /** What [[poll]] observed: rounds, the outcome, and the loader details of every failed job. */
+  final case class PollOutcome(
+      rounds: Int,
+      result: Either[CliFailure, Unit],
+      diagnostics: Vector[LoadDiagnostics]
+  )
+
+  private def terminal(s: LoadStatus): Boolean = s match {
+    case LoadStatus.Completed | LoadStatus.Failed(_) => true
+    case _ => false
+  }
+
+  /**
+   * Polls every job until all completed, one failed, or the time bound passes. When a job fails,
+   * the other jobs of this round that are not yet terminal are polled up to
+   * [[DependentSettleRounds]] more times (never past `maxWaitMs`); then the loader details and the
+   * first error page (at most [[DiagnosticErrorsPerPage]] entries) of every job that did not
+   * complete are fetched and logged (Phase 15 work order 61). Fetching details never changes the
+   * outcome or the exit code: a detail call that fails is logged and skipped.
+   */
   def poll(
       ctx: LoaderContext,
       loader: NeptuneBulkLoader,
       ids: Vector[String],
       maxWaitMs: Long,
       intervalMs: Long
-  ): (Int, Either[CliFailure, Unit]) = {
+  ): PollOutcome = {
     val clock = ctx.runtime.clock
     val start = clock.nowMillis()
+
     @annotation.tailrec
-    def round(pending: Vector[String], rounds: Int): (Int, Either[CliFailure, Unit]) = {
+    def settle(
+        order: Vector[String],
+        last: Map[String, LoadStatus],
+        left: Int
+    ): Map[String, LoadStatus] = {
+      val open = order.filter(id => last.get(id).forall(s => !terminal(s)))
+      if (open.isEmpty || left <= 0 || clock.nowMillis() - start + intervalMs > maxWaitMs) last
+      else {
+        ctx.log(s"neptune-load: waiting for the final status of ${open.mkString(",")}")
+        ctx.runtime.sleeper.sleep(intervalMs)
+        val next = open.flatMap(id =>
+          ctx.components.retrier.run(_ => loader.status(id)).result.toOption.map(id -> _)
+        )
+        settle(order, last ++ next, left - 1)
+      }
+    }
+
+    def diagnose(
+        order: Vector[String],
+        observed: Map[String, LoadStatus]
+    ): Vector[LoadDiagnostics] = {
+      val settled = settle(order, observed, DependentSettleRounds)
+      order.filter(id => !settled.get(id).contains(LoadStatus.Completed)).flatMap { id =>
+        ctx.components.retrier.run(_ =>
+          loader.diagnostics(id, DiagnosticErrorsPerPage)
+        ).result match {
+          case Right(d) =>
+            d.logLines.foreach(ctx.log)
+            Some(d)
+          case Left(e) =>
+            ctx.log(
+              s"neptune-load: loader details of $id unavailable (status " +
+                s"${settled.get(id).fold("?")(_.toString)}): " +
+                LoadDiagnostics.sanitize(e.toString, 200)
+            )
+            None
+        }
+      }
+    }
+
+    @annotation.tailrec
+    def round(pending: Vector[String], rounds: Int): PollOutcome = {
       val statuses = pending.map(id =>
         id -> ctx.components.retrier.run(_ => loader.status(id)).result
       )
       statuses.collectFirst { case (id, Left(e)) => (id, e) } match {
         case Some((id, e)) =>
-          (rounds, Left(CliFailure.store(s"Neptune loader status of $id", e)))
+          PollOutcome(
+            rounds,
+            Left(CliFailure.store(s"Neptune loader status of $id", e)),
+            Vector.empty
+          )
         case None =>
           statuses.collectFirst { case (id, Right(LoadStatus.Failed(d))) => (id, d) } match {
             case Some((id, d)) =>
-              (rounds, Left(CliFailure(ExitCodes.NeptuneLoadFailed, s"Neptune load $id: $d")))
+              val observed = statuses.collect { case (i, Right(s)) => i -> s }.toMap
+              val diags = diagnose(pending, observed)
+              val codes = diags.find(_.loadId == id).toVector.flatMap(_.errorCodes)
+              val suffix =
+                if (codes.isEmpty) "" else s" (loader error codes: ${codes.mkString(",")})"
+              PollOutcome(
+                rounds,
+                Left(CliFailure(ExitCodes.NeptuneLoadFailed, s"Neptune load $id: $d$suffix")),
+                diags
+              )
             case None =>
               val left = statuses.collect {
                 case (id, Right(s)) if s != LoadStatus.Completed => id
               }
-              if (left.isEmpty) (rounds, Right(()))
+              if (left.isEmpty) PollOutcome(rounds, Right(()), Vector.empty)
               else {
                 val elapsed = clock.nowMillis() - start
                 if (elapsed + intervalMs > maxWaitMs)
-                  (
+                  PollOutcome(
                     rounds,
                     Left(CliFailure(
                       ExitCodes.NeptuneLoadTimeout,
@@ -227,7 +314,8 @@ object NeptuneLoadCommand extends LoaderCommand {
                         "--graph-run-id resumes polling. The cluster's graph lock is held by this " +
                         "run, so a different graph run gets CONFLICT (exit 8) until a " +
                         "human-approved reset"
-                    ))
+                    )),
+                    Vector.empty
                   )
                 else {
                   ctx.log(s"neptune-load: waiting for ${left.mkString(",")} (${elapsed} ms)")
@@ -238,7 +326,7 @@ object NeptuneLoadCommand extends LoaderCommand {
           }
       }
     }
-    if (ids.isEmpty) (0, Right(())) else round(ids, 1)
+    if (ids.isEmpty) PollOutcome(0, Right(()), Vector.empty) else round(ids, 1)
   }
 
   def run(a: Args, ctx: LoaderContext): CommandOutcome = {
@@ -331,9 +419,11 @@ object NeptuneLoadCommand extends LoaderCommand {
           )
         else {
           val ids = Vector(ex.vertexLoad, ex.relationshipLoad).flatMap(loadId)
-          val (rounds, polled) = poll(ctx, loader, ids, a.maxWaitMs, a.pollIntervalMs)
-          info("pollRounds") = rounds
-          polled match {
+          val polled = poll(ctx, loader, ids, a.maxWaitMs, a.pollIntervalMs)
+          info("pollRounds") = polled.rounds
+          if (polled.diagnostics.nonEmpty)
+            info("loadDiagnostics") = ujson.Arr.from(polled.diagnostics.map(_.toJson))
+          polled.result match {
             case Left(f) => outcome(0, info, Some(f))
             case Right(()) => outcome(rows, info, None)
           }

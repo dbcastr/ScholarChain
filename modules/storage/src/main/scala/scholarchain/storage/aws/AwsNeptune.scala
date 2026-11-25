@@ -10,6 +10,7 @@ import scholarchain.storage.neptune.{
   BulkLoadRequest,
   CypherExecutor,
   CypherRequest,
+  LoadDiagnostics,
   LoadStatus,
   NeptuneBulkLoader
 }
@@ -69,6 +70,33 @@ final class AwsNeptuneBulkLoader(client: NeptunedataClient) extends NeptuneBulkL
         .flatMap(_.get("status").flatMap(_.strOpt))
         .toRight(StorageError.Corrupt(s"load $loadId: status payload has no overallStatus.status"))
         .map(AwsNeptuneBulkLoader.statusOf)
+    }
+
+  /**
+   * `GetLoaderJobStatus` with `details=true`, `errors=true`, `page=1` and `errorsPerPage` bounded
+   * to 1..[[LoadDiagnostics.MaxErrorsPerPage]] (Phase 15 work order 61).
+   */
+  def diagnosticsRequest(loadId: String, maxErrors: Int): GetLoaderJobStatusRequest =
+    GetLoaderJobStatusRequest
+      .builder()
+      .loadId(loadId)
+      .details(java.lang.Boolean.TRUE)
+      .errors(java.lang.Boolean.TRUE)
+      .page(Integer.valueOf(1))
+      .errorsPerPage(
+        Integer.valueOf(math.max(1, math.min(maxErrors, LoadDiagnostics.MaxErrorsPerPage)))
+      )
+      .build()
+
+  override def diagnostics(loadId: String, maxErrors: Int): Either[StorageError, LoadDiagnostics] =
+    AwsErrors.call("neptune:GetLoaderJobStatus details", CallKind.Read, AwsErrors.neptune)(
+      client.getLoaderJobStatus(diagnosticsRequest(loadId, maxErrors))
+    ).flatMap { r =>
+      SdkCodecs
+        .fromDocument(r.payload())
+        .flatMap(p => LoadDiagnostics.fromPayload(loadId, p, maxErrors))
+        .left
+        .map(StorageError.Corrupt(_))
     }
 }
 

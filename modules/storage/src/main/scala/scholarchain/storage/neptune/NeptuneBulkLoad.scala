@@ -72,6 +72,14 @@ object LoadStatus {
 trait NeptuneBulkLoader {
   def start(request: BulkLoadRequest): Either[StorageError, String]
   def status(loadId: String): Either[StorageError, LoadStatus]
+
+  /**
+   * The loader's details and first error page for `loadId` (at most `maxErrors` entries, capped at
+   * [[LoadDiagnostics.MaxErrorsPerPage]]); read only after a load ends in a non-success status. The
+   * default has no details beyond [[status]]; the AWS adapter asks the loader for them.
+   */
+  def diagnostics(loadId: String, maxErrors: Int): Either[StorageError, LoadDiagnostics] =
+    status(loadId).map(s => LoadDiagnostics.statusOnly(loadId, s))
 }
 
 /** Records requests; returns deterministic load IDs; enforces the queue limit. */
