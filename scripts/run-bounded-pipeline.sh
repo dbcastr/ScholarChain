@@ -124,7 +124,7 @@
 # terminated after Spark; then the record-run-manifest task, which records the Spark graph run's
 # MANIFEST item in the run ledger, and the metrics, name-index and embedding tasks; then, only
 # with neptuneLoad true, the Neptune load), poll it until it ends or --max-wait-minutes passes
-# (default 740, above the state machine's default pipeline_timeout_minutes of 720), and
+# (default 770, above the course state machine timeout, pipeline_timeout_minutes 750), and
 # write the run manifest (bounded-pipeline-run-v5: code version, run ID, record, outputs
 # checksum, configuration checksum and key, dataset snapshots (hadoop.snapshots of the committed
 # configuration), start and record times, per-stage run IDs and run directories (output
@@ -190,11 +190,12 @@ approval=""
 outputs=""
 attempt="1"
 adjudicator="none"
-# Above the state machine's default overall timeout (pipeline_timeout_minutes = 720, the upper
-# end of that variable's own validation in infra/terraform/variables.tf; a Standard workflow
-# itself may run up to a year), which covers the worst case of 719 minutes with Neptune since the Phase 15
-# embedding rebalance (infra/terraform/README.md).
-max_wait=740
+# Above the state machine's overall timeout in the course environment (pipeline_timeout_minutes =
+# 750 in infra/terraform/environments/course.tfvars, the upper end of that variable's own
+# validation in infra/terraform/variables.tf; its default is 720; a Standard workflow itself may
+# run up to a year), which covers the worst case of 739 minutes with Neptune since Phase 15 work
+# order 54 (infra/terraform/README.md "Bounded pipeline stages").
+max_wait=770
 dry_run=false
 while [[ $# -gt 0 ]]; do
   case "$1" in

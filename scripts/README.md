@@ -21,7 +21,7 @@ Each script's header comment is its full reference (`scripts/<name>.sh --help` p
 | `deploy.sh` | deploy-engineer | writes (apply, push) | `scripts/deploy.sh --env course --plan-dir <plan dir> --approval-record docs/agent-runs/phase-NN/plan-approval.md` |
 | `smoke-test.sh` | deploy.sh, rollback.sh, operators | reads + API calls | `scripts/smoke-test.sh --env course --expect-sha <sha> --outputs-file reports/deployments/<D>/outputs.json [--evidence-dir DIR] [--scan-poll-seconds N] [--scan-wait-seconds N]` |
 | `rollback.sh` | deploy-engineer (own failed deployment), incident-responder | writes (state machine) | `scripts/rollback.sh --env course --state-file reports/deployments/<D>/pre-deploy-state.json --reason "<text>" --approval-record <file>` (or `--dry-run`) |
-| `run-bounded-pipeline.sh` | deploy-engineer (cloud); module and test agents (`--local`) | writes (cloud mode) | `scripts/run-bounded-pipeline.sh --local` (default configuration: the samples input `infra/config/inputs/scholarchain-config-course-samples.yaml`, whatever input is deployed); `scripts/run-bounded-pipeline.sh --env course --approval-record <file> --outputs-file reports/deployments/<D>/outputs.json` (waits at most `--max-wait-minutes`, default 740, above the 720-minute state machine timeout) |
+| `run-bounded-pipeline.sh` | deploy-engineer (cloud); module and test agents (`--local`) | writes (cloud mode) | `scripts/run-bounded-pipeline.sh --local` (default configuration: the samples input `infra/config/inputs/scholarchain-config-course-samples.yaml`, whatever input is deployed); `scripts/run-bounded-pipeline.sh --env course --approval-record <file> --outputs-file reports/deployments/<D>/outputs.json` (waits at most `--max-wait-minutes`, default 770, above the course state machine timeout of 750 minutes, work order 54) |
 | `run-experiment.sh` | experiment-engineer | reads + API calls | `scripts/run-experiment.sh --validate-manifest experiments/<id>/manifest.json`; `scripts/run-experiment.sh --manifest experiments/<id>/manifest.json --approval-record <file> --outputs-file <file> [--pipeline-run-manifest <file>] [--dry-run]` |
 | `archive-evidence.sh` | deploy-engineer, experiment-engineer | none, or GetMetricData reads | `scripts/archive-evidence.sh --kind deployment --id <id> --plan-dir <dir>... --check-dir <dir>` (see its header for every source) |
 | `cleanup.sh` | human architect (`--execute`); deploy-engineer (`--dry-run` inventory only) | reads (dry run); writes (execute) | `scripts/cleanup.sh --env course --dry-run`; `scripts/cleanup.sh --env course --execute --confirm course/<account> [--var-file FILE]...` |
@@ -579,7 +579,7 @@ resolve. The tests cover:
   byte-identical copy of the input `course.tfvars` names; the dblp-subset-v2 inputs differ from the
   samples input only in `hadoop.snapshots`, `hadoop.inputs`, `hadoop.partitions` and
   `storageRuntime.load.maxRecords`, with the snapshot values and placeholder, the dataset
-  manifest's recommended globs, partitions 6/3/6/6/6, maxRecords 1000000, maxConnections >= 8 and
+  manifest's recommended globs, partitions 6/3/6/6/6, maxRecords 1500000, maxConnections >= 8 and
   equal Spark partitions and retrieval dates; seven mutated copies are reported. Since Phase 15
   work order 17 also `lib/config-upload.py` (read-only Python) against the return set
   `datasets/subsets/subset-v2/`: the snapshot dates are the return set's (openalex and crossref
@@ -591,8 +591,10 @@ resolve. The tests cover:
   (mocked provider, `course.tfvars`): the course values (the 10k input selected for deploy 1, work
   order 17, with snapshots dblp 2026-10-03, orcid 2026-10-22, openalex and crossref 2026-11-23;
   embed-enqueue 1200 s and
-  embed-work 4560 s bounds (3300 s sessions, work order 43); worst case 709 minutes with Neptune
-  within `pipeline_timeout_minutes` 720, the variable's own validation bound, and 656 without;
+  embed-work 4560 s bounds (3300 s sessions, work order 43); neptune-load waits 3600 s (bound
+  4500 s, work order 54); worst case 739 minutes with Neptune within `pipeline_timeout_minutes`
+  750, the variable's own validation bound, 709 at the default 1800 s wait, and 656 without; 738
+  and 751 minutes are refused;
   selection target with candidate cap 400000 and `--max-units` of the provider state that
   `course.tfvars` selects (bedrock 9250 and 20000, voyage 10250 and 10500, decision-14; work order
   45: the file passes in both states); embed-work

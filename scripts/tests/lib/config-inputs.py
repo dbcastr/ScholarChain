@@ -16,7 +16,7 @@ Rules for each dblp-subset-v2 input (10k, 50k), compared with the samples input 
     exactly the dataset manifest's hadoop_globs_recommended glob for the input (its first word,
     <tier> replaced), so the globs come from storage.course_run_prefix, never from raw_prefix;
   - hadoop.partitions is exactly normalize 6, identifiers 3, blocking 6, candidates 6, teams 6;
-  - storageRuntime.load.maxRecords is 1000000 and storageRuntime.http.maxConnections is >= 8;
+  - storageRuntime.load.maxRecords is 1500000 (Phase 15 work order 53) and storageRuntime.http.maxConnections is >= 8;
   - sparkAnalytics.shufflePartitions and graphPartitions are equal in both inputs.
 """
 import re
@@ -106,8 +106,8 @@ def check_tier(tier, text, doc, samples, manifest):
     if hadoop.get("partitions") != PARTITIONS:
         violations.append("%s: hadoop.partitions = %r, expected %r" % (tier, hadoop.get("partitions"), PARTITIONS))
     runtime = doc.get("storageRuntime", {})
-    if runtime.get("load", {}).get("maxRecords") != 1000000:
-        violations.append("%s: storageRuntime.load.maxRecords must be 1000000" % tier)
+    if runtime.get("load", {}).get("maxRecords") != 1500000:
+        violations.append("%s: storageRuntime.load.maxRecords must be 1500000" % tier)
     if not isinstance(runtime.get("http", {}).get("maxConnections"), int) or runtime["http"]["maxConnections"] < 8:
         violations.append("%s: storageRuntime.http.maxConnections must be at least 8" % tier)
     checked.append("%s: partitions, maxRecords and maxConnections" % tier)

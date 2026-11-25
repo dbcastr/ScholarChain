@@ -68,8 +68,12 @@ run "course_values" {
     error_message = "embedding timeouts: embed-enqueue's bound must be 1200 s and embed-work's 3300 + 1200 + 60 s, three sessions (work order 43)."
   }
   assert {
-    condition     = var.enable_neptune && local.pipeline_worst_case_seconds == 42540 && var.pipeline_timeout_minutes == 720
-    error_message = "embedding timeouts: with Neptune the worst case must be 42540 s (709 minutes) under pipeline_timeout_minutes 720 (got ${local.pipeline_worst_case_seconds} s)."
+    condition     = var.enable_neptune && local.pipeline_worst_case_seconds == 44340 && var.pipeline_timeout_minutes == 750
+    error_message = "timeouts: with Neptune and the course wait of 3600 s the worst case must be 44340 s (739 minutes) under pipeline_timeout_minutes 750 (work order 54; got ${local.pipeline_worst_case_seconds} s)."
+  }
+  assert {
+    condition     = var.neptune_load_max_wait_seconds == 3600 && local.task_bound.neptune == 4500 && strcontains(local.cmd_neptune, "'4500', ") && strcontains(local.cmd_neptune, "'--max-wait-seconds', '3600'")
+    error_message = "neptune-load: course.tfvars waits 3600 s for the bulk load (work order 54), so the task bound is 3600 + 900 = 4500 s and the command passes --max-wait-seconds 3600: ${local.cmd_neptune}"
   }
   # The two provider states of course.tfvars (work order 45): bedrock 9250 / 20000 (decision-08,
   # within the 9,900-call Bedrock capacity), voyage 10250 / 10500 (decision-14).
@@ -141,6 +145,38 @@ run "no_neptune_worst_case" {
     condition     = local.pipeline_worst_case_seconds == 39360
     error_message = "embedding timeouts: without Neptune the worst case must be 39360 s (656 minutes), got ${local.pipeline_worst_case_seconds}."
   }
+}
+
+# Work order 54: the variables.tf default wait (1800 s) keeps the earlier 709-minute worst case,
+# inside the variables.tf default timeout of 720.
+run "default_neptune_wait_worst_case" {
+  command = plan
+  variables {
+    neptune_load_max_wait_seconds = 1800
+    pipeline_timeout_minutes      = 720
+  }
+  assert {
+    condition     = local.pipeline_worst_case_seconds == 42540 && local.task_bound.neptune == 2700
+    error_message = "timeouts: at the 1800 s default wait the worst case must be 42540 s (709 minutes) and neptune-load's bound 2700 s (got ${local.pipeline_worst_case_seconds} s, ${local.task_bound.neptune} s)."
+  }
+}
+
+# Work order 54: one minute below the 739-minute worst case of the course wait is refused by the
+# toggle guard, and one above the raised validation bound (750) by the variable itself.
+run "timeout_below_course_worst_case" {
+  command = plan
+  variables {
+    pipeline_timeout_minutes = 738
+  }
+  expect_failures = [terraform_data.toggle_guards]
+}
+
+run "timeout_above_validation_bound" {
+  command = plan
+  variables {
+    pipeline_timeout_minutes = 751
+  }
+  expect_failures = [var.pipeline_timeout_minutes]
 }
 
 run "selection_off_is_the_earlier_command" {
@@ -220,8 +256,10 @@ run "target_above_cap" {
   expect_failures = [var.embedding_selection_target]
 }
 
-# The longer embed-enqueue bound fits 720 minutes only with the shorter embed-work sessions: the
-# decision-08 session length (3600 s) with Neptune is 43440 s (724 minutes), refused.
+# The longer embed-enqueue bound fits only with the shorter embed-work sessions: the decision-08
+# session length (3600 s) with Neptune is 43440 s (724 minutes) at the default Neptune wait, above
+# 720, and 45240 s (754 minutes) with the course wait of 3600 s, above the course 750 (work order
+# 54); refused.
 run "enqueue_1200_with_3600_sessions_refused" {
   command = plan
   variables {

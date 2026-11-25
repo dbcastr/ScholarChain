@@ -67,11 +67,11 @@ run "filled_input" {
   assert {
     condition = (
       local.pipeline_config.hadoop.partitions == { normalize = 6, identifiers = 3, blocking = 6, candidates = 6, teams = 6 } &&
-      local.pipeline_config.storageRuntime.load.maxRecords == 1000000 &&
+      local.pipeline_config.storageRuntime.load.maxRecords == 1500000 &&
       local.pipeline_config.storageRuntime.http.maxConnections >= 8 &&
       local.pipeline_config.sparkAnalytics.shufflePartitions == 8 && local.pipeline_config.sparkAnalytics.graphPartitions == 8
     )
-    error_message = "values: partitions 6/3/6/6/6, maxRecords 1000000, maxConnections >= 8, Spark partitions 8."
+    error_message = "values: partitions 6/3/6/6/6, maxRecords 1500000 (work order 53), maxConnections >= 8, Spark partitions 8."
   }
   assert {
     condition     = endswith(local.cmd_enqueue, "'--max-export-records', '${var.pipeline_input == "50k" ? 2500000 : 1500000}'")

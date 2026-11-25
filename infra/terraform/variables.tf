@@ -849,13 +849,13 @@ variable "emr_idle_timeout_seconds" {
 }
 
 variable "pipeline_timeout_minutes" {
-  description = "Hard timeout of one bounded pipeline execution (Step Functions TimeoutSeconds, 10-720), a backstop above the per-stage bounds; the toggle guards require it to cover their sum plus the RunTask start-failure retry waits of every ECS launch (656 minutes with the course defaults, 709 with Neptune, since Phase 15 work order 43). scripts/run-bounded-pipeline.sh waits 740 minutes by default (--max-wait-minutes), above this default. EMR billing is bounded separately by emr_stage_timeout_minutes, because the cluster is terminated before the loader and embedding stages, which run on Fargate (about USD 0.05-0.10 per task-hour)."
+  description = "Hard timeout of one bounded pipeline execution (Step Functions TimeoutSeconds, 10-750), a backstop above the per-stage bounds; the toggle guards require it to cover their sum plus the RunTask start-failure retry waits of every ECS launch (656 minutes with the defaults, 709 with Neptune, since Phase 15 work order 43; environments/course.tfvars sets neptune_load_max_wait_seconds 3600 and this variable to 750 for a 739-minute worst case, work order 54). scripts/run-bounded-pipeline.sh waits 770 minutes by default (--max-wait-minutes), above the course value and this default. EMR billing is bounded separately by emr_stage_timeout_minutes, because the cluster is terminated before the loader and embedding stages, which run on Fargate (about USD 0.05-0.10 per task-hour)."
   type        = number
   default     = 720
 
   validation {
-    condition     = var.pipeline_timeout_minutes >= 10 && var.pipeline_timeout_minutes <= 720
-    error_message = "pipeline_timeout_minutes must be 10-720."
+    condition     = var.pipeline_timeout_minutes >= 10 && var.pipeline_timeout_minutes <= 750
+    error_message = "pipeline_timeout_minutes must be 10-750 (raised from 720 by Phase 15 work order 54; a longer backstop is a reviewed cost decision)."
   }
 }
 
@@ -997,7 +997,7 @@ variable "name_index_max_ids_per_list" {
 }
 
 variable "neptune_load_max_wait_seconds" {
-  description = "--max-wait-seconds of neptune-load (polling of the Neptune bulk-load job; exit 7 when not terminal in time). The task bound adds 900 s for planning and file IO."
+  description = "--max-wait-seconds of neptune-load (polling of the Neptune bulk-load job; exit 7 when not terminal in time). The task bound adds 900 s for planning and file IO. Default 1800; the course environment sets 3600 (environments/course.tfvars, Phase 15 work order 54: 1,200,213 records on the 10K input, db.t4g.medium bulk-load throughput not measured)."
   type        = number
   default     = 1800
 
@@ -1020,8 +1020,8 @@ variable "neptune_load_poll_interval_seconds" {
 
 # Phase 15 decision-08 (embedding timeouts): embed-work gets three sessions for the selection, and
 # embed-enqueue was trimmed from 3600 to 900 s, so the worst-case stage sum stays within 720
-# minutes, this project's validation bound on pipeline_timeout_minutes (a Standard workflow itself
-# may run up to a year). Phase 15 work order 43 (decision-14): embed-enqueue took 720 s for 9,250
+# minutes, then this project's validation bound on pipeline_timeout_minutes (750 since work order
+# 54; a Standard workflow itself may run up to a year). Phase 15 work order 43 (decision-14): embed-enqueue took 720 s for 9,250
 # units in run p15-10k-04 (bound 900 s), so 10,250-10,500 units project to about 800-820 s; it gets
 # 1200 s, and each embed-work session gets 3300 s instead of 3600 s to pay for it (3 x 300 s), so
 # the worst case is 709 minutes with Neptune (656 without). README "Bounded pipeline stages".
@@ -1089,9 +1089,9 @@ variable "embedding_max_candidate_units" {
 }
 
 # Phase 15 agent-report-24: embed-enqueue opens five export datasets at once, about 1.2-4M rows at
-# 50K, above the shared storageRuntime.load.maxRecords (1,000,000). --max-export-records raises the
-# bound for embed-enqueue only; 2,500,000 is the most an 8192 MiB task holds with headroom, and an
-# export above it is refused cleanly instead of running out of memory. The flag does not change the
+# 50K, above the shared storageRuntime.load.maxRecords (1,000,000 then; 1,500,000 since Phase 15
+# work order 53). --max-export-records raises the bound for embed-enqueue only; 2,500,000 is the
+# most an 8192 MiB task holds with headroom, and an export above it is refused cleanly instead of running out of memory. The flag does not change the
 # rag run ID. Keyed by pipeline_input, so selecting an input selects its bound; 0 omits the flag
 # (the bound is then storageRuntime.load.maxRecords). The defaults omit it for 10k (agent-report-24
 # estimated 0.3-0.5M rows); the 10K export of run p15-10k-03 declared 1,065,082 records, so the

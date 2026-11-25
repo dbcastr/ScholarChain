@@ -166,7 +166,7 @@ Values on both 10k and 50k (the samples input keeps its earlier values):
 | `hadoop.snapshots` | dblp `2026-10-03`, orcid `2026-10-22`, openalex and crossref `2026-11-23` (the retrieval date of the return set, filled in by work order 17); no opencitations key | decisions 07 and 08; agent-report-18 section 3; `datasets/subsets/subset-v2/` |
 | `hadoop.inputs.opencitations` | `[]` | decision-08 (OpenCitations dropped) |
 | `hadoop.partitions` | normalize 6, identifiers 3, blocking 6, candidates 6, teams 6 | decision-08 (agent-report-20) |
-| `storageRuntime.load.maxRecords` | 1,000,000 (was 100,000) | agent-report-21 |
+| `storageRuntime.load.maxRecords` | 1,500,000 (1,000,000 from agent-report-21, 100,000 before). Shared by every reader of the key: the Neptune planner (its four inputs together), the metrics load, the name-index load (researcher and assignment inputs, each bounded on its own), vector-load (the embedded-unit file's declared lines; storage `LoaderCommands` vector-load), embed-enqueue's export when `--max-export-records` is omitted (rag `EmbeddingCommands`; `course.tfvars` passes the flag for 10k and 50k, so neither falls back), and the rag direct path's `loadBatch` = min(maxRecords, `embeddingQueue.maxEnqueuePerRun`) = 20,000, unchanged (rag `EmbeddingPipeline`). Run p15-10k-05's 10K Neptune planner declared 1,200,213 records and was refused at 1,000,000; its metrics and name-index loads took 60,477 and 84,061 rows. The 50K Neptune input was not measured and is expected to exceed 1,500,000 | agent-report-21; agent-report-85, work order 53 |
 | `storageRuntime.http.maxConnections` | 50, unchanged (at least 8 keeps the loaders' write concurrency at 8) | agent-report-21 |
 | `sparkAnalytics.shufflePartitions`, `graphPartitions` | 8, unchanged: under 1M per-window coauthor edges at 50K is about 100k rows per partition, and at most 3 m5.xlarge core or task nodes run the executors, so more partitions add overhead, not parallelism | work order 13 item 2 |
 
@@ -234,8 +234,8 @@ changed:
   margin (estimate 15-25 min). **50K needs attention:** about 19 waves of normalize maps plus
   five times the intermediate data in the four later jobs is an estimate of 35-50 min, close to the
   60-minute bound. Use deploy 1's measured HadoopStage time to decide, before deploy 2, whether to
-  raise `emr_stage_timeout_minutes` (a reviewed, cost-approved change; the 720-minute pipeline cap
-  then needs an equal cut elsewhere, which the toggle guards enforce) or `emr_max_capacity_instances`.
+  raise `emr_stage_timeout_minutes` (a reviewed, cost-approved change; the pipeline cap, 750 minutes in
+  course since work order 54, then needs an equal cut elsewhere, which the toggle guards enforce) or `emr_max_capacity_instances`.
 - EBS (`emr_ebs_size_gb` 64 per node). Hadoop outputs go to the curated bucket, so local disk
   holds only map spills and shuffle data (DefaultCodec), which are smaller than the input: about
   2.3 GB in total for 10K and 12 GB for 50K, spread over the nodes. Both fit.
@@ -849,7 +849,7 @@ directories, and the data key through S3 and DynamoDB.
 | Each EMR step | transient cluster | `emr_stage_timeout_minutes` = 60 |
 | `record-run-manifest` | storage-loader, 1 vCPU / 8 GB (course) | `record_manifest_task_timeout_seconds` = 300 s |
 | `metrics-load`, `name-index-load` | storage-loader, 1 vCPU / 8 GB (course) | `loader_task_timeout_seconds` = 1800 s |
-| `neptune-load` | storage-loader, 1 vCPU / 8 GB (course) | `neptune_load_max_wait_seconds` + 900 = 2700 s |
+| `neptune-load` | storage-loader, 1 vCPU / 8 GB (course) | `neptune_load_max_wait_seconds` + 900: 2700 s at the default 1800, 4500 s in course (3600; work order 54) |
 | `embed-enqueue` | embed-enqueue, 1 vCPU / 8 GB (course) | `embed_enqueue_timeout_seconds` = 1200 s (work order 43; 900 s since decision-08, 3600 before) |
 | `embed-work` (per session) | embed-work, 1 vCPU / 2 GB | `embed_work_max_duration_seconds` 3300 (work order 43; 3600 since decision-08, 900 before) + visibility 1200 + 60 = 4560 s |
 
@@ -864,11 +864,12 @@ the execution, except embed-work's exit 9, which is retried after `embed_work_re
 `ScholarChain.EmbeddingIncomplete`. The toggle guards require the wait to be at least
 `embedding_queue_visibility_seconds` (1200), so messages a session left in flight are visible
 again when the next session starts. Rejected records fail a stage at `loader_max_rejects` = 0 and
-dead letters at `embed_work_max_dead_letters` = 0. `pipeline_timeout_minutes` (720) is a backstop
+dead letters at `embed_work_max_dead_letters` = 0. `pipeline_timeout_minutes` (720 by default, 750 in `course.tfvars`) is a backstop
 that the toggle guards require to cover the sum of the stage bounds plus the RunTask start-failure
 retry waits (`AmazonECS.Unknown`, at most 60 + 120 s of waiting per ECS launch, which only happen
 when a task could not start): 656 minutes with the course defaults (7 ECS launches), 709 with
-Neptune (8). `scripts/run-bounded-pipeline.sh` waits at most `--max-wait-minutes` (default 740)
+Neptune (8) at the default Neptune wait of 1800 s, and 739 minutes with the course wait of 3600 s
+(work order 54). `scripts/run-bounded-pipeline.sh` waits at most `--max-wait-minutes` (default 770)
 for the execution.
 
 Worst-case arithmetic with the course defaults (seconds), since Phase 15 work order 43
@@ -878,14 +879,22 @@ name-index-load 2 x (1800 + 300) = 4200; embed-enqueue 1200 + 300 = 1500; embed-
 3 x (4560 + 300) = 14580 plus two waits 2 x 1200 = 2400; start-failure retry waits 7 x 180 = 1260.
 Sum 39360 s = 656 minutes. With Neptune add neptune-load 2700 + 300 = 3000 and one more launch 180:
 42540 s = 709 minutes, 11 minutes under 720 minutes (decision-08 values: 666 and 719; before the
-decision-08 rebalance: 576 and 629). 720 is
-this project's own validation bound on `pipeline_timeout_minutes` (variables.tf, 10-720), not a
-Step Functions limit: a Standard workflow may run up to one year. Raising that bound would be a
-reviewed cost decision (EMR is bounded separately by `emr_stage_timeout_minutes`, but the standing
-environment bills for the whole run). The headroom is those 11 minutes (660 s): any stage bound with Neptune that grows by more (for example
-`loader_task_timeout_seconds`, which counts twice, or `emr_stage_timeout_minutes`, which counts
-three times) needs an equal cut elsewhere, and the toggle guard refuses the plan until then.
-`tests/course_inputs.tftest.hcl` pins both sums. The toggle guards also refuse `neptune_load_poll_interval_seconds` above
+decision-08 rebalance: 576 and 629).
+
+Work order 54 (after agent-reports 85 and 86): the 10K Neptune planner input declares 1,200,213
+records, and the bulk-load throughput of the db.t4g.medium writer was never measured, so
+`course.tfvars` sets `neptune_load_max_wait_seconds` = 3600 (the variables.tf default stays 1800).
+neptune-load's bound becomes 3600 + 900 = 4500 s and its state timeout 4800 s, so the course worst
+case is 42540 + 1800 = 44340 s = 739 minutes. `course.tfvars` sets `pipeline_timeout_minutes` = 750
+(the same 11-minute margin), and the variable's validation bound was raised from 720 to 750
+(variables.tf, 10-750) for it, a reviewed decision. That bound is this project's own, not a Step
+Functions limit: a Standard workflow may run up to one year. Raising it further is a reviewed cost
+decision (EMR is bounded separately by `emr_stage_timeout_minutes`, but the standing environment
+bills for the whole run). The course headroom is those 11 minutes (660 s): any stage bound with
+Neptune that grows by more (for example `loader_task_timeout_seconds`, which counts twice, or
+`emr_stage_timeout_minutes`, which counts three times) needs an equal cut elsewhere, and the
+toggle guard refuses the plan until then. `tests/course_inputs.tftest.hcl` pins the three sums
+(656, 709 at the default wait, 739 with the course wait) and refuses 738 and 751. The toggle guards also refuse `neptune_load_poll_interval_seconds` above
 `neptune_load_max_wait_seconds`, which neptune-load would otherwise reject at run time.
 
 **Embedding rebalance and selection (decision-08, agent-reports 19 and 24; decision-14, work order 43).**
@@ -934,7 +943,8 @@ three times) needs an equal cut elsewhere, and the toggle guard refuses the plan
   in the bedrock state, 10500 in the voyage state) and <= `embeddingQueue.maxEnqueuePerRun`
   (20000), candidate cap >= target.
 - `--max-export-records` (agent-report-24): from `embedding_max_export_records_by_input` for the
-  deployed input; omitted for samples (bound `storageRuntime.load.maxRecords`, 1,000,000),
+  deployed input; omitted for samples (bound: the samples file's `storageRuntime.load.maxRecords`,
+  100,000; the 10k and 50k files set 1,500,000 since work order 53),
   1,500,000 for 10k in course.tfvars (work order 33: run p15-10k-03's export declared 1,065,082
   records and was refused at the 1,000,000 bound; the variables.tf default still omits it),
   2,500,000 for 50k (the most an 8192 MiB embed-enqueue task holds with headroom; an export above
@@ -1018,7 +1028,7 @@ needs option (b), a separate plan and cost approval:
 `emr_primary_instance_type` (for example `r5.2xlarge`, 64 GiB; empty today, so the primary node
 uses `emr_instance_type` like every node), a larger `er_jvm_max_heap_gib_by_input["50k"]`, a longer
 `emr_stage_timeout_minutes` and a larger `emr_ebs_size_gb` (each counted in the worst case that
-`pipeline_timeout_minutes`, at most 720 by this project's validation, must cover, or in the cost). The Spark driver also runs on the primary node (`spark-submit --deploy-mode
+`pipeline_timeout_minutes`, at most 750 by this project's validation (720 before work order 54; course sets 750 for its 739-minute worst case), must cover, or in the cost). The Spark driver also runs on the primary node (`spark-submit --deploy-mode
 client`, infra/emr/steps/scholarchain-stage.sh). The stage passes no `--driver-memory` and the
 cluster configuration sets no `spark.driver.memory`, so the driver takes EMR's default, which EMR
 sizes from the smaller of the primary and core instance types
@@ -1579,9 +1589,10 @@ scripts. The per-run approval record carries `neptune_load: true`. run-bounded-p
 `neptune_endpoints.writer`, and is exactly what `LoaderCommands.clusterKey` derives). It reads the
 table from `SCHOLARCHAIN_DDB_ARTIFACT_REGISTRY_TABLE`, and it reads the lock with one consistent
 `GetItem`, which the pipeline-operator role now holds. The state machine runs NeptuneLoad last
-(storage-loader `neptune-load`, bound 2700 s). The worst case with Neptune was 629 minutes, inside
+(storage-loader `neptune-load`, bound 2700 s; 4500 s in course since work order 54). The worst case with Neptune was 629 minutes, inside
 `pipeline_timeout_minutes` 640, and the script waited 660 (cycle 1; since Phase 15 work order 13:
-719, 720 and 740; since work order 43: 709, 720 and 740, "Bounded pipeline stages"). Ordering constraints:
+719, 720 and 740; since work order 43: 709, 720 and 740; since work order 54 in course: 739, 750
+and 770, "Bounded pipeline stages"). Ordering constraints:
 
 - `P` (the pipeline record's commit) may differ from the cycle-1 deployed commit `C` only under
   `reports/**` and `docs/agent-runs/**`. Commit any `experiments/**` file either with or before
@@ -2289,19 +2300,22 @@ per million tokens, the first 200M tokens free; decision-14), not Bedrock.
 | record-run-manifest (8 GB) | about 1 minute: USD 0.001 | 600 s: USD 0.013 |
 | metrics-load, name-index-load (8 GB) | about 5 minutes each: USD 0.013 | 2100 + 2100 s: USD 0.089 |
 | embed-enqueue (8 GB) | about 5 minutes: USD 0.006 | 1200 s: USD 0.025 |
-| neptune-load (only with `enable_neptune`; Neptune itself is the toggle row above) | about 5 minutes: USD 0.006 | 3000 s: USD 0.063 |
+| neptune-load (only with `enable_neptune`; Neptune itself is the toggle row above) | about 5 minutes: USD 0.006 | 4800 s (course: `neptune_load_max_wait_seconds` 3600 + 900 + the 300 s start margin; work order 54): USD 0.101 (3000 s, USD 0.063, at the variables.tf default 1800) |
 | embed-work (2 GB) | one session of a few minutes: USD 0.004 | 3 sessions of 3600 + 1200 + 60 + 300 = 5160 s: USD 0.21 |
-| **Fargate subtotal** | **about USD 0.03** | **USD 0.34, or 0.40 with Neptune** |
+| **Fargate subtotal** | **about USD 0.03** | **USD 0.34, or 0.44 with the course Neptune bound (0.40 at the default wait)** |
 | Titan V2 tokens | a few hundred text units, about 0.1 million tokens: under USD 0.01 | 3 sessions x (`embed_work_max_input_tokens` 5,000,000 + overshoot 81,920) = 15.25 million tokens: USD 0.31. embed-enqueue also refuses a run whose estimate exceeds `embedding_max_estimated_tokens` (10 million, USD 0.20) before anything is queued, and the selection keeps at most 10,000 units |
 
 So one run costs about USD 4 of EMR plus under USD 0.05 of loading and embedding for the course
-sample, and at most about USD 0.75 of loading and embedding at every bound. Interface endpoints or
+sample, and at most about USD 0.75 of loading and embedding at every bound (Fargate 0.44 with the
+course Neptune bound, at the rates above: 1 vCPU / 8 GB USD 0.0761/h, so 4800 s is USD 0.101;
+plus Titan tokens 0.31). Interface endpoints or
 the NAT gateway must be enabled for the run (toggle rows above); they dominate the non-EMR cost
 while enabled (USD 0.05-0.11 per hour).
 
 The 8 GB task size (flagged scale change) adds USD 0.0178 per task-hour over 4 GB: under USD 0.01
 per run at the expected task times (about 20 minutes of storage-loader and embed-enqueue time in
-all), about USD 0.045 at every bound. One setting serves both inputs, so task size is not among
+all), about USD 0.053 at every bound (USD 0.0178/h x 10800 s: storage-loader 600 + 2100 + 2100 +
+4800 = 9600 s with the course Neptune bound, plus embed-enqueue 1200 s; work order 54). One setting serves both inputs, so task size is not among
 the per-input differences ("Course inputs": the globs, the export limit and the ER heap).
 
 ### Per run with the 10K and 50K inputs (estimates, UNVERIFIED)

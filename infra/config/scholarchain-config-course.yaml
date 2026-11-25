@@ -117,15 +117,26 @@ storageRuntime:
     baseDelayMs: 100
     maxDelayMs: 5000
     maxElapsedMs: 60000
-  # 1,000,000 (Phase 15 agent-report-21; was 100000): one load accepts at most this many records.
-  # It covers the Neptune planner of the smaller course input (its four inputs counted together, at
-  # most about 800k rows) and the metrics, researcher and assignment loads of the larger one (at
-  # most about 230k, 100k and 750k rows; estimates). embed-enqueue reads five export datasets at
-  # once and takes its own bound, --max-export-records (Terraform
-  # embedding_max_export_records_by_input). http.maxConnections stays at least 8, so the loaders'
-  # bounded write concurrency is 8 (min(8, maxConnections)).
+  # 1,500,000 (Phase 15 work order 53 after agent-report-85; was 1,000,000 from agent-report-21,
+  # and 100000 before): one load accepts at most this many records, and refuses a larger input
+  # whole. One bound is shared by every reader of this key: the Neptune planner (its four inputs
+  # counted together), the metrics load, the name-index load with its researcher and assignment
+  # inputs (each input bounded on its own), vector-load (the declared lines of the embedded-unit
+  # file), embed-enqueue's export when --max-export-records is omitted (both course inputs set
+  # it in Terraform, so only a run without the flag falls back to this value), and the rag direct
+  # path's loadBatch, min(maxRecords, embeddingQueue.maxEnqueuePerRun) = 20000, which this value
+  # does not change. Observed on the smaller course input (about 10,000 works; Phase 15
+  # agent-report-85, bounded pipeline run 05 of that input): the Neptune planner declared 1,200,213
+  # records (estimated about 800k before; refused at 1,000,000 with LOAD_EXPORT_OVER_LIMIT), the
+  # metrics load loaded 60,477 rows and the name-index load 84,061. 1,500,000 is 25% above the
+  # observed Neptune figure. The larger input's loads were estimated at about 230k metrics, 100k
+  # researcher and 750k assignment rows; its Neptune planner input was not measured and is
+  # expected to exceed this bound. embed-enqueue reads five export datasets at once, so Terraform
+  # passes its own bound, --max-export-records (embedding_max_export_records_by_input).
+  # http.maxConnections stays at least 8, so the loaders' bounded write concurrency is 8
+  # (min(8, maxConnections)).
   load:
-    maxRecords: 1000000
+    maxRecords: 1500000
   neptune:
     csvRowsPerFile: 100000
   metrics:

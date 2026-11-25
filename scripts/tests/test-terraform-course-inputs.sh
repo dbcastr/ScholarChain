@@ -6,8 +6,9 @@
 #   T1 rules: tests/course_inputs.tftest.hcl passes with environments/course.tfvars on the
 #      repository files: the course values (10k input selected for deploy 1 with the retrieval
 #      date 2026-11-23 (work order 17), embed-enqueue 1200 s and embed-work 3300 s bounds with
-#      three sessions (work order 43), 709-minute worst case with Neptune within
-#      pipeline_timeout_minutes 720 (the variable's own validation bound) and 656 without, the
+#      three sessions (work order 43), neptune-load wait 3600 s and bound 4500 s (work order 54),
+#      739-minute worst case with Neptune within pipeline_timeout_minutes 750 (the variable's own
+#      validation bound; 738 and 751 refused), 709 at the default 1800 s wait and 656 without, the
 #      selection target with candidate cap 400000 and --max-units of the provider state that
 #      course.tfvars selects (bedrock 9250 and 20000, voyage 10250 and 10500, decision-14; work
 #      order 45: the file passes in both states, and test-terraform-embedding-provider.sh runs it

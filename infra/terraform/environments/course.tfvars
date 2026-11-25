@@ -151,9 +151,11 @@ pipeline_input = "10k"
 # 5), and the 1,934 Titan messages still queued from run p15-10k-04 are decided (a Voyage worker
 # dead-letters them as MODEL_MISMATCH; agent-report-71).
 #
-# The candidate cap stays the variables.tf default (400000). The timeouts are the variables.tf
-# defaults since work order 43 (embed_enqueue_timeout_seconds 1200, embed_work_max_duration_seconds
-# 3300, three sessions, pipeline_timeout_minutes 720; worst case 709 minutes with Neptune).
+# The candidate cap stays the variables.tf default (400000). The embedding timeouts are the
+# variables.tf defaults since work order 43 (embed_enqueue_timeout_seconds 1200,
+# embed_work_max_duration_seconds 3300, three sessions). Since work order 54 the course file sets
+# neptune_load_max_wait_seconds 3600 and pipeline_timeout_minutes 750 (below, before
+# cleanup_mode); worst case 739 minutes with Neptune (709 with the variables.tf defaults).
 # --max-export-records follows pipeline_input (embedding_max_export_records_by_input below).
 embedding_selection_policy = "embedding-selection-v1"
 embedding_provider         = "voyage"
@@ -184,11 +186,29 @@ embedding_max_export_records_by_input = {
 # costs USD 0.0178 per task-hour (Fargate GB-hour USD 0.004446). storage-loader runs four tasks per
 # run (record-run-manifest, metrics-load, name-index-load, neptune-load) and embed-enqueue one: at
 # expected task times (about 20 minutes in all) under USD 0.01 per run, at every stage bound
-# (7800 s + 1200 s) about USD 0.045 per run.
+# about USD 0.053 per run: storage-loader 600 + 2100 + 2100 + 4800 = 9600 s (the NeptuneLoad state
+# bound is 4800 s with neptune_load_max_wait_seconds 3600 below, work order 54) plus embed-enqueue
+# 1200 s = 10800 s at USD 0.0178/h (4 GB x USD 0.004446/GB-h).
 pipeline_task_size = {
   storage-loader = { cpu = 1024, memory = 8192 }
   embed-enqueue  = { cpu = 1024, memory = 8192 }
   embed-work     = { cpu = 1024, memory = 2048 }
 }
+
+# Neptune bulk-load wait (Phase 15 work order 54, after agent-reports 85 and 86). The 10K Neptune
+# planner input declares 1,200,213 records (run p15-10k-05, refused at the old maxRecords before
+# any load). The bulk-load throughput of the db.t4g.medium writer at loadParallelism MEDIUM was
+# never measured, and the variables.tf default wait of 1800 s would fail a slow load with exit 7
+# at the very end of a run of about two hours. 3600 s (module default unchanged); neptune-load's
+# task bound becomes 3600 + 900 = 4500 s and the NeptuneLoad state timeout 4800 s. A longer wait
+# costs nothing unless the load actually takes that long (the writer is billed either way).
+neptune_load_max_wait_seconds = 3600
+
+# The execution backstop must cover the stage-bound sum (toggle guard in locals.tf): 42540 s
+# (709 minutes) with Neptune at the 1800 s wait, plus 1800 s, is 44340 s = 739 minutes. 750
+# keeps the earlier 11-minute margin. The variable's validation bound was raised from 720 to 750
+# for this (variables.tf; a reviewed decision, work order 54). scripts/run-bounded-pipeline.sh
+# waits 770 minutes by default, above it.
+pipeline_timeout_minutes = 750
 
 cleanup_mode = false

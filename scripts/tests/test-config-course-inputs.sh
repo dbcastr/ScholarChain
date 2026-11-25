@@ -13,7 +13,7 @@
 #   C3 scripts/tests/lib/config-inputs.py passes on the three input files and the dataset manifest:
 #      the dblp-subset-v2 inputs differ from the samples input only in hadoop.snapshots,
 #      hadoop.inputs, hadoop.partitions and storageRuntime.load.maxRecords; the snapshots, the
-#      placeholder, the manifest's recommended globs, partitions 6/3/6/6/6, maxRecords 1000000,
+#      placeholder, the manifest's recommended globs, partitions 6/3/6/6/6, maxRecords 1500000,
 #      maxConnections >= 8, equal Spark partitions and equal retrieval dates on both inputs.
 #   C4 the input files are complete scholarchain-config-v1 documents with the placeholder only
 #      where a retrieval date belongs (filled in since work order 17: no placeholder left).

@@ -232,18 +232,25 @@ sc_t_grep "the worst case counts the extra ECS launch" '^[[:space:]]*ecs_launche
 sc_t_grep "the worst case adds the stage bound and the start margin" '^[[:space:]]*\(local\.task_bound\.record_manifest \+ local\.ecs_start_margin_seconds\) \+$' "$wf"
 timeout_default="$(awk '/^variable "pipeline_timeout_minutes"/ { on = 1 } on && /^[[:space:]]*default[[:space:]]*=/ { print $3; exit }' "${tf}/variables.tf")"
 wait_default="$(sed -n 's/^max_wait=\([0-9][0-9]*\)$/\1/p' "${R}/scripts/run-bounded-pipeline.sh")"
-sc_t_eq "pipeline_timeout_minutes defaults to 720 (covers 709 minutes with Neptune)" 720 "$timeout_default"
-if [[ -n "$wait_default" ]] && ((wait_default > timeout_default)); then
-  sc_t_pass "run-bounded-pipeline.sh waits longer by default (${wait_default}) than the state machine timeout (${timeout_default})"
-else
-  sc_t_fail "run-bounded-pipeline.sh waits longer by default (${wait_default:-?}) than the state machine timeout (${timeout_default})"
-fi
+sc_t_eq "pipeline_timeout_minutes defaults to 720 (covers 709 minutes with Neptune at the default wait)" 720 "$timeout_default"
+# Work order 54: the course environment overrides the timeout (750, worst case 739 minutes with
+# its 3600 s Neptune wait), so the script's default wait must exceed that value too.
+course_timeout="$(sed -n 's/^pipeline_timeout_minutes[[:space:]]*=[[:space:]]*\([0-9][0-9]*\)[[:space:]]*$/\1/p' "${tf}/environments/course.tfvars")"
+sc_t_eq "course.tfvars sets pipeline_timeout_minutes 750 (work order 54)" 750 "$course_timeout"
+for t in "$timeout_default" "${course_timeout:-0}"; do
+  if [[ -n "$wait_default" ]] && ((wait_default > t)); then
+    sc_t_pass "run-bounded-pipeline.sh waits longer by default (${wait_default}) than the state machine timeout (${t})"
+  else
+    sc_t_fail "run-bounded-pipeline.sh waits longer by default (${wait_default:-?}) than the state machine timeout (${t})"
+  fi
+done
 # shellcheck disable=SC2016 # literal Markdown backticks, not a command substitution
-sc_t_grep "infra/terraform/README.md states the default timeout and both worst cases" \
-  '`pipeline_timeout_minutes` \(720\).*' "$tf_readme"
+sc_t_grep "infra/terraform/README.md states the default and course timeouts" \
+  '`pipeline_timeout_minutes` \(720 by default, 750 in `course.tfvars`\)' "$tf_readme"
 sc_t_grep "infra/terraform/README.md states 656 and 709 minutes" '656 minutes with the course defaults \(7 ECS launches\), 709 with' "$tf_readme"
+sc_t_grep "infra/terraform/README.md states the 739-minute course worst case" '739 minutes with the course wait of 3600 s' "$tf_readme"
 # shellcheck disable=SC2016 # literal Markdown backticks, not a command substitution
-sc_t_grep "infra/terraform/README.md states the default wait" '`--max-wait-minutes` \(default 740\)' "$tf_readme"
+sc_t_grep "infra/terraform/README.md states the default wait" '`--max-wait-minutes` \(default 770\)' "$tf_readme"
 sc_t_grep "the README stage diagram has RecordRunManifest" '^-> RecordRunManifest ' "$tf_readme"
 
 echo "== test-only overrides cannot satisfy gate G9 (review-report-03 finding 1)"
