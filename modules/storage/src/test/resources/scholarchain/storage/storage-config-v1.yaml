@@ -115,9 +115,12 @@ retrieval:
   fusionPolicyVersion: "fusion-v1"
 
 models:
+  embeddingProvider: "bedrock"
   embeddingModel: "${SCHOLARCHAIN_EMBEDDING_MODEL_ID}"
   synthesisModel: "${SCHOLARCHAIN_SYNTHESIS_MODEL_ID}"
   verificationModel: "${SCHOLARCHAIN_VERIFICATION_MODEL_ID}"
+  bedrock:
+    embeddingRequestsPerMinute: 60
 
 operations:
   synchronousDeadlineMs: 15000

@@ -3,7 +3,13 @@ package scholarchain.rag.ingest
 import scholarchain.core.config.ScholarChainConfig
 import scholarchain.core.ids.IdOrdering
 import scholarchain.rag.embedding.{
-  BedrockEmbedder, DirectEmbeddingBounds, DirectEmbeddingReport, DirectStorage, EmbeddingPipeline
+  DirectEmbeddingBounds,
+  DirectEmbeddingReport,
+  DirectStorage,
+  EmbeddingClient,
+  EmbeddingClients,
+  EmbeddingPipeline,
+  EmbeddingTransports
 }
 import scholarchain.rag.render.{AssembledInputs, GraphRecords, GraphRenderInputs}
 import scholarchain.rag.units.{PreparedUnit, RagRun, SemanticUnits, UnitReject}
@@ -46,16 +52,33 @@ import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider
 object EmbeddingCost {
   val TitanV2OnDemandUsEast1PricePer1kTokens: BigDecimal = BigDecimal("0.00002")
 
+  /**
+   * Voyage voyage-4-lite: USD 0.02 per million tokens (Voyage documentation as recorded in Phase 15
+   * decision-14, read 2026-11-24; the first 200M tokens of an account are free, which this
+   * reporting price ignores, so it over-states the spend).
+   */
+  val VoyageLite4PricePer1kTokens: BigDecimal = BigDecimal("0.00002")
+
+  /** The reporting list price of a family. */
+  def listPricePer1kTokens(family: scholarchain.rag.embedding.EmbeddingFamily): BigDecimal =
+    family match {
+      case scholarchain.rag.embedding.EmbeddingFamily.TitanTextV2 =>
+        TitanV2OnDemandUsEast1PricePer1kTokens
+      case scholarchain.rag.embedding.EmbeddingFamily.VoyageText4Lite =>
+        VoyageLite4PricePer1kTokens
+    }
+
   def estimateTokens(text: String): Long = (text.length.toLong + 2) / 3
   def estimateTokens(texts: Vector[String]): Long = texts.map(estimateTokens).sum
   def usd(tokens: Long, pricePer1k: BigDecimal): BigDecimal = BigDecimal(tokens) / 1000 * pricePer1k
 }
 
 /**
- * Caps of one bounded cloud ingestion: at most `maxVectors` (1..10,000) units, `maxDurationMs`
- * (1..3,600,000) of model calls, and a pre-run cost estimate of at most `maxCostUsd` (0..5 USD) at
- * `pricePer1kTokensUsd`. The configuration bounds (`embeddingQueue.maxEnqueuePerRun`,
- * `embeddingWorker.*`, `storageRuntime.*`) still apply; the tighter value wins.
+ * Caps of one bounded cloud ingestion: at most `maxVectors` (1..[[IngestionCaps.MaxVectorsCap]])
+ * units, `maxDurationMs` (1..3,600,000) of model calls, and a pre-run cost estimate of at most
+ * `maxCostUsd` (0..5 USD) at `pricePer1kTokensUsd`. The configuration bounds
+ * (`embeddingQueue.maxEnqueuePerRun`, `embeddingWorker.*`, `storageRuntime.*`) still apply; the
+ * tighter value wins.
  */
 final case class IngestionCaps private (
     maxVectors: Int,
@@ -65,7 +88,13 @@ final case class IngestionCaps private (
 )
 
 object IngestionCaps {
-  val MaxVectorsCap = 10000
+
+  /**
+   * Hard ceiling of one bounded session: 12,000 vectors, the same ceiling as
+   * `EmbeddingSelection.MaxTargetCap` (see there for the justification; Phase 15 decision-14 asks
+   * for at least 10,000 real vectors, with a target of 10,250 and a hard bound of 10,500).
+   */
+  val MaxVectorsCap = 12000
   val MaxDurationCapMs = 3600000L
   val MaxCostCapUsd: BigDecimal = BigDecimal(5)
 
@@ -288,7 +317,7 @@ object BoundedIngestion {
    */
   def run(
       storage: StorageComponents,
-      embedder: BedrockEmbedder,
+      embedder: EmbeddingClient,
       clock: Clock,
       ragRun: RagRun,
       records: GraphRecords,
@@ -312,11 +341,15 @@ object BoundedIngestion {
           .map(_ => true)
     )
 
-  /** One session over `direct`; `persistRejects` stores the reject records or declines to. */
+  /**
+   * One session over `direct`; `persistRejects` stores the reject records or declines to. The
+   * startup model guard runs first: every index of `direct.catalog` must be unbound or bound to the
+   * embedder's model version (storage's read-only `checkModel`), else nothing is embedded.
+   */
   private def session(
       storage: StorageComponents,
       direct: DirectStorage,
-      embedder: BedrockEmbedder,
+      embedder: EmbeddingClient,
       clock: Clock,
       ragRun: RagRun,
       records: GraphRecords,
@@ -326,12 +359,15 @@ object BoundedIngestion {
   ): Either[String, IngestionResult] = {
     val (units, rejected, assembled) = prepare(ragRun, records)
     for {
+      _ <- direct.binder.checkModel(direct.catalog, embedder.modelVersion).left.map(e =>
+        s"model guard: ${e.message}"
+      )
       p <- plan(units, caps)
       pipeline = new EmbeddingPipeline(storage, embedder.version, clock, direct)
       sink = new CollectingRejectSink
       before = embedder.stats.inputTokens.get()
       report <- pipeline
-        .runDirect(ragRun.runId, p.units, embedder, bounds(direct.config, caps), sink)
+        .runDirect(ragRun.runId, p.units, embedder.textEmbedder, bounds(direct.config, caps), sink)
         .left
         .map(_.toString)
       persisted <- persistRejects(sink.all)
@@ -352,10 +388,13 @@ object BoundedIngestion {
 
   val MaxQuerySamples = 50
 
-  /** Times each sample query against every index of `storage` (topK = min(5, maxTopK)). */
+  /**
+   * Times each sample query against every index of `storage` (topK = min(5, maxTopK)), filtered to
+   * the embedder's model version.
+   */
   def sampleQueries(
       storage: DirectStorage,
-      embedder: BedrockEmbedder,
+      embedder: EmbeddingClient,
       clock: Clock,
       samples: Vector[String]
   ): Either[String, Vector[QueryLatency]] = {
@@ -374,7 +413,13 @@ object BoundedIngestion {
                 inner.flatMap { xs =>
                   val t1 = clock.nowMillis()
                   storage.retrieval
-                    .search(spec, vec, topK, scholarchain.storage.vectors.VectorQueryFilters.none)
+                    .search(
+                      spec,
+                      vec,
+                      topK,
+                      scholarchain.storage.vectors.VectorQueryFilters.none
+                        .copy(modelVersion = Some(embedder.modelVersion))
+                    )
                     .left
                     .map(e => s"search of ${spec.indexName} failed: $e")
                     .map(r =>
@@ -414,7 +459,7 @@ object BoundedIngestion {
   def runScoped(
       config: ScholarChainConfig,
       ports: StoragePorts,
-      embedder: BedrockEmbedder,
+      embedder: EmbeddingClient,
       clock: Clock,
       sleeper: Sleeper,
       jitter: () => Double,
@@ -484,9 +529,10 @@ object BoundedIngestion {
   }
 
   /**
-   * The opt-in AWS integration ingestion ([[runScoped]] over the AWS adapters and the Bedrock
-   * embedder), reading the Spark load export of `graphRunId` from the graph bucket. Clients are
-   * closed before returning. `objectDeleter` deletes the run's text objects during cleanup.
+   * The opt-in AWS integration ingestion ([[runScoped]] over the AWS adapters and the configured
+   * provider's embedding client, [[EmbeddingClients]]; under voyage the API key comes from `env`),
+   * reading the Spark load export of `graphRunId` from the graph bucket. Clients are closed before
+   * returning. `objectDeleter` deletes the run's text objects during cleanup.
    */
   def runAws(
       config: ScholarChainConfig,
@@ -497,12 +543,20 @@ object BoundedIngestion {
       attempt: Int,
       caps: IngestionCaps,
       querySamples: Vector[String],
-      objectDeleter: ObjectDeleter
+      objectDeleter: ObjectDeleter,
+      env: Map[String, String] = sys.env
   ): Either[String, ScopedIngestionResult] =
     AwsStorage.ports(config, credentials, 256L * 1024 * 1024).flatMap {
       case (ports: StoragePorts, clients) =>
         try
-          BedrockEmbedder.fromConfig(config, credentials).flatMap {
+          EmbeddingClients.of(
+            config,
+            env,
+            EmbeddingTransports.aws(config, credentials),
+            Clock.system,
+            Sleeper.blocking,
+            () => java.util.concurrent.ThreadLocalRandom.current().nextDouble()
+          ).flatMap {
             case (embedder, bedrockClient) =>
               try
                 runScoped(

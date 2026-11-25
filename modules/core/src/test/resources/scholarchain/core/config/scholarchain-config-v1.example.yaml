@@ -6,7 +6,8 @@
 # Environment-specific values must be ${SCHOLARCHAIN_...} placeholders; literals are rejected for
 # application.*, storage.*, neptune.endpoint, neptune.readerEndpoint, neptune.bulkLoadRoleArn,
 # s3Vectors.vectorBucket, dynamodb.tables.*, embeddingQueue.queueUrl,
-# embeddingQueue.deadLetterQueueUrl, models.*, servicesRuntime.binding.graphRunId,
+# embeddingQueue.deadLetterQueueUrl, models.embeddingModel, models.synthesisModel,
+# models.verificationModel, models.voyage.apiKeySecretArn, servicesRuntime.binding.graphRunId,
 # servicesRuntime.binding.erRunId, servicesRuntime.tables.*, servicesRuntime.query.jobQueueUrl,
 # servicesRuntime.query.jobDeadLetterQueueUrl, and hadoop.inputRoot, hadoop.outputRoot,
 # hadoop.dblpDtdDirectory.
@@ -156,10 +157,26 @@ retrieval:
   contextTokenBudget: 12000
   fusionPolicyVersion: "fusion-v1"
 
+# embeddingProvider is required and has no default: bedrock or voyage (a literal or one placeholder).
+# Exactly one provider is active per deployment; pipeline and query-time embedding both use it.
+# embeddingModel is the selected provider's model: a Voyage ID (voyage-...) with voyage, never one
+# with bedrock. The active provider's section is required; the other one is optional and, when
+# present, validated too. Unknown keys under models, models.bedrock and models.voyage are rejected.
+# With voyage, s3Vectors.dimension is 256, 512, 1024 or 2048, and models.voyage.apiKeySecretArn is
+# a Secrets Manager secret ARN (exactly one placeholder) in application.awsAccountId and
+# application.region: a reference to the secret, never the API key. Voyage shape (see
+# VoyageEmbeddingConfig): apiBaseUrl (https, no trailing '/'), apiKeySecretArn,
+# maxTextsPerRequest 1..1000, maxTokensPerRequest 1..1000000 (<= tokensPerMinute),
+# requestsPerMinute 1..6000, tokensPerMinute 1..48000000, requestTimeoutSeconds 1..300.
+# bedrock.embeddingRequestsPerMinute (1..6000) is the embedding client's pacing rate; keep it at or
+# below the account's on-demand quota (Titan Text Embeddings V2: 60).
 models:
+  embeddingProvider: "bedrock"
   embeddingModel: "${SCHOLARCHAIN_EMBEDDING_MODEL_ID}"
   synthesisModel: "${SCHOLARCHAIN_SYNTHESIS_MODEL_ID}"
   verificationModel: "${SCHOLARCHAIN_VERIFICATION_MODEL_ID}"
+  bedrock:
+    embeddingRequestsPerMinute: 60
 
 operations:
   synchronousDeadlineMs: 15000

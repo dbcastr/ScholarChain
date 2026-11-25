@@ -1,4 +1,5 @@
-# S3 Vectors: one vector bucket and the five required indexes. Index names, dimension and metric
+# S3 Vectors: one vector bucket and two sets of the five required indexes, one per embedding
+# provider (Phase 15 decision-14; the active set is named by the configuration). Index names, dimension and metric
 # come from the `s3Vectors` section of the configuration contract (example:
 # modules/core/src/test/resources/scholarchain/core/config/scholarchain-config-v1.example.yaml);
 # the required base names and non-filterable keys from modules/storage/src/main/scala/
@@ -35,6 +36,28 @@ resource "aws_s3vectors_index" "this" {
   }
 
   tags = { Name = each.value, LogicalIndex = each.key }
+}
+
+# The Voyage index set (Phase 15 decision-14, agent-report-71 option (ii)): the same specification
+# as the Bedrock set above (float32, vector_dimension, vector_distance_metric, the same
+# non-filterable keys) under the next version of each base name, in the same bucket. A separate
+# resource so that the Bedrock set keeps its addresses (aws_s3vectors_index.this[*]) and is never
+# replaced: its vectors stay bound to Titan Text Embeddings V2 and serve a switch back to bedrock.
+# Each index is bound to voyage-4-lite by its first write (storage IndexState binding record).
+resource "aws_s3vectors_index" "voyage" {
+  for_each = var.voyage_vector_indexes
+
+  vector_bucket_name = aws_s3vectors_vector_bucket.semantic.vector_bucket_name
+  index_name         = each.value
+  data_type          = "float32"
+  dimension          = var.vector_dimension
+  distance_metric    = var.vector_distance_metric
+
+  metadata_configuration {
+    non_filterable_metadata_keys = local.vector_non_filterable_keys
+  }
+
+  tags = { Name = each.value, LogicalIndex = each.key, EmbeddingProvider = "voyage" }
 }
 
 # Only principals of this account (or AWS services acting for it) may use the bucket, only over

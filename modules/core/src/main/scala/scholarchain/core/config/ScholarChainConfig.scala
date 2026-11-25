@@ -351,18 +351,167 @@ object RetrievalConfig {
   }
 }
 
-/** `models`: model identifiers, all environment-specific placeholders. */
+/**
+ * `models`: model identifiers and the embedding provider. Unknown keys under `models` are rejected.
+ *   - `embeddingProvider` (**required, no default**): `bedrock` or `voyage`, as a literal or one
+ *     `${SCHOLARCHAIN_...}` placeholder. Exactly one provider is active per deployment.
+ *   - `embeddingModel`, `synthesisModel`, `verificationModel`: model IDs, each exactly one
+ *     environment placeholder. `embeddingModel` is the model of the selected provider: with
+ *     `voyage` it must be a Voyage model ID (`voyage-` followed by `[a-z0-9.-]`, for example
+ *     `voyage-4-lite`); with `bedrock` it must not be one. Which models and dimensions a provider
+ *     supports (for example the Titan Text Embeddings V2 ID grammar) is checked by rag's embedding
+ *     model version, not here.
+ *   - `bedrock`: [[BedrockEmbeddingConfig]], required when the provider is `bedrock`.
+ *   - `voyage`: [[VoyageEmbeddingConfig]], required when the provider is `voyage`.
+ *   - The section of the inactive provider is optional. When present it is validated with the same
+ *     rules (fail closed: a deployment may keep both providers configured), but it is not carried
+ *     in the result. Its placeholders must still resolve, like every placeholder in the file.
+ *
+ * Cross-section rules (see [[ModelsConfig.checkEmbeddingDeployment]], applied by
+ * `ScholarChainConfig`): with `voyage`, `s3Vectors.dimension` is a Voyage output dimension (256,
+ * 512, 1024 or 2048) and the secret ARN names `application.awsAccountId` and `application.region`.
+ *
+ * Migration (scholarchain-config-v1 files written before `embeddingProvider` existed): add
+ * `embeddingProvider: "bedrock"` and `bedrock: { embeddingRequestsPerMinute: <quota or less> }`
+ * under `models` to keep the Bedrock behaviour, or `embeddingProvider: "voyage"`, a `voyage`
+ * section and a Voyage `embeddingModel` to switch. A file without `embeddingProvider` fails to load
+ * with an error at `models.embeddingProvider`.
+ */
 final case class ModelsConfig(
     embeddingModel: String,
     synthesisModel: String,
-    verificationModel: String
-)
+    verificationModel: String,
+    embedding: EmbeddingProviderConfig
+) {
+
+  /** The active embedding provider; always `embedding.provider`. */
+  def embeddingProvider: EmbeddingProvider = embedding.provider
+}
 object ModelsConfig {
+  val Section = "models"
+  val Keys: Vector[String] = Vector(
+    "embeddingProvider",
+    "embeddingModel",
+    "synthesisModel",
+    "verificationModel",
+    "bedrock",
+    "voyage"
+  )
+
+  /** A Voyage model ID; matched against the whole resolved value. */
+  val VoyageModelIdPattern: scala.util.matching.Regex = """voyage-[a-z0-9][a-z0-9.-]{0,62}""".r
+
+  def isVoyageModelId(s: String): Boolean = VoyageModelIdPattern.pattern.matcher(s).matches()
+
+  private def looksLikeVoyageModelId(s: String): Boolean =
+    s.trim.toLowerCase(java.util.Locale.ROOT).startsWith("voyage")
+
+  private val ProviderPath = s"$Section.embeddingProvider"
+
+  private def provider(doc: ConfigDocument): R[EmbeddingProvider] =
+    if (!doc.has(ProviderPath))
+      Left(
+        Vector(
+          ConfigError(
+            ProviderPath,
+            "required key is missing: set models.embeddingProvider to one of " +
+              s"${EmbeddingProvider.values.map(_.wire).mkString(", ")} (there is no default provider)"
+          )
+        )
+      )
+    else oneOf(doc, ProviderPath, EmbeddingProvider.values.map(_.wire))(EmbeddingProvider.fromWire)
+
   def from(doc: ConfigDocument): R[ModelsConfig] = {
-    val e = doc.envString("models.embeddingModel")
-    val s = doc.envString("models.synthesisModel")
-    val v = doc.envString("models.verificationModel")
-    build(e, s, v)(ModelsConfig(get(e), get(s), get(v)))
+    val keys = doc.lookup(Section) match {
+      case Some(_: ConfigValue.Mapping) => noExtraKeys(doc, Section, Keys)
+      case _ => Right(()) // reported by the key readers below
+    }
+    val p = provider(doc)
+    val e = doc.envString(s"$Section.embeddingModel")
+    val s = doc.envString(s"$Section.synthesisModel")
+    val v = doc.envString(s"$Section.verificationModel")
+    val bedrockPresent = doc.has(BedrockEmbeddingConfig.Section)
+    val voyagePresent = doc.has(VoyageEmbeddingConfig.Section)
+    // Each provider section is read when its provider is active or when it is present.
+    def requiredFor(provider: EmbeddingProvider, section: String): R[Nothing] =
+      Left(
+        Vector(
+          ConfigError(
+            section,
+            s"required key is missing: models.embeddingProvider is ${provider.wire}"
+          )
+        )
+      )
+    val bedrock: Option[R[BedrockEmbeddingConfig]] =
+      if (bedrockPresent) Some(BedrockEmbeddingConfig.from(doc))
+      else if (p == Right(EmbeddingProvider.Bedrock))
+        Some(requiredFor(EmbeddingProvider.Bedrock, BedrockEmbeddingConfig.Section))
+      else None
+    val voyage: Option[R[VoyageEmbeddingConfig]] =
+      if (voyagePresent) Some(VoyageEmbeddingConfig.from(doc))
+      else if (p == Right(EmbeddingProvider.Voyage))
+        Some(requiredFor(EmbeddingProvider.Voyage, VoyageEmbeddingConfig.Section))
+      else None
+    val family = (p, e) match {
+      case (Right(EmbeddingProvider.Voyage), Right(id)) =>
+        require(
+          isVoyageModelId(id),
+          s"$Section.embeddingModel",
+          "models.embeddingProvider is voyage, so models.embeddingModel must be a Voyage model ID " +
+            "(voyage-[a-z0-9][a-z0-9.-]*)"
+        )
+      case (Right(EmbeddingProvider.Bedrock), Right(id)) =>
+        require(
+          !looksLikeVoyageModelId(id),
+          s"$Section.embeddingModel",
+          "models.embeddingProvider is bedrock, so models.embeddingModel must be a Bedrock model " +
+            "ID, not a Voyage model ID"
+        )
+      case _ => Right(())
+    }
+    val sections: Vector[R[?]] = bedrock.toVector ++ voyage.toVector
+    build((Vector[R[?]](keys, p, e, s, v, family) ++ sections): _*) {
+      val active: EmbeddingProviderConfig = get(p) match {
+        case EmbeddingProvider.Bedrock => get(bedrock.get)
+        case EmbeddingProvider.Voyage => get(voyage.get)
+      }
+      ModelsConfig(get(e), get(s), get(v), active)
+    }
+  }
+
+  /**
+   * Cross-section rules of the embedding provider. With `voyage`: `s3Vectors.dimension` is one of
+   * [[VoyageEmbeddingConfig.OutputDimensions]] (error at `s3Vectors.dimension`), and the account
+   * and Region of `models.voyage.apiKeySecretArn` are `application.awsAccountId` and
+   * `application.region` (errors at `models.voyage.apiKeySecretArn`). With `bedrock`: no rule here;
+   * rag checks the dimension against the model family.
+   */
+  def checkEmbeddingDeployment(
+      models: ModelsConfig,
+      application: ApplicationConfig,
+      vectors: S3VectorsConfig
+  ): R[Unit] = models.embedding match {
+    case _: BedrockEmbeddingConfig => Right(())
+    case voyage: VoyageEmbeddingConfig =>
+      val dims = VoyageEmbeddingConfig.OutputDimensions.toVector.sorted
+      val dimension = require(
+        VoyageEmbeddingConfig.OutputDimensions.contains(vectors.dimension),
+        "s3Vectors.dimension",
+        s"models.embeddingProvider is voyage, so s3Vectors.dimension must be one of ${dims.mkString(", ")}"
+      )
+      val arnPath = s"${VoyageEmbeddingConfig.Section}.apiKeySecretArn"
+      val shaped = VoyageEmbeddingConfig.isSecretArn(voyage.apiKeySecretArn)
+      val account = require(
+        shaped && voyage.secretAccountId == application.awsAccountId,
+        arnPath,
+        "the secret must be in application.awsAccountId"
+      )
+      val region = require(
+        shaped && voyage.secretRegion == application.region,
+        arnPath,
+        "the secret must be in application.region"
+      )
+      build(dimension, account, region)(())
   }
 }
 
@@ -394,8 +543,9 @@ object OperationsConfig {
  * Every section, for runtimes that need the whole configuration. Cross-section rules checked here:
  * `EmbeddingQueueConfig.checkLongPoll` (embeddingQueue against storageRuntime.http),
  * `EmbeddingQueueConfig.checkVisibilityTimeout` (embeddingQueue against embeddingWorker,
- * storageRuntime.retry and storageRuntime.http), and `RagRuntimeConfig.checkRetrieval` (ragRuntime
- * against retrieval).
+ * storageRuntime.retry and storageRuntime.http), `RagRuntimeConfig.checkRetrieval` (ragRuntime
+ * against retrieval), and `ModelsConfig.checkEmbeddingDeployment` (the embedding provider against
+ * s3Vectors and application).
  */
 final case class ScholarChainConfig(
     configVersion: String,
@@ -447,7 +597,31 @@ object ScholarChainConfig {
       case (Right(x), Right(y)) => RagRuntimeConfig.checkRetrieval(x, y)
       case _ => Right(())
     }
-    build(v, a, s, n, sv, dd, sr, eq, ew, longPoll, visibility, er, g, r, m, o, rr, ragRetrieval)(
+    val embeddingDeployment = (m, a, sv) match {
+      case (Right(x), Right(y), Right(z)) => ModelsConfig.checkEmbeddingDeployment(x, y, z)
+      case _ => Right(())
+    }
+    build(
+      v,
+      a,
+      s,
+      n,
+      sv,
+      dd,
+      sr,
+      eq,
+      ew,
+      longPoll,
+      visibility,
+      er,
+      g,
+      r,
+      m,
+      embeddingDeployment,
+      o,
+      rr,
+      ragRetrieval
+    )(
       ScholarChainConfig(
         get(v),
         doc.canonicalHash,

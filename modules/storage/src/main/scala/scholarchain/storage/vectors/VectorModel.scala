@@ -421,7 +421,13 @@ object WindowMatch {
   case object Overlapping extends WindowMatch
 }
 
-/** Typed retrieval filters; only these can be expressed, each on a filterable key. */
+/**
+ * Typed retrieval filters; only these can be expressed, each on a filterable key.
+ *
+ * `modelVersion` restricts hits to vectors embedded with exactly that embedding model version label
+ * (equality on the filterable `modelVersion` metadata key). Runtime readers set it to the model
+ * that embedded the query, so a query vector is never compared with vectors of another model.
+ */
 final case class VectorQueryFilters(
     researcherId: Option[String],
     window: Option[(TimeWindow, WindowMatch)],
@@ -430,7 +436,8 @@ final case class VectorQueryFilters(
     institutionIds: Vector[String],
     communityId: Option[String],
     documentTypes: Vector[String],
-    runId: Option[String]
+    runId: Option[String],
+    modelVersion: Option[String] = None
 ) {
   def toFilter: Option[VectorFilter] = {
     import VectorFilter.*
@@ -455,6 +462,7 @@ final case class VectorQueryFilters(
     communityId.foreach(c => parts += Eq("communityId", MetaValue.Str(c)))
     if (documentTypes.nonEmpty) parts += In("documentType", documentTypes)
     runId.foreach(r => parts += Eq("runId", MetaValue.Str(r)))
+    modelVersion.foreach(m => parts += Eq("modelVersion", MetaValue.Str(m)))
     parts.result() match {
       case Vector() => None
       case Vector(one) => Some(one)

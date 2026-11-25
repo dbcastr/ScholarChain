@@ -4,7 +4,7 @@ import scholarchain.core.ids.{ContentHash, IdOrdering}
 import scholarchain.storage.common.{Retrier, StorageError}
 import scholarchain.storage.dynamodb.{ArtifactRecord, ArtifactRegistryRepository, WriteOutcome}
 import scholarchain.storage.limits.ServiceLimits
-import scholarchain.storage.vectors.{MetaValue, VectorIndexSpec, VectorStore}
+import scholarchain.storage.vectors.{MetaValue, VectorIndexCatalog, VectorIndexSpec, VectorStore}
 
 /** Embedding model version labels: a model ID with its version, as recorded in vector metadata. */
 object ModelVersions {
@@ -17,6 +17,55 @@ sealed abstract class BindingOutcome extends Product with Serializable
 object BindingOutcome {
   case object Bound extends BindingOutcome
   final case class AlreadyBound(firstRunId: String) extends BindingOutcome
+}
+
+/**
+ * One configured index and the model its binding record names. `boundModel = None` means the index
+ * is unbound: no writer has bound it yet, and the first write binds it.
+ */
+final case class IndexModelBinding(indexName: String, boundModel: Option[String])
+
+/**
+ * One configured index whose binding refuses the expected model: it is bound to `boundModel`, or to
+ * the expected model with another dimension, distance metric or non-filterable key set (`reason`).
+ */
+final case class IndexModelMismatch(indexName: String, boundModel: String, reason: String)
+
+/** Why [[VectorIndexBinder.checkModel]] refused a configured index catalog. */
+sealed abstract class ModelBindingCheckError extends Product with Serializable {
+  def message: String
+
+  /** The same failure as a [[StorageError]], for callers that report storage errors uniformly. */
+  def toStorageError: StorageError
+  override def toString: String = message
+}
+
+object ModelBindingCheckError {
+
+  /** The expected model label is not a valid model version label. */
+  final case class InvalidModel(expectedModel: String) extends ModelBindingCheckError {
+    def message: String = s"model version '$expectedModel' is malformed"
+    def toStorageError: StorageError = StorageError.Invalid(message)
+  }
+
+  /** These indexes are bound to another model (or binding): querying them would mix models. */
+  final case class Mismatched(
+      expectedModel: String,
+      vectorBucket: String,
+      indexes: Vector[IndexModelMismatch]
+  ) extends ModelBindingCheckError {
+    def message: String =
+      s"vector indexes in $vectorBucket refuse model $expectedModel: " +
+        indexes.map(m => s"${m.indexName} (${m.reason})").mkString("; ")
+    def toStorageError: StorageError = StorageError.Conflict(message)
+  }
+
+  /** A binding record could not be read (fail closed: the check does not pass). */
+  final case class Unreadable(indexName: String, cause: StorageError)
+      extends ModelBindingCheckError {
+    def message: String = s"binding of $indexName could not be read: $cause"
+    def toStorageError: StorageError = cause
+  }
 }
 
 /**
@@ -89,6 +138,76 @@ final class VectorIndexBinder(artifacts: ArtifactRegistryRepository, vectorBucke
           outcome.foreach(o => bound.update((spec.indexName, modelVersion), o))
           outcome
       }
+
+  /**
+   * Read-only: the model version named by the binding record of `spec` in this binder's vector
+   * bucket, or None when the index is unbound. Never writes and never caches (a binding written by
+   * another process after a previous call is seen). A record whose producer does not name a valid
+   * model version is CORRUPT.
+   */
+  def boundModel(spec: VectorIndexSpec): Either[StorageError, Option[String]] =
+    bindingRecord(spec).flatMap {
+      case None => Right(None)
+      case Some(r) => modelOf(spec, r).map(Some(_))
+    }
+
+  /**
+   * The startup check for runtime readers (rag, services): every index of `catalog` must be unbound
+   * or bound to `expectedModel` with the catalog's dimension, distance metric and non-filterable
+   * keys. Read-only. Returns every index with its bound model when the check passes; otherwise
+   * Mismatched naming each refusing index (all indexes are read first), or Unreadable for the first
+   * binding that could not be read when no index refuses. An unbound index passes: the first write
+   * binds it.
+   */
+  def checkModel(
+      catalog: VectorIndexCatalog,
+      expectedModel: String
+  ): Either[ModelBindingCheckError, Vector[IndexModelBinding]] =
+    if (!ModelVersions.isValid(expectedModel))
+      Left(ModelBindingCheckError.InvalidModel(expectedModel))
+    else {
+      val reads = catalog.indexes.map { spec =>
+        spec -> bindingRecord(spec).flatMap {
+          case None => Right(None)
+          case Some(record) => modelOf(spec, record).map(model => Some(record -> model))
+        }
+      }
+      val mismatches = reads.collect {
+        case (spec, Right(Some((_, model)))) if model != expectedModel =>
+          IndexModelMismatch(spec.indexName, model, s"bound to model $model")
+        case (spec, Right(Some((record, model))))
+            if record.contentHash != bindingHash(spec, expectedModel) =>
+          IndexModelMismatch(
+            spec.indexName,
+            model,
+            s"bound to model $model with another dimension, distance metric or key set"
+          )
+      }
+      if (mismatches.nonEmpty)
+        Left(ModelBindingCheckError.Mismatched(expectedModel, vectorBucket, mismatches))
+      else
+        reads.collectFirst { case (spec, Left(e)) =>
+          ModelBindingCheckError.Unreadable(spec.indexName, e)
+        } match {
+          case Some(e) => Left(e)
+          case None => Right(reads.collect { case (spec, Right(r)) =>
+              IndexModelBinding(spec.indexName, r.map(_._2))
+            })
+        }
+    }
+
+  private def bindingRecord(spec: VectorIndexSpec): Either[StorageError, Option[ArtifactRecord]] =
+    artifacts.get(artifactName(spec), vectorBucket)
+
+  private def modelOf(spec: VectorIndexSpec, r: ArtifactRecord): Either[StorageError, String] = {
+    val prefix = s"$Producer:"
+    val model = r.producer.stripPrefix(prefix)
+    if (r.producer.startsWith(prefix) && ModelVersions.isValid(model)) Right(model)
+    else
+      Left(StorageError.Corrupt(
+        s"binding of ${spec.indexName} in $vectorBucket names no model version (${r.producer})"
+      ))
+  }
 }
 
 /** What the vector index already holds for one text unit under one model. */

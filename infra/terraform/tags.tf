@@ -79,6 +79,7 @@ locals {
     # vectors.tf
     { "aws_s3vectors_vector_bucket.semantic" = aws_s3vectors_vector_bucket.semantic.tags },
     { for k, r in aws_s3vectors_index.this : "aws_s3vectors_index.this[\"${k}\"]" => r.tags },
+    { for k, r in aws_s3vectors_index.voyage : "aws_s3vectors_index.voyage[\"${k}\"]" => r.tags },
     # neptune.tf
     { for i, r in aws_neptune_cluster.graph : "aws_neptune_cluster.graph[${i}]" => r.tags },
     { for i, r in aws_neptune_cluster_instance.graph : "aws_neptune_cluster_instance.graph[${i}]" => r.tags },

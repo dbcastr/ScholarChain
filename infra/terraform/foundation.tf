@@ -378,3 +378,22 @@ resource "aws_secretsmanager_secret" "api_keys_document" {
   kms_key_id              = aws_kms_key.data.arn
   recovery_window_in_days = var.cleanup_mode ? 0 : 7
 }
+
+# ---------------------------------------------------------------------------------------------
+# Voyage AI API key (Phase 15 decision-14). Terraform creates only the secret container, encrypted
+# with the data key like the API-key document above; it never holds a version or a value, and no
+# agent reads, prints or passes the key. The human writes the value out of band
+# (infra/terraform/README.md "Embedding provider"). The secret exists under both providers,
+# because the configuration's models.voyage.apiKeySecretArn placeholder must resolve everywhere;
+# only with embedding_provider = "voyage" do the execution role read it and ECS inject it as
+# SCHOLARCHAIN_VOYAGE_API_KEY into embed-work, query-api and query-worker (compute.tf). ECS cannot
+# start such a task while the secret has no value, so the value is written BEFORE the apply that
+# selects voyage. USD 0.40/month per secret (list price).
+# ---------------------------------------------------------------------------------------------
+resource "aws_secretsmanager_secret" "voyage_api_key" {
+  #checkov:skip=CKV2_AWS_57:The value is an API key issued by an external provider (Voyage AI dashboard); a human rotates it there and writes the new value. There is no Lambda rotation target for it.
+  name                    = "${var.project}/${var.environment}/voyage-api-key"
+  description             = "Voyage AI API key for the voyage embedding provider (decision-14); value set out of band by a human, never by Terraform."
+  kms_key_id              = aws_kms_key.data.arn
+  recovery_window_in_days = var.cleanup_mode ? 0 : 7
+}

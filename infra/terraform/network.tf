@@ -423,6 +423,13 @@ resource "aws_vpc_security_group_egress_rule" "workload_neptune" {
 
 # HTTPS to AWS APIs that have no endpoint in the VPC (for example Bedrock or S3 Vectors when the
 # interface endpoints are off). Exists only when the NAT gateway exists.
+# Phase 15 decision-14 (work order 43): this is also the path of the Voyage API
+# (api.voyageai.com:443) for embed-work (loader group), query-api (api group) and query-worker
+# (worker group); no new rule is added. The rule is already the narrowest one the design allows:
+# Voyage publishes no fixed address range or prefix list, security groups cannot filter by host
+# name, and the three groups that embed already hold exactly this rule. The toggle guards refuse
+# embedding_provider = "voyage" without enable_nat. The description is left unchanged on purpose
+# (the rule's purpose is HTTPS through the NAT gateway; a description edit is a needless diff).
 resource "aws_vpc_security_group_egress_rule" "workload_https_nat" {
   for_each = var.enable_nat ? local.workload_sgs : {}
 

@@ -123,10 +123,15 @@ retrieval:
   contextTokenBudget: 4000
   fusionPolicyVersion: "fusion-v1"
 
+# embeddingProvider bedrock with the Titan pacing value 60 requests per minute (core
+# BedrockEmbeddingConfig). Voyage tests rewrite this section (RagFixtures.voyageConfig).
 models:
+  embeddingProvider: "bedrock"
   embeddingModel: "${SCHOLARCHAIN_EMBEDDING_MODEL_ID}"
   synthesisModel: "${SCHOLARCHAIN_SYNTHESIS_MODEL_ID}"
   verificationModel: "${SCHOLARCHAIN_VERIFICATION_MODEL_ID}"
+  bedrock:
+    embeddingRequestsPerMinute: 60
 
 operations:
   synchronousDeadlineMs: 15000

@@ -101,7 +101,12 @@ sc_cw_set_embedding() {
         "$(jq -nc --arg c "$cluster" --arg f "${prefix}-pipeline-${fam}" '{ClusterName:$c, TaskDefinitionFamily:$f}')" "ecs family ${fam} ${m}"
     done
   done
-  sc_cw_bedrock "$(jq -r '.runtime_environment.value.SCHOLARCHAIN_EMBEDDING_MODEL_ID // empty' "$out")" "$period" embedding
+  # Bedrock publishes the embedding calls only under the bedrock provider (Phase 15 decision-14):
+  # voyage-4-lite is called through the Voyage API, so there is no AWS/Bedrock series for it.
+  # Outputs without SCHOLARCHAIN_EMBEDDING_PROVIDER predate the switch and are bedrock.
+  if [[ "$(jq -r '.runtime_environment.value.SCHOLARCHAIN_EMBEDDING_PROVIDER // "bedrock"' "$out")" == "bedrock" ]]; then
+    sc_cw_bedrock "$(jq -r '.runtime_environment.value.SCHOLARCHAIN_EMBEDDING_MODEL_ID // empty' "$out")" "$period" embedding
+  fi
 }
 
 # EMR capacity and YARN (experiments A and B) for one cluster ID (JobFlowId).

@@ -152,9 +152,10 @@ locals {
   # vectors/VectorModel.scala VectorMetadata.NonFilterableKeys; an index whose spec differs is a
   # CONFLICT for the loader (VectorIndexes.ensure), so these must match exactly.
   # -------------------------------------------------------------------------------------------
-  vector_bucket_name           = "${local.prefix}-vectors-${local.account_id}"
-  vector_non_filterable_keys   = ["chunkOrdinal", "metricVersion", "summaryVersion", "textHash", "textRef"]
-  vector_index_name_list       = sort(values(var.vector_indexes))
+  vector_bucket_name         = "${local.prefix}-vectors-${local.account_id}"
+  vector_non_filterable_keys = ["chunkOrdinal", "metricVersion", "summaryVersion", "textHash", "textRef"]
+  # Both index sets (variables.tf vector_indexes and voyage_vector_indexes; Phase 15 decision-14).
+  vector_index_name_list       = sort(distinct(concat(values(var.vector_indexes), values(var.voyage_vector_indexes))))
   neptune_cluster_identifier   = "${local.prefix}-graph"
   neptune_disabled_placeholder = "neptune-disabled.invalid"
 
@@ -173,6 +174,7 @@ locals {
       path_patterns = ["/v1/query", "/v1/query/*"]
       priority      = 10
       needs_secret  = true
+      embeds        = true
     }
     jobs-api = {
       main_class    = "scholarchain.services.JobsApiMain"
@@ -181,6 +183,7 @@ locals {
       path_patterns = ["/v1/jobs/*"]
       priority      = 20
       needs_secret  = true
+      embeds        = false
     }
     evidence-api = {
       main_class    = "scholarchain.services.EvidenceApiMain"
@@ -189,6 +192,7 @@ locals {
       path_patterns = ["/v1/evidence/*"]
       priority      = 30
       needs_secret  = true
+      embeds        = false
     }
     graph-api = {
       main_class    = "scholarchain.services.GraphApiMain"
@@ -197,6 +201,7 @@ locals {
       path_patterns = ["/v1/graph/*"]
       priority      = 40
       needs_secret  = true
+      embeds        = false
     }
     explain-api = {
       main_class    = "scholarchain.services.ExplainApiMain"
@@ -205,6 +210,7 @@ locals {
       path_patterns = ["/v1/explain/*"]
       priority      = 50
       needs_secret  = true
+      embeds        = false
     }
     query-worker = {
       main_class    = "scholarchain.services.QueryWorkerMain"
@@ -213,9 +219,32 @@ locals {
       path_patterns = []
       priority      = 0
       needs_secret  = false
+      embeds        = true
     }
   }
   api_services = { for k, v in local.services : k => v if v.api }
+
+  # -------------------------------------------------------------------------------------------
+  # Embedding provider (Phase 15 decision-14; variables.tf embedding_provider). `embeds` above marks
+  # the services that embed query text at runtime: query-api and query-worker, the two processes
+  # whose engine opens the embedder (modules/services/.../runtime/AwsRuntime.scala engineFor; jobs,
+  # evidence, explain and graph never embed). Of the pipeline tasks only embed-work embeds
+  # (compute.tf local.pipeline_tasks; rag embed-work needsModel = true, embed-enqueue false).
+  # Under voyage exactly these task definitions receive SCHOLARCHAIN_VOYAGE_API_KEY from Secrets
+  # Manager (compute.tf), and the execution role may read that one secret (iam.tf); under bedrock
+  # nothing is injected and the secret needs no value.
+  # -------------------------------------------------------------------------------------------
+  voyage_active         = var.embedding_provider == "voyage"
+  vector_index_sets     = { bedrock = var.vector_indexes, voyage = var.voyage_vector_indexes }
+  active_vector_indexes = local.vector_index_sets[var.embedding_provider]
+  embedding_model_ids = {
+    bedrock = var.embedding_model_id
+    voyage  = var.voyage_embedding_model_id
+  }
+  active_embedding_model_id = local.embedding_model_ids[var.embedding_provider]
+  # The environment variable rag reads the Voyage API key from (fixed name; never a config key).
+  voyage_api_key_env_var = "SCHOLARCHAIN_VOYAGE_API_KEY"
+  embedding_services     = sort([for k, v in local.services : k if v.embeds])
 
   neptune_writer_endpoint = var.enable_neptune ? aws_neptune_cluster.graph[0].endpoint : local.neptune_disabled_placeholder
   neptune_reader_endpoint = var.enable_neptune ? aws_neptune_cluster.graph[0].reader_endpoint : local.neptune_disabled_placeholder
@@ -223,7 +252,8 @@ locals {
   # -------------------------------------------------------------------------------------------
   # Runtime configuration contract: every ${SCHOLARCHAIN_*} placeholder of the configuration file
   # that is not a secret (grep -rhoE '"SCHOLARCHAIN_[A-Z0-9_]+"' modules). The API-key document
-  # (SCHOLARCHAIN_API_KEYS_DOCUMENT) is NOT here: ECS injects it from Secrets Manager by ARN.
+  # (SCHOLARCHAIN_API_KEYS_DOCUMENT) and the Voyage API key (SCHOLARCHAIN_VOYAGE_API_KEY) are NOT
+  # here: ECS injects them from Secrets Manager by ARN.
   # -------------------------------------------------------------------------------------------
   runtime_environment = merge(
     {
@@ -244,11 +274,16 @@ locals {
       SCHOLARCHAIN_EMBEDDING_DLQ_URL          = aws_sqs_queue.embedding_dlq.url
       SCHOLARCHAIN_QUERY_JOB_QUEUE_URL        = aws_sqs_queue.query_job.url
       SCHOLARCHAIN_QUERY_JOB_DLQ_URL          = aws_sqs_queue.query_job_dlq.url
-      SCHOLARCHAIN_EMBEDDING_MODEL_ID         = var.embedding_model_id
-      SCHOLARCHAIN_SYNTHESIS_MODEL_ID         = var.synthesis_model_id
-      SCHOLARCHAIN_VERIFICATION_MODEL_ID      = var.verification_model_id
-      SCHOLARCHAIN_SERVICES_GRAPH_RUN_ID      = var.services_graph_run_id
-      SCHOLARCHAIN_SERVICES_ER_RUN_ID         = var.services_er_run_id
+      SCHOLARCHAIN_EMBEDDING_PROVIDER         = var.embedding_provider
+      SCHOLARCHAIN_EMBEDDING_MODEL_ID         = local.active_embedding_model_id
+      # The ARN of the Voyage API-key secret, never its value (models.voyage.apiKeySecretArn). Set
+      # under both providers: the voyage section is in the configuration either way, and core
+      # resolves every placeholder. The key itself is injected by ECS, under voyage only.
+      SCHOLARCHAIN_VOYAGE_API_KEY_SECRET_ARN = aws_secretsmanager_secret.voyage_api_key.arn
+      SCHOLARCHAIN_SYNTHESIS_MODEL_ID        = var.synthesis_model_id
+      SCHOLARCHAIN_VERIFICATION_MODEL_ID     = var.verification_model_id
+      SCHOLARCHAIN_SERVICES_GRAPH_RUN_ID     = var.services_graph_run_id
+      SCHOLARCHAIN_SERVICES_ER_RUN_ID        = var.services_er_run_id
       # Raw-zone root and dblp snapshot prefix (raw-layout-v1, decision D2). Hadoop refuses any key
       # prefix on the input root, and a DTD directory other than the dblp snapshot prefix of
       # hadoop.snapshots.dblp, which is read from the configuration file (config.tf).
@@ -289,7 +324,9 @@ locals {
   # -------------------------------------------------------------------------------------------
   bedrock_geo_re = "^(us|eu|apac|jp|au|ca|us-gov|global)\\."
   bedrock_models = {
-    for id in distinct(compact([var.embedding_model_id, var.synthesis_model_id, var.verification_model_id])) : id => {
+    # The embedding model is a Bedrock model only under bedrock (under voyage it is called through
+    # the Voyage API and gets no Bedrock grant).
+    for id in distinct(compact([local.voyage_active ? "" : var.embedding_model_id, var.synthesis_model_id, var.verification_model_id])) : id => {
       profile = can(regex(local.bedrock_geo_re, id))
       geo     = can(regex(local.bedrock_geo_re, id)) ? regex(local.bedrock_geo_re, id)[0] : ""
       base    = replace(id, "/^(us|eu|apac|jp|au|ca|us-gov|global)\\./", "")
@@ -304,11 +341,14 @@ locals {
       model_arns  = [for r in lookup(var.inference_profile_regions, m.geo, []) : "arn:${local.partition}:bedrock:${r}::foundation-model/${m.base}"]
     } if m.profile
   }
-  # The embedding model alone (loader role).
-  embedding_direct_arns = [for id, a in local.bedrock_direct_arns : a if id == var.embedding_model_id]
-  embedding_profiles    = { for id, p in local.bedrock_profiles : id => p if id == var.embedding_model_id }
+  # The embedding model alone (loader role); empty under voyage.
+  embedding_direct_arns = [for id, a in local.bedrock_direct_arns : a if !local.voyage_active && id == var.embedding_model_id]
+  embedding_profiles    = { for id, p in local.bedrock_profiles : id => p if !local.voyage_active && id == var.embedding_model_id }
 
   log_group_prefix = "/${var.project}/${var.environment}"
+
+  # Upper bound of the Titan calls the embed-work sessions can make (toggle guards, bedrock only).
+  bedrock_embed_capacity = var.embed_work_max_iterations * floor(var.embed_work_max_duration_seconds / 60) * try(local.pipeline_config.models.bedrock.embeddingRequestsPerMinute, 0)
 }
 
 # Toggle consistency guards: a plan fails here, with a reason, instead of producing a stack that
@@ -324,6 +364,13 @@ resource "terraform_data" "toggle_guards" {
     precondition {
       condition     = !var.enable_services || var.enable_nat || var.enable_interface_endpoints
       error_message = "enable_services needs egress: set enable_nat or enable_interface_endpoints."
+    }
+    # Phase 15 decision-14: api.voyageai.com is reachable only through the NAT gateway (no VPC
+    # endpoint exists for it); embed-work, query-api and query-worker reach it on 443 through the
+    # existing workload_https_nat rules (network.tf).
+    precondition {
+      condition     = !local.voyage_active || var.enable_nat
+      error_message = "embedding_provider = \"voyage\" requires enable_nat: the Voyage API (api.voyageai.com:443) has no VPC endpoint, so embed-work, query-api and query-worker reach it only through the NAT gateway."
     }
     precondition {
       condition     = !var.enable_emr || var.enable_nat || var.enable_interface_endpoints
@@ -387,6 +434,16 @@ resource "terraform_data" "toggle_guards" {
         var.embedding_max_candidate_units >= var.embedding_selection_target
       )
       error_message = "embedding selection: embedding_selection_target (${var.embedding_selection_target}) must not exceed embedding_max_units (${var.embedding_max_units}) or embeddingQueue.maxEnqueuePerRun of the configuration (${try(local.pipeline_config.embeddingQueue.maxEnqueuePerRun, "missing")}), and embedding_max_candidate_units (${var.embedding_max_candidate_units}) must be at least the target."
+    }
+    # Phase 15 work order 43 (decision-14, agent-report-70): under bedrock, the selection must fit
+    # the request capacity of the embed-work sessions at models.bedrock.embeddingRequestsPerMinute of
+    # the configuration (one Titan call per unit): iterations x floor(duration / 60) x rate. This is
+    # an upper bound, not a guarantee: run p15-10k-04 lost receives to throttled retries at 9,250 of
+    # 10,800. It refuses the course environment's bedrock state with the 10,250 target of its voyage
+    # state (9,900 calls with three 3300 s sessions at 60 per minute; environments/course.tfvars).
+    precondition {
+      condition     = local.voyage_active || var.embedding_selection_policy == "none" || var.embedding_selection_target <= local.bedrock_embed_capacity
+      error_message = "embedding_provider = \"bedrock\": embedding_selection_target (${var.embedding_selection_target}) exceeds the Bedrock request capacity of the embed-work sessions, embed_work_max_iterations x floor(embed_work_max_duration_seconds / 60) x models.bedrock.embeddingRequestsPerMinute = ${local.bedrock_embed_capacity} (one Titan call per unit). Lower the target or use voyage."
     }
     # Phase 15 agent-report-22 and work order 22: the selected input's entity-resolution heap fits
     # the primary node with the measured (m5.xlarge) or derived headroom of its instance type left

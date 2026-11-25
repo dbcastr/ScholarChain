@@ -120,12 +120,45 @@ api_domain_name      = "api.scholarchaindcast24.click"
 # named input's file or holds a snapshot that is not a date.
 pipeline_input = "10k"
 
-# Embedding unit selection at embed-enqueue (agent-report-19, decision-08: 9,000-9,500 real
-# vectors per run, at most 10,000): the target and candidate cap are the variables.tf defaults
-# (9250 and 400000). The embedding timeout rebalance (embed_work_max_duration_seconds 3600,
-# embed_enqueue_timeout_seconds 900, pipeline_timeout_minutes 720) is in the variables.tf defaults.
+# Embedding provider and selection targets (Phase 15 decision-14, work orders 43 and 45). One
+# provider is active per deployment and both stay configured (infra/terraform/README.md "Embedding
+# provider"). The three lines embedding_provider, embedding_selection_target and
+# embedding_max_units below, and the five s3Vectors.indexes names of the deployed configuration and
+# of the three input files (infra/config), are ONE switch with exactly two states:
+#
+#   state    embedding_provider  target  max_units  index names  model
+#   bedrock  "bedrock"           9250    20000      <base>-v1    Titan Text Embeddings V2 (Bedrock)
+#   voyage   "voyage"            10250   10500      <base>-v2    voyage-4-lite (Voyage API)
+#
+# bedrock: decision-08's target 9,250, within the toggle guards' Bedrock capacity (three 3300 s
+#   embed-work sessions at 60 Titan calls per minute: at most 9,900), and --max-units 20,000, the
+#   variables.tf default every run before decision-14 used (the unit cap is the minimum with
+#   embeddingQueue.maxEnqueuePerRun, also 20,000).
+# voyage: decision-14's at least 10,000 real vectors per run: target 10,250 and hard bound
+#   --max-units 10,500 (real units only, never padded; 78,785 eligible units at 10K,
+#   agent-report-70). The capacity guard refuses this target under bedrock. Needs enable_nat
+#   (toggle guards) and a value in the Voyage API-key secret. Instructor approval of the endpoint is
+#   recorded on the human's word (decision-14 item 1).
+# config.tf terraform_data.embedding_provider_binding refuses a plan whose index names are not the
+# selected provider's set; scripts/tests/test-terraform-embedding-provider.sh plans both states.
+#
+# ORDER (README "Embedding provider", work orders 45 and 46): ECS cannot start query-api,
+# query-worker or embed-work while the Voyage API-key secret has no value, and Terraform creates
+# that secret empty. So the apply that creates the secret and the -v2 indexes (Deploy A) is the
+# bedrock state and injects nothing; the services keep serving the Titan -v1 vectors. The human then
+# writes the key, and only then is the voyage state planned and applied (Deploy B). Human gates
+# before the first Voyage run: the Voyage organisation is opted out of training (decision-14 item
+# 5), and the 1,934 Titan messages still queued from run p15-10k-04 are decided (a Voyage worker
+# dead-letters them as MODEL_MISMATCH; agent-report-71).
+#
+# The candidate cap stays the variables.tf default (400000). The timeouts are the variables.tf
+# defaults since work order 43 (embed_enqueue_timeout_seconds 1200, embed_work_max_duration_seconds
+# 3300, three sessions, pipeline_timeout_minutes 720; worst case 709 minutes with Neptune).
 # --max-export-records follows pipeline_input (embedding_max_export_records_by_input below).
 embedding_selection_policy = "embedding-selection-v1"
+embedding_provider         = "bedrock"
+embedding_selection_target = 9250
+embedding_max_units        = 20000
 
 # --max-export-records of embed-enqueue per input (Phase 15 work order 33, after run p15-10k-03
 # failed at EmbedEnqueue: the 10K Spark export declares 1,065,082 records, above the 1,000,000 of

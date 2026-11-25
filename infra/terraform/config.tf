@@ -9,8 +9,9 @@
 #     the one in the approved plan (and in the image built at the same commit).
 #
 # The file is read here, never edited: preconditions refuse a plan whose configuration disagrees
-# with the infrastructure (queue timeouts, ports, vector index specification, placeholders), so a
-# mismatch fails at plan time instead of at the first run.
+# with the infrastructure (queue timeouts, ports, vector index specification, placeholders, the
+# embedding provider and its index set), so a mismatch fails at plan time instead of at the first
+# run.
 #
 # Course inputs (Phase 15 work order 13): each input (samples, 10k, 50k) has a reviewed input file,
 # infra/config/inputs/scholarchain-config-<env>-<input>.yaml. var.pipeline_input names the input
@@ -79,6 +80,14 @@ locals {
   # dblp snapshot prefix holds by construction.
   dblp_snapshot = try(tostring(local.pipeline_config.hadoop.snapshots.dblp), "")
 
+  # ---- Embedding provider (Phase 15 decision-14; variables.tf embedding_provider) -------------
+  config_vector_indexes = try(tomap(local.pipeline_config.s3Vectors.indexes), tomap({}))
+  # Base name of a versioned index name (storage VectorIndexCatalog.baseName strips -vN).
+  index_base_names = {
+    for p, set in local.vector_index_sets : p => { for k, n in set : k => replace(n, "/-v[1-9][0-9]*$/", "") }
+  }
+  config_models = try(local.pipeline_config.models, {})
+
   config_service_ports = {
     query-api    = try(local.pipeline_config.servicesRuntime.query.port, -1)
     jobs-api     = try(local.pipeline_config.servicesRuntime.jobs.port, -1)
@@ -117,10 +126,6 @@ resource "terraform_data" "config_guards" {
     precondition {
       condition     = try(local.pipeline_config.s3Vectors.dimension, -1) == var.vector_dimension && try(local.pipeline_config.s3Vectors.distanceMetric, "") == var.vector_distance_metric
       error_message = "s3Vectors.dimension and distanceMetric must equal vector_dimension and vector_distance_metric."
-    }
-    precondition {
-      condition     = try(tomap(local.pipeline_config.s3Vectors.indexes), tomap({})) == var.vector_indexes
-      error_message = "s3Vectors.indexes must equal vector_indexes (same logical names and versioned index names)."
     }
     precondition {
       condition = (
@@ -190,6 +195,57 @@ resource "terraform_data" "config_input_binding" {
   }
 }
 
+# Embedding provider binding (Phase 15 decision-14, work order 43). One provider is active per
+# deployment, and the pipeline and every service read the same file and environment, so pipeline
+# embedding and query embedding use the same model. This object ties the switch to the file:
+#   - s3Vectors.indexes names exactly the ACTIVE index set (vector_indexes under bedrock,
+#     voyage_vector_indexes under voyage). Queries carry no model filter of their own (agent-report
+#     71), so a provider with the other set's names would search Titan vectors with Voyage query
+#     vectors (or the reverse) without any error; the plan is refused instead. Switching provider
+#     is therefore embedding_provider plus the five index names of the deployed file and its input
+#     files (a reviewed copy, like a change of input).
+#   - models.embeddingProvider, models.embeddingModel and models.voyage.apiKeySecretArn are the
+#     placeholders Terraform supplies (SCHOLARCHAIN_EMBEDDING_PROVIDER and _MODEL_ID from the switch,
+#     the secret's ARN), never literals that could disagree with the switch. The section of the
+#     active provider is present (core requires it; checked here at plan time too).
+#   - The two index sets have the same logical names and base names, and no name in common
+#     (core's catalog needs exactly one index per base name; one index is bound to one model).
+# A separate checkable object, so a test can name exactly this refusal
+# (tests/embedding_provider.tftest.hcl).
+resource "terraform_data" "embedding_provider_binding" {
+  input = {
+    embedding_provider = var.embedding_provider
+    config_sha256      = local.pipeline_config_sha256
+  }
+
+  lifecycle {
+    precondition {
+      condition     = local.config_vector_indexes == local.active_vector_indexes
+      error_message = "embedding_provider = \"${var.embedding_provider}\": s3Vectors.indexes of ${local.pipeline_config_path} must name the ${var.embedding_provider} index set ${jsonencode(local.active_vector_indexes)} (got ${jsonencode(local.config_vector_indexes)}). Vectors of one model are never searched with query vectors of the other: switch the provider and the index names of the deployed file and the input files together (infra/terraform/README.md \"Embedding provider\")."
+    }
+    precondition {
+      condition = (
+        try(local.config_models.embeddingProvider, "") == "$${SCHOLARCHAIN_EMBEDDING_PROVIDER}" &&
+        try(local.config_models.embeddingModel, "") == "$${SCHOLARCHAIN_EMBEDDING_MODEL_ID}" &&
+        try(local.config_models.voyage.apiKeySecretArn, "") == "$${SCHOLARCHAIN_VOYAGE_API_KEY_SECRET_ARN}"
+      )
+      error_message = "models.embeddingProvider, models.embeddingModel and models.voyage.apiKeySecretArn must be exactly the placeholders $${SCHOLARCHAIN_EMBEDDING_PROVIDER}, $${SCHOLARCHAIN_EMBEDDING_MODEL_ID} and $${SCHOLARCHAIN_VOYAGE_API_KEY_SECRET_ARN}, so the provider, the model and the secret ARN come from embedding_provider and the secret resource, never from a literal."
+    }
+    precondition {
+      condition     = can(local.config_models[var.embedding_provider])
+      error_message = "embedding_provider = \"${var.embedding_provider}\": the configuration has no models.${var.embedding_provider} section (core requires the active provider's section)."
+    }
+    precondition {
+      condition = (
+        sort(keys(var.vector_indexes)) == sort(keys(var.voyage_vector_indexes)) &&
+        local.index_base_names.bedrock == local.index_base_names.voyage &&
+        length(setintersection(values(var.vector_indexes), values(var.voyage_vector_indexes))) == 0
+      )
+      error_message = "vector_indexes and voyage_vector_indexes must have the same logical names and the same base name per logical name (name-vN without -vN), and no index name in common (one index is bound to one embedding model)."
+    }
+  }
+}
+
 resource "aws_s3_object" "pipeline_config" {
   bucket     = aws_s3_bucket.data["artifacts"].id
   key        = local.pipeline_config_key
@@ -198,5 +254,5 @@ resource "aws_s3_object" "pipeline_config" {
 
   content_type = "application/yaml"
 
-  depends_on = [terraform_data.config_guards, terraform_data.config_dates, terraform_data.config_input_binding]
+  depends_on = [terraform_data.config_guards, terraform_data.config_dates, terraform_data.config_input_binding, terraform_data.embedding_provider_binding]
 }

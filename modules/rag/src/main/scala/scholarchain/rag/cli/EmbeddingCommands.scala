@@ -3,9 +3,8 @@ package scholarchain.rag.cli
 import java.nio.charset.StandardCharsets
 
 import scholarchain.core.ids.{GitSha, Hashing, IdOrdering}
-import scholarchain.rag.embedding.{
-  BedrockEmbedder, EmbeddingFamily, EmbeddingPipeline, RetryingEmbedder
-}
+import scholarchain.core.config.EmbeddingProvider
+import scholarchain.rag.embedding.{EmbeddingFamily, EmbeddingPipeline}
 import scholarchain.core.model.{RunManifest, SourceType}
 import scholarchain.rag.ingest.{BoundedIngestion, EmbeddingCost}
 import scholarchain.rag.render.GraphRecords
@@ -76,7 +75,11 @@ object EmbeddingSteps {
 
   /** Estimated Bedrock spend at the Titan V2 on-demand us-east-1 list price (reporting only). */
   def usdAtListPrice(tokens: Long): String =
-    EmbeddingCost.usd(tokens, EmbeddingCost.TitanV2OnDemandUsEast1PricePer1kTokens).bigDecimal
+    usdAtListPrice(tokens, EmbeddingFamily.TitanTextV2)
+
+  /** Estimated spend at the list price of `family` (reporting only). */
+  def usdAtListPrice(tokens: Long, family: EmbeddingFamily): String =
+    EmbeddingCost.usd(tokens, EmbeddingCost.listPricePer1kTokens(family)).bigDecimal
       .stripTrailingZeros()
       .toPlainString
 }
@@ -508,9 +511,19 @@ object EnqueueCommand extends EmbeddingCommand {
 
 /**
  * `embed-work`: one bounded worker session of the queued embedding path. It drains the SQS
- * embedding queue through storage's `EmbeddingWorker` with rag's Bedrock embedder (Titan Text
- * Embeddings V2, `models.embeddingModel`, `s3Vectors.dimension`), and writes the vectors to S3
- * Vectors.
+ * embedding queue through storage's `EmbeddingWorker` with the configured provider's embedding
+ * client ([[scholarchain.rag.embedding.EmbeddingClients]]: Bedrock Titan Text Embeddings V2 or
+ * Voyage voyage-4-lite; `models.embeddingModel`, `s3Vectors.dimension`), and writes the vectors to
+ * S3 Vectors. One client serves the whole session, so its rate limiter paces every slice and every
+ * worker thread together.
+ *
+ * Batching (voyage): storage's worker embeds the texts of one received batch from
+ * `embeddingWorker.concurrency` threads at once; the client's storage adapter coalesces those
+ * concurrent calls into one Voyage request of up to `models.voyage.maxTextsPerRequest` texts and
+ * `maxTokensPerRequest` estimated tokens. With `embeddingWorker.concurrency >=
+ * embeddingQueue.receiveBatchSize` one received batch is one request. Idempotency, the ledger and
+ * the dead-letter rules are storage's and unchanged: each text still gets its own result, and a
+ * text Voyage refuses is isolated (its batch is retried text by text) and dead-lettered alone.
  *
  * Per message (storage's worker): load the text through the message's S3 pointer and verify it
  * against the message, skip a key that already holds this text and model (metadata refreshed
@@ -520,9 +533,18 @@ object EnqueueCommand extends EmbeddingCommand {
  * after `embeddingQueue.maxReceiveCount` receives. A message whose unit is already done is only
  * deleted, so a rerun or a duplicate delivery never embeds twice.
  *
- * Bedrock throttling and other transient model failures are first retried in place under
- * `storageRuntime.retry` ([[RetryingEmbedder]]), which the `core` visibility-timeout rule already
- * budgets for.
+ * Pacing and throttling: every model request first takes a slot of the client's rate limiter
+ * (`models.bedrock.embeddingRequestsPerMinute`, or `models.voyage.requestsPerMinute` and
+ * `tokensPerMinute`). Throttles (429), 5xx and other transient model failures are retried in place
+ * with capped, jittered backoff for up to the per-message time `core`'s visibility-timeout rule
+ * budgets (`EmbeddingCallPolicy.documents`), so a throttle does not return the message to the queue
+ * and does not use up one of its `maxReceiveCount` receives (the p15-10k-04 failure). Only a
+ * failure that outlives that budget leaves the message for redelivery. A provider that refuses the
+ * credentials (HTTP 401 or 403) stops the session after the slice (exit 3); its messages stay on
+ * the queue.
+ *
+ * Messages of another model (for example Titan work left on the queue when the deployment switches
+ * to Voyage) are dead-lettered by storage's worker as MODEL_MISMATCH, unchanged.
  *
  * Bounds (the tighter of flag and configuration wins):
  *   - messages: `--max-messages` and `embeddingWorker.maxMessages`;
@@ -531,9 +553,9 @@ object EnqueueCommand extends EmbeddingCommand {
  *   - parallel model calls: `embeddingWorker.concurrency`; messages per receive:
  *     `embeddingQueue.receiveBatchSize`;
  *   - spend: `--max-input-tokens`. The session runs in slices of one receive (`receiveBatchSize`
- *     messages) and starts no slice once the Bedrock-reported input tokens reach the cap, so it
- *     overshoots by at most one slice: `receiveBatchSize` x 8,192 tokens (the Titan V2 input
- *     limit).
+ *     messages) and starts no slice once the provider-reported input tokens reach the cap, so it
+ *     overshoots by at most one slice: `receiveBatchSize` x the family's per-text token limit
+ *     (Titan V2 8,192; voyage-4-lite 32,000).
  *
  * Exit 0 only when the queue was drained: a receive returned nothing and the queue's approximate
  * counts were read and show no visible, in-flight or delayed message. Counts that cannot be read
@@ -602,9 +624,10 @@ object WorkCommand extends EmbeddingCommand {
     val maxDurationMs = math.min(a.maxDurationMs, cfg.embeddingWorker.maxDurationMs)
     val deadline = start + maxDurationMs
     val sliceSize = cfg.embeddingQueue.receiveBatchSize
-    val port = ctx.model.getOrElse(throw new IllegalStateException("embed-work needs the model"))
-    val bedrock = new BedrockEmbedder(port, ctx.version)
-    val embedder = new RetryingEmbedder(bedrock, ctx.components.retrier)
+    val client =
+      ctx.embedding.getOrElse(throw new IllegalStateException("embed-work needs the model"))
+    val stats = client.stats
+    val embedder = client.textEmbedder
     val sink = new CollectingRejectSink
     val t = new Totals
     var stoppedBy = ""
@@ -612,8 +635,15 @@ object WorkCommand extends EmbeddingCommand {
 
     while (stoppedBy.isEmpty) {
       val now = clock.nowMillis()
-      val tokens = bedrock.stats.inputTokens.get()
-      if (t.received >= maxMessages) stoppedBy = "max-messages"
+      val tokens = stats.inputTokens.get()
+      if (stats.authFailures.get() > 0) {
+        failure = Some(CliFailure(
+          EmbeddingExitCodes.Configuration,
+          s"the embedding provider refused the credentials (${ctx.version.family.provider.wire}); " +
+            "the messages stay on the queue"
+        ))
+        stoppedBy = "credentials-refused"
+      } else if (t.received >= maxMessages) stoppedBy = "max-messages"
       else if (now >= deadline) stoppedBy = "max-duration"
       else if (tokens >= a.maxInputTokens.toLong) stoppedBy = "max-input-tokens"
       else {
@@ -656,7 +686,8 @@ object WorkCommand extends EmbeddingCommand {
                 ctx.log(
                   s"$name: slice ${t.slices}: received ${r.received}, written ${r.written}, " +
                     s"dead-lettered ${r.deadLetteredMoved + r.deadLetteredRedrive}, " +
-                    s"input tokens ${bedrock.stats.inputTokens.get()}"
+                    s"input tokens ${stats.inputTokens.get()}, model requests " +
+                    s"${stats.calls.get()}, throttles ${stats.throttles.get()}"
                 )
             }
         }
@@ -704,8 +735,30 @@ object WorkCommand extends EmbeddingCommand {
     }
     val reportFailure = reports.collectFirst { case Left(f) => f }
     val deadLetters = t.moved + t.redrive
-    val tokens = bedrock.stats.inputTokens.get()
+    val tokens = stats.inputTokens.get()
     val drained = stoppedBy == "queue-drained"
+    val family = ctx.version.family
+    val usd = EmbeddingSteps.usdAtListPrice(tokens, family)
+    val embedding = ujson.Obj(
+      "provider" -> family.provider.wire,
+      "modelId" -> ctx.version.modelId,
+      "requests" -> num(stats.calls.get()),
+      "texts" -> num(stats.texts.get()),
+      "succeeded" -> num(stats.succeeded.get()),
+      "transientFailures" -> num(stats.transientFailures.get()),
+      "permanentFailures" -> num(stats.permanentFailures.get()),
+      "throttles" -> num(stats.throttles.get()),
+      "refusedRequests" -> num(stats.refusedRequests.get()),
+      "retries" -> num(stats.retries.get()),
+      "pacingWaitMs" -> num(stats.pacingWaitMs.get()),
+      "budgetRefusals" -> num(stats.budgetRefusals.get()),
+      "authFailures" -> num(stats.authFailures.get()),
+      "maxTextsPerRequest" -> client.maxBatchTexts,
+      "requestsPerMinute" -> client.rateLimiter.requestsPerMinute,
+      "inputTokens" -> num(tokens),
+      "inputChars" -> num(stats.inputChars.get()),
+      "estimatedUsdAtListPrice" -> usd
+    )
     val details = ujson.Obj(
       "modelVersion" -> ctx.version.label,
       "stoppedBy" -> stoppedBy,
@@ -731,23 +784,26 @@ object WorkCommand extends EmbeddingCommand {
         "concurrency" -> cfg.embeddingWorker.concurrency,
         "receiveBatchSize" -> sliceSize,
         "maxInputTokens" -> a.maxInputTokens,
-        "maxTokenOvershoot" -> num(sliceSize.toLong * EmbeddingFamily.TitanTextV2.maxInputTokens)
+        "maxTokenOvershoot" -> num(sliceSize.toLong * family.maxInputTokens)
       ),
-      "bedrock" -> ujson.Obj(
-        "modelId" -> ctx.version.modelId,
-        "calls" -> num(bedrock.stats.calls.get()),
-        "succeeded" -> num(bedrock.stats.succeeded.get()),
-        "transientFailures" -> num(bedrock.stats.transientFailures.get()),
-        "permanentFailures" -> num(bedrock.stats.permanentFailures.get()),
-        "retries" -> num(embedder.retries.get()),
-        "inputTokens" -> num(tokens),
-        "inputChars" -> num(bedrock.stats.inputChars.get()),
-        "estimatedUsdAtListPrice" -> EmbeddingSteps.usdAtListPrice(tokens)
-      ),
+      "embedding" -> embedding,
       "rejectCodes" -> LoaderSteps.codeCounts(rejects),
       "rejectsReports" -> ujson.Arr.from(reports.collect { case Right(Some(u)) => ujson.Str(u) }),
       "unattributedRejects" -> rejects.count(_.runId.isEmpty)
     )
+    // The Bedrock summary keeps its earlier `bedrock` object (same fields and meaning).
+    if (family.provider == EmbeddingProvider.Bedrock)
+      details("bedrock") = ujson.Obj(
+        "modelId" -> ctx.version.modelId,
+        "calls" -> num(stats.calls.get()),
+        "succeeded" -> num(stats.succeeded.get()),
+        "transientFailures" -> num(stats.transientFailures.get()),
+        "permanentFailures" -> num(stats.permanentFailures.get()),
+        "retries" -> num(stats.retries.get()),
+        "inputTokens" -> num(tokens),
+        "inputChars" -> num(stats.inputChars.get()),
+        "estimatedUsdAtListPrice" -> usd
+      )
     val outcome = failure
       .orElse(reportFailure)
       .orElse(

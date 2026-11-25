@@ -308,10 +308,13 @@ class EmbeddingSelectionSuite extends munit.FunSuite {
     val refused = EmbeddingSelection.select(prepared :+ odd, records, settings(1000))
     assert(refused.left.exists(_.contains("keyword-summary")), refused.toString)
 
-    // The hard bound of embedding-selection-v1: at most 10,000 real units per run.
-    assertEquals(EmbeddingSelection.MaxTargetCap, 10000)
-    assert(SelectionSettings.of(EmbeddingSelection.PolicyVersion, 10000).isRight)
-    assert(SelectionSettings.of(EmbeddingSelection.PolicyVersion, 10001).isLeft)
+    // The hard bound: at most 12,000 real units per run (decision-14 raised it from 10,000 so the
+    // course target 10,250 and hard bound 10,500 are accepted).
+    assertEquals(EmbeddingSelection.MaxTargetCap, 12000)
+    assert(SelectionSettings.of(EmbeddingSelection.PolicyVersion, 10250).isRight)
+    assert(SelectionSettings.of(EmbeddingSelection.PolicyVersion, 10500).isRight)
+    assert(SelectionSettings.of(EmbeddingSelection.PolicyVersion, 12000).isRight)
+    assert(SelectionSettings.of(EmbeddingSelection.PolicyVersion, 12001).isLeft)
     assert(SelectionSettings.of("embedding-selection-v0", 10).isLeft)
     assert(SelectionSettings.of(EmbeddingSelection.PolicyVersion, 0).isLeft)
     assert(

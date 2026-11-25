@@ -2,6 +2,7 @@ package scholarchain.rag.context
 
 import scholarchain.core.config.RetrievalConfig
 import scholarchain.core.ids.IdOrdering
+import scholarchain.rag.embedding.{EmbeddingModelVersion, QueryEmbedder}
 import scholarchain.rag.text.{ExactMetricGuard, TextNormalization}
 import scholarchain.storage.StorageComponents
 import scholarchain.storage.common.StorageError
@@ -144,12 +145,39 @@ final case class ContextRetrieval(
  * `semanticRetrieval` (vector query, then the text fetched from ordinary S3 through the metadata's
  * pointer), and build the context within `retrieval.contextTokenBudget`. `topK` per index is
  * bounded by `retrieval.vectorLimit` and by storage's `s3Vectors.maxTopK` check.
+ *
+ * Every vector query is filtered on `modelVersion` = the query embedder's model version label (the
+ * label stored in every vector's metadata), so query vectors of one model are never compared with
+ * vectors of another, whatever the index holds.
  */
 final class SemanticContextRetriever(
     storage: StorageComponents,
     retrieval: RetrievalConfig,
-    embedQuery: String => Either[EmbedFailure, Vector[Float]]
+    embedder: QueryEmbedder
 ) {
+
+  /**
+   * A retriever over a query function of the configured model (`models.embeddingModel`,
+   * `models.embeddingProvider`, `s3Vectors.dimension`): the filter label is the configured model
+   * version. Throws IllegalArgumentException when the configuration names no supported model.
+   */
+  def this(
+      storage: StorageComponents,
+      retrieval: RetrievalConfig,
+      embedQuery: String => Either[EmbedFailure, Vector[Float]]
+  ) =
+    this(
+      storage,
+      retrieval,
+      QueryEmbedder.of(
+        EmbeddingModelVersion
+          .fromConfig(storage.config.models, storage.config.s3Vectors)
+          .fold(e => throw new IllegalArgumentException(e), _.label)
+      )(embedQuery)
+    )
+
+  /** The model version every query of this retriever is filtered on. */
+  def modelVersion: String = embedder.modelVersion
 
   def retrieve(question: String, queries: Vector[ContextQuery]): Either[String, ContextRetrieval] =
     for {
@@ -159,7 +187,7 @@ final class SemanticContextRetriever(
         case Some(c) => Left(s"topK ${c.topK} outside 1..${retrieval.vectorLimit}")
         case None => Right(())
       }
-      vector <- embedQuery(q).left.map(f => s"query embedding failed: ${f.message}")
+      vector <- embedder.embedQuery(q).left.map(f => s"query embedding failed: ${f.message}")
       results <- queries.foldLeft[Either[String, Vector[(
           ContextQuery,
           scholarchain.storage.embedding.SemanticSearchResult
@@ -168,7 +196,12 @@ final class SemanticContextRetriever(
       ) { case (acc, c) =>
         acc.flatMap(rs =>
           storage.semanticRetrieval
-            .search(c.spec, vector, c.topK, c.filters)
+            .search(
+              c.spec,
+              vector,
+              c.topK,
+              c.filters.copy(modelVersion = Some(embedder.modelVersion))
+            )
             .left
             .map(e => s"search of ${c.spec.indexName} failed: $e")
             .map(r => rs :+ (c -> r))

@@ -3,7 +3,7 @@ package scholarchain.services.runtime
 import software.amazon.awssdk.auth.credentials.{AwsCredentialsProvider, DefaultCredentialsProvider}
 
 import scholarchain.core.config.ServicesConfig
-import scholarchain.rag.embedding.{BedrockEmbedder, BedrockInvokePort}
+import scholarchain.rag.embedding.{BedrockInvokePort, EmbeddingClients}
 import scholarchain.rag.workflow.{BedrockConverseModel, BedrockConversePort, WorkflowClock}
 import scholarchain.services.auth.Authenticator
 import scholarchain.services.http.{LogSink, RequestIdSource}
@@ -14,11 +14,14 @@ import scholarchain.storage.aws.{AwsClientSet, AwsStorage}
  * The AWS side of the six processes: SDK clients built by storage's and rag's adapters from
  * `ServicesConfig` (Region, HTTP pool and timeouts from `application.region` and
  * `storageRuntime.http`; table names from `dynamodb.tables` and `servicesRuntime.tables`; the job
- * queue from `servicesRuntime.query`; the graph on the Neptune reader endpoint; Bedrock models from
- * `models.*`), with the default credentials chain (the ECS task role in deployments). Each process
- * opens only the clients it needs: evidence, explain and jobs never open Neptune or Bedrock, and
- * only query-api and the worker open the job queue. Not exercised by `sbt check` (no AWS calls);
- * everything it hands over is composed by [[Composition]], which is tested with fakes.
+ * queue from `servicesRuntime.query`; the graph on the Neptune reader endpoint; the synthesis model
+ * from `models.*`; the query embedder from `models.embeddingProvider`), with the default
+ * credentials chain (the ECS task role in deployments). Each process opens only the clients it
+ * needs ([[Composition.service]], [[Composition.openWorker]]): evidence, explain and jobs never
+ * open Neptune, Bedrock or the embedder, graph-api opens only Neptune, and only query-api and the
+ * worker open the job queue and the query embedder (the only processes given the Voyage API key).
+ * Not exercised by `sbt check` (no AWS calls); everything it hands over is composed by
+ * [[Composition]], which is tested with fakes.
  */
 object AwsRuntime {
 
@@ -45,49 +48,57 @@ object AwsRuntime {
         Clock.system,
         Sleeper.blocking,
         () => scala.util.Random.nextDouble()
-      )
+      ).left.map { e =>
+        clients.close()
+        e
+      }
     } yield (
       new Common(config, ports, storage, auth, Clock.system, log, RequestIdSource.system),
       clients
     )
 
-  /** The engine of query-api and the worker: Neptune reader, Bedrock embedder and model. */
-  private def engineFor(c: Common, creds: AwsCredentialsProvider) =
-    for {
-      g <- AwsStorage.graphExecutor(c.config.scholarChain, creds)
-      (executor, graphClients) = g
-      e <- BedrockEmbedder.fromConfig(c.config.scholarChain, creds)
-      (embedder, embedClient) = e
-      spec <- AwsStorage.spec(c.config.scholarChain, creds)
-      modelClient = BedrockInvokePort.client(spec)
-      model = new BedrockConverseModel(new BedrockConversePort(modelClient))
-      engine <- Composition.engine(c, executor, embedder.embedQuery, model, WorkflowClock.system)
-    } yield (engine, Vector[AutoCloseable](graphClients, embedClient, modelClient))
+  /**
+   * The AWS openers of a process, each called only by the processes that need it. The engine is the
+   * Neptune reader, the configured provider's query embedder (rag's `EmbeddingClients`, with the
+   * Voyage API key read from `env` under voyage; a missing key is a startup failure whose reason
+   * never holds the key), and the Bedrock synthesis model.
+   */
+  private def openers(
+      c: Common,
+      creds: AwsCredentialsProvider,
+      env: Map[String, String],
+      service: String
+  ): Composition.Openers = {
+    val cfg = c.config.scholarChain
+    Composition.Openers(
+      jobQueue = () =>
+        AwsStorage.queryJobQueue(c.config, creds, Composition.rejectLog(c.log(service))),
+      engine = () =>
+        Composition.openEngine(
+          c,
+          graph = () => AwsStorage.graphExecutor(cfg, creds),
+          embedder =
+            () => QueryEmbedding.open(env)(EmbeddingClients.fromConfig(cfg, creds, env)),
+          model = () =>
+            AwsStorage.spec(cfg, creds).map { spec =>
+              val client = BedrockInvokePort.client(spec)
+              (new BedrockConverseModel(new BedrockConversePort(client)), client)
+            },
+          WorkflowClock.system
+        ),
+      graph = () => AwsStorage.graphExecutor(cfg, creds)
+    )
+  }
 
   def assemble(
       kind: ServiceKind,
       config: ServicesConfig,
-      auth: Authenticator
+      auth: Authenticator,
+      env: Map[String, String]
   ): Either[String, Assembled] = {
     val creds = credentials()
     common(config, auth, creds, LogSink.slf4j).flatMap { case (c, clients) =>
-      val built: Either[String, (Assembled, Vector[AutoCloseable])] = kind match {
-        case ServiceKind.QueryApi =>
-          for {
-            q <- AwsStorage.queryJobQueue(config, creds, Composition.rejectLog(c.log("query-api")))
-            (queue, queueClients) = q
-            e <- engineFor(c, creds)
-            (engine, engineClients) = e
-          } yield (Composition.queryApi(c, engine, queue), queueClients +: engineClients)
-        case ServiceKind.JobsApi => Right((Composition.jobsApi(c), Vector.empty))
-        case ServiceKind.EvidenceApi => Right((Composition.evidenceApi(c), Vector.empty))
-        case ServiceKind.ExplainApi => Right((Composition.explainApi(c), Vector.empty))
-        case ServiceKind.GraphApi =>
-          AwsStorage.graphExecutor(config.scholarChain, creds).map { case (executor, g) =>
-            (Composition.graphApi(c, executor), Vector(g))
-          }
-      }
-      built match {
+      Composition.service(kind, c, openers(c, creds, env, kind.id)) match {
         case Left(e) =>
           clients.close()
           Left(e)
@@ -104,25 +115,26 @@ object AwsRuntime {
     }
   }
 
-  def worker(config: ServicesConfig): Either[String, WorkerRunner] = {
+  def worker(config: ServicesConfig, env: Map[String, String]): Either[String, WorkerRunner] = {
     val creds = credentials()
     val noAuth: Authenticator = _ => Left(scholarchain.services.auth.AuthFailure.Missing)
     common(config, noAuth, creds, LogSink.slf4j).flatMap { case (c, clients) =>
-      val built = for {
-        q <- AwsStorage.queryJobQueue(config, creds, Composition.rejectLog(c.log("query-worker")))
-        (queue, queueClients) = q
-        _ <- queue.verify().left.map(e => s"job queue verification: ${e.code}")
-        e <- engineFor(c, creds)
-        (engine, engineClients) = e
-        w <- Composition.worker(c, engine, queue)
-      } yield new WorkerRunner(
-        w,
-        config.servicesRuntime.http.drainSeconds,
-        () => (queueClients +: engineClients :+ clients).foreach(_.close()),
-        Composition.workerWarmUp(c)
-      )
-      built.left.foreach(_ => clients.close())
-      built
+      Composition.openWorker(c, openers(c, creds, env, "query-worker")) match {
+        case Left(e) =>
+          clients.close()
+          Left(e)
+        case Right((w, extra)) =>
+          Right(new WorkerRunner(
+            w,
+            config.servicesRuntime.http.drainSeconds,
+            () =>
+              (extra :+ clients).foreach(x =>
+                try x.close()
+                catch { case scala.util.control.NonFatal(_) => () }
+              ),
+            Composition.workerWarmUp(c)
+          ))
+      }
     }
   }
 }

@@ -283,6 +283,16 @@ run "no_nat_no_endpoints_refused" {
   command = plan
 
   variables {
+    # Provider fixture (Phase 15 work orders 43 and 45): the toggle guards refuse voyage without
+    # NAT, and EMR egress does not depend on the embedding provider, so these no-NAT runs plan
+    # bedrock in either provider state of course.tfvars: the Bedrock set takes the index names the
+    # configuration carries (the active set of the first run), the Voyage set disjoint -v9 names,
+    # so the provider binding holds, with the bedrock-sized target. A test fixture, not a
+    # deployable state.
+    embedding_provider         = "bedrock"
+    embedding_selection_target = 9250
+    vector_indexes             = run.emr_security_group_egress.vector_indexes
+    voyage_vector_indexes      = { researchers = "researcher-profile-v9", communities = "collaboration-community-v9", abstracts = "paper-abstract-v9", paths = "collaboration-path-v9", topicInstitutions = "topic-institution-summary-v9" }
     enable_nat                 = false
     enable_interface_endpoints = false
     enable_services            = false
@@ -297,6 +307,16 @@ run "no_nat_endpoints_without_kms_refused" {
   command = plan
 
   variables {
+    # Provider fixture (Phase 15 work orders 43 and 45): the toggle guards refuse voyage without
+    # NAT, and EMR egress does not depend on the embedding provider, so these no-NAT runs plan
+    # bedrock in either provider state of course.tfvars: the Bedrock set takes the index names the
+    # configuration carries (the active set of the first run), the Voyage set disjoint -v9 names,
+    # so the provider binding holds, with the bedrock-sized target. A test fixture, not a
+    # deployable state.
+    embedding_provider          = "bedrock"
+    embedding_selection_target  = 9250
+    vector_indexes              = run.emr_security_group_egress.vector_indexes
+    voyage_vector_indexes       = { researchers = "researcher-profile-v9", communities = "collaboration-community-v9", abstracts = "paper-abstract-v9", paths = "collaboration-path-v9", topicInstitutions = "topic-institution-summary-v9" }
     enable_nat                  = false
     enable_interface_endpoints  = true
     interface_endpoint_services = ["ecr.api", "ecr.dkr", "logs", "secretsmanager", "sqs", "sts", "bedrock-runtime", "s3vectors", "elasticmapreduce", "monitoring"]
@@ -312,6 +332,16 @@ run "no_nat_with_endpoints" {
   command = plan
 
   variables {
+    # Provider fixture (Phase 15 work orders 43 and 45): the toggle guards refuse voyage without
+    # NAT, and EMR egress does not depend on the embedding provider, so these no-NAT runs plan
+    # bedrock in either provider state of course.tfvars: the Bedrock set takes the index names the
+    # configuration carries (the active set of the first run), the Voyage set disjoint -v9 names,
+    # so the provider binding holds, with the bedrock-sized target. A test fixture, not a
+    # deployable state.
+    embedding_provider         = "bedrock"
+    embedding_selection_target = 9250
+    vector_indexes             = run.emr_security_group_egress.vector_indexes
+    voyage_vector_indexes      = { researchers = "researcher-profile-v9", communities = "collaboration-community-v9", abstracts = "paper-abstract-v9", paths = "collaboration-path-v9", topicInstitutions = "topic-institution-summary-v9" }
     enable_nat                 = false
     enable_interface_endpoints = true
     enable_services            = false

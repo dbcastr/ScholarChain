@@ -38,8 +38,33 @@ output "vector_bucket" {
 }
 
 output "vector_indexes" {
-  description = "Logical index -> index name."
-  value       = { for k, i in aws_s3vectors_index.this : k => i.index_name }
+  description = "Logical index -> index name of the ACTIVE index set (the one s3Vectors.indexes of the deployed configuration names; embedding_provider selects it)."
+  value       = { for k, i in(local.voyage_active ? aws_s3vectors_index.voyage : aws_s3vectors_index.this) : k => i.index_name }
+}
+
+# Both index sets (Phase 15 decision-14). scripts/smoke-test.sh S3 checks every index of both: the
+# inactive set is the target of a provider switch (a switch back to bedrock serves the Titan
+# vectors already in the -v1 indexes), so a missing or broken inactive index is found before a
+# switch needs it, not after.
+output "vector_index_sets" {
+  description = "Embedding provider -> (logical index -> index name), both index sets."
+  value = {
+    bedrock = { for k, i in aws_s3vectors_index.this : k => i.index_name }
+    voyage  = { for k, i in aws_s3vectors_index.voyage : k => i.index_name }
+  }
+}
+
+output "embedding" {
+  description = "Active embedding provider and model, and the Voyage API-key secret ARN (never its value; injected into the embedding task definitions only under voyage)."
+  value = {
+    provider              = var.embedding_provider
+    model_id              = local.active_embedding_model_id
+    voyage_secret_arn     = aws_secretsmanager_secret.voyage_api_key.arn
+    voyage_key_injected   = local.voyage_active
+    embedding_services    = local.embedding_services
+    embedding_pipeline    = [for k, t in local.pipeline_tasks : k if t.embeds]
+    active_vector_indexes = local.active_vector_indexes
+  }
 }
 
 output "dynamodb_tables" {

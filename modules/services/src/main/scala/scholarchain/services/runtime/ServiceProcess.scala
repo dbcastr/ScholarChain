@@ -119,12 +119,21 @@ object ServiceProcess {
       val _ = System.setProperty(k, v)
     }
 
-  private def fail(log: LogSink, service: String, reason: String): Nothing = {
-    log.warn(ujson.write(ujson.Obj(
+  /**
+   * The one structured line a startup failure logs. The reason is redacted with
+   * [[QueryEmbedding.redact]] (the Voyage API key's value never reaches a log, even if a reason
+   * quoted it).
+   */
+  def startupFailedLine(service: String, reason: String, env: Map[String, String]): String =
+    ujson.write(ujson.Obj(
       "event" -> "startup_failed",
       "service" -> service,
-      "reason" -> reason
-    )))
+      "reason" -> QueryEmbedding.redact(reason, env)
+    ))
+
+  private def fail(log: LogSink, service: String, env: Map[String, String])(reason: String)
+      : Nothing = {
+    log.warn(startupFailedLine(service, reason, env))
     sys.exit(1)
   }
 
@@ -143,8 +152,8 @@ object ServiceProcess {
       config <- Composition.configFrom(env)
       _ = installHttpTimeLimits(config)
       auth <- Composition.authenticator(config, env.get)
-      a <- AwsRuntime.assemble(kind, config, auth)
-    } yield (config, a)).fold(fail(log, kind.id, _), identity)
+      a <- AwsRuntime.assemble(kind, config, auth, env)
+    } yield (config, a)).fold(fail(log, kind.id, env), identity)
     val runner = new ServiceRunner(assembled, WarmUpPolicy.from(config), log)
     val done = new CountDownLatch(1)
     hook(kind.id) {
@@ -173,8 +182,8 @@ object ServiceProcess {
     val log = LogSink.slf4j(name)
     val (config, runner) = (for {
       config <- Composition.configFrom(env)
-      r <- AwsRuntime.worker(config)
-    } yield (config, r)).fold(fail(log, name, _), identity)
+      r <- AwsRuntime.worker(config, env)
+    } yield (config, r)).fold(fail(log, name, env), identity)
     hook(name)(runner.shutdown())
     log.info(ujson.write(ujson.Obj("event" -> "started", "service" -> name)))
     runner.run(WarmUpPolicy.from(config), log)

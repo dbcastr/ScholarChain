@@ -3,7 +3,17 @@ package scholarchain.rag.cli
 import scala.util.control.NonFatal
 
 import scholarchain.core.config.ScholarChainConfig
-import scholarchain.rag.embedding.{BedrockInvokePort, EmbeddingModelVersion, InvokeModelPort}
+import scholarchain.rag.embedding.{
+  BedrockInvokePort,
+  EmbeddingClients,
+  EmbeddingModelVersion,
+  EmbeddingTransports,
+  HttpPort,
+  InvokeModelPort,
+  ResilientEmbeddingClient,
+  VoyageApiKey
+}
+import scholarchain.storage.embedding.ModelBindingCheckError
 import scholarchain.storage.{StorageComponents, StoragePorts}
 import scholarchain.storage.aws.AwsStorage
 import scholarchain.storage.cli.{
@@ -58,9 +68,9 @@ object EmbeddingExitCodes {
  * The summary line every run ends with (schema `rag-embedding-summary-v1`), on standard output. It
  * has exactly the fields of storage's `storage-loader-summary-v1` with the same types, so one
  * parser reads both: `schemaVersion, command, status, exitCode, runId, loaded, skipped, rejected,
- * durationMs, details, error`. `status` is `OK` (exit 0), `INCOMPLETE` (exit 9) or `FAILED`.
- * Bedrock usage and spend are in `details` (`estimatedTokens` for `embed-enqueue`, `bedrock` for
- * `embed-work`).
+ * durationMs, details, error`. `status` is `OK` (exit 0), `INCOMPLETE` (exit 9) or `FAILED`. Model
+ * usage and spend are in `details` (`estimatedTokens` for `embed-enqueue`, `embedding`, and under
+ * the bedrock provider also `bedrock`, for `embed-work`).
  */
 final case class EmbeddingSummary(
     command: String,
@@ -115,8 +125,16 @@ trait EmbeddingRuntime {
   /** The SQS embedding queue port (`embeddingQueue`). */
   def openQueue(config: ScholarChainConfig): Either[String, (MessageQueue, AutoCloseable)]
 
-  /** The Bedrock Runtime `InvokeModel` port (`embed-work` only). */
+  /**
+   * The Bedrock Runtime `InvokeModel` port (`embed-work` only, opened only under the bedrock
+   * provider).
+   */
   def openModel(config: ScholarChainConfig): Either[String, (InvokeModelPort, AutoCloseable)]
+
+  /**
+   * The HTTPS port of the Voyage API (`embed-work` only, opened only under the voyage provider).
+   */
+  def openVoyage(config: ScholarChainConfig): Either[String, (HttpPort, AutoCloseable)]
 }
 
 /**
@@ -124,7 +142,8 @@ trait EmbeddingRuntime {
  * credential is read from configuration or arguments), Region and HTTP bounds from
  * `application.region` and `storageRuntime.http` for every client. S3, DynamoDB and S3 Vectors are
  * storage's loader ports ([[AwsLoaderRuntime]]), SQS is storage's queue adapter
- * (`AwsStorage.messageQueue`), Bedrock is rag's `InvokeModel` adapter with SDK retries disabled.
+ * (`AwsStorage.messageQueue`), Bedrock is rag's `InvokeModel` adapter with SDK retries disabled,
+ * and the Voyage API is reached with the JDK HTTP client ([[JdkHttpPort]]).
  */
 object AwsEmbeddingRuntime extends EmbeddingRuntime {
   val clock: Clock = Clock.system
@@ -145,15 +164,21 @@ object AwsEmbeddingRuntime extends EmbeddingRuntime {
       val client = BedrockInvokePort.client(spec)
       (new BedrockInvokePort(client), client)
     }
+
+  def openVoyage(config: ScholarChainConfig): Either[String, (HttpPort, AutoCloseable)] =
+    EmbeddingTransports.aws(config, credentials).voyage()
 }
 
-/** Everything a command needs once configuration and clients are open. */
+/**
+ * Everything a command needs once configuration and clients are open. `embedding` is the configured
+ * provider's client ([[EmbeddingClients]]), present for commands that need the model.
+ */
 final class EmbeddingContext(
     val config: ScholarChainConfig,
     val ports: StoragePorts,
     val components: StorageComponents,
     val queue: MessageQueue,
-    val model: Option[InvokeModelPort],
+    val embedding: Option[ResilientEmbeddingClient],
     val version: EmbeddingModelVersion,
     val runtime: EmbeddingRuntime,
     val log: String => Unit
@@ -177,13 +202,18 @@ trait EmbeddingCommand {
  */
 final class OutputRedactor {
   @volatile var accountId: Option[String] = None
+  @volatile var apiKey: Option[VoyageApiKey] = None
   private val QueueUrl = """https://sqs\.[A-Za-z0-9.-]+/[0-9]{12}/[A-Za-z0-9_-]{1,80}""".r
 
   def remember(config: ScholarChainConfig): Unit =
     accountId = Option(config.application.awsAccountId)
 
+  /** Defensive: the Voyage API key is never printed, but any line holding it is redacted too. */
+  def rememberKey(key: Option[VoyageApiKey]): Unit = apiKey = key
+
   def apply(line: String): String = {
-    val noUrls = QueueUrl.replaceAllIn(line, "<sqs-queue-url>")
+    val noKey = apiKey.fold(line)(_.redact(line))
+    val noUrls = QueueUrl.replaceAllIn(noKey, "<sqs-queue-url>")
     accountId.filter(_.nonEmpty).fold(noUrls)(a => noUrls.replace(a, "<account-id>"))
   }
 }
@@ -196,14 +226,21 @@ final class OutputRedactor {
  * {{{
  * java -cp <services assembly> scholarchain.rag.cli.RagEmbeddingMain <command> --flag value...
  *   embed-enqueue  Spark graph run -> rendered text units -> S3 text + SQS embedding work
- *   embed-work     SQS embedding work -> Bedrock Titan V2 -> S3 Vectors (bounded session)
+ *   embed-work     SQS embedding work -> configured provider (Bedrock Titan V2 or Voyage
+ *                  voyage-4-lite) -> S3 Vectors (bounded session)
  * }}}
  *
  * Order of work, as for storage's loaders: arguments are parsed first (exit 2, nothing read); then
  * the configuration is loaded with storage's `LoaderCli.loadConfig` (`core` ConfigLoader from the
  * file named by `SCHOLARCHAIN_CONFIG_FILE`, `${SCHOLARCHAIN_*}` placeholders from the environment;
- * exit 3), and the embedding model version is derived from `models.embeddingModel` and
- * `s3Vectors.dimension` (exit 3); then the clients are opened and the command runs. No other
+ * exit 3), the embedding model version is derived from `models.embeddingModel`,
+ * `models.embeddingProvider` and `s3Vectors.dimension` (exit 3), and, for a command that calls the
+ * model under the voyage provider, the API key is read from [[VoyageApiKey.EnvVar]] (missing or
+ * empty: exit 3, the value never printed). Then the storage clients are opened and the startup
+ * model guard runs: storage's `indexBinder.checkModel` over the configured index catalog must find
+ * every index unbound or bound to the configured model version (bound to another model: exit 8;
+ * unreadable binding: exit 5), before any queue message, text or vector is touched. Then the queue
+ * and the embedding client ([[EmbeddingClients]]) are opened and the command runs. No other
  * environment variable is read. The last line on standard output is the [[EmbeddingSummary]] JSON;
  * progress and errors go to standard error. No secret value and no retrieved text is printed.
  */
@@ -279,6 +316,25 @@ object EmbeddingCli {
     }
   }
 
+  /**
+   * The startup model guard: every configured index must be unbound or bound to `version`
+   * (storage's read-only `checkModel`). Bound to another model: exit 8 (a new model needs the new
+   * index set); an unreadable binding: exit 5 (fail closed); a malformed label: exit 3.
+   */
+  def modelGuard(
+      components: StorageComponents,
+      version: EmbeddingModelVersion
+  ): Either[CliFailure, Unit] =
+    components.indexBinder.checkModel(components.vectorCatalog, version.label) match {
+      case Right(_) => Right(())
+      case Left(e: ModelBindingCheckError.Mismatched) =>
+        Left(CliFailure(EmbeddingExitCodes.OperatorAction, s"model guard: ${e.message}"))
+      case Left(e: ModelBindingCheckError.Unreadable) =>
+        Left(CliFailure(EmbeddingExitCodes.Store, s"model guard: ${e.message}"))
+      case Left(e: ModelBindingCheckError.InvalidModel) =>
+        Left(CliFailure(EmbeddingExitCodes.Configuration, s"model guard: ${e.message}"))
+    }
+
   private def execute(
       cmd: EmbeddingCommand,
       rest: Seq[String],
@@ -296,6 +352,13 @@ object EmbeddingCli {
         .fromConfig(config.models, config.s3Vectors)
         .left
         .map(e => CliFailure(EmbeddingExitCodes.Configuration, s"configuration: $e"))
+      key <-
+        if (!cmd.needsModel) Right(None)
+        else
+          EmbeddingClients.apiKey(config, env).left.map(e =>
+            CliFailure(EmbeddingExitCodes.Configuration, s"configuration: $e")
+          )
+      _ = redact.rememberKey(key)
     } yield (args, config, version)
     prepared match {
       case Left(f) => CommandOutcome.failed(None, f)
@@ -313,16 +376,31 @@ object EmbeddingCli {
               .from(config, ports, runtime.clock, runtime.sleeper, () => runtime.jitter())
               .left
               .map(e => CliFailure(EmbeddingExitCodes.Configuration, s"configuration: $e"))
+            _ <- modelGuard(components, version)
             queue <- opened("embedding queue client", runtime.openQueue(config))
-            model <-
-              if (cmd.needsModel) opened("Bedrock client", runtime.openModel(config)).map(Some(_))
-              else Right(None)
+            embedding <-
+              if (!cmd.needsModel) Right(None)
+              else
+                opened(
+                  "embedding client",
+                  EmbeddingClients.of(
+                    config,
+                    env,
+                    EmbeddingTransports(
+                      () => runtime.openModel(config),
+                      () => runtime.openVoyage(config)
+                    ),
+                    runtime.clock,
+                    runtime.sleeper,
+                    () => runtime.jitter()
+                  )
+                ).map(Some(_))
           } yield new EmbeddingContext(
             config,
             ports,
             components,
             queue,
-            model,
+            embedding,
             version,
             runtime,
             err

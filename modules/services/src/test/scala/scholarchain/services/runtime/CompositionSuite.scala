@@ -314,14 +314,19 @@ class CompositionSuite extends munit.FunSuite {
       Composition.binding(cfg, w.storage),
       Left("the served graph run has no manifest in the run ledger")
     )
+    // The storage fixture names an embedding model rag does not support ('embed-test'), so the
+    // engine stops even earlier, at rag's model guard (QueryEmbeddingSuite covers the manifest
+    // step under supported models).
     val engine = Composition.engine(
       w.common,
       GraphFixture.graph(),
-      _ => Left(scholarchain.storage.embedding.EmbedFailure.Permanent("unused")),
+      scholarchain.rag.embedding.QueryEmbedder.of("embed-test")(_ =>
+        Left(scholarchain.storage.embedding.EmbedFailure.Permanent("unused"))
+      ),
       new scholarchain.rag.workflow.EchoModel(),
       scholarchain.rag.workflow.WorkflowClock.system
     )
-    assert(engine.isLeft)
+    assert(engine.left.exists(_.startsWith("embedding model")), engine.toString)
   }
 
   test("graceful drain on shutdown: readiness fails, in-flight requests finish, resources close") {

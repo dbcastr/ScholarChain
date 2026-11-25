@@ -164,12 +164,24 @@ object EmbeddingSelection {
   val Disabled = "none"
 
   /**
-   * Hard upper bound of the target, and so of the distinct units one run selects, under this
-   * policy: 10,000 real units (Phase 15 decision of the human architect: "up to 10k real vectors").
-   * The configured per-run target (`--selection-target`, intended about 9,000-9,500 to leave slack
-   * for Titan V2 throttling) must not exceed it. Changing the bound needs a new policy version.
+   * Hard upper bound of the target, and so of the distinct units one run selects: 12,000 real
+   * units. History: 10,000 under decision-08 ("up to 10k real vectors"); raised by Phase 15
+   * decision-14 (at least 10,000 real vectors per run, course target 10,250 and hard bound 10,500,
+   * which the human may override at plan review). Justification of 12,000:
+   *   - it admits the decision-14 values with about 14% headroom above the hard bound for a plan
+   *     review override, while the 10K input offers far more eligible units (78,785 at p15-10k-04);
+   *   - embed-enqueue time scales about linearly with the units (720 s for 9,250 at p15-10k-04), so
+   *     12,000 units take about 935 s, inside infra's 1,200 s enqueue bound;
+   *   - spend stays negligible: about 3.7M estimated tokens (ceil(chars / 3), 305 per unit at
+   *     p15-10k-04), about USD 0.07 at either provider's list price, and Voyage's queue time at
+   *     1,000 requests per minute is minutes;
+   *   - the bound is a ceiling, not a target: under bedrock (60 requests per minute) infra's guard
+   *     keeps the target within the embed-work sessions' request capacity (9,900 today).
+   * The selection function, shares and quotas are unchanged; only the admissible range of the
+   * target grew, so every target accepted before selects exactly the same units as before, and the
+   * policy version stays `embedding-selection-v1`.
    */
-  val MaxTargetCap: Int = 10000
+  val MaxTargetCap: Int = 12000
   require(MaxTargetCap <= EmbeddingQueueBounds.MaxEnqueuePerRunCap)
 
   /** Bound of `--max-candidate-units`, the hard cap on the units a selection may be offered. */

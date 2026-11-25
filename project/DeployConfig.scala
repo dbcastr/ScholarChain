@@ -91,8 +91,11 @@ object DeployConfig {
    * Shape-valid dummy values, one per placeholder of the committed file (agent-report-11, "FOR
    * BUILD-ENGINEER"): one 12-digit account throughout, us-east-1, four distinct SQS URLs, run IDs
    * `run-<64 hex>`, eight distinct DynamoDB table names, Titan Text Embeddings V2 and the Claude
-   * Haiku 4.5 US inference profile, `policy-check` S3 roots and the dblp DTD snapshot prefix. They
-   * are not real resources and are used only by this check.
+   * Haiku 4.5 US inference profile, `policy-check` S3 roots and the dblp DTD snapshot prefix. The
+   * embedding provider is `bedrock`, consistent with the Titan model ID, so the dummy configuration
+   * takes the Bedrock path; the Voyage API-key secret ARN uses the same account and Region, as core
+   * requires under `voyage` (agent-report-72, work order 41). They are not real resources and are
+   * used only by this check.
    */
   val dummyValues: Seq[(String, String)] = Seq(
     "SCHOLARCHAIN_ENVIRONMENT" -> "course",
@@ -119,6 +122,9 @@ object DeployConfig {
     "SCHOLARCHAIN_EMBEDDING_QUEUE_URL" -> s"${sqs}policy-check-embedding",
     "SCHOLARCHAIN_EMBEDDING_DLQ_URL" -> s"${sqs}policy-check-embedding-dlq",
     "SCHOLARCHAIN_EMBEDDING_MODEL_ID" -> "amazon.titan-embed-text-v2:0",
+    "SCHOLARCHAIN_EMBEDDING_PROVIDER" -> "bedrock",
+    "SCHOLARCHAIN_VOYAGE_API_KEY_SECRET_ARN" ->
+      "arn:aws:secretsmanager:us-east-1:000000000000:secret:scholarchain-dummy-voyage-api-key",
     "SCHOLARCHAIN_SYNTHESIS_MODEL_ID" -> "us.anthropic.claude-haiku-4-5-20251001-v1:0",
     "SCHOLARCHAIN_VERIFICATION_MODEL_ID" -> "us.anthropic.claude-haiku-4-5-20251001-v1:0",
     "SCHOLARCHAIN_SERVICES_GRAPH_RUN_ID" -> s"run-$hexA",
@@ -860,6 +866,30 @@ object DeployConfig {
           Core,
           "ServicesConfig.from",
           "servicesRuntime.tables.queryJobs"
+        ),
+        (
+          "embedding provider that is neither bedrock nor voyage",
+          Some(text.getBytes(StandardCharsets.UTF_8)),
+          env("SCHOLARCHAIN_EMBEDDING_PROVIDER" -> "policy-check"),
+          Core,
+          "ScholarChainConfig.from",
+          "models.embeddingProvider"
+        ),
+        (
+          "embedding provider voyage with the Bedrock embedding model ID",
+          Some(text.getBytes(StandardCharsets.UTF_8)),
+          env("SCHOLARCHAIN_EMBEDDING_PROVIDER" -> "voyage"),
+          Core,
+          "ScholarChainConfig.from",
+          "models.embeddingModel"
+        ),
+        (
+          "Voyage API-key secret reference that is not a Secrets Manager ARN",
+          Some(text.getBytes(StandardCharsets.UTF_8)),
+          env("SCHOLARCHAIN_VOYAGE_API_KEY_SECRET_ARN" -> "policy-check-voyage-api-key"),
+          Core,
+          "ScholarChainConfig.from",
+          "models.voyage.apiKeySecretArn"
         ),
         (
           "unlisted placeholder (core refuses it too)",

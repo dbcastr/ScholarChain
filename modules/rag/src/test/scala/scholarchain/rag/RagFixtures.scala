@@ -34,6 +34,20 @@ import scholarchain.storage.common.StorageError
 final class ManualClock(var now: Long) extends Clock {
   def nowMillis(): Long = synchronized(now)
   def advance(ms: Long): Unit = synchronized { now += ms }
+
+  /** Moves the clock to `t` unless it is already later (a simulated sleep that ends at `t`). */
+  def raiseTo(t: Long): Unit = synchronized { now = math.max(now, t) }
+}
+
+/** A sleeper that passes simulated time on a [[ManualClock]] (concurrent sleeps do not add up). */
+final class ManualSleeper(clock: ManualClock) extends Sleeper {
+  val sleeps = new java.util.concurrent.atomic.AtomicLong
+  val sleptMs = new java.util.concurrent.atomic.AtomicLong
+  def sleep(millis: Long): Unit = {
+    sleeps.incrementAndGet()
+    sleptMs.addAndGet(millis)
+    clock.raiseTo(clock.nowMillis() + millis)
+  }
 }
 
 /**
@@ -265,6 +279,70 @@ object RagFixtures {
       .fold(es => throw new IllegalStateException(es.mkString("; ")), identity)
 
   lazy val config: ScholarChainConfig = configWith(env)
+
+  // ---- the voyage provider (Phase 15 work order 42) ------------------------------------------
+
+  val VoyageModelId = "voyage-4-lite"
+
+  /** A dummy secret reference; never a key. */
+  val VoyageSecretArn =
+    "arn:aws:secretsmanager:us-east-1:123456789012:secret:scholarchain-test-voyage-api-key"
+
+  /** A dummy API key of the offline tests (no real key exists anywhere in the repository). */
+  val VoyageTestKey = "test-voyage-key-not-a-secret-0000"
+
+  /** The fixture's `models` section rewritten for voyage (`s3Vectors` unchanged: dimension 256). */
+  val VoyageModelsSection: String =
+    """models:
+      |  embeddingProvider: "voyage"
+      |  embeddingModel: "${SCHOLARCHAIN_EMBEDDING_MODEL_ID}"
+      |  synthesisModel: "${SCHOLARCHAIN_SYNTHESIS_MODEL_ID}"
+      |  verificationModel: "${SCHOLARCHAIN_VERIFICATION_MODEL_ID}"
+      |  bedrock:
+      |    embeddingRequestsPerMinute: 60
+      |  voyage:
+      |    apiBaseUrl: "https://api.voyage.test/v1"
+      |    apiKeySecretArn: "${SCHOLARCHAIN_VOYAGE_API_KEY_SECRET_ARN}"
+      |    maxTextsPerRequest: 8
+      |    maxTokensPerRequest: 4000
+      |    requestsPerMinute: 600
+      |    tokensPerMinute: 200000
+      |    requestTimeoutSeconds: 5
+      |""".stripMargin
+
+  /** The fixture's five index names; the voyage configuration names their `-v2` set. */
+  val IndexBaseNames: Vector[String] = Vector(
+    "researcher-profile",
+    "collaboration-community",
+    "paper-abstract",
+    "collaboration-path",
+    "topic-institution-summary"
+  )
+
+  /**
+   * Rewrites the fixture's `models` section to [[VoyageModelsSection]] and its index names to the
+   * `-v2` set (as the course configuration does: a new model needs new indexes).
+   */
+  def toVoyage(text: String): String = {
+    val start = text.indexOf("\nmodels:\n") + 1
+    val end = text.indexOf("\noperations:", start) + 1
+    require(start > 0 && end > start, "fixture models section not found")
+    val models = text.substring(0, start) + VoyageModelsSection + "\n" + text.substring(end)
+    IndexBaseNames.foldLeft(models) { (t, n) =>
+      require(t.contains(s"\"$n-v1\""), s"fixture index $n-v1 not found")
+      t.replace(s"\"$n-v1\"", s"\"$n-v2\"")
+    }
+  }
+
+  /** The environment of the voyage configuration: the Voyage model ID and the secret reference. */
+  val voyageEnv: Map[String, String] = env ++ Map(
+    "SCHOLARCHAIN_EMBEDDING_MODEL_ID" -> VoyageModelId,
+    "SCHOLARCHAIN_VOYAGE_API_KEY_SECRET_ARN" -> VoyageSecretArn
+  )
+
+  def voyageConfigText: String = toVoyage(configText)
+
+  lazy val voyageConfig: ScholarChainConfig = configWith(voyageEnv, toVoyage)
 
   /**
    * The ER policy the fixture configuration names (`entityResolution.policyVersion`); name-index

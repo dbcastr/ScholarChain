@@ -2,7 +2,9 @@
 #
 #   runtime (ECS task roles, one per service)  -> data-plane reads; writes only where the service
 #                                                 writes (TableDesigns access patterns)
-#   ecs-execution                              -> image pull, log delivery, one secret by ARN
+#   ecs-execution                              -> image pull, log delivery, the API-key document
+#                                                 secret by ARN, and the Voyage API-key secret
+#                                                 under embedding_provider = voyage only
 #   loader (pipeline loader and embedding      -> exactly the StorageLoaderMain and RagEmbeddingMain
 #           ECS tasks)                            interface tables: pipeline tables, run-directory
 #                                                 reads, put-if-absent outputs, vectors, Neptune
@@ -28,10 +30,13 @@
 # administrative principal that the human approves for each apply (docs/agents.md section 5).
 
 locals {
-  table_arns       = { for k, t in aws_dynamodb_table.this : k => t.arn }
-  all_table_arns   = values(local.table_arns)
-  all_index_arns   = [for a in local.all_table_arns : "${a}/index/*"]
-  vector_index_arn = [for i in aws_s3vectors_index.this : i.index_arn]
+  table_arns     = { for k, t in aws_dynamodb_table.this : k => t.arn }
+  all_table_arns = values(local.table_arns)
+  all_index_arns = [for a in local.all_table_arns : "${a}/index/*"]
+  # S3 Vectors data-plane grants cover the ACTIVE index set only (Phase 15 decision-14): a voyage
+  # deployment cannot read or write the Titan-bound -v1 indexes and a bedrock deployment cannot
+  # touch the Voyage-bound -v2 indexes, so IAM backs storage's one-model-per-index binding.
+  vector_index_arn = sort([for i in values(local.voyage_active ? aws_s3vectors_index.voyage : aws_s3vectors_index.this) : i.index_arn])
   neptune_db_arn   = var.enable_neptune ? "arn:${local.partition}:neptune-db:${local.region}:${local.account_id}:${aws_neptune_cluster.graph[0].cluster_resource_id}/*" : ""
 
   kms_via_services = [for s in ["dynamodb", "s3", "sqs", "s3vectors", "secretsmanager", "logs"] : "${s}.${local.region}.amazonaws.com"]
@@ -90,6 +95,17 @@ data "aws_iam_policy_document" "ecs_execution" {
     sid       = "ReadApiKeysDocument"
     actions   = ["secretsmanager:GetSecretValue"]
     resources = [aws_secretsmanager_secret.api_keys_document.arn]
+  }
+
+  # Phase 15 decision-14: ECS injects the Voyage API key into embed-work, query-api and
+  # query-worker (compute.tf) only under voyage, so only then may the execution role read it.
+  dynamic "statement" {
+    for_each = local.voyage_active ? [1] : []
+    content {
+      sid       = "ReadVoyageApiKey"
+      actions   = ["secretsmanager:GetSecretValue"]
+      resources = [aws_secretsmanager_secret.voyage_api_key.arn]
+    }
   }
 
   statement {
@@ -360,13 +376,16 @@ resource "aws_iam_role_policy" "task" {
 #   S3 PutObject (If-None-Match) + GetObject/HeadObject on a 412 (HeadObject is authorized as
 #   s3:GetObject)
 #     graph   graph/neptune-load/run=*/*              neptune-load
-#     rag     semantic-context/<index>/run=*/*        vector-load, embed-enqueue (embed-work reads)
+#     rag     semantic-context/<index>/run=*/*        vector-load, embed-enqueue (embed-work reads);
+#             <index> of both index sets (Phase 15 work order 43: the semantic text documents are
+#             model-independent data, and the Voyage run writes its own under the -v2 names)
 #     rag     semantic-context/rag-embedding/run=*/run-manifest.json   embed-enqueue
 #     reports reports/storage-load/run=*/rejects/*    every command
 #   SQS     embedding queue: SendMessage (enqueue), ReceiveMessage, DeleteMessage (work),
 #           GetQueueAttributes (both); DLQ: SendMessage (work), GetQueueAttributes (both)
-#   S3 Vectors GetIndex, GetVectors, PutVectors on the configured indexes
-#   Bedrock InvokeModel on the embedding model (embed-work)
+#   S3 Vectors GetIndex, GetVectors, PutVectors on the configured (active) index set
+#   Bedrock InvokeModel on the embedding model (embed-work; embedding_provider bedrock only, the
+#           Voyage API is reached over HTTPS with the injected key and needs no IAM grant)
 #   Neptune StartLoaderJob, GetLoaderJobStatus on the cluster (neptune-load; enable_neptune)
 #   KMS     Decrypt, GenerateDataKey (and DescribeKey) on the data key, only through S3, SQS,
 #           DynamoDB and S3 Vectors

@@ -7,9 +7,15 @@ import java.util.concurrent.atomic.AtomicInteger
 
 import scholarchain.core.config.{ConfigLoader, ScholarChainConfig}
 import scholarchain.core.model.SourceType
-import scholarchain.rag.{HashedBagOfWords, ManualClock, RagFixtures}
+import scholarchain.rag.{ManualClock, RagFixtures}
 import scholarchain.rag.embedding.{
-  DirectEmbeddingBounds, FakeBedrock, InvokeModelPort, RetryingEmbedder
+  DirectEmbeddingBounds,
+  EmbeddingCallPolicy,
+  FakeBedrock,
+  FakeVoyage,
+  HttpPort,
+  InvokeModelPort,
+  VoyageApiKey
 }
 import scholarchain.rag.ingest.BoundedIngestion
 import scholarchain.rag.render.GraphRecords
@@ -20,13 +26,11 @@ import scholarchain.storage.cli.LoaderCli
 import scholarchain.storage.common.{
   Clock,
   RejectCode,
-  Retrier,
-  RetryPolicy,
   Sleeper,
   StorageError
 }
-import scholarchain.storage.dynamodb.InMemoryDynamoStore
-import scholarchain.storage.embedding.{EmbedFailure, EmbeddingWorkMessage, TextEmbedder}
+import scholarchain.storage.dynamodb.{ArtifactRegistryRepository, InMemoryDynamoStore}
+import scholarchain.storage.embedding.EmbeddingWorkMessage
 import scholarchain.storage.queue.{InMemoryMessageQueue, MessageQueue, OutgoingMessage}
 import scholarchain.storage.s3.{InMemoryObjectStore, S3Location}
 import scholarchain.storage.vectors.{InMemoryVectorStore, MetaValue, VectorIndexCatalog}
@@ -108,6 +112,8 @@ class EmbeddingCliSuite extends munit.FunSuite {
     val vectors = new InMemoryVectorStore(Set(VectorBucket))
     val queue = new InMemoryMessageQueue(manual)
     val bedrock = new ScriptedBedrock(manual)
+    val voyage = new FakeVoyage(cfg.s3Vectors.dimension)
+    var voyageOpened = 0
     var closed = 0
     var failQueue: Option[String] = None
     var modelOpened = 0
@@ -118,11 +124,25 @@ class EmbeddingCliSuite extends munit.FunSuite {
     catalog.indexes.foreach(spec =>
       vectors.createIndex(VectorBucket, spec).fold(e => fail(e.toString), _ => ())
     )
+    // The voyage configuration's `-v2` index set exists next to the `-v1` set, as in the course
+    // deployment (both provisioned, one active).
+    val voyageCatalog: VectorIndexCatalog =
+      VectorIndexCatalog.from(RagFixtures.voyageConfig.s3Vectors).toOption.get
+    voyageCatalog.indexes.foreach(spec =>
+      vectors.createIndex(VectorBucket, spec).fold(e => fail(e.toString), _ => ())
+    )
+    def voyageVectors: Int =
+      voyageCatalog.indexes.map(s => vectors.size(VectorBucket, s.indexName)).sum
     LoadExportWriter.write(objects, GraphDir, GraphRun, records)
 
     def clock: Clock = manual
+    // A simulated sleep: the caller wakes at (its now + millis); concurrent sleepers from the same
+    // instant do not add up (ManualClock.raiseTo), so rate-limiter waits pass in simulated time.
     val sleeper: Sleeper = new Sleeper {
-      def sleep(millis: Long): Unit = { sleeps.incrementAndGet(); () }
+      def sleep(millis: Long): Unit = {
+        sleeps.incrementAndGet()
+        manual.raiseTo(manual.nowMillis() + millis)
+      }
     }
     def jitter(): Double = 0.5
     private def closer: AutoCloseable = new AutoCloseable { def close(): Unit = closed += 1 }
@@ -163,6 +183,10 @@ class EmbeddingCliSuite extends munit.FunSuite {
     def openModel(config: ScholarChainConfig): Either[String, (InvokeModelPort, AutoCloseable)] = {
       modelOpened += 1
       Right((bedrock, closer))
+    }
+    def openVoyage(config: ScholarChainConfig): Either[String, (HttpPort, AutoCloseable)] = {
+      voyageOpened += 1
+      Right((voyage, closer))
     }
 
     def totalVectors: Int = catalog.indexes.map(s => vectors.size(VectorBucket, s.indexName)).sum
@@ -620,7 +644,9 @@ class EmbeddingCliSuite extends munit.FunSuite {
 
   // ---- Bedrock failures ---------------------------------------------------------------------
 
-  test("a Bedrock throttle is retried in place under storageRuntime.retry") {
+  test(
+    "a Bedrock throttle is retried in place, paced, without leaving the message for redelivery"
+  ) {
     val rt = new Rt()
     assertEquals(run(rt, enqueueArgs(): _*).code, 0)
     rt.bedrock.next.add(throttle)
@@ -634,21 +660,46 @@ class EmbeddingCliSuite extends munit.FunSuite {
     assertEquals(r.d("written").toInt, expectedUnits)
     assertEquals(rt.deadLetters, Vector.empty)
     assert(rt.sleeps.get() >= 1, "the retry backed off")
+    val e = r.details("embedding").obj
+    assertEquals(e("provider").str, "bedrock")
+    assertEquals(e("throttles").num.toInt, 1)
+    assertEquals(e("requestsPerMinute").num.toInt, 60)
+    assert(e("pacingWaitMs").num > 0, "calls were paced")
   }
 
-  test("throttling past the retry budget leaves the work for redelivery (exit 9), then completes") {
+  test("Titan pacing: embed-work starts at most embeddingRequestsPerMinute model calls a minute") {
+    val rt = new Rt()
+    assertEquals(run(rt, enqueueArgs(): _*).code, 0)
+    val r = run(rt, workArgs(): _*)
+    assertEquals(r.code, 0, r.summary.toString)
+    assertEquals(rt.bedrock.calls.get(), expectedUnits)
+    // One shared limiter at 60 requests per minute (quota L-26C560CE): call starts are at least
+    // 1,000 ms apart across all worker threads and slices, so the session spans at least
+    // (calls - 1) seconds of (simulated) time, and the waits were spent pacing.
+    assert(r.long("durationMs") >= (expectedUnits - 1) * 1000L, r.summary.toString)
+    val e = r.details("embedding").obj
+    assert(e("pacingWaitMs").num >= (expectedUnits - 1) * 1000.0 / cfg.embeddingWorker.concurrency)
+    assertEquals(e("throttles").num.toInt, 0, "pacing leaves no throttle to retry")
+  }
+
+  test(
+    "throttling past the in-process budget leaves the work for redelivery (exit 9), then completes"
+  ) {
     val rt = new Rt()
     assertEquals(run(rt, enqueueArgs(): _*).code, 0)
     rt.bedrock.always = Some(throttle)
-    val r = run(rt, workArgs(): _*)
+    val batch = cfg.embeddingQueue.receiveBatchSize
+    val r = run(rt, workArgs(maxMessages = 2 * batch): _*)
     assertEquals(r.code, EmbeddingExitCodes.WorkRemaining, r.summary.toString)
-    assertEquals(r.details("stoppedBy").str, "messages-in-flight")
+    assertEquals(r.details("stoppedBy").str, "max-messages")
     assertEquals(r.d("written").toInt, 0)
-    assertEquals(r.d("retriedLater").toInt, expectedUnits)
-    assertEquals(
-      r.details("bedrock")("calls").num.toInt,
-      expectedUnits * cfg.storageRuntime.retry.maxAttempts
-    )
+    assertEquals(r.d("retriedLater").toInt, 2 * batch)
+    val calls = r.details("bedrock")("calls").num.toInt
+    // Each throttled unit was retried in-process (several paced attempts) before its message was
+    // left for redelivery, far more than the storage policy's maxAttempts per receive.
+    assert(calls >= 2 * batch * 2, s"$calls calls")
+    assert(calls <= 2 * batch * EmbeddingCallPolicy.MaxDocumentAttempts, s"$calls calls")
+    assertEquals(r.details("embedding")("throttles").num.toInt, calls)
     assertEquals(rt.deadLetters, Vector.empty, "transient failures are not dead-lettered at once")
     assertEquals(rt.messages.size, expectedUnits)
     // After the visibility timeout SQS redelivers; the next session finishes the work.
@@ -658,36 +709,6 @@ class EmbeddingCliSuite extends munit.FunSuite {
     assertEquals(again.code, 0, again.summary.toString)
     assertEquals(again.d("written").toInt, expectedUnits)
     assertEquals(rt.totalVectors, expectedUnits)
-  }
-
-  test("the retrying embedder returns permanent refusals at once and retries transient ones") {
-    val clock = new ManualClock(0L)
-    val retrier = new Retrier(
-      RetryPolicy.of(3, 1L, 2L, 1000L).toOption.get,
-      clock,
-      new Sleeper { def sleep(millis: Long): Unit = () },
-      () => 0.5
-    )
-    val calls = new AtomicInteger(0)
-    val failures = Vector[Either[EmbedFailure, Vector[Float]]](
-      Left(EmbedFailure.Transient("throttled")),
-      Left(EmbedFailure.Permanent("refused"))
-    )
-    val inner = TextEmbedder.of("m", 2) { _ =>
-      failures.lift(calls.getAndIncrement()).getOrElse(Right(Vector(1f, 0f)))
-    }
-    val e = new RetryingEmbedder(inner, retrier)
-    val in = HashedBagOfWords.input("surface code decoding")
-    assertEquals(e.embed(in), Left(EmbedFailure.Permanent("refused")))
-    assertEquals(calls.get(), 2, "one retry after the transient failure, none after the refusal")
-    assertEquals(e.embed(in), Right(Vector(1f, 0f)))
-    assertEquals(e.retries.get(), 1L)
-    val always = new RetryingEmbedder(
-      TextEmbedder.of("m", 2)(_ => Left(EmbedFailure.Transient("throttled"))),
-      retrier
-    )
-    assertEquals(always.embed(in), Left(EmbedFailure.Transient("throttled")))
-    assertEquals(always.retries.get(), 2L, "maxAttempts 3")
   }
 
   // ---- poison messages ----------------------------------------------------------------------
@@ -1090,8 +1111,8 @@ class EmbeddingCliSuite extends munit.FunSuite {
       withValue("--max-candidate-units", "9"), // below the target
       withValue("--max-candidate-units", "1000001"),
       enqueueArgs() ++ Vector("--selection-target", "10"),
-      // Above the policy's hard bound of 10,000 real units, even with room in every other cap.
-      selectionArgs(10001, maxCandidates = 20000, maxUnits = 20000)
+      // Above the hard bound of 12,000 real units, even with room in every other cap.
+      selectionArgs(12001, maxCandidates = 20000, maxUnits = 20000)
     ).foreach { args =>
       val r = cli(rt, Map.empty, args: _*)
       assertEquals(r.code, EmbeddingExitCodes.Usage, s"$args -> ${r.summary}")
@@ -1133,12 +1154,213 @@ class EmbeddingCliSuite extends munit.FunSuite {
 
   // ---- contracts ----------------------------------------------------------------------------
 
-  test("the AWS runtime builds its SQS, Bedrock and storage clients offline from configuration") {
+  test(
+    "the AWS runtime builds its SQS, Bedrock, Voyage and storage clients offline from configuration"
+  ) {
     val q = AwsEmbeddingRuntime.openQueue(cfg)
     val m = AwsEmbeddingRuntime.openModel(cfg)
+    val v = AwsEmbeddingRuntime.openVoyage(cfg)
     val p = AwsEmbeddingRuntime.openPorts(cfg)
-    assert(q.isRight && m.isRight && p.isRight, s"$q $m $p")
-    Vector(q.map(_._2), m.map(_._2), p.map(_._2)).foreach(_.foreach(_.close()))
+    assert(q.isRight && m.isRight && v.isRight && p.isRight, s"$q $m $v $p")
+    Vector(q.map(_._2), m.map(_._2), v.map(_._2), p.map(_._2)).foreach(_.foreach(_.close()))
+  }
+
+  // ---- voyage provider, model guard, caps (Phase 15 work order 42) ---------------------------
+
+  private lazy val voyageConfigFile: Path = {
+    val f = Files.createTempFile("rag-embedding-voyage-config", ".yaml")
+    f.toFile.deleteOnExit()
+    Files.write(f, RagFixtures.voyageConfigText.getBytes(StandardCharsets.UTF_8))
+  }
+
+  private def voyageEnv(withKey: Boolean = true): Map[String, String] =
+    RagFixtures.voyageEnv + (ConfigLoader.ConfigFileEnvVar -> voyageConfigFile.toString) ++
+      (if (withKey) Map(VoyageApiKey.EnvVar -> RagFixtures.VoyageTestKey) else Map.empty)
+
+  private def noKeyPrinted(r: Result): Unit = (r.out ++ r.err).foreach(l =>
+    assert(!l.contains(RagFixtures.VoyageTestKey), l)
+  )
+
+  test(
+    "voyage: embed-work batches document requests and labels every vector with the Voyage version"
+  ) {
+    val rt = new Rt()
+    val voyageLabel = "voyage-4-lite/voyage-codec-v1/dim-256/norm/float"
+    val enq = cli(rt, voyageEnv(withKey = false), enqueueArgs(): _*)
+    assertEquals(enq.code, 0, enq.summary.toString)
+    assertEquals(enq.details("modelVersion").str, voyageLabel)
+    assertEquals(rt.voyageOpened, 0, "the producer opens no model client and needs no key")
+    val works = rt.messages.map(m => EmbeddingWorkMessage.decode(m._2).toOption.get)
+    assertEquals(works.size, expectedUnits)
+    assert(works.forall(w => w.modelVersion == voyageLabel && w.indexName.endsWith("-v2")))
+    val work = cli(rt, voyageEnv(), workArgs(): _*)
+    assertEquals(work.code, 0, work.summary.toString)
+    noKeyPrinted(work)
+    assertEquals(rt.voyageVectors, expectedUnits)
+    assertEquals(rt.totalVectors, 0, "the Titan (-v1) indexes are untouched")
+    assertEquals(rt.bedrock.calls.get(), 0, "no Titan call under voyage")
+    val inputs = rt.voyage.inputs
+    assertEquals(inputs.flatten.size, expectedUnits, "every unit embedded exactly once")
+    // Requests carry several texts at once (coalesced worker calls), never more than the worker's
+    // concurrency or maxTextsPerRequest (8).
+    assert(
+      inputs.forall(_.size <= math.min(8, cfg.embeddingWorker.concurrency)),
+      inputs.map(_.size).toString
+    )
+    assert(inputs.size <= expectedUnits)
+    rt.voyage.bodies.foreach { b =>
+      assertEquals(b("input_type").str, "document")
+      assertEquals(b("output_dimension").num.toInt, 256)
+    }
+    val e = work.details("embedding").obj
+    assertEquals(e("provider").str, "voyage")
+    assertEquals(e("requests").num.toInt, inputs.size)
+    assertEquals(e("texts").num.toInt, expectedUnits)
+    assert(!work.details.value.contains("bedrock"), "no bedrock object under voyage")
+    assertEquals(
+      work.details("bounds")("maxTokenOvershoot").num.toLong,
+      cfg.embeddingQueue.receiveBatchSize * 32000L
+    )
+    assertEquals(rt.deadLetters, Vector.empty)
+    works.foreach { w =>
+      val v = rt.vectors.getVectors(VectorBucket, w.indexName, Vector(w.chunkId)).toOption.get
+      assertEquals(v.size, 1, w.chunkId)
+      assertEquals(v.head.metadata("modelVersion"), MetaValue.Str(voyageLabel))
+    }
+  }
+
+  test(
+    "voyage: a missing or empty API key fails embed-work at startup (exit 3), before any receive"
+  ) {
+    Vector(voyageEnv(withKey = false), voyageEnv() + (VoyageApiKey.EnvVar -> "  ")).foreach { e =>
+      val rt = new Rt()
+      assertEquals(cli(rt, voyageEnv(withKey = false), enqueueArgs(): _*).code, 0)
+      val receivesBefore = rt.queue.receiveRequests
+      val r = cli(rt, e, workArgs(): _*)
+      assertEquals(r.code, EmbeddingExitCodes.Configuration, r.summary.toString)
+      assert(r.summary("error").str.contains(VoyageApiKey.EnvVar), r.summary.toString)
+      assertEquals(rt.voyageOpened, 0)
+      assertEquals(rt.queue.receiveRequests, receivesBefore, "no message received")
+      assertEquals(rt.messages.size, expectedUnits)
+    }
+  }
+
+  test(
+    "voyage: a refused key (HTTP 401) stops the session (exit 3); the work stays queued, nothing is dead-lettered"
+  ) {
+    val rt = new Rt()
+    assertEquals(cli(rt, voyageEnv(withKey = false), enqueueArgs(): _*).code, 0)
+    rt.voyage.always = Some(401)
+    rt.voyage.echoHeadersInBody = true
+    val r = cli(rt, voyageEnv(), workArgs(): _*)
+    assertEquals(r.code, EmbeddingExitCodes.Configuration, r.summary.toString)
+    assertEquals(r.details("stoppedBy").str, "credentials-refused")
+    assertEquals(r.d("received").toInt, cfg.embeddingQueue.receiveBatchSize, "one slice only")
+    assertEquals(rt.deadLetters, Vector.empty)
+    assertEquals(rt.messages.size, expectedUnits)
+    noKeyPrinted(r)
+  }
+
+  test("voyage: a 429 storm is absorbed in-process; no message is left for redelivery") {
+    val rt = new Rt()
+    assertEquals(cli(rt, voyageEnv(withKey = false), enqueueArgs(): _*).code, 0)
+    (1 to 6).foreach(_ => rt.voyage.statuses.add(429))
+    val r = cli(rt, voyageEnv(), workArgs(): _*)
+    assertEquals(r.code, 0, r.summary.toString)
+    assertEquals(r.d("retriedLater").toInt, 0)
+    assertEquals(r.details("embedding")("throttles").num.toInt, 6)
+    assertEquals(rt.voyageVectors, expectedUnits)
+  }
+
+  test("Titan work left on the queue is dead-lettered as MODEL_MISMATCH by a Voyage worker") {
+    val rt = new Rt()
+    assertEquals(run(rt, enqueueArgs(): _*).code, 0) // Titan (bedrock fixture) messages
+    val r = cli(rt, voyageEnv(), workArgs(dead = expectedUnits): _*)
+    assertEquals(r.code, 0, r.summary.toString)
+    assertEquals(r.d("deadLetteredMoved").toInt, expectedUnits)
+    assertEquals(r.details("rejectCodes")(RejectCode.ModelMismatch).num.toInt, expectedUnits)
+    assertEquals(rt.voyage.requests.size, 0, "nothing embedded")
+    assertEquals(rt.totalVectors + rt.voyageVectors, 0)
+  }
+
+  test("the startup model guard refuses an index bound to another model (exit 8) before any work") {
+    val rt = new Rt()
+    val registry = new ArtifactRegistryRepository(
+      rt.dynamo,
+      new scholarchain.storage.common.Retrier(
+        scholarchain.storage.common.RetryPolicy.noRetry,
+        rt.manual,
+        rt.sleeper,
+        () => 0.5
+      )
+    )
+    // A Voyage (-v2) index bound to Titan by mistake.
+    val spec = rt.voyageCatalog.indexes.head
+    val other = RagFixtures.modelVersion.label
+    val binder = new scholarchain.storage.embedding.VectorIndexBinder(registry, VectorBucket)
+    assert(binder.bind(spec, other, RagFixtures.GraphRunId).isRight)
+    assert(registry.get(binder.artifactName(spec), VectorBucket).exists(_.isDefined))
+    // The Voyage pipeline is refused before anything is enqueued or received.
+    val enq = cli(rt, voyageEnv(withKey = false), enqueueArgs(): _*)
+    assertEquals(enq.code, EmbeddingExitCodes.OperatorAction, enq.summary.toString)
+    assert(enq.summary("error").str.contains("model guard"), enq.summary.toString)
+    assert(enq.summary("error").str.contains(spec.indexName), enq.summary.toString)
+    assertEquals(rt.queue.sendRequests, 0)
+    assertEquals(rt.ragObjects, Vector.empty)
+    val work = cli(rt, voyageEnv(), workArgs(): _*)
+    assertEquals(work.code, EmbeddingExitCodes.OperatorAction, work.summary.toString)
+    assertEquals(rt.voyageOpened, 0)
+    assertEquals(rt.queue.receiveRequests, 0)
+    // The bedrock pipeline (its own -v1 set, unbound) is not affected.
+    assertEquals(run(rt, enqueueArgs(): _*).code, 0)
+  }
+
+  test(
+    "caps: selection targets 10250 and 10500 are accepted; above the 12,000 ceiling is refused"
+  ) {
+    assertEquals(EmbeddingSelection.MaxTargetCap, 12000)
+    Vector(10250, 10500, 12000).foreach { t =>
+      assert(SelectionSettings.of(EmbeddingSelection.PolicyVersion, t).isRight, t.toString)
+      assert(
+        scholarchain.rag.ingest.IngestionCaps.of(
+          t,
+          1000L,
+          BigDecimal(1),
+          BigDecimal("0.00002")
+        ).isRight,
+        t.toString
+      )
+    }
+    assert(SelectionSettings.of(EmbeddingSelection.PolicyVersion, 12001).isLeft)
+    assert(scholarchain.rag.ingest.IngestionCaps.of(
+      12001,
+      1000L,
+      BigDecimal(1),
+      BigDecimal(1)
+    ).isLeft)
+    // The CLI parses the course flags: --selection-target 10250 with --max-units 10500.
+    val args = enqueueArgs(maxUnits = 10500) ++ Vector(
+      "--selection-policy",
+      EmbeddingSelection.PolicyVersion,
+      "--selection-target",
+      "10250",
+      "--max-candidate-units",
+      "400000"
+    )
+    val parsed = EnqueueCommand.parse(scholarchain.storage.cli.Flags.parse(
+      args.drop(1),
+      EnqueueCommand.flags
+    ).toOption.get)
+    assertEquals(parsed.map(_.selection.map(_.settings.target)), Right(Some(10250)))
+    assertEquals(parsed.map(_.maxUnits), Right(10500))
+    // Quotas stay consistent at the course target: they sum to the target and follow the shares.
+    val q = EmbeddingSelection.quotas(10250, EmbeddingSelection.Shares.map(_._1 -> 100000).toMap)
+    assertEquals(q.map(_._2).sum, 10250)
+    EmbeddingSelection.Shares.zip(q).foreach { case ((t, bp), (qt, n)) =>
+      assertEquals(qt, t)
+      val exact = 10250L * bp / 10000L
+      assert(n >= exact && n <= exact + 1, s"$t: $n vs share $exact")
+    }
   }
 
   test("Spark run directories follow the run-manifest stage; the rag run manifest matches its ID") {

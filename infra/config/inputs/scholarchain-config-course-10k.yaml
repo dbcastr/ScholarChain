@@ -38,13 +38,15 @@
 # and pipeline_environment) and refuses a plan when this file names a placeholder it does not
 # supply. Literals are rejected by core for application.*, storage.*, neptune.endpoint,
 # neptune.readerEndpoint, neptune.bulkLoadRoleArn, s3Vectors.vectorBucket, dynamodb.tables.*,
-# embeddingQueue.queueUrl, embeddingQueue.deadLetterQueueUrl, models.*,
+# embeddingQueue.queueUrl, embeddingQueue.deadLetterQueueUrl, the three models.*Model IDs,
+# models.voyage.apiKeySecretArn,
 # servicesRuntime.binding.graphRunId, servicesRuntime.binding.erRunId, servicesRuntime.tables.*,
 # servicesRuntime.query.jobQueueUrl, servicesRuntime.query.jobDeadLetterQueueUrl, hadoop.inputRoot,
 # hadoop.outputRoot and hadoop.dblpDtdDirectory.
 #
 # Values Terraform checks against this file at plan time (infra/terraform/config.tf): the vector
-# dimension, distance metric and index names; the embedding and query-job queue visibility
+# dimension, distance metric and index names (the index set of the active embedding provider);
+# the embedding provider, model and Voyage secret placeholders; the embedding and query-job queue visibility
 # timeouts, redrive counts and long-poll waits; the five service ports; the Neptune port; the
 # dataset IDs of hadoop.snapshots. hadoop.snapshots.dblp is also the single source of
 # SCHOLARCHAIN_DBLP_DTD_DIR (s3://<raw-bucket>/dblp/snapshot_date=<hadoop.snapshots.dblp>/).
@@ -77,8 +79,15 @@ neptune:
   bulkLoadRoleArn: "${SCHOLARCHAIN_NEPTUNE_BULK_LOAD_ROLE_ARN}"
   loadParallelism: "MEDIUM"
 
-# Must equal infra/terraform variables vector_dimension, vector_distance_metric and vector_indexes
-# (checked at plan time). Bound to Titan Text Embeddings V2; a change needs new versioned names.
+# Must equal infra/terraform variables vector_dimension and vector_distance_metric, and indexes the
+# index set of the active embedding provider (Phase 15 decision-14, work order 43): the -v1 set
+# (Terraform vector_indexes, bound to Titan Text Embeddings V2) under bedrock, the -v2 set
+# (voyage_vector_indexes, bound to voyage-4-lite by its first write) under voyage. Both sets exist
+# in the vector bucket; an index is bound to one model, so the names switch with the provider
+# (Terraform embedding_provider; config.tf refuses a plan where they disagree). The names below
+# follow embedding_provider of infra/terraform/environments/course.tfvars: a switch changes exactly
+# these five lines, here and in every input file, together with that file's provider and target
+# lines (infra/terraform/README.md "Embedding provider"). 1024 is a dimension of both models.
 s3Vectors:
   vectorBucket: "${SCHOLARCHAIN_VECTOR_BUCKET}"
   dimension: 1024
@@ -136,7 +145,7 @@ storageRuntime:
 # and < apiCallAttemptTimeoutMs (20000). visibilityTimeoutSeconds * 1000 must exceed
 #   ceil(receiveBatchSize / min(embeddingWorker.concurrency, receiveBatchSize))
 #   * (retry.maxAttempts * http.apiCallTimeoutMs + (retry.maxAttempts - 1) * retry.maxDelayMs)
-#   = ceil(10 / 4) * (5 * 60000 + 4 * 5000) = 960000 ms; 1200 s satisfies it.
+#   = ceil(10 / 10) * (5 * 60000 + 4 * 5000) = 320000 ms; 1200 s satisfies it.
 # maxEnqueuePerRun bounds one rag run; the pipeline's own --max-units flag (Terraform
 # embedding_max_units) can only tighten it.
 embeddingQueue:
@@ -150,10 +159,18 @@ embeddingQueue:
 
 # One embed-work session stops at min(these, the pipeline's --max-messages and
 # --max-duration-seconds flags).
+# concurrency 10 (Phase 15 work order 45; 4 before) equals embeddingQueue.receiveBatchSize, so one
+# received batch is one wave of parallel embedding calls: under voyage rag coalesces it into one
+# request of up to 10 texts (BatchingTextEmbedder; 4 gave at most 4 texts per request), and the
+# visibility rule above has one round (320000 ms) instead of three (960000 ms). Under bedrock it
+# changes no pace: the client's shared rate limiter starts at most
+# models.bedrock.embeddingRequestsPerMinute (60) Titan calls per minute, evenly spaced with no
+# burst, whatever the thread count. Vectors are written after the wave, so S3 Vectors writes are
+# unchanged.
 embeddingWorker:
   maxMessages: 15000
   maxDurationMs: 3600000
-  concurrency: 4
+  concurrency: 10
 
 # Values of the entity-resolution stage (modules/entity-resolution/config/er-local.yaml, owner
 # entity-resolution-engineer): provisional priors, not yet justified by a gold-set evaluation.
@@ -230,13 +247,45 @@ retrieval:
   fusionPolicyVersion: "fusion-v1"
 
 # Human decision D3: Claude Haiku 4.5 for synthesis and verification through the US geographic
-# inference profile (Terraform synthesis_model_id and verification_model_id); Titan Text
-# Embeddings V2 for embeddings. models.verificationModel is required by core but not invoked at
-# runtime (rag verification is deterministic); it is set to the same profile.
+# inference profile (Terraform synthesis_model_id and verification_model_id). models.verificationModel
+# is required by core but not invoked at runtime (rag verification is deterministic); it is set to
+# the same profile.
+# Embeddings (Phase 15 decision-14): one provider is active per deployment, and the pipeline
+# (embed-work) and the services (query-api, query-worker) always embed with it, because they read
+# this file and the same environment. embeddingProvider and embeddingModel come from Terraform
+# embedding_provider: bedrock with amazon.titan-embed-text-v2:0, or voyage with voyage-4-lite
+# (config.tf requires these exact placeholders). Both provider sections are present, so both stay
+# valid and a switch changes no value here except the index names above; core validates the
+# inactive section too.
+#   bedrock.embeddingRequestsPerMinute 60: the Titan Text Embeddings V2 on-demand quota L-26C560CE
+#     (not adjustable; agent-report-70). Terraform's toggle guards bound a bedrock selection target
+#     by it.
+#   voyage: the Voyage API (instructor-approved endpoint, decision-14 item 1). apiKeySecretArn is
+#     the ARN of the Terraform-created secret (never the key); ECS injects the key itself into the
+#     embedding tasks as SCHOLARCHAIN_VOYAGE_API_KEY, under voyage only. Rates are half of the
+#     voyage-4-lite Tier 1 limits (2,000 requests and 16M tokens per minute; per request at most
+#     1,000 texts and 1M tokens; Voyage documentation read 2026-11-24): requestsPerMinute 1000,
+#     tokensPerMinute 8000000. maxTextsPerRequest 128 and maxTokensPerRequest 120000 (at most
+#     tokensPerMinute, core rule): 128 units of about 305 tokens (agent-report-70) are about 39,000
+#     tokens, so the text limit binds first. requestTimeoutSeconds 60 equals
+#     storageRuntime.http.apiCallTimeoutMs (60000), the per-call bound the embeddingQueue
+#     visibility rule above already assumes for one embedding call, so that rule (320000 ms <
+#     1200 s) holds unchanged.
 models:
+  embeddingProvider: "${SCHOLARCHAIN_EMBEDDING_PROVIDER}"
   embeddingModel: "${SCHOLARCHAIN_EMBEDDING_MODEL_ID}"
   synthesisModel: "${SCHOLARCHAIN_SYNTHESIS_MODEL_ID}"
   verificationModel: "${SCHOLARCHAIN_VERIFICATION_MODEL_ID}"
+  bedrock:
+    embeddingRequestsPerMinute: 60
+  voyage:
+    apiBaseUrl: "https://api.voyageai.com/v1"
+    apiKeySecretArn: "${SCHOLARCHAIN_VOYAGE_API_KEY_SECRET_ARN}"
+    maxTextsPerRequest: 128
+    maxTokensPerRequest: 120000
+    requestsPerMinute: 1000
+    tokensPerMinute: 8000000
+    requestTimeoutSeconds: 60
 
 # maxWorkflowRetries 2: at most 3 paid model calls per call site per question.
 # synchronousDeadlineMs 21000 (Phase 14 repair 36, was 15000): rag starts a structured-output retry

@@ -64,7 +64,9 @@
 #   R4 every service with desired > 0 runs desired tasks, all on that revision, rollout COMPLETED;
 #   S1 the eight DynamoDB tables are ACTIVE with point-in-time recovery on;
 #   S2 every bucket blocks all public access;
-#   S3 every vector index exists; S4 every queue answers; S5 the pipeline state machine is ACTIVE;
+#   S3 every vector index of both embedding index sets exists (output vector_index_sets; the
+#   active set serves the deployment, the inactive one is the target of a provider switch);
+#   S4 every queue answers; S5 the pipeline state machine is ACTIVE;
 #   S6 the service-rollback state machine is ACTIVE (the rollback path exists before it is needed).
 #
 # HTTP checks (only when an API service has desired > 0 and a base URL is known; otherwise they
@@ -772,9 +774,12 @@ else
     check "S2:${b}" "$(jq 'all(.[]; . == true)' <<<"$pab")" "all four settings on"
   done
 
-  sc_step "S3 vector indexes"
+  # Both index sets (Phase 15 decision-14, output vector_index_sets): the active set serves the
+  # deployment and the inactive set is the target of a provider switch. Outputs of a stack without
+  # vector_index_sets (before work order 43) give the one set in vector_indexes.
+  sc_step "S3 vector indexes (both embedding index sets)"
   vb="$(o .vector_bucket.value)"
-  for idx in $(o '.vector_indexes.value | to_entries[] | .value'); do
+  for idx in $(o '[(.vector_index_sets.value // {active: .vector_indexes.value}) | to_entries[] | .value | to_entries[] | .value] | unique | .[]'); do
     if dim="$(sc_aws s3vectors get-index --vector-bucket-name "$vb" --index-name "$idx" --query 'index.dimension' --output text)"; then
       check "S3:${idx}" true "dimension ${dim}"
     else

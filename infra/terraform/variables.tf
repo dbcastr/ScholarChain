@@ -343,7 +343,7 @@ variable "dynamodb_max_write_request_units" {
 # ---------------------------------------------------------------------------------------------
 
 variable "vector_dimension" {
-  description = "Embedding dimension of every vector index (s3Vectors.dimension; Titan Text Embeddings V2 supports 256, 512, 1024)."
+  description = "Embedding dimension of every vector index of both index sets (s3Vectors.dimension; Titan Text Embeddings V2 supports 256, 512, 1024; voyage-4-lite 256, 512, 1024, 2048, so the common values are 256, 512, 1024)."
   type        = number
   default     = 1024
 
@@ -364,8 +364,15 @@ variable "vector_distance_metric" {
   }
 }
 
+# Two index sets in the one vector bucket (Phase 15 decision-14, agent-report-71 option (ii)):
+# an index is bound to one embedding model by its first write (storage IndexState, put-if-absent
+# binding record), so each provider has its own set. vector_indexes is the Bedrock set (the -v1
+# indexes, bound to Titan Text Embeddings V2 since Phase 14) and voyage_vector_indexes the Voyage
+# set (-v2, bound to voyage-4-lite by its first write). Both always exist; embedding_provider
+# selects the active one, which s3Vectors.indexes of the deployed configuration must name
+# (config.tf terraform_data.embedding_provider_binding).
 variable "vector_indexes" {
-  description = "Logical index -> versioned index name (s3Vectors.indexes). Changing a name creates a new index; the old one is destroyed only through a reviewed plan."
+  description = "Bedrock index set: logical index -> versioned index name (s3Vectors.indexes while embedding_provider is bedrock). Bound to Titan Text Embeddings V2. Changing a name creates a new index; the old one is destroyed only through a reviewed plan."
   type        = map(string)
   default = {
     researchers       = "researcher-profile-v1"
@@ -381,14 +388,66 @@ variable "vector_indexes" {
   }
 }
 
+variable "voyage_vector_indexes" {
+  description = "Voyage index set: logical index -> versioned index name (s3Vectors.indexes while embedding_provider is voyage). The same logical names and base names as vector_indexes with the next version (-v2), the same dimension, metric and non-filterable keys, in the same vector bucket."
+  type        = map(string)
+  default = {
+    researchers       = "researcher-profile-v2"
+    communities       = "collaboration-community-v2"
+    abstracts         = "paper-abstract-v2"
+    paths             = "collaboration-path-v2"
+    topicInstitutions = "topic-institution-summary-v2"
+  }
+
+  validation {
+    condition     = alltrue([for n in values(var.voyage_vector_indexes) : can(regex("^[a-z0-9][a-z0-9-]{1,59}-v[1-9][0-9]*$", n))])
+    error_message = "vector index names must be versioned (name-vN), lowercase, 3-63 characters."
+  }
+}
+
 # ---------------------------------------------------------------------------------------------
-# Bedrock models
+# Models
 # ---------------------------------------------------------------------------------------------
 
+# Phase 15 decision-14: the embedding provider is a switch with exactly one provider active per
+# deployment. Pipeline embedding (embed-work) and query-time embedding (query-api, query-worker)
+# always use the same provider and model, because every runtime reads the same configuration and
+# environment. The switch sets SCHOLARCHAIN_EMBEDDING_PROVIDER and SCHOLARCHAIN_EMBEDDING_MODEL_ID,
+# selects the active index set (which the configuration must name), grants Bedrock InvokeModel on
+# the embedding model only under bedrock, and injects the Voyage API key (SCHOLARCHAIN_VOYAGE_API_KEY,
+# from Secrets Manager by ARN) only under voyage. A switch is a reviewed plan; with voyage the
+# secret must hold a value before the apply (infra/terraform/README.md "Embedding provider").
+variable "embedding_provider" {
+  description = "Active embedding provider: bedrock (Titan Text Embeddings V2, vector_indexes) or voyage (voyage-4-lite through the Voyage API, voyage_vector_indexes; needs enable_nat and a value in the Voyage API-key secret before the apply). Course: one of the two provider states of environments/course.tfvars (bedrock for the first apply that creates the secret, then voyage; README \"Embedding provider\")."
+  type        = string
+  default     = "bedrock"
+
+  validation {
+    condition     = contains(["bedrock", "voyage"], var.embedding_provider)
+    error_message = "embedding_provider must be bedrock or voyage (core EmbeddingProvider)."
+  }
+}
+
 variable "embedding_model_id" {
-  description = "Embedding model ID (models.embeddingModel). Default from modules/rag/.../embedding/EmbeddingModelVersion.scala (Titan Text Embeddings V2)."
+  description = "Bedrock embedding model ID (models.embeddingModel while embedding_provider is bedrock). Default from modules/rag/.../embedding/EmbeddingModelVersion.scala (Titan Text Embeddings V2)."
   type        = string
   default     = "amazon.titan-embed-text-v2:0"
+
+  validation {
+    condition     = can(regex("^[a-z0-9-]+(\\.[a-z0-9-]+)+(:[0-9]+)?$", var.embedding_model_id)) && !startswith(var.embedding_model_id, "voyage")
+    error_message = "embedding_model_id must be a Bedrock model ID (core refuses a Bedrock embedding model that starts with voyage)."
+  }
+}
+
+variable "voyage_embedding_model_id" {
+  description = "Voyage embedding model (models.embeddingModel while embedding_provider is voyage). decision-14: voyage-4-lite at 1024 dimensions, float output."
+  type        = string
+  default     = "voyage-4-lite"
+
+  validation {
+    condition     = can(regex("^voyage-[a-z0-9][a-z0-9.-]{0,62}$", var.voyage_embedding_model_id))
+    error_message = "voyage_embedding_model_id must match voyage-[a-z0-9][a-z0-9.-]{0,62} (core ModelsConfig)."
+  }
 }
 
 # Human decision D3 (2026-11-10): Claude Haiku 4.5 for synthesis and verification. Bedrock
@@ -790,7 +849,7 @@ variable "emr_idle_timeout_seconds" {
 }
 
 variable "pipeline_timeout_minutes" {
-  description = "Hard timeout of one bounded pipeline execution (Step Functions TimeoutSeconds, 10-720), a backstop above the per-stage bounds; the toggle guards require it to cover their sum plus the RunTask start-failure retry waits of every ECS launch (666 minutes with the course defaults, 719 with Neptune, since the Phase 15 embedding rebalance). scripts/run-bounded-pipeline.sh waits 740 minutes by default (--max-wait-minutes), above this default. EMR billing is bounded separately by emr_stage_timeout_minutes, because the cluster is terminated before the loader and embedding stages, which run on Fargate (about USD 0.05-0.10 per task-hour)."
+  description = "Hard timeout of one bounded pipeline execution (Step Functions TimeoutSeconds, 10-720), a backstop above the per-stage bounds; the toggle guards require it to cover their sum plus the RunTask start-failure retry waits of every ECS launch (656 minutes with the course defaults, 709 with Neptune, since Phase 15 work order 43). scripts/run-bounded-pipeline.sh waits 740 minutes by default (--max-wait-minutes), above this default. EMR billing is bounded separately by emr_stage_timeout_minutes, because the cluster is terminated before the loader and embedding stages, which run on Fargate (about USD 0.05-0.10 per task-hour)."
   type        = number
   default     = 720
 
@@ -959,16 +1018,17 @@ variable "neptune_load_poll_interval_seconds" {
   }
 }
 
-# Phase 15 decision-08 (embedding timeouts): embed-work gets three 3600 s sessions (about 10,800
-# Titan calls at the 60 requests/minute quota) for the 9,250-unit selection, and embed-enqueue is
-# trimmed from 3600 to 900 s, so the worst-case stage sum stays within 720 minutes, this project's
-# validation bound on pipeline_timeout_minutes (a Standard workflow itself may run up to a year),
-# with Neptune (719 minutes; 666 without). 900 s for enqueue: infra/terraform/README.md
-# "Bounded pipeline stages" (timing evidence and margin).
+# Phase 15 decision-08 (embedding timeouts): embed-work gets three sessions for the selection, and
+# embed-enqueue was trimmed from 3600 to 900 s, so the worst-case stage sum stays within 720
+# minutes, this project's validation bound on pipeline_timeout_minutes (a Standard workflow itself
+# may run up to a year). Phase 15 work order 43 (decision-14): embed-enqueue took 720 s for 9,250
+# units in run p15-10k-04 (bound 900 s), so 10,250-10,500 units project to about 800-820 s; it gets
+# 1200 s, and each embed-work session gets 3300 s instead of 3600 s to pay for it (3 x 300 s), so
+# the worst case is 709 minutes with Neptune (656 without). README "Bounded pipeline stages".
 variable "embed_enqueue_timeout_seconds" {
-  description = "In-container wall-clock bound of embed-enqueue (it has no wall clock of its own). 900 s since Phase 15 decision-08 (was 3600): export read, render, selection and at most 10,000 queued units take minutes (README 'Bounded pipeline stages')."
+  description = "In-container wall-clock bound of embed-enqueue (it has no wall clock of its own). 1200 s since Phase 15 work order 43 (900 s before; 3600 s before decision-08): run p15-10k-04 took 720 s for 9,250 units, about 800-820 s projected for 10,250-10,500 (README 'Bounded pipeline stages')."
   type        = number
-  default     = 900
+  default     = 1200
 
   validation {
     condition     = var.embed_enqueue_timeout_seconds == floor(var.embed_enqueue_timeout_seconds) && var.embed_enqueue_timeout_seconds >= 300 && var.embed_enqueue_timeout_seconds <= 7200
@@ -977,7 +1037,7 @@ variable "embed_enqueue_timeout_seconds" {
 }
 
 variable "embedding_max_units" {
-  description = "--max-units of embed-enqueue (effective: the minimum with embeddingQueue.maxEnqueuePerRun of the configuration)."
+  description = "--max-units of embed-enqueue (effective: the minimum with embeddingQueue.maxEnqueuePerRun of the configuration). Course (environments/course.tfvars): 20000 in the bedrock state (the default every run before decision-14 used), 10500 in the voyage state (the hard bound of decision-14)."
   type        = number
   default     = 20000
 
@@ -1007,13 +1067,13 @@ variable "embedding_selection_policy" {
 }
 
 variable "embedding_selection_target" {
-  description = "--selection-target of embed-enqueue (used only with a selection policy): the most units embedded per run. 9250 (decision-08: 9,000-9,500 real vectors, at most 10,000) leaves about 14% of three 3600 s embed-work sessions (about 10,800 Titan calls) for throttling and retries. The policy refuses more than 10,000."
+  description = "--selection-target of embed-enqueue (used only with a selection policy): the most units embedded per run. Default 9250 (decision-08, sized for Titan at 60 requests/minute; the toggle guards refuse a bedrock target above the embed-work sessions' request capacity). Course (environments/course.tfvars): 9250 in the bedrock state, 10250 in the voyage state (decision-14: at least 10,000 real vectors, hard bound embedding_max_units 10500). Validated up to 10500, the decision-14 hard bound; rag's EmbeddingSelection.MaxTargetCap (raised by rag work order 42) is checked at run time."
   type        = number
   default     = 9250
 
   validation {
-    condition     = var.embedding_selection_target == floor(var.embedding_selection_target) && var.embedding_selection_target >= 1 && var.embedding_selection_target <= 10000
-    error_message = "embedding_selection_target must be an integer of 1-10000 (EmbeddingSelection.MaxTargetCap; decision-08: at most 10,000 real vectors per run)."
+    condition     = var.embedding_selection_target == floor(var.embedding_selection_target) && var.embedding_selection_target >= 1 && var.embedding_selection_target <= 10500
+    error_message = "embedding_selection_target must be an integer of 1-10500 (decision-14 hard bound; EmbeddingSelection.MaxTargetCap)."
   }
 }
 
@@ -1055,7 +1115,7 @@ variable "embedding_max_export_records_by_input" {
 }
 
 variable "embedding_max_estimated_tokens" {
-  description = "--max-estimated-tokens of embed-enqueue: the run is refused before any write when the estimate (characters / 3) exceeds it. 10 million Titan Text Embeddings V2 tokens are about USD 0.20 (USD 0.02 per million input tokens, list price)."
+  description = "--max-estimated-tokens of embed-enqueue: the run is refused before any write when the estimate (characters / 3) exceeds it. Run p15-10k-04 estimated about 2.82M tokens for 9,250 units (about 305 per unit), so 10,500 units are about 3.2M: 10M keeps about 3x headroom. 10 million tokens are about USD 0.20 at the Titan Text Embeddings V2 and voyage-4-lite list prices (USD 0.02 per million; Voyage's first 200M tokens are free)."
   type        = number
   default     = 10000000
 
@@ -1077,9 +1137,9 @@ variable "embed_work_max_messages" {
 }
 
 variable "embed_work_max_duration_seconds" {
-  description = "--max-duration-seconds of one embed-work session (effective: the minimum with embeddingWorker.maxDurationMs, 3600000 in the course configuration). The task bound adds the embedding queue visibility timeout plus 60 s, because one batch in flight may still finish after receiving stops. 3600 since Phase 15 decision-08 (was 900): three sessions carry the 9,250-unit selection at 60 Titan requests per minute."
+  description = "--max-duration-seconds of one embed-work session (effective: the minimum with embeddingWorker.maxDurationMs, 3600000 in the course configuration). The task bound adds the embedding queue visibility timeout plus 60 s, because one batch in flight may still finish after receiving stops. 3300 since Phase 15 work order 43 (3600 since decision-08, 900 before): the 300 s per session pay for the longer embed-enqueue bound within 720 minutes. With voyage one session is expected to carry the 10,250-unit selection (agent-report-71 estimate 17-45 minutes, UNVERIFIED); with bedrock three sessions allow at most 9,900 Titan calls at 60 requests per minute."
   type        = number
-  default     = 3600
+  default     = 3300
 
   validation {
     condition     = var.embed_work_max_duration_seconds == floor(var.embed_work_max_duration_seconds) && var.embed_work_max_duration_seconds >= 60 && var.embed_work_max_duration_seconds <= 3600
@@ -1088,7 +1148,7 @@ variable "embed_work_max_duration_seconds" {
 }
 
 variable "embed_work_max_input_tokens" {
-  description = "--max-input-tokens of one embed-work session (Bedrock-reported tokens; overshoot at most receiveBatchSize x 8192 = 81920 tokens). Across sessions the spend is bounded by embed_work_max_iterations x (this + 81920)."
+  description = "--max-input-tokens of one embed-work session (provider-reported tokens; overshoot at most receiveBatchSize x 8192 = 81920 tokens). Across sessions the spend is bounded by embed_work_max_iterations x (this + 81920). 5M holds a whole 10,500-unit selection in one session (about 3.2M estimated tokens; run p15-10k-04 reported about 224 Titan tokens per unit)."
   type        = number
   default     = 5000000
 
@@ -1099,7 +1159,7 @@ variable "embed_work_max_input_tokens" {
 }
 
 variable "embed_work_max_dead_letters" {
-  description = "--max-dead-letters of embed-work (poison messages moved to the DLQ above it fail the stage). 0: any dead letter fails the run."
+  description = "--max-dead-letters of embed-work (poison messages moved to the DLQ above it fail the stage). 0: any dead letter fails the run (kept in work order 43: a dead letter is a lost vector and must be inspected, not absorbed by the 250-unit margin above 10,000)."
   type        = number
   default     = 0
 

@@ -7,6 +7,7 @@ import scholarchain.core.config.{
 }
 import scholarchain.core.ids.ResearcherId
 import scholarchain.core.model.AnswerResponse
+import scholarchain.rag.embedding.QueryEmbedder
 import scholarchain.rag.workflow.{
   AuditPorts, CollaborationWorkflow, GraphBinding, ModelClient, NotServable, StageListener,
   WorkflowClock, WorkflowConfig, WorkflowError
@@ -25,7 +26,6 @@ import scholarchain.services.worker.{QueryWorker, WorkerSettings}
 import scholarchain.storage.{StorageComponents, StoragePorts}
 import scholarchain.storage.common.{Clock, RejectSink, RejectedRecord, Sleeper, StorageError}
 import scholarchain.storage.dynamodb.{IdempotencyRepository, QueryJobLedgerRepository}
-import scholarchain.storage.embedding.EmbedFailure
 import scholarchain.storage.neptune.{CypherExecutor, GraphReader}
 import scholarchain.storage.queue.QueryJobQueue
 
@@ -449,15 +449,22 @@ object Composition {
    * The answer engine of query-api and the worker: rag's `CollaborationWorkflow.forErRun` over
    * storage, the graph executor, the query embedder and the synthesis model, bound to the served
    * graph and ER runs.
+   *
+   * `embedder` is the configured provider's client itself (rag's `EmbeddingClients`), never a bare
+   * function, so its own model version label is what rag's model guard checks: the configured
+   * model, and every configured index unbound or bound to that model. The guard runs first (before
+   * the run-ledger read), so a provider or index mismatch is the reason the process refuses to
+   * start; `forErRun` runs it again at construction (a read-only check).
    */
   def engine(
       c: Common,
       executor: CypherExecutor,
-      embedQuery: String => Either[EmbedFailure, Vector[Float]],
+      embedder: QueryEmbedder,
       model: ModelClient,
       clock: WorkflowClock
   ): Either[String, AnswerEngine] =
     for {
+      _ <- CollaborationWorkflow.checkEmbeddingModel(c.storage, embedder)
       b <- binding(c.config, c.storage)
       wc <- WorkflowConfig.from(c.config.scholarChain, b)
       w <- CollaborationWorkflow.forErRun(
@@ -465,11 +472,129 @@ object Composition {
         c.storage,
         executor,
         c.config.servicesRuntime.binding.erRunId,
-        embedQuery,
+        embedder,
         model,
         clock
       )
     } yield AnswerEngine.workflow(w, c.auditPorts)
+
+  // ---- opening a process's dependencies --------------------------------------------------------
+
+  /**
+   * Opens a process's dependencies in order. Whatever was opened is closed (in reverse order) when
+   * a later step fails or throws, so a startup failure leaves no client open.
+   */
+  final class Opening private[Composition] () {
+    private var closers = Vector.empty[AutoCloseable]
+
+    /** One dependency and what closes it. */
+    def step[A](open: => Either[String, (A, AutoCloseable)]): Either[String, A] =
+      open.map { case (a, closer) =>
+        closers :+= closer
+        a
+      }
+
+    /** One dependency and the several things that close it. */
+    def steps[A](open: => Either[String, (A, Vector[AutoCloseable])]): Either[String, A] =
+      open.map { case (a, cs) =>
+        closers ++= cs
+        a
+      }
+
+    private[Composition] def opened: Vector[AutoCloseable] = closers
+
+    private[Composition] def closeAll(): Unit =
+      closers.reverse.foreach(c =>
+        try c.close()
+        catch { case NonFatal(_) => () }
+      )
+  }
+
+  /** Runs `body`; Right carries what to close, and a Left or a throw closes everything opened. */
+  def opening[A](body: Opening => Either[String, A]): Either[String, (A, Vector[AutoCloseable])] = {
+    val o = new Opening
+    val result =
+      try body(o)
+      catch {
+        case NonFatal(e) =>
+          o.closeAll()
+          throw e
+      }
+    result match {
+      case Left(e) =>
+        o.closeAll()
+        Left(e)
+      case Right(a) => Right((a, o.opened))
+    }
+  }
+
+  /**
+   * The engine of query-api and the worker from its three dependencies, opened in this order: the
+   * graph executor (Neptune reader), the query embedder (the configured provider's client, see
+   * [[QueryEmbedding]]), the synthesis model (Bedrock). A failing step closes the earlier ones.
+   */
+  def openEngine(
+      c: Common,
+      graph: () => Either[String, (CypherExecutor, AutoCloseable)],
+      embedder: () => Either[String, (QueryEmbedder, AutoCloseable)],
+      model: () => Either[String, (ModelClient, AutoCloseable)],
+      clock: WorkflowClock
+  ): Either[String, (AnswerEngine, Vector[AutoCloseable])] =
+    opening { o =>
+      for {
+        executor <- o.step(graph())
+        queryEmbedder <- o.step(embedder())
+        synthesis <- o.step(model())
+        e <- engine(c, executor, queryEmbedder, synthesis, clock)
+      } yield e
+    }
+
+  /**
+   * What a process may open beyond [[Common]], each only when called: the job queue (query-api and
+   * the worker), the answer engine with its query embedder (query-api and the worker), and the
+   * graph executor (graph-api).
+   */
+  final case class Openers(
+      jobQueue: () => Either[String, (QueryJobQueue, AutoCloseable)],
+      engine: () => Either[String, (AnswerEngine, Vector[AutoCloseable])],
+      graph: () => Either[String, (CypherExecutor, AutoCloseable)]
+  )
+
+  /**
+   * One HTTP service from [[Common]] and the openers it needs, with what to close. Only query-api
+   * opens the engine, and so the query embedder: jobs-api, evidence-api and explain-api open
+   * nothing more, and graph-api opens only the graph executor, so none of them needs the Voyage API
+   * key or a Bedrock client.
+   */
+  def service(kind: ServiceKind, c: Common, open: Openers)
+      : Either[String, (Assembled, Vector[AutoCloseable])] =
+    kind match {
+      case ServiceKind.QueryApi =>
+        opening { o =>
+          for {
+            queue <- o.step(open.jobQueue())
+            engine <- o.steps(open.engine())
+          } yield queryApi(c, engine, queue)
+        }
+      case ServiceKind.JobsApi => Right((jobsApi(c), Vector.empty))
+      case ServiceKind.EvidenceApi => Right((evidenceApi(c), Vector.empty))
+      case ServiceKind.ExplainApi => Right((explainApi(c), Vector.empty))
+      case ServiceKind.GraphApi => opening(o => o.step(open.graph()).map(graphApi(c, _)))
+    }
+
+  /**
+   * The query worker from [[Common]] and its openers, with what to close: the job queue (verified
+   * before anything else is opened), then the engine with its query embedder.
+   */
+  def openWorker(c: Common, open: Openers): Either[String, (QueryWorker, Vector[AutoCloseable])] =
+    opening { o =>
+      for {
+        queue <- o.step(open.jobQueue())
+        _ <- queue.verify().left.map(e => s"job queue verification: ${e.code}")
+        engine <- o.steps(open.engine())
+        w <- worker(c, engine, queue)
+      } yield w
+    }
 
   /** Serves stored answers only (jobs-api never runs the workflow). */
   def readOnly(ports: AuditPorts): AnswerEngine = new AnswerEngine {

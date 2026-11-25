@@ -5,17 +5,25 @@
 #
 #   T1 rules: tests/course_inputs.tftest.hcl passes with environments/course.tfvars on the
 #      repository files: the course values (10k input selected for deploy 1 with the retrieval
-#      date 2026-11-23 (work order 17), embed-enqueue 900 s and embed-work
-#      3600 s bounds, 719-minute worst case with Neptune within pipeline_timeout_minutes 720 (the
-#      variable's own validation bound) and 666 without, the
-#      selection flags 9250/400000, no export limit for 10k, 8192 MiB storage-loader and
-#      embed-enqueue, --split-max-bytes 33554432, --jvm-max-heap 6g, m5.xlarge with its measured
-#      10 GiB ER headroom (work order 22)), the per-input maps, a larger primary node only (r5.2xlarge
-#      accepts 44 GiB and refuses 45, r5.xlarge accepts 19), and the refusals: target 10001 and 0
-#      (variable validation), target above embedding_max_units and candidate cap below the target
-#      (toggle guards), export limit above 5,000,000, the 10 GiB heap of run p15-10k-01, 7 GiB and
-#      13 GiB on m5.xlarge and an unrecorded instance type (toggle guards), an unknown input, and an
-#      input declared while the deployed file is another (config_input_binding).
+#      date 2026-11-23 (work order 17), embed-enqueue 1200 s and embed-work 3300 s bounds with
+#      three sessions (work order 43), 709-minute worst case with Neptune within
+#      pipeline_timeout_minutes 720 (the variable's own validation bound) and 656 without, the
+#      selection target with candidate cap 400000 and --max-units of the provider state that
+#      course.tfvars selects (bedrock 9250 and 20000, voyage 10250 and 10500, decision-14; work
+#      order 45: the file passes in both states, and test-terraform-embedding-provider.sh runs it
+#      in the state that is not committed), --max-estimated-tokens
+#      10000000, embed-work --max-duration-seconds 3300, --max-input-tokens 5000000 and
+#      --max-dead-letters 0, --max-export-records 1500000 for 10k (work order 33), 8192 MiB
+#      storage-loader and embed-enqueue, --split-max-bytes 33554432, --jvm-max-heap 6g, m5.xlarge
+#      with its measured 10 GiB ER headroom (work order 22)), the per-input maps, a larger primary
+#      node only (r5.2xlarge accepts 44 GiB and refuses 45, r5.xlarge accepts 19), and the
+#      refusals: target 10501 and 0 (variable validation), 3600 s embed-work
+#      sessions with the 1200 s embed-enqueue bound (724 minutes; toggle guards), target above
+#      embedding_max_units and candidate cap below the target (toggle guards), export limit above
+#      5,000,000, the 10 GiB heap of run p15-10k-01, 7 GiB and 13 GiB on m5.xlarge and an
+#      unrecorded instance type (toggle guards), an unknown input, and an input declared while the
+#      deployed file is another (config_input_binding). The provider switch itself is
+#      test-terraform-embedding-provider.sh.
 #   T2 the placeholder refusal: for 10k and 50k, in a private copy where the two filled retrieval
 #      dates of the committed input file are put back to RETRIEVAL-DATE-UNSET (the diff to the
 #      committed file is exactly those two lines), the deployed file is a byte-identical copy of it

@@ -237,8 +237,25 @@ sc_t_eq "the private copy holds no state, plan or backend file" "" \
   "$(cd "${copy}/.." && find . -mindepth 1 | forbidden_paths)"
 sc_t_grep "the allowlist includes the EMR network test" '^infra/terraform/tests/emr_network\.tftest\.hcl$' <(infra_files)
 # Private variable files, only in this copy (environments/ of the repository is not written).
-printf '%s\n' 'enable_nat = false' >"${copy}/terraform/environments/selftest-no-nat.tfvars"
-printf '%s\n' 'enable_nat = false' 'enable_interface_endpoints = false' \
+# Phase 15 work orders 43 and 45: the toggle guards refuse voyage without NAT, and EMR egress does
+# not depend on the embedding provider, so the no-NAT files add the bedrock fixture of
+# tests/emr_network.tftest.hcl in either provider state of course.tfvars: the Bedrock set takes
+# the five s3Vectors.indexes names of the copy's deployed configuration, the Voyage set disjoint
+# -v9 names, with the bedrock-sized target. A test fixture, not a deployable state.
+cfg_indexes=""
+while IFS= read -r entry; do
+  cfg_indexes+="${cfg_indexes:+, }${entry}"
+done < <(sed -n -E 's/^    (researchers|communities|abstracts|paths|topicInstitutions): ("[a-z0-9-]+")$/\1 = \2/p' \
+  "${copy}/config/scholarchain-config-course.yaml")
+sc_t_eq "the copy's deployed configuration names five indexes" 5 "$(grep -o ' = ' <<<"$cfg_indexes" | wc -l)"
+provider_fixture=(
+  'embedding_provider = "bedrock"'
+  'embedding_selection_target = 9250'
+  "vector_indexes = { ${cfg_indexes} }"
+  'voyage_vector_indexes = { researchers = "researcher-profile-v9", communities = "collaboration-community-v9", abstracts = "paper-abstract-v9", paths = "collaboration-path-v9", topicInstitutions = "topic-institution-summary-v9" }'
+)
+printf '%s\n' 'enable_nat = false' "${provider_fixture[@]}" >"${copy}/terraform/environments/selftest-no-nat.tfvars"
+printf '%s\n' 'enable_nat = false' 'enable_interface_endpoints = false' "${provider_fixture[@]}" \
   >"${copy}/terraform/environments/selftest-no-egress-path.tfvars"
 run_rules course "$copy" course.tfvars
 run_rules all-toggles "$copy" course.tfvars course-all-toggles.tfvars

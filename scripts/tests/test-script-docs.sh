@@ -232,7 +232,7 @@ sc_t_grep "the worst case counts the extra ECS launch" '^[[:space:]]*ecs_launche
 sc_t_grep "the worst case adds the stage bound and the start margin" '^[[:space:]]*\(local\.task_bound\.record_manifest \+ local\.ecs_start_margin_seconds\) \+$' "$wf"
 timeout_default="$(awk '/^variable "pipeline_timeout_minutes"/ { on = 1 } on && /^[[:space:]]*default[[:space:]]*=/ { print $3; exit }' "${tf}/variables.tf")"
 wait_default="$(sed -n 's/^max_wait=\([0-9][0-9]*\)$/\1/p' "${R}/scripts/run-bounded-pipeline.sh")"
-sc_t_eq "pipeline_timeout_minutes defaults to 720 (covers 719 minutes with Neptune)" 720 "$timeout_default"
+sc_t_eq "pipeline_timeout_minutes defaults to 720 (covers 709 minutes with Neptune)" 720 "$timeout_default"
 if [[ -n "$wait_default" ]] && ((wait_default > timeout_default)); then
   sc_t_pass "run-bounded-pipeline.sh waits longer by default (${wait_default}) than the state machine timeout (${timeout_default})"
 else
@@ -241,7 +241,7 @@ fi
 # shellcheck disable=SC2016 # literal Markdown backticks, not a command substitution
 sc_t_grep "infra/terraform/README.md states the default timeout and both worst cases" \
   '`pipeline_timeout_minutes` \(720\).*' "$tf_readme"
-sc_t_grep "infra/terraform/README.md states 666 and 719 minutes" '666 minutes with the course defaults \(7 ECS launches\), 719 with' "$tf_readme"
+sc_t_grep "infra/terraform/README.md states 656 and 709 minutes" '656 minutes with the course defaults \(7 ECS launches\), 709 with' "$tf_readme"
 # shellcheck disable=SC2016 # literal Markdown backticks, not a command substitution
 sc_t_grep "infra/terraform/README.md states the default wait" '`--max-wait-minutes` \(default 740\)' "$tf_readme"
 sc_t_grep "the README stage diagram has RecordRunManifest" '^-> RecordRunManifest ' "$tf_readme"

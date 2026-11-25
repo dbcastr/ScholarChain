@@ -2,7 +2,7 @@
 # Shared helpers of the Terraform self-tests (test-terraform-tags.sh, test-terraform-state-machine-kms.sh,
 # test-terraform-emr-release.sh, test-terraform-emr-network.sh, test-terraform-ingress.sh,
 # test-terraform-service-rollback-passrole.sh, test-terraform-scaling.sh,
-# test-terraform-course-inputs.sh, test-terraform-dashboard.sh).
+# test-terraform-course-inputs.sh, test-terraform-dashboard.sh, test-terraform-embedding-provider.sh).
 # Owner: infra-engineer. Sourced, never executed, after lib/harness.sh, sc_t_isolate and sc_t_tmp
 # (it uses SC_T_REPO and SC_T_TMP). Moved unchanged from test-terraform-tags.sh in Phase 14 repair
 # 12, except that the provider cache selection is the function sc_tf_select_cache and tf_test

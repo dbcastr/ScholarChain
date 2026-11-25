@@ -1,6 +1,6 @@
 package scholarchain.rag.embedding
 
-import scholarchain.core.config.{ModelsConfig, S3VectorsConfig}
+import scholarchain.core.config.{EmbeddingProvider, ModelsConfig, S3VectorsConfig}
 import scholarchain.storage.embedding.{ModelVersions, TextEmbedder}
 import scholarchain.storage.vectors.VectorIndexCatalog
 
@@ -18,12 +18,32 @@ import scholarchain.storage.vectors.VectorIndexCatalog
  *     {"float": [...]}}`.
  *   - Titan V2 has no input-type (query versus document) parameter, so queries and documents are
  *     embedded with the same request.
+ *
+ * Voyage AI `voyage-4-lite`, from the Voyage embeddings API reference
+ * (https://docs.voyageai.com/reference/embeddings-api) as recorded in Phase 15 decision-14 and work
+ * order 42 (read 2026-11-24):
+ *   - request `POST {apiBaseUrl}/embeddings`, body `{"input": [texts], "model", "input_type":
+ *     "document" | "query", "output_dimension", "output_dtype": "float"}`; response
+ *     `data[i].embedding` with `data[i].index`, and `usage.total_tokens`;
+ *   - at most 1,000 texts and 1M tokens per request, a context of 32,000 tokens per text, output
+ *     dimensions 256, 512, 1024 (default) or 2048;
+ *   - Voyage returns embeddings normalized to length 1, so the label says `norm`; rag keeps the
+ *     vectors as returned.
  */
 sealed abstract class EmbeddingFamily(val id: String) extends Product with Serializable {
   def supportedDimensions: Set[Int]
   def maxInputChars: Int
   def maxInputTokens: Int
   def matches(modelId: String): Boolean
+
+  /** The provider that serves this family (`models.embeddingProvider` must name it). */
+  def provider: EmbeddingProvider
+
+  /** The request and response codec version, part of every model version label. */
+  def codecVersion: String
+
+  /** Whether the provider returns unit-length vectors (the `norm` part of the label). */
+  def normalized: Boolean
 }
 
 object EmbeddingFamily {
@@ -42,9 +62,30 @@ object EmbeddingFamily {
 
     def matches(modelId: String): Boolean =
       modelId != null && Grammar.pattern.matcher(modelId).matches()
+    val provider: EmbeddingProvider = EmbeddingProvider.Bedrock
+    val codecVersion: String = EmbeddingModelVersion.TitanCodecVersion
+    val normalized = true
   }
 
-  val values: Vector[EmbeddingFamily] = Vector(TitanTextV2)
+  /**
+   * Voyage AI `voyage-4-lite` over the Voyage embeddings API (`voyage-codec-v1`, see
+   * [[VoyageCodec]]). `maxInputChars` is 32,000, the per-text context in tokens: a token covers at
+   * least one character of text in Latin scripts, so an accepted text stays inside the context and
+   * Voyage's default truncation does not apply to it (UNVERIFIED for scripts in which one character
+   * becomes several tokens; rag's chunks hold at most 20,000 characters).
+   */
+  case object VoyageText4Lite extends EmbeddingFamily("voyage-4-lite") {
+    val supportedDimensions: Set[Int] = Set(256, 512, 1024, 2048)
+    val maxInputChars = 32000
+    val maxInputTokens = 32000
+    val ModelId = "voyage-4-lite"
+    def matches(modelId: String): Boolean = modelId == ModelId
+    val provider: EmbeddingProvider = EmbeddingProvider.Voyage
+    val codecVersion: String = EmbeddingModelVersion.VoyageCodecVersion
+    val normalized = true
+  }
+
+  val values: Vector[EmbeddingFamily] = Vector(TitanTextV2, VoyageText4Lite)
 }
 
 /**
@@ -54,13 +95,18 @@ object EmbeddingFamily {
  * {{{
  *   <modelId>/<codecVersion>/dim-<dimension>/<norm|raw>/float
  *   e.g. amazon.titan-embed-text-v2:0/titan-text-v2-codec-v1/dim-1024/norm/float
+ *        voyage-4-lite/voyage-codec-v1/dim-1024/norm/float
  * }}}
  *
  *   - `modelId`: `models.embeddingModel` (configuration, never hardcoded);
  *   - `codecVersion`: the request and response codec of the family (request field set and order);
  *   - `dimension`: `s3Vectors.dimension`, one of the family's supported output sizes;
- *   - `norm`: Titan V2 `normalize = true` (unit-length vectors, so cosine and Euclidean rank the
- *     same); `float`: `embeddingTypes = ["float"]`.
+ *   - `norm`: Titan V2 `normalize = true`, and Voyage's unit-length output (cosine and Euclidean
+ *     rank the same); `float`: `embeddingTypes = ["float"]` (Titan), `output_dtype = "float"`
+ *     (Voyage).
+ *
+ * A Voyage label differs from every Titan label (model ID and codec), so a Voyage run has its own
+ * rag run ID and work IDs, and storage refuses Voyage vectors in an index bound to Titan.
  *
  * The label matches storage's model-version grammar (`[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}`).
  * Changing any part yields a different label, which storage refuses on an index bound to the old
@@ -81,6 +127,7 @@ final case class EmbeddingModelVersion private (
 
 object EmbeddingModelVersion {
   val TitanCodecVersion = "titan-text-v2-codec-v1"
+  val VoyageCodecVersion = "voyage-codec-v1"
 
   def of(modelId: String, dimension: Int): Either[String, EmbeddingModelVersion] =
     EmbeddingFamily.values.find(_.matches(modelId)) match {
@@ -95,17 +142,27 @@ object EmbeddingModelVersion {
             s"(${f.supportedDimensions.toVector.sorted.mkString(", ")})"
         )
       case Some(f) =>
-        val v = EmbeddingModelVersion(f, modelId, TitanCodecVersion, dimension, normalize = true)
+        val v = EmbeddingModelVersion(f, modelId, f.codecVersion, dimension, f.normalized)
         if (ModelVersions.isValid(v.label)) Right(v)
         else Left(s"model version label '${v.label}' violates the storage label grammar")
     }
 
-  /** The version of the configured model (`models.embeddingModel`, `s3Vectors.dimension`). */
+  /**
+   * The version of the configured model (`models.embeddingModel`, `s3Vectors.dimension`). The
+   * model's family must be served by the configured `models.embeddingProvider`.
+   */
   def fromConfig(
       models: ModelsConfig,
       vectors: S3VectorsConfig
   ): Either[String, EmbeddingModelVersion] =
-    of(models.embeddingModel, vectors.dimension)
+    of(models.embeddingModel, vectors.dimension).flatMap { v =>
+      if (v.family.provider == models.embeddingProvider) Right(v)
+      else
+        Left(
+          s"models.embeddingModel '${models.embeddingModel}' is a ${v.family.provider.wire} " +
+            s"model, but models.embeddingProvider is ${models.embeddingProvider.wire}"
+        )
+    }
 
   private val LabelGrammar =
     """(.+)/([a-z0-9-]+-v[1-9][0-9]*)/dim-([0-9]{1,4})/(norm|raw)/float""".r

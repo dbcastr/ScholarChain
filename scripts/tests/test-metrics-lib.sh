@@ -93,4 +93,26 @@ sc_t_eq "the pipeline set without Neptune is the EMR set" 15 "$(sc_cw_set_pipeli
 sc_t_eq "the recovery set includes Neptune when on" 8 \
   "$(sc_cw_set_recovery "$on" 60 | sc_cw_number | jq '[.[] | select(.MetricStat.Metric.Namespace == "AWS/Neptune")] | length')"
 
+echo "== metrics: Bedrock embedding series only under the bedrock provider (Phase 15 work order 43)"
+emb_outputs() {
+  jq -n --argjson env "$1" '{ecs_cluster_name:{value:"scholarchain-course-cluster"}, queues:{value:{}},
+    runtime_environment:{value:$env}}'
+}
+emb_bedrock="${SC_T_TMP}/outputs-emb-bedrock.json"
+emb_voyage="${SC_T_TMP}/outputs-emb-voyage.json"
+emb_legacy="${SC_T_TMP}/outputs-emb-legacy.json"
+emb_outputs '{"SCHOLARCHAIN_EMBEDDING_PROVIDER":"bedrock","SCHOLARCHAIN_EMBEDDING_MODEL_ID":"amazon.titan-embed-text-v2:0"}' >"$emb_bedrock"
+emb_outputs '{"SCHOLARCHAIN_EMBEDDING_PROVIDER":"voyage","SCHOLARCHAIN_EMBEDDING_MODEL_ID":"voyage-4-lite"}' >"$emb_voyage"
+emb_outputs '{"SCHOLARCHAIN_EMBEDDING_MODEL_ID":"amazon.titan-embed-text-v2:0"}' >"$emb_legacy"
+sc_t_eq "bedrock: 8 AWS/Bedrock embedding queries" 8 \
+  "$(sc_cw_set_embedding "$emb_bedrock" 60 | sc_cw_number | jq '[.[] | select(.MetricStat.Metric.Namespace == "AWS/Bedrock")] | length')"
+sc_t_eq "bedrock: the ModelId dimension is the Titan model" "amazon.titan-embed-text-v2:0" \
+  "$(sc_cw_set_embedding "$emb_bedrock" 60 | sc_cw_number | jq -r '[.[] | select(.MetricStat.Metric.Namespace == "AWS/Bedrock")][0].MetricStat.Metric.Dimensions[0].Value')"
+sc_t_eq "voyage: no AWS/Bedrock query" 0 \
+  "$(sc_cw_set_embedding "$emb_voyage" 60 | sc_cw_number | jq '[.[] | select(.MetricStat.Metric.Namespace == "AWS/Bedrock")] | length')"
+sc_t_eq "voyage: the ECS family series stay (3 families x 3 metrics)" 9 \
+  "$(sc_cw_set_embedding "$emb_voyage" 60 | sc_cw_number | jq '[.[] | select(.MetricStat.Metric.Namespace == "ECS/ContainerInsights")] | length')"
+sc_t_eq "outputs without the provider (before the switch) are bedrock" 8 \
+  "$(sc_cw_set_embedding "$emb_legacy" 60 | sc_cw_number | jq '[.[] | select(.MetricStat.Metric.Namespace == "AWS/Bedrock")] | length')"
+
 sc_t_done test-metrics-lib

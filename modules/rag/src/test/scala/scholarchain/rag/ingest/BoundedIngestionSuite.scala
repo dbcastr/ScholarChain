@@ -16,8 +16,11 @@ class BoundedIngestionSuite extends munit.FunSuite {
     assertEquals(EmbeddingCost.estimateTokens("x" * 301), 101L, "ceil(chars / 3)")
   }
 
-  test("caps are bounded: at most 10,000 vectors, one hour, USD 5") {
-    assert(IngestionCaps.of(10001, 1000L, BigDecimal(1), price).isLeft)
+  test("caps are bounded: at most 12,000 vectors, one hour, USD 5") {
+    assertEquals(IngestionCaps.MaxVectorsCap, 12000)
+    assert(IngestionCaps.of(10250, 1000L, BigDecimal(1), price).isRight)
+    assert(IngestionCaps.of(10500, 1000L, BigDecimal(1), price).isRight)
+    assert(IngestionCaps.of(12001, 1000L, BigDecimal(1), price).isLeft)
     assert(IngestionCaps.of(0, 1000L, BigDecimal(1), price).isLeft)
     assert(IngestionCaps.of(10, 3600001L, BigDecimal(1), price).isLeft)
     assert(IngestionCaps.of(10, 1000L, BigDecimal(6), price).isLeft)

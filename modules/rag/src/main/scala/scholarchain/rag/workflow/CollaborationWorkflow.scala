@@ -13,6 +13,7 @@ import scholarchain.core.model.{
 }
 import scholarchain.core.validation.Validator
 import scholarchain.rag.context.SemanticContextRetriever
+import scholarchain.rag.embedding.{EmbeddingModelVersion, QueryEmbedder}
 import scholarchain.storage.StorageComponents
 import scholarchain.storage.common.StorageError
 import scholarchain.storage.dynamodb.{
@@ -1014,18 +1015,73 @@ object CollaborationWorkflow {
       model: ModelClient,
       clock: WorkflowClock
   ): Either[String, CollaborationWorkflow] =
-    NameIndexDirectory.of(nameIndex, cfg).map { directory =>
-      val retriever = new SemanticContextRetriever(storage, storage.config.retrieval, embedQuery)
-      new CollaborationWorkflow(
+    configuredModel(storage).flatMap(label =>
+      fromStorage(
         cfg,
-        storage.graphReader(executor),
-        storage.metricsReader,
-        directory,
-        Some(new SemanticContextAgent(retriever, storage.vectorCatalog, cfg)),
+        storage,
+        executor,
+        nameIndex,
+        QueryEmbedder.of(label)(embedQuery),
         model,
-        AuditPorts(storage.querySessions, storage.evidenceBundles, storage.queryAudits),
         clock
       )
+    )
+
+  /** The configured embedding model version label (provider, model and dimension). */
+  private def configuredModel(storage: StorageComponents): Either[String, String] =
+    EmbeddingModelVersion
+      .fromConfig(storage.config.models, storage.config.s3Vectors)
+      .map(_.label)
+      .left
+      .map(e => s"embedding model: $e")
+
+  /**
+   * The runtime model guard: the query embedder's model version must be the configured one, and
+   * every configured vector index must be unbound or bound to it (storage's read-only
+   * `indexBinder.checkModel`). Otherwise the workflow is not built: querying an index bound to
+   * another model would compare vectors of two models.
+   */
+  def checkEmbeddingModel(storage: StorageComponents, embedder: QueryEmbedder)
+      : Either[String, Unit] =
+    configuredModel(storage).flatMap { label =>
+      if (embedder.modelVersion != label)
+        Left(
+          s"embedding model: the query embedder is ${embedder.modelVersion}, " +
+            s"the configuration names $label"
+        )
+      else
+        storage.indexBinder.checkModel(storage.vectorCatalog, label).left.map(e =>
+          s"embedding model guard: ${e.message}"
+        ).map(_ => ())
+    }
+
+  /**
+   * [[fromStorage]] with a [[QueryEmbedder]] (for example the configured provider's
+   * `EmbeddingClients` client). The model guard ([[checkEmbeddingModel]]) runs first, and every
+   * semantic query is filtered on the embedder's model version.
+   */
+  def fromStorage(
+      cfg: WorkflowConfig,
+      storage: StorageComponents,
+      executor: CypherExecutor,
+      nameIndex: ResearcherNameIndex,
+      embedder: QueryEmbedder,
+      model: ModelClient,
+      clock: WorkflowClock
+  ): Either[String, CollaborationWorkflow] =
+    checkEmbeddingModel(storage, embedder).flatMap(_ => NameIndexDirectory.of(nameIndex, cfg)).map {
+      directory =>
+        val retriever = new SemanticContextRetriever(storage, storage.config.retrieval, embedder)
+        new CollaborationWorkflow(
+          cfg,
+          storage.graphReader(executor),
+          storage.metricsReader,
+          directory,
+          Some(new SemanticContextAgent(retriever, storage.vectorCatalog, cfg)),
+          model,
+          AuditPorts(storage.querySessions, storage.evidenceBundles, storage.queryAudits),
+          clock
+        )
     }
 
   /**
@@ -1042,6 +1098,25 @@ object CollaborationWorkflow {
       model: ModelClient,
       clock: WorkflowClock
   ): Either[String, CollaborationWorkflow] =
+    configuredModel(storage).flatMap(label =>
+      forErRun(cfg, storage, executor, erRunId, QueryEmbedder.of(label)(embedQuery), model, clock)
+    )
+
+  /**
+   * [[forErRun]] with a [[QueryEmbedder]]: the services pass the configured provider's client
+   * (`EmbeddingClients.fromConfig(config, credentials, sys.env)`), so query embedding uses the same
+   * provider and model version as embed-work. The model guard runs at construction, and every
+   * semantic query is filtered on the embedder's model version.
+   */
+  def forErRun(
+      cfg: WorkflowConfig,
+      storage: StorageComponents,
+      executor: CypherExecutor,
+      erRunId: String,
+      embedder: QueryEmbedder,
+      model: ModelClient,
+      clock: WorkflowClock
+  ): Either[String, CollaborationWorkflow] =
     storage.researcherNameIndex(erRunId).left.map(e => s"researcher name index: ${e.code}")
-      .flatMap(index => fromStorage(cfg, storage, executor, index, embedQuery, model, clock))
+      .flatMap(index => fromStorage(cfg, storage, executor, index, embedder, model, clock))
 }

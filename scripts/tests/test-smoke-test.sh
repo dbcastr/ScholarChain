@@ -61,6 +61,7 @@ write_outputs() {
      buckets:{value:{raw:"scholarchain-course-raw-111111111111", reports:"scholarchain-course-reports-111111111111"}},
      vector_bucket:{value:"scholarchain-course-vectors-111111111111"},
      vector_indexes:{value:{metrics:"metric-summaries"}},
+     vector_index_sets:{value:{bedrock:{researchers:"researcher-profile-v1"}, voyage:{researchers:"researcher-profile-v2"}}},
      queues:{value:{"query-job":"https://sqs.us-east-1.amazonaws.com/111111111111/scholarchain-course-query-job"}},
      pipeline_state_machine_arn:{value:"arn:aws:states:us-east-1:111111111111:stateMachine:scholarchain-course-pipeline"},
      service_rollback_state_machine_arn:{value:"arn:aws:states:us-east-1:111111111111:stateMachine:scholarchain-course-service-rollback"},
@@ -68,6 +69,10 @@ write_outputs() {
      api_base_url:{value:(if $on then $base else "" end)},
      api_target_groups:{value:(if $on then (apis | map({(.): ("arn:aws:elasticloadbalancing:us-east-1:111111111111:targetgroup/scholarchain-course-" + . + "/0123456789abcdef")}) | add) else {} end)},
      toggles:{value:{services:$on, ingress:$on}}}' >"$1"
+  # CASE_NO_INDEX_SETS=1: outputs of a stack from before Phase 15 work order 43 (no vector_index_sets).
+  if [[ -n "${CASE_NO_INDEX_SETS:-}" ]]; then
+    jq 'del(.vector_index_sets)' "$1" >"$1.tmp" && mv -- "$1.tmp" "$1"
+  fi
 }
 
 # run_case <name> <scenario> <with key: yes|no> <services: true|false>: runs the smoke test; sets
@@ -147,6 +152,18 @@ sc_t_grep "pass: RESULT PASS line" '^==> \[smoke-test\] RESULT PASS' "${CASE_DIR
 sc_t_eq "pass: no abstention recorded for a non-abstaining answer" '[]' "$(jq -c .http.abstentions "${CASE_DIR}/evidence/smoke-test.json")"
 sc_t_nogrep "pass: no abstention line printed" 'abstained: reason codes' "${CASE_DIR}/stdout"
 no_leak pass
+# Phase 15 work order 43 (decision-14): S3 checks every index of both embedding index sets
+# (vector_index_sets), not only the active set in vector_indexes.
+sc_t_eq "pass: S3 checks the Bedrock set's index" true "$(result S3:researcher-profile-v1)"
+sc_t_eq "pass: S3 checks the Voyage set's index" true "$(result S3:researcher-profile-v2)"
+sc_t_eq "pass: with vector_index_sets, vector_indexes is not read" missing "$(result S3:metric-summaries)"
+sc_t_grep "pass: get-index was called for the Voyage set's index" 's3vectors get-index .*--index-name researcher-profile-v2' "${CASE_DIR}/calls.log"
+
+echo "== smoke-test: outputs without vector_index_sets (stack before work order 43)"
+CASE_NO_INDEX_SETS=1 run_case legacy-index-sets pass yes true
+sc_t_eq "legacy-index-sets: exit code" 0 "$CASE_RC"
+sc_t_eq "legacy-index-sets: S3 falls back to vector_indexes" true "$(result S3:metric-summaries)"
+sc_t_eq "legacy-index-sets: no set index is checked" missing "$(result S3:researcher-profile-v2)"
 
 echo "== smoke-test: a claim cites an evidence ID missing from the answer's evidence bundle"
 run_case missing missing-evidence yes true

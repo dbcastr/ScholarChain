@@ -32,6 +32,7 @@ before deploy-engineer applies it with `scripts/deploy.sh`. Nothing here is appl
 | `../config/scholarchain-config-<env>.yaml` | The deployment configuration of the environment (decision D1): a byte-identical copy of one course input file; `local-pipeline.env.example` holds the local placeholder values |
 | `../config/inputs/scholarchain-config-<env>-<input>.yaml` | The course input files (Phase 15 work order 13): `samples`, `10k`, `50k` ("Course inputs" below); `10k` is deployed (work order 17) |
 | `tests/course_inputs.tftest.hcl`, `tests/course_inputs_unfilled.tftest.hcl`, `tests/course_inputs_filled.tftest.hcl` | Phase 15 work orders 13 and 17: the course values (the 10k input deployed with the return set's dates, input binding, embedding rebalance and worst case, selection and export flags, task memory, ER heap, dblp split size) and their refusals; the retrieval-date placeholder (put back in a private copy) refused by exactly `terraform_data.config_dates`; each committed dblp-subset-v2 input accepted. Mocked-provider plans (no AWS call) run by `scripts/tests/test-terraform-course-inputs.sh`, which also mutation-checks them |
+| `tests/embedding_provider.tftest.hcl`, `tests/embedding_provider_bedrock.tftest.hcl` | Phase 15 work orders 43 and 45 (decision-14): the voyage and the bedrock state of the embedding provider switch ("Embedding provider"): environments, Voyage key injection, execution-role and loader grants, S3 Vectors grants on the active set, both index sets, the Bedrock capacity guard, and the refusals (provider and index names that disagree, voyage without NAT, overlapping or differently based index sets). Mocked-provider plans run by `scripts/tests/test-terraform-embedding-provider.sh` on the committed state and on both states in private copies, which also mutation-checks them |
 
 Every derived value cites its source in a comment: table keys from
 `modules/storage/.../dynamodb/TableDesigns.scala`, vector index specs from
@@ -694,6 +695,110 @@ The state machine checks only `schemaVersion`, `status`, `runId` and `runDirecto
 **Deployable delta:** `aws_s3_object.emr_stage` only (the script content). No IAM, state-machine or
 other resource change.
 
+## Embedding provider (Phase 15 decision-14, work orders 43 and 45)
+
+One embedding provider is active per deployment; both stay configured. `embedding_provider`
+(variables.tf; default `bedrock`; `environments/course.tfvars` holds one of the two course states
+below) selects:
+
+| | `bedrock` | `voyage` |
+|---|---|---|
+| Model (`SCHOLARCHAIN_EMBEDDING_MODEL_ID`) | `embedding_model_id` (`amazon.titan-embed-text-v2:0`) | `voyage_embedding_model_id` (`voyage-4-lite`, 1024 dimensions, float) |
+| `SCHOLARCHAIN_EMBEDDING_PROVIDER` | `bedrock` | `voyage` |
+| Active index set (`s3Vectors.indexes` of the deployed file) | `vector_indexes` (`<base>-v1`, bound to Titan) | `voyage_vector_indexes` (`<base>-v2`, bound to voyage-4-lite by its first write) |
+| S3 Vectors data-plane grants (loader, query-api, query-worker) | the -v1 set only | the -v2 set only |
+| Bedrock InvokeModel on the embedding model (loader role) | yes | no (Haiku synthesis grants unchanged) |
+| `SCHOLARCHAIN_VOYAGE_API_KEY` (ECS secret from the Voyage secret, by ARN) | not injected | injected into `query-api`, `query-worker` and the `embed-work` pipeline task only |
+| Execution role `secretsmanager:GetSecretValue` on the Voyage secret | no | yes |
+| Network | NAT or interface endpoints | NAT required (toggle guard; `api.voyageai.com:443` through the existing `workload_https_nat` rules) |
+
+The services that embed query text are `query-api` and `query-worker`, the two processes whose
+engine opens the embedder (`modules/services/.../runtime/AwsRuntime.scala` `engineFor`); jobs,
+evidence, explain and graph never embed. In the pipeline only `embed-work` embeds
+(`embed-enqueue` renders, selects and queues units). Pipeline and query embedding always use the
+same provider and model: every runtime reads the same file and environment.
+
+Both index sets always exist in the one vector bucket (`aws_s3vectors_index.this` keeps the -v1
+addresses, `aws_s3vectors_index.voyage` adds the -v2 set with the same specification). An index is
+bound to one model by storage's put-if-absent binding record (agent-report-71), and queries carry
+no model of their own, so `config.tf` `terraform_data.embedding_provider_binding` refuses a plan
+whose deployed configuration names the other provider's set, whose provider, model or secret ARN
+is a literal instead of the Terraform placeholder, or whose two sets share a name or differ in
+base names. The configuration names the set literally: switching the provider is
+`embedding_provider` plus the five index names of the deployed file and the three input files
+(a reviewed copy, like a change of input; the provider sections themselves never change).
+`scripts/smoke-test.sh` S3 checks every index of both sets (output `vector_index_sets`); the
+`vector_indexes` output is the active set.
+
+**The two course states (work order 45).** In the course environment the switch is exactly these
+lines, and nothing else differs between the states:
+
+| State | `course.tfvars` `embedding_provider` | `embedding_selection_target` | `embedding_max_units` | `s3Vectors.indexes` (deployed file and the three input files) |
+|---|---|---|---|---|
+| bedrock (Deploy A) | `"bedrock"` | 9250 (decision-08; within the 9,900-call Bedrock capacity) | 20000 (the default every run before decision-14 used) | `<base>-v1`, 5 lines per file |
+| voyage (Deploy B) | `"voyage"` | 10250 (decision-14: at least 10,000 real vectors) | 10500 (decision-14 hard bound) | `<base>-v2`, 5 lines per file |
+
+So a switch is 3 lines of `course.tfvars` and 20 index lines in `infra/config` (23 lines in all);
+the comments are written for both states and do not change. The tests do not change either:
+`tests/course_inputs.tftest.hcl` expects the target and `--max-units` of whichever state
+`course.tfvars` selects, the no-NAT fixtures of `tests/emr_network.tftest.hcl` take the index names
+the configuration carries, and `scripts/tests/test-terraform-embedding-provider.sh` checks that
+the committed files are exactly one state, plans both states in private copies, and runs the
+course-input and EMR-network tests in the state that is not committed. The commit of work order
+45 holds the bedrock state; work order 46 changes it to the voyage state.
+
+`embeddingWorker.concurrency` is 10 (work order 45; 4 before), equal to
+`embeddingQueue.receiveBatchSize`, under both providers. Under voyage one received batch becomes
+one Voyage request of up to 10 texts (rag `BatchingTextEmbedder`; with 4, each request carried at
+most 4 texts, about 2,600 requests for 10,250 units instead of about 1,025), and core's
+visibility rule has one round per batch, 320 s, instead of three, 960 s, within the 1200 s
+visibility timeout. Under bedrock it changes no pace: the rate limiter that every thread of the
+process shares starts at most 60 Titan calls per minute, evenly spaced with no burst, so the
+p15-10k-04 throttling cannot come back through more threads; S3 Vectors writes happen after the
+batch's embedding calls and are unchanged.
+
+**The Voyage API-key secret** (`aws_secretsmanager_secret.voyage_api_key`, name
+`<project>/<env>/voyage-api-key`, data key, no version and no value in Terraform; USD 0.40/month)
+exists under both providers, because the configuration's `models.voyage.apiKeySecretArn`
+placeholder must resolve everywhere. Its ARN, never its value, is
+`SCHOLARCHAIN_VOYAGE_API_KEY_SECRET_ARN` in every runtime environment and in the `embedding`
+output.
+
+**Safe ordering for the first switch to voyage (required).** ECS refuses to start a task whose
+secret has no value, and the secret is created empty by Terraform. An apply that created the
+secret and selected voyage in one step would therefore roll query-api and query-worker onto task
+definitions that cannot start (deployment circuit breaker, `deploy.sh` verification failure and
+service rollback). So:
+
+1. **Deploy A (bootstrap, bedrock).** The bedrock state above (the commit of work order 45:
+   `embedding_provider = "bedrock"`, target 9250, `--max-units` 20000, and the -v1 index names in
+   the deployed file and the three input files; `scripts/tests/test-terraform-embedding-provider.sh`
+   P0 plans it as committed). The plan creates the Voyage secret (empty), the five -v2 indexes, and the
+   environment and IAM additions; nothing is injected and the services keep Titan and the -v1
+   indexes. Human approval of plan, account, Region and cost as usual.
+2. **Human writes the key** into the secret, with the human's own credentials, outside the
+   repository and without echoing it (for example read it into a shell variable with
+   `read -rs`, then `aws secretsmanager put-secret-value --secret-id <ARN from the embedding
+   output> --secret-string "$VAR"`, then unset the variable). No agent reads, prints or passes it.
+   A read-only check that a current version exists, without its value:
+   `aws secretsmanager describe-secret --secret-id <ARN> --query 'VersionIdsToStages'`.
+3. **Human opts the Voyage organisation out of training** (zero-day retention), decision-14 item 5.
+4. **Deploy B (voyage).** The voyage state above (work order 46: the 23 lines of the table, no
+   other change). The plan injects the key into query-api, query-worker and embed-work,
+   grants the execution role the secret, moves the S3 Vectors grants to the -v2 set and drops the
+   Bedrock embedding grant. Smoke tests run against the empty -v2 indexes (semantic context is
+   empty until the first Voyage pipeline run; agent-report-71).
+5. **Before the first Voyage pipeline run**, the human decides about the 1,934 Titan messages of
+   rag run run-8d8eedf0... still in the embedding queue: a Voyage worker dead-letters them as
+   MODEL_MISMATCH, and with `embed_work_max_dead_letters` 0 the first session would exit 4.
+   Purging is data destruction, so only the human does it.
+
+If the secret already holds a value (it is created once and kept), any later switch is a single
+reviewed plan in either direction: the 23 lines of the table. Switching back to bedrock restores
+the bedrock state, including its target (the toggle guards refuse 10,250 under bedrock: three
+3300 s sessions at 60 requests per minute allow at most 9,900); the Titan vectors in the -v1
+indexes are untouched and served again.
+
 ## Bounded pipeline stages (decision D5)
 
 ```text
@@ -743,8 +848,8 @@ directories, and the data key through S3 and DynamoDB.
 | `record-run-manifest` | storage-loader, 1 vCPU / 8 GB (course) | `record_manifest_task_timeout_seconds` = 300 s |
 | `metrics-load`, `name-index-load` | storage-loader, 1 vCPU / 8 GB (course) | `loader_task_timeout_seconds` = 1800 s |
 | `neptune-load` | storage-loader, 1 vCPU / 8 GB (course) | `neptune_load_max_wait_seconds` + 900 = 2700 s |
-| `embed-enqueue` | embed-enqueue, 1 vCPU / 8 GB (course) | `embed_enqueue_timeout_seconds` = 900 s (was 3600) |
-| `embed-work` (per session) | embed-work, 1 vCPU / 2 GB | `embed_work_max_duration_seconds` 3600 (was 900) + visibility 1200 + 60 = 4860 s |
+| `embed-enqueue` | embed-enqueue, 1 vCPU / 8 GB (course) | `embed_enqueue_timeout_seconds` = 1200 s (work order 43; 900 s since decision-08, 3600 before) |
+| `embed-work` (per session) | embed-work, 1 vCPU / 2 GB | `embed_work_max_duration_seconds` 3300 (work order 43; 3600 since decision-08, 900 before) + visibility 1200 + 60 = 4560 s |
 
 The task sizes are the variables.tf defaults (4 GB for storage-loader and embed-enqueue) except
 where `environments/course.tfvars` sets 8 GB for the 10K and 50K inputs (flagged scale change,
@@ -760,30 +865,54 @@ again when the next session starts. Rejected records fail a stage at `loader_max
 dead letters at `embed_work_max_dead_letters` = 0. `pipeline_timeout_minutes` (720) is a backstop
 that the toggle guards require to cover the sum of the stage bounds plus the RunTask start-failure
 retry waits (`AmazonECS.Unknown`, at most 60 + 120 s of waiting per ECS launch, which only happen
-when a task could not start): 666 minutes with the course defaults (7 ECS launches), 719 with
+when a task could not start): 656 minutes with the course defaults (7 ECS launches), 709 with
 Neptune (8). `scripts/run-bounded-pipeline.sh` waits at most `--max-wait-minutes` (default 740)
 for the execution.
 
-Worst-case arithmetic with the course defaults (seconds), since the Phase 15 embedding rebalance
-(decision-08): cluster creation 1800 + three EMR steps 3 x 3600 + termination 1800 = 14400; two
+Worst-case arithmetic with the course defaults (seconds), since Phase 15 work order 43
+(decision-14): cluster creation 1800 + three EMR steps 3 x 3600 + termination 1800 = 14400; two
 stage-record reads 2 x (3 x 60 + 30) = 420; record-run-manifest 300 + 300 = 600; metrics-load and
-name-index-load 2 x (1800 + 300) = 4200; embed-enqueue 900 + 300 = 1200; embed-work
-3 x (4860 + 300) = 15480 plus two waits 2 x 1200 = 2400; start-failure retry waits 7 x 180 = 1260.
-Sum 39960 s = 666 minutes. With Neptune add neptune-load 2700 + 300 = 3000 and one more launch 180:
-43140 s = 719 minutes, 1 minute under 720 minutes (before the rebalance: 576 and 629). 720 is
+name-index-load 2 x (1800 + 300) = 4200; embed-enqueue 1200 + 300 = 1500; embed-work
+3 x (4560 + 300) = 14580 plus two waits 2 x 1200 = 2400; start-failure retry waits 7 x 180 = 1260.
+Sum 39360 s = 656 minutes. With Neptune add neptune-load 2700 + 300 = 3000 and one more launch 180:
+42540 s = 709 minutes, 11 minutes under 720 minutes (decision-08 values: 666 and 719; before the
+decision-08 rebalance: 576 and 629). 720 is
 this project's own validation bound on `pipeline_timeout_minutes` (variables.tf, 10-720), not a
 Step Functions limit: a Standard workflow may run up to one year. Raising that bound would be a
 reviewed cost decision (EMR is bounded separately by `emr_stage_timeout_minutes`, but the standing
-environment bills for the whole run). The headroom is that 1 minute: any longer stage bound with Neptune (for example
+environment bills for the whole run). The headroom is those 11 minutes (660 s): any stage bound with Neptune that grows by more (for example
 `loader_task_timeout_seconds`, which counts twice, or `emr_stage_timeout_minutes`, which counts
 three times) needs an equal cut elsewhere, and the toggle guard refuses the plan until then.
 `tests/course_inputs.tftest.hcl` pins both sums. The toggle guards also refuse `neptune_load_poll_interval_seconds` above
 `neptune_load_max_wait_seconds`, which neptune-load would otherwise reject at run time.
 
-**Embedding rebalance and selection (decision-08, agent-reports 19 and 24).**
-- embed-work: three sessions of 3600 s allow about 10,800 Titan calls at the 60 requests/minute
-  quota (not adjustable). The selection target 9,250 leaves about 14% for throttling and retries.
-- embed-enqueue: 900 s (was 3600). The 3600 s came from an interface note, not a measurement. The
+**Embedding rebalance and selection (decision-08, agent-reports 19 and 24; decision-14, work order 43).**
+- Work order 43 (decision-14): embed-enqueue took 720 s for 9,250 units in run p15-10k-04 (bound
+  900 s); linear scaling gives about 800-820 s at 10,250-10,500 units (agent-report-71), about 10%
+  headroom. `embed_enqueue_timeout_seconds` is therefore 1200 s (about 46% above the projection).
+  With Neptune the extra 300 s would make the worst case 724 minutes, above the 720-minute bound,
+  so each embed-work session is cut from 3600 s to 3300 s (three sessions, 900 s in all), which
+  gives 709 minutes. Why the session length and not the session count: with voyage one session is
+  expected to carry the whole 10,250-unit selection (agent-report-71 estimates 4-10 vectors/s for
+  the worker's serial batch pipeline, 17-45 minutes, UNVERIFIED), so 3 x 3300 s is about 4-11 times
+  the estimate and keeps the retry semantics of decision-08 (a session that exits 9 is rerun);
+  with bedrock three 3300 s sessions allow at most 9,900 Titan calls at 60 per minute, and the
+  toggle guards refuse a bedrock selection target above that (agent-report-70 showed that even
+  9,250 of 10,800 was not enough once throttled retries used up SQS receives).
+- Course targets (`environments/course.tfvars`, one per provider state, "Embedding provider"
+  above): bedrock state 9250 with `embedding_max_units` (`--max-units`) 20000; voyage state
+  (decision-14) 10250 with `--max-units` 10500, so a few rejects still leave at least 10,000 real
+  vectors. The variables.tf default target stays 9250 (bedrock-sized). The target is
+  validated up to 10500; rag's own caps (EmbeddingSelection.MaxTargetCap and MaxVectorsCap,
+  10,000 before rag work order 42) are checked at run time. `embedding_max_estimated_tokens` stays
+  10,000,000: run p15-10k-04 estimated 2.82M tokens for 9,250 units (about 305 per unit), so
+  10,500 units are about 3.2M. `embed_work_max_input_tokens` stays 5,000,000 per session (the whole
+  selection fits one session). `embed_work_max_dead_letters` stays 0: a dead letter is a lost
+  vector to inspect, not something to absorb in the 250-unit margin.
+- embed-work (decision-08): three sessions of 3600 s allowed about 10,800 Titan calls at the 60
+  requests/minute quota (not adjustable). The selection target 9,250 left about 14% for throttling
+  and retries; run p15-10k-04 showed that was not enough (agent-report-70).
+- embed-enqueue (decision-08): 900 s (was 3600). The 3600 s came from an interface note, not a measurement. The
   task reads the five export datasets, renders and selects units, and enqueues at most 10,000
   (925 SendMessageBatch calls of 10). Estimate for the 50K export at the upper row estimate
   (about 2.3M rows): the recorded probe throughputs give about 2-3 minutes of decode on a laptop
@@ -796,11 +925,12 @@ three times) needs an equal cut elsewhere, and the toggle guard refuses the plan
   check it before 50K. If it is short, a reviewed change raises `embed_enqueue_timeout_seconds` and
   cuts another bound by the same amount (Neptune headroom above).
 - `embedding_selection_policy` (course: `embedding-selection-v1`; default `none` passes no
-  selection flag, the earlier command), `embedding_selection_target` (9250, validated 1..10000,
-  the policy's own cap), `embedding_max_candidate_units` (400000) go to `cmd_enqueue` as
+  selection flag, the earlier command), `embedding_selection_target` (default 9250; course 9250 in
+  the bedrock state, 10250 in the voyage state; validated 1..10500), `embedding_max_candidate_units` (400000) go to `cmd_enqueue` as
   `--selection-policy`, `--selection-target`, `--max-candidate-units`. The toggle guards check the
-  CLI's cross-flag rules at plan time: target <= `embedding_max_units` (20000) and <=
-  `embeddingQueue.maxEnqueuePerRun` (20000), candidate cap >= target.
+  CLI's cross-flag rules at plan time: target <= `embedding_max_units` (default 20000; course 20000
+  in the bedrock state, 10500 in the voyage state) and <= `embeddingQueue.maxEnqueuePerRun`
+  (20000), candidate cap >= target.
 - `--max-export-records` (agent-report-24): from `embedding_max_export_records_by_input` for the
   deployed input; omitted for samples (bound `storageRuntime.load.maxRecords`, 1,000,000),
   1,500,000 for 10k in course.tfvars (work order 33: run p15-10k-03's export declared 1,065,082
@@ -1449,7 +1579,7 @@ table from `SCHOLARCHAIN_DDB_ARTIFACT_REGISTRY_TABLE`, and it reads the lock wit
 `GetItem`, which the pipeline-operator role now holds. The state machine runs NeptuneLoad last
 (storage-loader `neptune-load`, bound 2700 s). The worst case with Neptune was 629 minutes, inside
 `pipeline_timeout_minutes` 640, and the script waited 660 (cycle 1; since Phase 15 work order 13:
-719, 720 and 740, "Bounded pipeline stages"). Ordering constraints:
+719, 720 and 740; since work order 43: 709, 720 and 740, "Bounded pipeline stages"). Ordering constraints:
 
 - `P` (the pipeline record's commit) may differ from the cycle-1 deployed commit `C` only under
   `reports/**` and `docs/agent-runs/**`. Commit any `experiments/**` file either with or before
@@ -2148,7 +2278,9 @@ USD 0.0761/h (storage-loader and embed-enqueue in `course.tfvars` since Phase 15
 (embed-work). Titan Text Embeddings V2: USD 0.02 per million input tokens (list price used by
 rag's `estimatedUsdAtListPrice`, not re-read in this phase, UNVERIFIED). The tasks exist only
 during a run. Bounds below use the Phase 15 values (embed-enqueue 900 s, embed-work sessions of
-3600 s; 8 GB tasks).
+3600 s; 8 GB tasks; since work order 43 1200 s and 3300 s, which changes the bounds below by less
+than USD 0.01). With voyage the embedding tokens are billed by Voyage AI (voyage-4-lite USD 0.02
+per million tokens, the first 200M tokens free; decision-14), not Bedrock.
 
 | Item | Course sample (typical, estimate) | Bound (every stage at its timeout) |
 |---|---|---|

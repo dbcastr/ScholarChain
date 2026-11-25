@@ -1,6 +1,11 @@
 # Course inputs, embedding rebalance, selection flags and stage sizing (Phase 15 work order 13;
-# decisions 07 and 08; agent-reports 19 to 24). A plan of the root module with a MOCKED AWS provider:
-# no credentials, no AWS call, no state. Run by scripts/tests/test-terraform-course-inputs.sh with
+# decisions 07 and 08; agent-reports 19 to 24; the timeouts of work order 43: embed-enqueue 1200 s,
+# embed-work sessions 3300 s). The selection target and --max-units follow the provider state of
+# environments/course.tfvars (work order 45): bedrock 9250 and 20000, voyage 10250 and 10500
+# (decision-14), so this file passes in both states and the switch changes no test. The embedding
+# provider switch itself is tests/embedding_provider.tftest.hcl and
+# tests/embedding_provider_bedrock.tftest.hcl (the voyage hard bound 10500 is accepted there). A
+# plan of the root module with a MOCKED AWS provider: no credentials, no AWS call, no state. Run by scripts/tests/test-terraform-course-inputs.sh with
 # environments/course.tfvars against the repository files (the deployed file is the 10k input,
 # deploy 1; Phase 15 work order 17). The deployed-file variants (the 10k and 50k input files with
 # the placeholder put back, and as committed) are tests/course_inputs_unfilled.tftest.hcl and
@@ -59,16 +64,26 @@ run "course_values" {
     error_message = "course inputs: course.tfvars must select the 10k input for deploy 1 (work order 17)."
   }
   assert {
-    condition     = local.task_bound.enqueue == 900 && local.task_bound.work == 3600 + 1200 + 60
-    error_message = "embedding rebalance: embed-enqueue's bound must be 900 s and embed-work's 3600 + 1200 + 60 s (decision-08)."
+    condition     = local.task_bound.enqueue == 1200 && local.task_bound.work == 3300 + 1200 + 60 && var.embed_work_max_iterations == 3
+    error_message = "embedding timeouts: embed-enqueue's bound must be 1200 s and embed-work's 3300 + 1200 + 60 s, three sessions (work order 43)."
   }
   assert {
-    condition     = var.enable_neptune && local.pipeline_worst_case_seconds == 43140 && var.pipeline_timeout_minutes == 720
-    error_message = "embedding rebalance: with Neptune the worst case must be 43140 s (719 minutes) under pipeline_timeout_minutes 720 (got ${local.pipeline_worst_case_seconds} s)."
+    condition     = var.enable_neptune && local.pipeline_worst_case_seconds == 42540 && var.pipeline_timeout_minutes == 720
+    error_message = "embedding timeouts: with Neptune the worst case must be 42540 s (709 minutes) under pipeline_timeout_minutes 720 (got ${local.pipeline_worst_case_seconds} s)."
+  }
+  # The two provider states of course.tfvars (work order 45): bedrock 9250 / 20000 (decision-08,
+  # within the 9,900-call Bedrock capacity), voyage 10250 / 10500 (decision-14).
+  assert {
+    condition     = strcontains(local.cmd_enqueue, "'--selection-policy', 'embedding-selection-v1', '--selection-target', '${local.voyage_active ? 10250 : 9250}', '--max-candidate-units', '400000'")
+    error_message = "selection: cmd_enqueue must pass embedding-selection-v1, the target of the ${var.embedding_provider} state (bedrock 9250, voyage 10250) and candidate cap 400000: ${local.cmd_enqueue}"
   }
   assert {
-    condition     = strcontains(local.cmd_enqueue, "'--selection-policy', 'embedding-selection-v1', '--selection-target', '9250', '--max-candidate-units', '400000'")
-    error_message = "selection: cmd_enqueue must pass embedding-selection-v1, target 9250 and candidate cap 400000: ${local.cmd_enqueue}"
+    condition     = strcontains(local.cmd_enqueue, "'--max-units', '${local.voyage_active ? 10500 : 20000}'") && strcontains(local.cmd_enqueue, "'--max-estimated-tokens', '10000000'")
+    error_message = "selection: cmd_enqueue must pass the --max-units of the ${var.embedding_provider} state (bedrock 20000, voyage the decision-14 hard bound 10500) and --max-estimated-tokens 10000000 (about 3x the 3.2M tokens of 10,500 units): ${local.cmd_enqueue}"
+  }
+  assert {
+    condition     = strcontains(local.cmd_work, "'--max-duration-seconds', '3300'") && strcontains(local.cmd_work, "'--max-input-tokens', '5000000'") && endswith(local.cmd_work, "'--max-dead-letters', '0'")
+    error_message = "embed-work: --max-duration-seconds 3300, --max-input-tokens 5000000 and --max-dead-letters 0 (work order 43): ${local.cmd_work}"
   }
   assert {
     condition     = endswith(local.cmd_enqueue, "'--max-export-records', '1500000'")
@@ -123,8 +138,8 @@ run "no_neptune_worst_case" {
     enable_neptune = false
   }
   assert {
-    condition     = local.pipeline_worst_case_seconds == 39960
-    error_message = "embedding rebalance: without Neptune the worst case must be 39960 s (666 minutes), got ${local.pipeline_worst_case_seconds}."
+    condition     = local.pipeline_worst_case_seconds == 39360
+    error_message = "embedding timeouts: without Neptune the worst case must be 39360 s (656 minutes), got ${local.pipeline_worst_case_seconds}."
   }
 }
 
@@ -195,12 +210,24 @@ run "r5_xlarge_primary_bound" {
   }
 }
 
+# One above the decision-14 hard bound is refused by the validation (10500 itself is accepted in
+# tests/embedding_provider.tftest.hcl, under voyage; the bedrock capacity guard refuses it).
 run "target_above_cap" {
   command = plan
   variables {
-    embedding_selection_target = 10001
+    embedding_selection_target = 10501
   }
   expect_failures = [var.embedding_selection_target]
+}
+
+# The longer embed-enqueue bound fits 720 minutes only with the shorter embed-work sessions: the
+# decision-08 session length (3600 s) with Neptune is 43440 s (724 minutes), refused.
+run "enqueue_1200_with_3600_sessions_refused" {
+  command = plan
+  variables {
+    embed_work_max_duration_seconds = 3600
+  }
+  expect_failures = [terraform_data.toggle_guards]
 }
 
 run "target_zero" {
@@ -211,10 +238,11 @@ run "target_zero" {
   expect_failures = [var.embedding_selection_target]
 }
 
+# Below the target of either provider state (bedrock 9250, voyage 10250).
 run "target_above_max_units" {
   command = plan
   variables {
-    embedding_max_units = 5000
+    embedding_max_units = 9249
   }
   expect_failures = [terraform_data.toggle_guards]
 }

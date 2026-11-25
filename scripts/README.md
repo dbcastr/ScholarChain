@@ -64,6 +64,11 @@ run-bounded-pipeline, run-experiment, archive-evidence) to their operators
    characters of `[A-Za-z0-9._-]` naming the approved safe failure the human triggers during the
    window (recorded as `runIds.failureTrigger`, never executed; refused for other kinds).
 5. **Rollback** of an accepted release: a committed record bound to the state file's checksum.
+5a. **Voyage API key** (Phase 15 decision-14): before any apply with `embedding_provider =
+   "voyage"`, the human writes the key into the Terraform-created secret (ARN in the `embedding`
+   output) with the human's own credentials; ECS cannot start query-api, query-worker or
+   embed-work while it has no value. No script reads, writes or prints it. Order and procedure:
+   `infra/terraform/README.md` "Embedding provider".
 6. **Cleanup** `--execute`: the human runs it in an interactive terminal with
    `--confirm <env>/<account>`, from a clean tree (evidence committed). The inventory's T6 section
    lists the API certificate and the records Terraform created in the hosted zone; the destroy
@@ -230,7 +235,8 @@ target-group health check would be a reviewed network-exposure change.
 test makes an AWS call, and every test is offline except `test-terraform-tags.sh`,
 `test-terraform-state-machine-kms.sh`, `test-terraform-emr-release.sh`,
 `test-terraform-emr-network.sh`, `test-terraform-ingress.sh`, `test-terraform-scaling.sh`,
-`test-terraform-service-rollback-passrole.sh`, `test-terraform-course-inputs.sh` and `test-terraform-dashboard.sh` (shared helpers in
+`test-terraform-service-rollback-passrole.sh`, `test-terraform-course-inputs.sh`, `test-terraform-dashboard.sh` and
+`test-terraform-embedding-provider.sh` (shared helpers in
 `scripts/tests/lib/terraform-copy.sh` and, for policy-document mutations,
 `scripts/tests/lib/tf-mutate.sh`):
 they need the pinned Terraform provider, and when neither `TF_PLUGIN_CACHE_DIR` nor an
@@ -251,6 +257,9 @@ resolve. The tests cover:
   base URL taken from the outputs' `api_base_url` when `SCHOLARCHAIN_API_BASE_URL` is unset (never
   the ALB's DNS name), running APIs with no known base URL failing check `HTTP` instead of
   skipping, and the query naming "top 5" and a window of the configuration's `graph.windows`.
+  Phase 15 work order 43: S3 checks every index of both embedding index sets (output
+  `vector_index_sets`, so the inactive set, the target of a provider switch, is checked too) and
+  falls back to `vector_indexes` for outputs of a stack from before the switch existed.
   `R2:scan` (Phase 14 repair 08; stub scenarios `STUB_ECR` in `scripts/tests/stubs/aws`) is
   covered by: a plain manifest tag; an OCI index and a Docker manifest list resolved to their
   linux/amd64 image, with attestations ignored even when one claims linux/amd64; an index with
@@ -324,6 +333,9 @@ resolve. The tests cover:
   of a response larger than 131072 bytes (the single-argument limit), and a failed call. Phase 15
   work order 02 adds the AWS/Neptune series (8, with the cluster identifier from the writer
   endpoint) in the services, recovery and pipeline sets only when `toggles.neptune` is true.
+  Phase 15 work order 43: the embedding set requests the AWS/Bedrock series of the embedding model
+  only under the bedrock provider (`SCHOLARCHAIN_EMBEDDING_PROVIDER` of the outputs' runtime
+  environment; absent means bedrock); voyage-4-lite is called through the Voyage API.
 - `test-terraform-scaling.sh` (Phase 15 work order 02, repaired in repair 01): static checks (the
   scaled services ignore `desired_count`, the fixed ones do not, both moved blocks exist, every
   scaled service has a scalable target keyed by `local.scaled_target_bounds`, and `deploy.sh`
@@ -578,13 +590,18 @@ resolve. The tests cover:
 - `test-terraform-course-inputs.sh` (Phase 15 work order 13): `infra/terraform/tests/course_inputs.tftest.hcl`
   (mocked provider, `course.tfvars`): the course values (the 10k input selected for deploy 1, work
   order 17, with snapshots dblp 2026-10-03, orcid 2026-10-22, openalex and crossref 2026-11-23;
-  embed-enqueue 900 s and
-  embed-work 4860 s bounds; worst case 719 minutes with Neptune within `pipeline_timeout_minutes`
-  720, the variable's own validation bound, and 666 without;
-  selection flags 9250/400000; no export limit for 10k; 8192 MiB storage-loader and
+  embed-enqueue 1200 s and
+  embed-work 4560 s bounds (3300 s sessions, work order 43); worst case 709 minutes with Neptune
+  within `pipeline_timeout_minutes` 720, the variable's own validation bound, and 656 without;
+  selection target with candidate cap 400000 and `--max-units` of the provider state that
+  `course.tfvars` selects (bedrock 9250 and 20000, voyage 10250 and 10500, decision-14; work order
+  45: the file passes in both states); embed-work
+  `--max-duration-seconds` 3300, `--max-input-tokens` 5000000 and `--max-dead-letters` 0;
+  `--max-export-records` 1500000 for 10k (work order 33); 8192 MiB storage-loader and
   embed-enqueue; `--split-max-bytes 33554432`; `--jvm-max-heap 6g` with the measured 10 GiB ER
   headroom of m5.xlarge, work order 22), the per-input maps, a larger primary node only (r5.2xlarge
-  accepts 44 GiB, r5.xlarge 19 GiB), and twelve refusals (target 10001 and 0, target above
+  accepts 44 GiB, r5.xlarge 19 GiB), and thirteen refusals (target 10501
+  and 0, 3600 s embed-work sessions with the 1200 s embed-enqueue bound, target above
   `embedding_max_units`, candidate cap below the target, export limit above 5,000,000, the 10 GiB
   heap of run p15-10k-01, 7 GiB and 13 GiB on m5.xlarge, 45 GiB on r5.2xlarge, an unrecorded
   instance type, an unknown input, an input declared while another is deployed). In private copies
@@ -596,6 +613,30 @@ resolve. The tests cover:
   m5.xlarge primary is refused by the ER heap guard. Three
   mutations (a deployed copy one line longer, the `config_dates` condition disabled, a samples glob
   in the 10k input) make the tests fail.
+- `test-terraform-embedding-provider.sh` (Phase 15 work orders 43 and 45, decision-14): the
+  switch has exactly two states, each the three `course.tfvars` lines `embedding_provider`,
+  `embedding_selection_target` and `embedding_max_units` plus the five index names of the deployed
+  file and the three input files (bedrock: 9250, 20000, -v1; voyage: 10250, 10500, -v2). The test
+  checks that the committed files are exactly one state and that the state's test file passes on
+  them with `course.tfvars` alone, then builds BOTH states in private copies (the two deployed
+  files differ in exactly the five index lines, and the committed one is byte-identical to its
+  state's copy), and runs `course_inputs.tftest.hcl` and `emr_network.tftest.hcl` in the copy of
+  the state that is not committed, so the switch changes no test.
+  `infra/terraform/tests/embedding_provider.tftest.hcl` (mocked provider, the voyage state):
+  voyage-4-lite and the Voyage secret's ARN in the services and pipeline environments; `SCHOLARCHAIN_VOYAGE_API_KEY` from that ARN in exactly
+  query-api, query-worker and embed-work (`local.service_secrets`, `local.pipeline_secrets`); the
+  execution role reads the secret; no Bedrock embedding grant; S3 Vectors grants on the -v2 set
+  only and semantic-context paths for both sets; both index sets in the outputs; target 10500
+  accepted; and the refusals
+  (bedrock with the -v2 names, voyage without NAT, overlapping index sets, differing base names,
+  an unknown provider, a voyage model as the Bedrock model). `embedding_provider_bedrock.tftest.hcl`
+  (the bedrock state, Deploy A of the safe ordering): nothing injected, no secret read by the execution role, Titan granted to the loader,
+  -v1 grants, the Bedrock capacity guard (9900 accepted, 9901 and 10250 refused), interface
+  endpoints without NAT accepted, voyage with the -v1 names refused. The committed configuration
+  files carry the provider, model and secret placeholders and both provider sections, and no file
+  under `infra/` assigns a key-shaped value to an apiKey or VOYAGE key. Five mutations (a literal
+  provider, the index-set binding disabled, the key injected under every provider, query-worker
+  not marked as embedding, voyage with the bedrock target) make the tests fail.
 - `test-terraform-tags.sh` (Phase 14 repairs 05 and 06): every resource `tags` in
   `infra/terraform/*.tf` is audited by `infra/terraform/tags.tf`, also checked on a synthetic
   uncovered resource and a removed audit entry; `infra/terraform/tests/tags.tftest.hcl` (a plan

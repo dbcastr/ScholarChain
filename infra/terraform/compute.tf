@@ -93,6 +93,29 @@ locals {
     [for k in sort(keys(local.runtime_environment)) : { name = k, value = local.runtime_environment[k] }],
     [{ name = "SCHOLARCHAIN_CONFIG_FILE", value = var.services_config_file }]
   )
+
+  # Phase 15 decision-14: the Voyage API key, injected by ECS from Secrets Manager by ARN (the
+  # api_keys_document pattern below), into the task definitions that embed (locals.tf `embeds`:
+  # query-api and query-worker; embed-work below), and only under voyage. A bedrock deployment
+  # injects nothing, so it needs no secret value. ECS refuses to start a task whose secret has no
+  # value, so the human writes it before the apply that selects voyage (README "Embedding provider").
+  voyage_api_key_secret = local.voyage_active ? [{
+    name      = local.voyage_api_key_env_var
+    valueFrom = aws_secretsmanager_secret.voyage_api_key.arn
+  }] : []
+
+  # The ECS secrets of each task definition (names and ARNs only), by service and by pipeline task
+  # (tests/embedding_provider*.tftest.hcl assert on these maps).
+  service_secrets = {
+    for k, v in local.services : k => concat(
+      v.needs_secret ? [{
+        name      = "SCHOLARCHAIN_API_KEYS_DOCUMENT"
+        valueFrom = aws_secretsmanager_secret.api_keys_document.arn
+      }] : [],
+      v.embeds ? local.voyage_api_key_secret : []
+    )
+  }
+  pipeline_secrets = { for k, v in local.pipeline_tasks : k => v.embeds ? local.voyage_api_key_secret : [] }
 }
 
 resource "aws_ecs_task_definition" "service" {
@@ -131,10 +154,7 @@ resource "aws_ecs_task_definition" "service" {
       privileged             = false
       stopTimeout            = 120
       environment            = local.container_environment
-      secrets = each.value.needs_secret ? [{
-        name      = "SCHOLARCHAIN_API_KEYS_DOCUMENT"
-        valueFrom = aws_secretsmanager_secret.api_keys_document.arn
-      }] : []
+      secrets                = local.service_secrets[each.key]
       portMappings = each.value.api ? [{
         name          = each.key
         containerPort = each.value.port
@@ -162,7 +182,8 @@ resource "aws_ecs_task_definition" "service" {
 # services image, run by the bounded-pipeline state machine (workflow.tf) with ECS RunTask .sync
 # after the EMR cluster is terminated. They are transient: no service, no desired count, so their
 # idle cost is zero. All three run under the loader role (iam.tf) with the pipeline environment
-# (services-binding sentinel; locals.tf) and no secret.
+# (services-binding sentinel; locals.tf). The only secret is the Voyage API key, for embed-work
+# only and only under embedding_provider = voyage (Phase 15 decision-14).
 #
 #   storage-loader : scholarchain.storage.cli.StorageLoaderMain <record-run-manifest|neptune-load|
 #                    metrics-load|name-index-load|vector-load> (one family; the subcommand is in
@@ -180,10 +201,12 @@ resource "aws_ecs_task_definition" "service" {
 locals {
   services_image_jar = "/opt/scholarchain/app.jar"
 
+  # embeds: the task calls the embedding model (rag embed-work; embed-enqueue only renders,
+  # selects and queues units, and the loaders never embed).
   pipeline_tasks = {
-    storage-loader = { main_class = "scholarchain.storage.cli.StorageLoaderMain" }
-    embed-enqueue  = { main_class = "scholarchain.rag.cli.RagEmbeddingMain" }
-    embed-work     = { main_class = "scholarchain.rag.cli.RagEmbeddingMain" }
+    storage-loader = { main_class = "scholarchain.storage.cli.StorageLoaderMain", embeds = false }
+    embed-enqueue  = { main_class = "scholarchain.rag.cli.RagEmbeddingMain", embeds = false }
+    embed-work     = { main_class = "scholarchain.rag.cli.RagEmbeddingMain", embeds = true }
   }
 
   pipeline_container_environment = concat(
@@ -223,7 +246,9 @@ resource "aws_ecs_task_definition" "pipeline" {
     name = "tmp"
   }
 
-  container_definitions = jsonencode([
+  # The secrets key is present only when the task receives a secret (embed-work under voyage), so
+  # the other pipeline task definitions keep exactly their earlier container definition.
+  container_definitions = jsonencode([merge(
     {
       name                   = each.key
       image                  = "${aws_ecr_repository.services.repository_url}:${var.image_tag}"
@@ -248,8 +273,9 @@ resource "aws_ecs_task_definition" "pipeline" {
           awslogs-stream-prefix = "pipeline"
         }
       }
-    }
-  ])
+    },
+    { for k, v in { secrets = local.pipeline_secrets[each.key] } : k => v if length(v) > 0 }
+  )])
 }
 
 # ---------------------------------------------------------------------------------------------
