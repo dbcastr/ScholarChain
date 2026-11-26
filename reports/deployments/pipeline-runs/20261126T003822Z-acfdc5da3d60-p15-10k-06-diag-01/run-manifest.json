@@ -1,0 +1,111 @@
+{
+  "schemaVersion": "neptune-load-only-run-v1",
+  "mode": "neptune-load-only",
+  "codeVersion": "acfdc5da3d605500f5f274f7159da13a5ef1512a",
+  "headSha": "60c921afc5816b7abd2670a95b2f36a3112f09fd",
+  "runId": "p15-10k-06-diag-01",
+  "executionArn": "arn:aws:states:us-east-1:577638354140:execution:scholarchain-course-pipeline:neptune-load-only-acfdc5da3d60-p15-10k-06-diag-01",
+  "status": "SUCCEEDED",
+  "input": {
+    "mode": "neptune-load-only",
+    "graphRunId": "run-cdd1c95b655543b07a423fb6f343f1144019e0a9b67a73a13ce31817b072ff4e"
+  },
+  "startedAt": "2026-11-26T00:33:14Z",
+  "maxWaitMinutes": 88,
+  "result": {
+    "exitCode": 0,
+    "message": "neptune-load exit 6: a recorded load failed and the loader requested its stored errors (the expected diagnostics outcome); check the log stream for the loader details or a \"loader details of <id> unavailable\" line"
+  },
+  "outcome": {
+    "status": "SUCCEEDED",
+    "error": null,
+    "cause": null,
+    "startDate": "2026-11-25T18:33:16.262000-06:00",
+    "stopDate": "2026-11-25T18:37:56.211000-06:00",
+    "outputReadable": true,
+    "outcome": "LOAD_FAILED_ERRORS_REQUESTED",
+    "recordedExitCode": 6,
+    "taskExitCode": 6,
+    "taskArn": "arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/46caf14c4a3f44289350e329085e02f3",
+    "taskDefinitionArn": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:23",
+    "stoppedReason": "Essential container in task exited",
+    "command": [
+      "4500",
+      "java",
+      "-cp",
+      "/opt/scholarchain/app.jar",
+      "scholarchain.storage.cli.StorageLoaderMain",
+      "neptune-load",
+      "--graph-run-id",
+      "run-cdd1c95b655543b07a423fb6f343f1144019e0a9b67a73a13ce31817b072ff4e",
+      "--graph-run-dir",
+      "s3://scholarchain-course-graph-577638354140/graph/spark-graph-analytics/run=run-cdd1c95b655543b07a423fb6f343f1144019e0a9b67a73a13ce31817b072ff4e/",
+      "--max-rejects",
+      "0",
+      "--max-wait-seconds",
+      "3600",
+      "--poll-interval-seconds",
+      "30"
+    ],
+    "graphLockHolder": "run-cdd1c95b655543b07a423fb6f343f1144019e0a9b67a73a13ce31817b072ff4e",
+    "runDirectory": "s3://scholarchain-course-graph-577638354140/graph/spark-graph-analytics/run=run-cdd1c95b655543b07a423fb6f343f1144019e0a9b67a73a13ce31817b072ff4e/"
+  },
+  "graphRun": {
+    "runId": "run-cdd1c95b655543b07a423fb6f343f1144019e0a9b67a73a13ce31817b072ff4e",
+    "runDirectory": "s3://scholarchain-course-graph-577638354140/graph/spark-graph-analytics/run=run-cdd1c95b655543b07a423fb6f343f1144019e0a9b67a73a13ce31817b072ff4e/",
+    "sourceRunManifest": "reports/deployments/pipeline-runs/20261125T191648Z-a25f84bf522e-p15-10k-06/run-manifest.json",
+    "sourceRunManifestSha256": "ede2234cc79ce6334d74ccad4a088984ec9fcdedef3b60b9b62be242c24a2c44",
+    "sourceRun": {
+      "runId": "p15-10k-06",
+      "executionArn": "arn:aws:states:us-east-1:577638354140:execution:scholarchain-course-pipeline:run-a25f84bf522e-p15-10k-06",
+      "status": "FAILED",
+      "codeVersion": "a25f84bf522e7fd6fcc4276084f8ee5d841aa337",
+      "deployedImageTag": "f94571963fbe0bae69dd8ff4ae8420715252b871"
+    }
+  },
+  "neptuneGraphLock": {
+    "checkedBeforeStart": true,
+    "heldBeforeStart": true,
+    "holderBeforeStart": "run-cdd1c95b655543b07a423fb6f343f1144019e0a9b67a73a13ce31817b072ff4e",
+    "table": "scholarchain-course-artifact-registry",
+    "clusterKey": "scholarchain-course-graph",
+    "artifactName": "neptune-graph/scholarchain-course-graph",
+    "version": "CURRENT"
+  },
+  "neptuneLoadLog": {
+    "region": "us-east-1",
+    "logGroup": "/scholarchain/course/ecs/pipeline-storage-loader",
+    "logStream": "pipeline/storage-loader/46caf14c4a3f44289350e329085e02f3"
+  },
+  "config": {
+    "file": "infra/config/scholarchain-config-course.yaml",
+    "sha256": "b5803b330fd18eaa153043d7d89180d26958a50ad8f92518068deec893d63ddd",
+    "key": "config/course/b5803b330fd18eaa153043d7d89180d26958a50ad8f92518068deec893d63ddd/scholarchain-config.yaml"
+  },
+  "approvalRecord": "docs/agent-runs/phase-15/neptune-load-only-approval-p15-10k-06-diag-01.md",
+  "approvalExpiresUtc": "2026-11-28T12:00:00Z",
+  "outputsFile": "reports/deployments/20261126T001556Z-103690d530f2/outputs.json",
+  "outputsSha256": "5cad255a2b550e9d62c6b3458a6e50bacd382a16ed34f56e517c70e9cdfc6127",
+  "deployedImageTag": "103690d530f20fc7b8438d98fb35bdff1da14050",
+  "diagnosticsCommit": "dfeca3d4fa525d1c4b4fef96619b3910b5eecdf8",
+  "deployedCommitDiff": [
+    "docs/agent-runs/phase-15/agent-report-100.md",
+    "docs/agent-runs/phase-15/agent-report-99.md",
+    "docs/agent-runs/phase-15/plan-approval-10.md",
+    "reports/deployments/20261126T001556Z-103690d530f2/apply.log",
+    "reports/deployments/20261126T001556Z-103690d530f2/deployed-images.json",
+    "reports/deployments/20261126T001556Z-103690d530f2/deployment-report.md",
+    "reports/deployments/20261126T001556Z-103690d530f2/deployment.json",
+    "reports/deployments/20261126T001556Z-103690d530f2/outputs.json",
+    "reports/deployments/20261126T001556Z-103690d530f2/pre-deploy-state.json",
+    "reports/deployments/20261126T001556Z-103690d530f2/prior-outputs.err",
+    "reports/deployments/20261126T001556Z-103690d530f2/smoke-test.json",
+    "reports/releases/20261126T001556Z-103690d530f2.md"
+  ],
+  "pipelineTaskDefinitions": {
+    "embed-enqueue": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:23",
+    "embed-work": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:23",
+    "storage-loader": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:23"
+  },
+  "recordedAt": "2026-11-26T00:38:22Z"
+}
