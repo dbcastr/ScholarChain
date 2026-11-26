@@ -1,0 +1,22 @@
+label,namespace,metric,stat,period_s,status,datapoints,min,max,mean,sum,first_utc,last_utc
+ecs family embed-enqueue CpuUtilized,ECS/ContainerInsights,CpuUtilized,Average,60,Complete,12,0,1022.627318,276.088831,3313.065968,2026-11-25T05:37:00Z,2026-11-25T05:48:00Z
+ecs family embed-enqueue MemoryUtilized,ECS/ContainerInsights,MemoryUtilized,Average,60,Complete,12,0,5954,5121.416667,61457,2026-11-25T05:37:00Z,2026-11-25T05:48:00Z
+ecs family embed-enqueue TaskCount,ECS/ContainerInsights,TaskCount,Average,60,Complete,0,,,,,,
+ecs family embed-work CpuUtilized,ECS/ContainerInsights,CpuUtilized,Average,60,Complete,35,0,573.278594,82.99885,2904.959759,2026-11-25T05:49:00Z,2026-11-25T06:43:00Z
+ecs family embed-work MemoryUtilized,ECS/ContainerInsights,MemoryUtilized,Average,60,Complete,35,0,209,185.8,6503,2026-11-25T05:49:00Z,2026-11-25T06:43:00Z
+ecs family embed-work TaskCount,ECS/ContainerInsights,TaskCount,Average,60,Complete,0,,,,,,
+ecs family storage-loader CpuUtilized,ECS/ContainerInsights,CpuUtilized,Average,60,Complete,9,0,1023.371589,534.917816,4814.260345,2026-11-25T05:30:00Z,2026-11-25T06:43:00Z
+ecs family storage-loader MemoryUtilized,ECS/ContainerInsights,MemoryUtilized,Average,60,Complete,9,0,3673,1623.111111,14608,2026-11-25T05:30:00Z,2026-11-25T06:43:00Z
+ecs family storage-loader TaskCount,ECS/ContainerInsights,TaskCount,Average,60,Complete,0,,,,,,
+sqs scholarchain-course-embedding ApproximateAgeOfOldestMessage,AWS/SQS,ApproximateAgeOfOldestMessage,Maximum,60,Complete,133,0,37521,539.834586,71798,2026-11-25T04:36:00Z,2026-11-25T06:48:00Z
+sqs scholarchain-course-embedding ApproximateNumberOfMessagesNotVisible,AWS/SQS,ApproximateNumberOfMessagesNotVisible,Maximum,60,Complete,133,0,10,0.300752,40,2026-11-25T04:36:00Z,2026-11-25T06:48:00Z
+sqs scholarchain-course-embedding ApproximateNumberOfMessagesVisible,AWS/SQS,ApproximateNumberOfMessagesVisible,Maximum,60,Complete,133,0,10250,1390.548872,184943,2026-11-25T04:36:00Z,2026-11-25T06:48:00Z
+sqs scholarchain-course-embedding NumberOfMessagesDeleted,AWS/SQS,NumberOfMessagesDeleted,Sum,60,Complete,133,0,350,77.067669,10250,2026-11-25T04:36:00Z,2026-11-25T06:48:00Z
+sqs scholarchain-course-embedding NumberOfMessagesReceived,AWS/SQS,NumberOfMessagesReceived,Sum,60,Complete,133,0,350,77.067669,10250,2026-11-25T04:36:00Z,2026-11-25T06:48:00Z
+sqs scholarchain-course-embedding NumberOfMessagesSent,AWS/SQS,NumberOfMessagesSent,Sum,60,Complete,133,0,5390,77.067669,10250,2026-11-25T04:36:00Z,2026-11-25T06:48:00Z
+sqs scholarchain-course-embedding-dlq ApproximateAgeOfOldestMessage,AWS/SQS,ApproximateAgeOfOldestMessage,Maximum,60,Complete,133,0,0,0,0,2026-11-25T04:36:00Z,2026-11-25T06:48:00Z
+sqs scholarchain-course-embedding-dlq ApproximateNumberOfMessagesNotVisible,AWS/SQS,ApproximateNumberOfMessagesNotVisible,Maximum,60,Complete,133,0,0,0,0,2026-11-25T04:36:00Z,2026-11-25T06:48:00Z
+sqs scholarchain-course-embedding-dlq ApproximateNumberOfMessagesVisible,AWS/SQS,ApproximateNumberOfMessagesVisible,Maximum,60,Complete,133,0,0,0,0,2026-11-25T04:36:00Z,2026-11-25T06:48:00Z
+sqs scholarchain-course-embedding-dlq NumberOfMessagesDeleted,AWS/SQS,NumberOfMessagesDeleted,Sum,60,Complete,133,0,0,0,0,2026-11-25T04:36:00Z,2026-11-25T06:48:00Z
+sqs scholarchain-course-embedding-dlq NumberOfMessagesReceived,AWS/SQS,NumberOfMessagesReceived,Sum,60,Complete,133,0,0,0,0,2026-11-25T04:36:00Z,2026-11-25T06:48:00Z
+sqs scholarchain-course-embedding-dlq NumberOfMessagesSent,AWS/SQS,NumberOfMessagesSent,Sum,60,Complete,133,0,0,0,0,2026-11-25T04:36:00Z,2026-11-25T06:48:00Z

@@ -1,0 +1,95 @@
+{
+  "generator": {
+    "path": "experiments/tools/derive.py",
+    "sha256": "1c244bc1d1fbd754f4fa6932636961d8fcff2920052d3fa0734fe7b61ad74866",
+    "usdPerInstanceHour": 0.24,
+    "usdPerMillionInputTokens": 1.0,
+    "usdPerMillionOutputTokens": 5.0,
+    "version": "scholarchain-experiment-derive-v11"
+  },
+  "inputs": [
+    {
+      "path": "experiments/c-embedding-backlog/raw/c-p15-10k-05-r2/cloudwatch.json",
+      "sha256": "07911423a5a5c2d3a15065739c05d6f0f92f9213089d219c8f42111b7da4a2fa"
+    },
+    {
+      "path": "experiments/c-embedding-backlog/raw/c-p15-10k-05-r2/emr-cluster.json",
+      "sha256": "fcf6151db0c5b5fa3f9b630e481e70b353e84e1e2049e4e33625f6c085a84b9b"
+    },
+    {
+      "path": "experiments/c-embedding-backlog/raw/c-p15-10k-05-r2/emr-instance-groups.json",
+      "sha256": "c7405e5052eee9bc131412c9f8b55da3be3a1d7ce80c0ae2a61ae9cc45e18b8d"
+    },
+    {
+      "path": "experiments/c-embedding-backlog/raw/c-p15-10k-05-r2/emr-managed-scaling.json",
+      "sha256": "1ddcd0b0aa8688ee91dcdf74d8897ab94f2b186564164ff4e985a7086369934b"
+    },
+    {
+      "path": "experiments/c-embedding-backlog/raw/c-p15-10k-05-r2/emr-steps.json",
+      "sha256": "77263708ef71dedc93444c0cb9c23a96fbaea0710de8c95d1fef4473cf340c0f"
+    },
+    {
+      "path": "experiments/c-embedding-backlog/raw/c-p15-10k-05-r2/execution-history.json",
+      "sha256": "462dc75cd3d0bd1d9610c89ac12f5ed3aaf35664a2244ca86d2f95c8e3c70ed8"
+    },
+    {
+      "path": "experiments/c-embedding-backlog/raw/c-p15-10k-05-r2/execution.json",
+      "sha256": "9f6d5922f7c75cdb789929ccd0cf51fa5a4e4257d8e903809732c579f65d5534"
+    }
+  ],
+  "omittedOutputs": [],
+  "outputs": [
+    {
+      "path": "collection_errors.csv",
+      "sha256": "211fce9c6994f7014ede1a730251f2dc2be80a5ae86e5273d6fe573272a7a316"
+    },
+    {
+      "path": "embed_sessions.csv",
+      "sha256": "fe04617087b8e0a16c870c648557cf523a078c02e93781916fb01d4420f3f638"
+    },
+    {
+      "path": "failures.csv",
+      "sha256": "fa781c44acb4542a1f65e749d173488f9d343192a21aeccc03e6e4a0c0570751"
+    },
+    {
+      "path": "metrics_long.csv",
+      "sha256": "6dc44bfda91841572207dae86b3962f6a07b7edc9533576e07be64d8673f6f7f"
+    },
+    {
+      "path": "metrics_timeline.csv",
+      "sha256": "1ccef32130023b7f209455d753fd20cf5546bfa6b9317b211e17e7942955f4b4"
+    },
+    {
+      "path": "queue.svg",
+      "sha256": "f15b4931928fa5f6f7baef34fa61cbb6cb777cd77876dbf99c280d3b13088f8e"
+    },
+    {
+      "path": "queue_timeline.csv",
+      "sha256": "0176702d031d4ac9e95923c92b4ea3f41af99b569044e5b228bd187cbcb47593"
+    },
+    {
+      "path": "series_summary.csv",
+      "sha256": "a68b1cecfcb7933c4481ad9c487903c8d029b1f99907e77c8a744abe5aceb995"
+    },
+    {
+      "path": "stages.csv",
+      "sha256": "e0f513f77da52bf11adace174a45452b654bbd631d6cf6258449f141e35f2f61"
+    },
+    {
+      "path": "summary.json",
+      "sha256": "5e6d2337f50ccc24fe0054f442ca8c842805cf81e6fc68db369676de5f1efc1f"
+    },
+    {
+      "path": "summary.md",
+      "sha256": "4009a5bf164b67d78d997ed33eb3c780c6a2fbeb3c9853708130b0368aa76adc"
+    }
+  ],
+  "schemaVersion": "scholarchain-experiment-derived-v1",
+  "source": {
+    "kind": "embedding-backlog",
+    "rawDirectory": "experiments/c-embedding-backlog/raw/c-p15-10k-05-r2",
+    "runRecordSha256": "0049bd2034acc7935459eccd6f1319ed2c9bd0da278b227cff30a2a791f25337",
+    "status": "SUCCEEDED"
+  },
+  "unlistedRawFiles": []
+}

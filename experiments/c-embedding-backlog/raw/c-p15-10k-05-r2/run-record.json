@@ -1,0 +1,188 @@
+{
+  "schemaVersion": "scholarchain-experiment-run-v1",
+  "experimentId": "c-embedding-backlog",
+  "kind": "embedding-backlog",
+  "runId": "c-p15-10k-05-r2",
+  "status": "SUCCEEDED",
+  "reason": null,
+  "collectionErrors": [],
+  "commitSha": "558745d91085a6c163cb2d9db98e62edd71447f7",
+  "headSha": "5a64256fff17228bae3967e2ab4e006a5fad02ad",
+  "manifest": {
+    "path": "experiments/c-embedding-backlog/manifest.json",
+    "sha256": "82fc90b33da562506653b13b62025dbcb4a4d6598099a54e6904aa044e13025e",
+    "content": {
+      "schemaVersion": "scholarchain-experiment-manifest-v1",
+      "experimentId": "c-embedding-backlog",
+      "kind": "embedding-backlog",
+      "environment": "course",
+      "region": "us-east-1",
+      "costBoundUsd": 0.1,
+      "maxDurationMinutes": 30,
+      "parameters": {
+        "metricPeriodSeconds": 60
+      },
+      "notes": "Experiment C: embedding backlog. DRAFT, experiment-engineer, Phase 15 work order 86 (was work order 14); not approved. Source: the committed pipeline run p15-10k-05 (reports/deployments/pipeline-runs/20261125T064433Z-1948e70bdbdb-p15-10k-05/run-manifest.json, sha256 0886a49cc9d23479168a1ca0708538bf81d8825641297c5a98d6aa1268fb60aa), on the outputs file of deploy 8 (reports/deployments/20261125T042437Z-7042af6c08c7/outputs.json), the only run with a real backlog. It FAILED at NeptuneLoad (LOAD_EXPORT_OVER_LIMIT, exit 4) after the embedding stages. The runner and derive accept a FAILED execution, and derive v10 opens summary.md with PIPELINE EXECUTION FAILED. p15-10k-07 is no source (enqueued 0, 0 Voyage calls). Expected from the run report: 10,250 messages sent (target 10,250 of 78,785 units); EmbedEnqueue 671.6 s; session 1 05:49:59Z to 06:21:58Z wrote all 10,250 (1,030 voyage-4-lite requests, 0 throttles, 0 dead letters) and exited 9 (messages-in-flight on an approximate count of 50); a 1,200 s wait; session 2 drained in 15 s: 2 sessions, 1 rerun. Provider voyage (decision-14): it publishes no AWS/Bedrock series, so the runner requests none and derive reports embeddingModelSeries empty, never 0; the Voyage request and throttle counts exist only in the pipeline-run evidence. Voyage Tier 1: 2,000 requests and 16M tokens per minute (decision-14, UNVERIFIED for this account); client pacing 1,000 per minute, concurrency 10; sessions of at most 3,300 s, at most 3. No backlog autoscaling (G3); task count 0 or 1. Series: queue_timeline.csv, embed_sessions.csv, summary embedding. The 60 s data of 2026-11-25 05:37Z to 06:44Z expire about 2026-12-10: collect by 2026-12-09. Cost bound USD 0.10 is the collection; the Voyage tokens (2,447,950, free tier) belong to the pipeline run. Derive: python3 -I experiments/tools/derive.py experiments/c-embedding-backlog/raw/RUN_ID"
+    }
+  },
+  "approvalRecord": "docs/agent-runs/phase-15/experiment-approval-c-p15-10k-05-r2.md",
+  "approvalExpiresUtc": "2026-11-29T00:00:00Z",
+  "account": "577638354140",
+  "region": "us-east-1",
+  "environment": "course",
+  "costBoundUsd": 0.1,
+  "outputsFile": {
+    "path": "reports/deployments/20261125T042437Z-7042af6c08c7/outputs.json",
+    "sha256": "1f106c8deaf9f8bc240e8e796629d334afd56942c72bebadaebb8f9b7cd03c63"
+  },
+  "pipelineRunManifest": {
+    "path": "reports/deployments/pipeline-runs/20261125T064433Z-1948e70bdbdb-p15-10k-05/run-manifest.json",
+    "sha256": "0886a49cc9d23479168a1ca0708538bf81d8825641297c5a98d6aa1268fb60aa"
+  },
+  "configuration": {
+    "file": "infra/config/scholarchain-config-course.yaml",
+    "sha256": "b5803b330fd18eaa153043d7d89180d26958a50ad8f92518068deec893d63ddd"
+  },
+  "datasetSnapshots": {
+    "dblp": "2026-10-03",
+    "openalex": "2026-11-23",
+    "orcid": "2026-10-22",
+    "crossref": "2026-11-23"
+  },
+  "resourceLimits": {
+    "manifest": {
+      "maxDurationMinutes": 30,
+      "costBoundUsd": 0.1,
+      "parameters": {
+        "metricPeriodSeconds": 60
+      }
+    },
+    "deploymentToggles": {
+      "cleanup_mode": false,
+      "emr": false,
+      "ingress": true,
+      "interface_endpoints": false,
+      "nat": true,
+      "neptune": true,
+      "services": true
+    },
+    "serviceDesiredCounts": {
+      "evidence-api": 1,
+      "explain-api": 1,
+      "graph-api": 0,
+      "jobs-api": 1,
+      "query-api": 1,
+      "query-worker": 1
+    },
+    "serviceAutoscaling": {
+      "graph-api": {
+        "cpu_target": null,
+        "follows_load": false,
+        "max_tasks": 0,
+        "min_tasks": 0,
+        "policies": [],
+        "request_metric": null,
+        "request_target": null,
+        "scale_in_cooldown_sec": null,
+        "scale_out_cooldown_sec": null
+      },
+      "query-api": {
+        "cpu_target": 60,
+        "follows_load": true,
+        "max_tasks": 2,
+        "min_tasks": 1,
+        "policies": [
+          "scholarchain-course-query-api-requests",
+          "scholarchain-course-query-api-cpu"
+        ],
+        "request_metric": "FILL(AWS/ApplicationELB RequestCountPerTarget Sum per minute, 0)",
+        "request_target": 4,
+        "scale_in_cooldown_sec": 300,
+        "scale_out_cooldown_sec": 60
+      }
+    },
+    "emrInstanceGroups": [
+      {
+        "name": "core",
+        "role": "CORE",
+        "market": "ON_DEMAND",
+        "type": "m5.xlarge",
+        "requested": 1,
+        "running": 0
+      },
+      {
+        "name": "primary",
+        "role": "MASTER",
+        "market": "ON_DEMAND",
+        "type": "m5.xlarge",
+        "requested": 1,
+        "running": 0
+      }
+    ],
+    "emrManagedScaling": {
+      "UnitType": "Instances",
+      "MinimumCapacityUnits": 1,
+      "MaximumCapacityUnits": 3,
+      "MaximumOnDemandCapacityUnits": 3
+    }
+  },
+  "runIds": {
+    "experimentRunId": "c-p15-10k-05-r2",
+    "pipelineExecutionArn": "arn:aws:states:us-east-1:577638354140:execution:scholarchain-course-pipeline:run-1948e70bdbdb-p15-10k-05",
+    "pipelineExecutionStatus": "FAILED",
+    "pipelineRun": {
+      "runId": "p15-10k-05",
+      "codeVersion": "1948e70bdbdbbadb46c545a14a2d37462cbae194",
+      "stageRunIds": {
+        "hadoop": "run-cdd0303dd8d7699bd24d9a3d5bcf85e3443e85ca1414b8484eb449f6be175f8b",
+        "entity-resolution": "run-6fae4c23aeb21ddcb76f2c943dc82c7e3ebeea861bb3138d5e58d6a137bfcc8a",
+        "spark": "run-6b5e41451f77ef66b4bcd4c4bc18139f5a1531cc0a87ff1b57f5337f7bc4af5a"
+      }
+    },
+    "emrClusterId": "j-07286721K1F509HIM3J5"
+  },
+  "startedAt": "2026-11-26T16:04:43Z",
+  "endedAt": "2026-11-26T16:04:49Z",
+  "metricLocations": {
+    "rawFiles": [
+      {
+        "path": "experiments/c-embedding-backlog/raw/c-p15-10k-05-r2/cloudwatch.json",
+        "sha256": "07911423a5a5c2d3a15065739c05d6f0f92f9213089d219c8f42111b7da4a2fa"
+      },
+      {
+        "path": "experiments/c-embedding-backlog/raw/c-p15-10k-05-r2/emr-cluster.json",
+        "sha256": "fcf6151db0c5b5fa3f9b630e481e70b353e84e1e2049e4e33625f6c085a84b9b"
+      },
+      {
+        "path": "experiments/c-embedding-backlog/raw/c-p15-10k-05-r2/emr-instance-groups.json",
+        "sha256": "c7405e5052eee9bc131412c9f8b55da3be3a1d7ce80c0ae2a61ae9cc45e18b8d"
+      },
+      {
+        "path": "experiments/c-embedding-backlog/raw/c-p15-10k-05-r2/emr-managed-scaling.json",
+        "sha256": "1ddcd0b0aa8688ee91dcdf74d8897ab94f2b186564164ff4e985a7086369934b"
+      },
+      {
+        "path": "experiments/c-embedding-backlog/raw/c-p15-10k-05-r2/emr-steps.json",
+        "sha256": "77263708ef71dedc93444c0cb9c23a96fbaea0710de8c95d1fef4473cf340c0f"
+      },
+      {
+        "path": "experiments/c-embedding-backlog/raw/c-p15-10k-05-r2/execution-history.json",
+        "sha256": "462dc75cd3d0bd1d9610c89ac12f5ed3aaf35664a2244ca86d2f95c8e3c70ed8"
+      },
+      {
+        "path": "experiments/c-embedding-backlog/raw/c-p15-10k-05-r2/execution.json",
+        "sha256": "9f6d5922f7c75cdb789929ccd0cf51fa5a4e4257d8e903809732c579f65d5534"
+      }
+    ],
+    "cloudwatch": {
+      "namespaces": [
+        "AWS/SQS",
+        "ECS/ContainerInsights"
+      ],
+      "window": {
+        "start": "2026-11-25T04:36:26Z",
+        "end": "2026-11-25T06:49:17Z"
+      }
+    }
+  }
+}
