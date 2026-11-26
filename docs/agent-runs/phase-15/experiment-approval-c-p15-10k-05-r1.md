@@ -1,0 +1,14 @@
+experiment_id: c-embedding-backlog
+manifest_path: experiments/c-embedding-backlog/manifest.json
+manifest_sha256: 82fc90b33da562506653b13b62025dbcb4a4d6598099a54e6904aa044e13025e
+run_id: c-p15-10k-05-r1
+environment: course
+region: us-east-1
+account_id: 577638354140
+git_sha: aa1599965919cb58dea7386ca40d2276bf999292
+expires_utc: 2026-11-29T00:00:00Z
+cost_bound_usd: 0.1
+outputs_sha256: 1f106c8deaf9f8bc240e8e796629d334afd56942c72bebadaebb8f9b7cd03c63
+pipeline_run_manifest_sha256: 0886a49cc9d23479168a1ca0708538bf81d8825641297c5a98d6aa1268fb60aa
+approved_by: Daniel
+experiment_run_approved: true
