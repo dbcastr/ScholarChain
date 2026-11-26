@@ -1,6 +1,10 @@
 # ScholarChain experiments (Phase 15)
 
-Owner: experiment-engineer. Status: **work order 14 draft** (the 10K and 50K inputs, decision-06, decision-07,
+Owner: experiment-engineer. Status: **work order 86 draft, README corrected by work order 89** (review-report-30's
+four minor findings; no manifest changed) (A, C, D and F refreshed for the current 10K system:
+Voyage voyage-4-lite embeddings, Neptune scholarchain-course-graph-g2 loaded by p15-10k-07, deploy 12; derive.py v10;
+see "Current system and readiness (work order 86)", which supersedes the work order 14 text wherever they differ), on
+top of the **work order 14 draft** (the 10K and 50K inputs, decision-06, decision-07,
 decision-08: A, C, D and F on the 10K run and its services, B unblocked on the 50K run behind the option (a)
 go/no-go, derive.py v8; see "10K and 50K inputs (work order 14)"), on top of step 1f (step 1e: experiment D redesigned for the Haiku quota of 10
 requests per minute, decision-04, and derive.py v6 for review-report-03 N2; step 1f: the D call bound restated as
@@ -12,10 +16,10 @@ with an experiment approval record (`scripts/run-experiment.sh`).
 
 | Path | Content |
 |---|---|
-| `<id>/manifest.json` | Experiment manifest (`scholarchain-experiment-manifest-v1`, schema in `scripts/lib/experiment.sh`). Bounds only: no command, path or URL |
+| `<id>/manifest.json` | Experiment manifest (`scholarchain-experiment-manifest-v1`, schema in `scripts/lib/experiment.sh`). The enforced rule (`scripts/lib/experiment.sh` lines 113-116): `notes` is text of at most 2,000 characters with no backquote, `$(` or backslash, and no string anywhere in the manifest contains a URL (`://`). Notes may name repository paths and the derive command as documentation. The runner never executes notes text; only the bounded parameters drive a run |
 | `<id>/raw/<run_id>/` | Raw results written by `scripts/run-experiment.sh`. Immutable: never edited, deleted or re-derived in place. A FAILED run is kept |
 | `<id>/derived/<run_id>/` | Tables (CSV, JSON), plots (SVG) and `summary.md`, regenerated from `raw/` only by `tools/derive.py` |
-| `tools/derive.py` | Derivation, standard library only (generator `scholarchain-experiment-derive-v9`). Checks every raw file against the sha256 in `run-record.json` before reading it. Refuses an output directory that resolves (realpath) inside any `experiments/<id>/raw/` tree, of this or any other experiment. Output is byte-identical on a re-run. See "derive.py v4" to "derive.py v9" below |
+| `tools/derive.py` | Derivation, standard library only (generator `scholarchain-experiment-derive-v10`). Checks every raw file against the sha256 in `run-record.json` before reading it. Refuses an output directory that resolves (realpath) inside any `experiments/<id>/raw/` tree, of this or any other experiment. Output is byte-identical on a re-run. See "derive.py v4" to "derive.py v10" below |
 | `tools/test_derive.py` | Self-test on synthetic raw directories built in a temporary directory |
 
 ```text
@@ -27,12 +31,12 @@ python3 -I experiments/tools/derive.py experiments/<id>/raw/<run_id>   # after a
 
 | ID | Kind | Spec | Measures | costBoundUsd | Expected cost | Gate role |
 |---|---|---|---|---|---|---|
-| `d-query-scaling` | query-load | D (part 2) | on the 10K services: 2 clients x 120 requests (about 7.6 per minute, unthrottled at the quota of 10), then a 25 min tail: query-api scale-out and scale-in | 12.00 (runner formula) | about USD 1.50 Bedrock + under USD 0.05 Fargate | **Essential**: the ECS scale-out and scale-in. Needs `service_autoscaling_request_target = 4` applied (infra-engineer, human approval); see step 1e |
-| `b0-emr-scaling-sample-07` | pipeline-burst | B supplement | committed run p14-sample-07, which reported a core-node addition | 0.25 (collection) | under USD 0.01 | Backup scale evidence (EMR). Unchanged in work order 14 |
-| `a-pipeline-baseline` | pipeline-baseline | A | the 10K run (`neptune_load: true`, about 9,250 vectors, partitions 6/3/6/6/6); p14-sample-08 as a size reference only | 0.25 (collection) | under USD 0.01 (the pipeline run itself about USD 2.40-4.40, agent-report-18 section 1; its own approval record, proposed bound USD 4.40) | Spec coverage; its derived `burstProjection` is B's go/no-go |
-| `c-embedding-backlog` | embedding-backlog | C | the same 10K run: about 9,250 selected units, drain about 2.5-3 h at 60 per minute; p14-sample-08 for comparison (60 s data expires about 2026-12-03) | 0.10 (collection) | under USD 0.01 | Spec coverage |
-| `d-query-load` | query-load | D (part 1) | on the 10K services: levels 1, 2, 4, 8 x 8 requests at fixed capacity, at most 8 first-attempt Haiku calls in any minute (retries can add more) | 3.20 (runner formula) | about USD 0.40 Bedrock | Spec coverage. Runs at the quota of 10 and at either request target; run it before `d-query-scaling` |
-| `f-failure-recovery` | failure-recovery | F | on the 10K services: 20 min observation, 15 s polls; poison message, then a query-worker stop | 0.10 | under USD 0.01 | Spec coverage |
+| `d-query-scaling` | query-load | D (part 2) | on the services bound to p15-10k-07: 2 clients x 120 requests (about 7.6 per minute, unthrottled at the quota of 10), then a 25 min tail: query-api scale-out and scale-in | 12.00 (runner formula) | about USD 1.50 Bedrock + under USD 0.05 Fargate | **Essential**: the ECS scale-out and scale-in. Request target 4 is deployed (deploy 12). **Blocked** until the services are rebound to p15-10k-07 (work order 86 readiness) |
+| `b0-emr-scaling-sample-07` | pipeline-burst | B supplement | committed run p14-sample-07, which reported a core-node addition | 0.25 (collection) | under USD 0.01 | Backup scale evidence (EMR). Unchanged since work order 14 |
+| `a-pipeline-baseline` | pipeline-baseline | A | committed run **p15-10k-07** (SUCCEEDED, `neptune_load: true`, partitions 6/3/6/6/6, ER heap 6 GiB, 10,250 Voyage vectors reused) | 0.25 (collection) | under USD 0.01 (the pipeline run itself about USD 1.0-1.8, agent-report-109) | Spec coverage; its derived `burstProjection` is B's go/no-go. Runnable once the p15-10k-07 evidence is committed |
+| `c-embedding-backlog` | embedding-backlog | C | committed run **p15-10k-05** (FAILED at NeptuneLoad after the embedding stages): 10,250 messages, drained by 2 sessions; 60 s data expire about 2026-12-10 | 0.10 (collection) | under USD 0.01 | Spec coverage. Runnable now; collect by 2026-12-09 |
+| `d-query-load` | query-load | D (part 1) | on the services bound to p15-10k-07: levels 1, 2, 4, 8 x 8 requests at fixed capacity, at most 8 first-attempt Haiku calls in any minute (retries can add more) | 3.20 (runner formula) | about USD 0.40 Bedrock | Spec coverage; run it before `d-query-scaling`. **Blocked** until the services are rebound to p15-10k-07 |
+| `f-failure-recovery` | failure-recovery | F | on the deployed services (deploy 12 or the rebound deployment): 20 min observation, 15 s polls; poison message, then a query-worker stop | 0.10 | under USD 0.01 | Spec coverage. Runnable now (does not depend on the served graph run) |
 | `b-pipeline-burst` | pipeline-burst | B | the 50K run (`neptune_load: false`; the same configuration as A except the input globs, the export limit and the ER heap): a 5x input step from A | 0.25 (collection) | under USD 0.01 (the 50K run about USD 3.00-6.60, agent-report-18 section 1; its own approval record, proposed bound USD 6.60) | Scale step A against B. **Unblocked, gated** by the option (a) go/no-go read from A |
 | `e-retrieval-modes` | retrieval-modes | E | graph-only, vector-only, fused | 3.00 | none (not runnable) | Blocked (G9) |
 
@@ -42,7 +46,170 @@ downloads MapReduce job history files, at most 50 files of at most 50 MB each
 2.5 GB of S3 egress to the operator's machine, about USD 0.23 at USD 0.09/GB without the free
 allowance. The expected size is a few MB.
 
-## 10K and 50K inputs (work order 14, current)
+## Current system and readiness (work order 86, current)
+
+Work order 86 (`docs/agent-runs/phase-15/work-order-86-experiment.md`) refreshes A, C, D and F for the system as it is
+on 2026-11-26. B, b0 and E are out of scope: B waits for the 50K run, and E stays blocked (G9). This section supersedes
+the work order 14 sections below wherever they differ. No run is approved, and nothing here was run.
+
+### Facts (from committed evidence)
+
+| Item | Value | Source |
+|---|---|---|
+| Embedding | Voyage voyage-4-lite, 1024 dimensions, `-v2` indexes; selection target 10,250, hard bound 10,500 (Titan V2 is no longer active) | decision-14; `infra/terraform/environments/course.tfvars` lines 160-163 |
+| Deployment | deploy 12: commit 7a29e243, image services:7a29e243, outputs sha256 1a5c22d1...; services 1/1 except graph-api 0/0; query-api autoscaling min 1, max 2, request target 4 | agent-report-107, agent-report-108; `reports/deployments/20261126T035850Z-7a29e243067c/outputs.json` |
+| Neptune | scholarchain-course-graph-g2 on db.r8g.large, protected; loaded by p15-10k-07 (graph run run-ae9b974a...): 195,491 nodes, 491,875 relationships. The lock is held, so no further Neptune load without a reset | agent-report-108, agent-report-109 |
+| p15-10k-07 | SUCCEEDED, the full source for A: ER heap 6 GiB (not 10), partitions 6/3/6/6/6 (configuration sha256 b5803b33...), enqueued 0 and 0 Voyage calls (refreshed 10,250), so **not** a source for C | its run manifest (sha256 6f7674d2...) and run report |
+| p15-10k-05 | session 1 wrote all 10,250 vectors in 1,918 s (1,030 Voyage requests, 0 throttles, 0 dead letters) and exited 9 (messages-in-flight); session 2 drained; the run then FAILED at NeptuneLoad (LOAD_EXPORT_OVER_LIMIT). The only run with a real backlog, so **C's source**; the failure is reported, not hidden | its run manifest (sha256 0886a49c...) and run report |
+
+### Readiness: do the deployed services serve the p15-10k-07 data? (read-only, code and configuration)
+
+**No: D needs a rebind of the services and a redeploy.** Evidence:
+- The services are bound to a graph run and an ER run by `servicesRuntime.binding.graphRunId` and `.erRunId`
+  (`infra/config/scholarchain-config-course.yaml` lines 365-367), filled from `SCHOLARCHAIN_SERVICES_GRAPH_RUN_ID` and
+  `SCHOLARCHAIN_SERVICES_ER_RUN_ID` (`infra/terraform/locals.tf` lines 293-294), which come from `services_graph_run_id`
+  and `services_er_run_id` in `course.tfvars` lines 95-96.
+- Those values are still the runs of **p14-sample-08** (graph run run-ca9c3d30..., ER run run-19fac4e6...; the
+  course.tfvars comment at lines 89-93 says so, and that cycle 2 binds the Neptune-loading run). Deploy 12's outputs
+  file carries the same two values.
+- p15-10k-07 made graph run run-ae9b974a... and ER run run-5ca9b969....
+- What the binding controls, at HEAD (`git diff 7a29e243 HEAD -- modules infra/config` is empty, so the deployed image
+  runs this code):
+  - the served run's manifest and dataset snapshots: `Composition.binding` reads the RunLedger manifest of `graphRunId`
+    (`modules/services/.../runtime/Composition.scala` lines 434-446);
+  - metrics and rankings: `GraphAccess.metricRecord` and `ranking` read DynamoDB by `graphRunId` and refuse a record
+    of another run (`modules/rag/.../workflow/GraphStages.scala` lines 76-99). D's question is a top-5 ranking, so it
+    is answered from p14-sample-08's ranking items today;
+  - name resolution: `CollaborationWorkflow.forErRun` loads the name index of the bound ER run,
+    `storage.researcherNameIndex(erRunId)` (`modules/rag/.../workflow/CollaborationWorkflow.scala` line 1120), which
+    reads the read-only researcher name index of that one ER run under the configured ER policy
+    (`modules/storage/.../StorageComponents.scala` line 115).
+- What the binding does not control: Neptune reads (`GraphReader`, no run filter; the only graph in g2 is
+  p15-10k-07's) and vector reads (filtered on `modelVersion` only, not on the run:
+  `SemanticContextBuilder.scala` line 203, `Evidence.scala` line 73). So the -v2 Voyage vectors are already served.
+- Result: deploy 12 serves a **mixed** state (p14-sample-08 metrics, rankings and names; the p15-10k-07 graph in
+  Neptune; the p15-10k-07 vectors). D measured now would not be "D on the 10K services".
+
+**BLOCKED-ON infra-engineer** (then the human's plan approval and deploy-engineer's deploy): set
+`services_graph_run_id = "run-ae9b974a679e96a4e4afe09036355e6c83d30df9c1bc19969ce1e15769559576"` and
+`services_er_run_id = "run-5ca9b969db36930b85310ead4aa0a545ed789e46e3357370bda83b2e36e59b6d"` in course.tfvars (and its
+comment), plan, approve and deploy. That changes the task definitions' environment, not the image. The graph run's
+manifest is in the RunLedger (p15-10k-07 RecordRunManifest CREATED, contentHash sha256:e63c89bb...), so
+`Composition.binding` can find it. This is not worked around here.
+
+Not blocked:
+- **A** and **C** are collections of committed pipeline runs. They are bound to the outputs file each run used (the
+  runner requires it: `scripts/run-experiment.sh` line 269), deploy 12 for A and deploy 8 for C, and do not touch the
+  services.
+- **F** observes the queues and ECS recovery. Neither depends on the served graph run, so F can run on deploy 12, or
+  on the rebound deployment if the human prefers one services state for D and F.
+
+### A on p15-10k-07
+
+- Bound to p15-10k-07, deploy 12's outputs file. Expected (pipeline-run evidence; the collection re-measures from its
+  own raw files): execution 04:29:20Z-05:50:35Z; EMR j-02386142XMME8IHXJHAQ (64 normalized instance hours); Hadoop
+  15 min 06 s (5 YARN sub-stages), ER 8 min 06 s, Spark 10 min 28 s, NeptuneLoad 13 min 23 s; 139,941 mentions and
+  842,092 candidates; preflight `er-memory-preflight-v2 ... maxHeap=6.00 GiB verdict=OK`; export 1,065,082 records;
+  78,785 units, 10,250 selected; 195,491 nodes and 491,875 relationships.
+- The run manifest's ER stage record carries `erStderr.memoryPreflight` with the v2 line. The stage script now accepts
+  any `er-memory-preflight-v<N>` token (`infra/emr/steps/scholarchain-stage.sh` line 543), so the v9 limitation below
+  ("a v2 run's stage record has erStderr.memoryPreflight null") no longer applies.
+- **burstProjection still works.** It does not use the 10K heap: it applies the current preflight (v2) to 5 x the
+  candidates and mentions at the 50K heap of 12 GiB (`er_jvm_max_heap_gib_by_input` 50k is still 12), and compares 5 x
+  the five-dataset export total with 2,500,000 (`embedding_max_export_records_by_input` 50k is still 2,500,000). The
+  Voyage selection does not enter it (the export total is counted before selection). derive v10 states this in the
+  rule and drops the stale "m5.xlarge primary only" wording (since work order 22 a 12 GiB heap needs a larger primary).
+- **Expected projection (hand-computed from the run report's counts, not a derived result):** linear floor
+  4,210,460 x 3250 + 699,705 x 7800 = 19,141,694,000 bytes (17.83 GiB) > 12 GiB, recommended 26.74 GiB: **INSUFFICIENT**;
+  export 5 x 1,065,082 = 5,325,410 > 2,500,000: **does not fit**; so `allConditionsMet` false. The self-test
+  `test_burst_projection_p15_10k_07_counts` reproduces these numbers on synthetic files with the same counts. A's
+  collection and derive give the measured figure (its Hadoop `written.mentions` may differ from the ER count).
+
+### C on p15-10k-05
+
+- Bound to p15-10k-05, deploy 8's outputs file (`reports/deployments/20261125T042437Z-7042af6c08c7/outputs.json`,
+  sha256 1f106c8d...), which the run used.
+- **A FAILED pipeline run is accepted as a source.** The runner requires only a committed cloud run manifest with the
+  recorded sha256, the same outputs file and an execution ARN, and refuses only a RUNNING execution
+  (`scripts/run-experiment.sh` lines 258-271 and 567). derive reads any execution status (`execution_summary`), and
+  v10 opens `summary.md` with **PIPELINE EXECUTION FAILED** so the source's end state is never hidden. No runner change
+  is needed.
+- **Voyage replaces the Titan quota text and series.** The runner requests AWS/Bedrock series for the embedding model
+  only when the outputs' `SCHOLARCHAIN_EMBEDDING_PROVIDER` is bedrock (`scripts/lib/metrics.sh` lines 104-110);
+  deploy 8's is voyage, so no model series is collected. derive never expected one for C. v10 adds
+  `embeddingModelSeries` (empty), `embeddingModelInvocations` and `embeddingModelThrottles` (null, never 0) and a note.
+  The Voyage request, throttle and token counts exist only in the embed-work session summaries (CloudWatch Logs,
+  transcribed in the run report), which are not raw files of this experiment.
+- Voyage limits: Tier 1 is 2,000 requests and 16M tokens per minute (decision-14, Voyage documentation read
+  2026-11-24; UNVERIFIED for this account). The client's own bounds (session summary): requestsPerMinute 1,000,
+  concurrency 10, maxTextsPerRequest 128, maxInputTokens 5,000,000 per session. Observed: about 32 requests per minute,
+  0 throttles. **Interpretation:** the Voyage quota did not bind the drain on p15-10k-05, so the G3 justification ("the
+  quota, not the worker count, bounds the drain", written for Titan's 60 per minute) no longer describes this provider.
+  C measures the deployed design as it is (one embed-work task, at most 3 sequential sessions of 3,300 s with a 1,200 s
+  wait); whether to revisit G3 is infra-engineer's and the human's decision.
+- Expected (run report): 10,250 messages sent; EmbedEnqueue 671.6 s (sending from about 05:40:23Z); session 1
+  05:49:59Z-06:21:58Z; a 1,200 s wait; session 2 06:42:45Z-06:43:00Z; so 2 sessions and 1 rerun, and an enqueue-exit to
+  last-session-exit time of about 3,240 s, of which 1,200 s is the wait.
+- The 60 s data of the embedding window (2026-11-25 05:37Z-06:44Z) expire about 2026-12-10 (15 days). **Collect by
+  2026-12-09.**
+
+### D and F on the current deployment
+
+- **The Haiku-quota design (decision-04) and every bound are unchanged.** The facts that changed do not touch them:
+  the synthesis model is still `us.anthropic.claude-haiku-4-5-20251001-v1:0` against L-CCA5DF70 (deploy 12 outputs,
+  `experiment_bedrock_quota_codes`); request target 4 and the per-task model-call limit of 8 are deployed; the query
+  embedding is now voyage-4-lite through the Voyage API (2,000 per minute on Tier 1) instead of Titan (60 per minute),
+  which removes a limit but adds no Bedrock call. So an answered query still makes exactly 1 Haiku call, and the call
+  arithmetic of step 1e holds.
+- The 15.8 s design latency (Phase 14, sample corpus, Titan) is not re-measured on 10K data with Voyage. `d-query-load`
+  measures it; `d-query-scaling`'s go window (level-2 answered p50 15 to about 20 s) is read from it, as before.
+- D preconditions now: the services bound to p15-10k-07 (above; the outputs file of the approval record must show
+  SCHOLARCHAIN_SERVICES_GRAPH_RUN_ID run-ae9b974a... and SCHOLARCHAIN_SERVICES_ER_RUN_ID run-5ca9b969...); query-api at 1
+  task after 5 quiet minutes; embed-work idle; no async jobs; no other Haiku use; the read-only `describe-alarms` check
+  of the query-api alarms (two AlarmLow alarms were in ALARM after p15-10k-07, the normal idle state).
+- F: the code cited since repair 01 is unchanged at HEAD (`git diff 5c60817 HEAD` of both files is empty). The precise
+  lines are `QueryJobQueue.scala` receive 254-284 and deadLetter 385-418 (contract comment 180-208; the old "182-205"
+  pointed into that comment) and `QueryWorker.scala` drain 461-476 and run 483-500 (the old "458-495"). The
+  human-triggered plan (malformed message at about minute 2, query-worker stop at about minute 8) is unchanged.
+- **D and F must finish before any 50K deploy**: the 50K deploy changes the deployed configuration
+  (`pipeline_input = "50k"`), and the 50K run would write up to 10,250 more Voyage vectors into the same -v2 indexes,
+  which every query searches (no run filter), so D's semantic context would change.
+
+### Approval record fields (proposed; the human fills the bracketed values)
+
+Common to every record: `experiment_id`, `manifest_path: experiments/<id>/manifest.json`, `run_id` (new for every
+run), `environment: course`, `region: us-east-1`, `account_id: 577638354140`, `experiment_run_approved: true`,
+`approved_by: <name>`, `git_sha: <the current HEAD at approval time, 40 hex>`,
+`expires_utc: <at most 72 hours after the record's commit>`, and `manifest_sha256` = sha256 of the committed manifest
+(the values in the work order 86 report are for this draft; recompute after any edit). The record is committed alone
+as a child of that HEAD.
+
+Why `git_sha` is the current HEAD and not a fixed commit E: the runner requires a clean tree
+(`scripts/lib/common.sh` lines 78-83), so each run's raw results and evidence are committed before the next run, which
+moves HEAD. `sc_require_approved_commit` then refuses a record whose `git_sha` differs from HEAD in any path other than
+the record itself (`scripts/lib/common.sh` lines 189-196). So the first record names commit E (the manifests and the
+p15-10k-07 evidence); every later record names the commit that holds the earlier runs' committed evidence, the HEAD
+when the human approves. A record pinned to E after another run's evidence is committed is refused (exit 21).
+
+| Experiment | Fields specific to it |
+|---|---|
+| `a-pipeline-baseline` | `cost_bound_usd: 0.25`; `outputs_sha256: 1a5c22d173bc2832434eef3f0b578a1b907887e48aca93c07e2cbaab107feca1` (deploy 12); `pipeline_run_manifest_sha256: 6f7674d2b786d0f6dd75f641194bfb1e7133601cfe2725c9ba54dadcf6ad522f` (p15-10k-07, which must be committed first); run with `--outputs-file reports/deployments/20261126T035850Z-7a29e243067c/outputs.json --pipeline-run-manifest reports/deployments/pipeline-runs/20261126T055103Z-0825c30b1f1f-p15-10k-07/run-manifest.json` |
+| `c-embedding-backlog` | `cost_bound_usd: 0.1`; `outputs_sha256: 1f106c8deaf9f8bc240e8e796629d334afd56942c72bebadaebb8f9b7cd03c63` (deploy 8, the outputs file p15-10k-05 used); `pipeline_run_manifest_sha256: 0886a49cc9d23479168a1ca0708538bf81d8825641297c5a98d6aa1268fb60aa`; run with `--outputs-file reports/deployments/20261125T042437Z-7042af6c08c7/outputs.json --pipeline-run-manifest reports/deployments/pipeline-runs/20261125T064433Z-1948e70bdbdb-p15-10k-05/run-manifest.json` |
+| `f-failure-recovery` | `cost_bound_usd: 0.1`; `outputs_sha256: 1a5c22d1...` (deploy 12) or the rebound deployment's; `failure_trigger: poison-message-then-stop-query-worker` |
+| `d-query-load` | `cost_bound_usd: 3.2`; `outputs_sha256: <the rebound deployment's outputs file>` (blocked until it exists) |
+| `d-query-scaling` | `cost_bound_usd: 12`; `outputs_sha256:` the same rebound outputs file as `d-query-load` (blocked) |
+
+### Proposed order (work order 86)
+
+1. The human commits the p15-10k-07 evidence and these manifests and tools (commit E).
+2. C first (its 60 s data expire about 2026-12-10), then A, each under its own record (each naming the HEAD at its
+   approval, with the previous run's evidence committed first). F at any time on deploy 12, or
+   after step 3.
+3. infra-engineer rebinds the services to p15-10k-07; plan, the human's approval, deploy-engineer's deploy.
+4. `d-query-load`, then `d-query-scaling` (its preconditions), on the rebound deployment.
+5. All before any 50K deploy (work order 85 is paused). Read A's BURST PRECONDITION before planning the 50K run.
+
+## 10K and 50K inputs (work order 14; superseded by work order 86 where they differ)
 
 Sources: decision-06, decision-07 and decision-08, agent-reports 18 to 24 (`docs/agent-runs/phase-15/`). The 256 KiB
 sample corpus is replaced by two integrated inputs of real DBLP works. Both are built by rule dblp-subset-v2, with the
@@ -53,9 +220,9 @@ sample corpus is replaced by two integrated inputs of real DBLP works. Both are 
 | Input | `subset-v2-10k`, about 10,000 works | `subset-v2-50k`, about 50,000 works |
 | `neptune_load` | true | false |
 | Snapshots | dblp 2026-10-03; ORCID 2026-10-22 (Public Data File 2026, extracted subset, orcid-redact-v1); OpenAlex and Crossref: DOI-driven API subsets, dated by the UTC retrieval start; OpenCitations not ingested | the same |
-| Configuration (both) | partitions normalize 6, identifiers 3, blocking 6, candidates 6, teams 6; `maxRecords` 1,000,000; embedding selection `embedding-selection-v1`, target 9250; storage-loader and embed-enqueue tasks 8192 MiB | the same |
-| Per-input values (the only differences) | `hadoop.inputs` globs `subset-v2-10k`; `--max-export-records` unset (the bound is `maxRecords`); ER heap 10 GiB | globs `subset-v2-50k`; `--max-export-records` 2,500,000; ER heap 12 GiB |
-| Expected scale (agent-report-18, UNVERIFIED) | 110-150k ER mentions, 15-28k researchers, 65-180k edge rows, 0.3-2M ER candidates, 46-91k units generated, about 9,250 embedded, 4-12 ORCID map tasks | 550-750k ER mentions, 55-100k researchers, 300-840k edge rows, 1.5-10M ER candidates, 176-328k units, about 9,250 embedded, 15-40 ORCID map tasks |
+| Configuration (both) | partitions normalize 6, identifiers 3, blocking 6, candidates 6, teams 6; `maxRecords` 1,500,000 (was 1,000,000); embedding selection `embedding-selection-v1`, target 10250 on Voyage (was 9250 on Titan); storage-loader and embed-enqueue tasks 8192 MiB | the same |
+| Per-input values (the only differences) | `hadoop.inputs` globs `subset-v2-10k`; `--max-export-records` 1,500,000 (was unset); ER heap 6 GiB (was 10) | globs `subset-v2-50k`; `--max-export-records` 2,500,000; ER heap 12 GiB (needs a primary larger than m5.xlarge) |
+| Expected scale (agent-report-18, UNVERIFIED; measured 10K values in work order 86) | 110-150k ER mentions, 15-28k researchers, 65-180k edge rows, 0.3-2M ER candidates, 46-91k units generated, about 9,250 embedded, 4-12 ORCID map tasks. **Measured on p15-10k-07:** 139,941 mentions, 42,633 researchers, 842,092 candidates, 78,785 units, 10,250 embedded | 550-750k ER mentions, 55-100k researchers, 300-840k edge rows, 1.5-10M ER candidates, 176-328k units, up to 10,250 embedded, 15-40 ORCID map tasks |
 | Pipeline-run cost (agent-report-18 section 1, UNVERIFIED list prices) | about USD 2.40-4.40; proposed run bound USD 4.40 | about USD 3.00-6.60; proposed run bound USD 6.60 |
 
 The pipeline runs are deploy-engineer's (`/run-pipeline`), each under its own approval record. The experiment
@@ -65,7 +232,10 @@ MapReduce jobs does not grow with the input, and the job-history bounds still ca
 ### B go/no-go under option (a)
 
 The human chose option (a) for the 50K input (decision-08). The 50K run goes ahead on the m5.xlarge primary only when
-A's counters project that it fits. derive.py (v8, with the preflight version handling of v9) computes this from A's raw files as `summary.json` `burstProjection`,
+A's counters project that it fits. (Work order 86: since work order 22 the m5.xlarge primary allows at most a 6 GiB ER
+heap, so the 12 GiB heap of the 50K input already needs fallback (b)'s larger primary; the projection is still judged
+at 12 GiB, and by hand the p15-10k-07 counts project INSUFFICIENT there; A's derive gives the measured verdict, see
+"A on p15-10k-07".) derive.py (v8, with the preflight version handling of v9, wording of v10) computes this from A's raw files as `summary.json` `burstProjection`,
 and puts a **BURST PRECONDITION** line at the top of A's `summary.md`. The human decides; derive only computes.
 
 | Condition | Inputs (A's raw files) | Rule |
@@ -103,12 +273,12 @@ If (2) fails, the render path needs streaming (a rag-engineer work order) before
 
 Both runs use the same partitions, cluster bounds (managed scaling 1..3 core instances), task sizes and embedding
 target. Besides the input globs, two values follow the input (agent-report-26):
-- the embed-enqueue export limit: unset (the 1,000,000 `maxRecords` bound) on 10K, 2,500,000 on 50K. It only bounds
+- the embed-enqueue export limit: 1,500,000 on 10K (work order 33; it was unset), 2,500,000 on 50K. It only bounds
   what enqueue may open, and does not change the work done;
-- the ER heap: 10 GiB on 10K, 12 GiB on 50K. A larger heap gives ER more garbage-collection headroom, so the ER step
-  time is compared with that caveat.
+- the ER heap: 6 GiB on 10K (work order 22; it was 10), 12 GiB on 50K. A larger heap gives ER more garbage-collection
+  headroom, so the ER step time is compared with that caveat.
 
-Fallback (b) would add a third difference, the primary node. The comparison uses the two derived
+Fallback (b) would add a third difference, the primary node; since work order 22 the 12 GiB heap needs it. The comparison uses the two derived
 `summary.json` files, which come from raw data only:
 - per-stage durations (`stages.csv`, `emr_steps.csv`);
 - EMR managed-scaling events, the instance timeline and `maxContainerPending`;
@@ -123,53 +293,60 @@ summaries will be committed once both runs exist. It is not written yet, because
 against real derived output. B has no Neptune load, so B's NeptuneLoad stage and Neptune series are absent and not
 compared. A run without a managed-scaling event is still reported.
 
-### C at about 9,250 units
+### C on the 10K run (updated in work order 86)
 
-- embed-enqueue selects up to `--selection-target 9250` units (embedding-selection-v1: hard cap 10,000, no padding).
-  The selected count and any shortfall are recorded in the RAG run manifest (`embeddingSelection.selected`,
-  `.shortfall`). That manifest is not a raw file of this experiment. Each unit is one SQS message
-  (`embedding-work-v1`), so C's `messagesSent` should equal `embeddingSelection.selected`; that check is made by hand
-  against the pipeline-run evidence.
-- At the Titan V2 quota of 60 requests per minute (not adjustable), the drain takes at least 154 minutes, and about
-  2.5-3 h with throttling. embed-work runs at most 3 sequential sessions of `embed_work_max_duration_seconds` 3600,
-  about 10,800 calls, which leaves about 14% slack. A drain that needs more is reported as not drained
-  (`drainedUtc` empty), never re-tuned.
-- No backlog autoscaling: G3 is justified, not built. The quota bounds the drain rate, not the worker count, and the
-  embed-work task count is 0 or 1.
+- embed-enqueue selects up to `--selection-target 10250` units (embedding-selection-v1, hard bound 10,500, no
+  padding; decision-14). The selected count and any shortfall are recorded in the RAG run manifest
+  (`embeddingSelection.selected`, `.shortfall`). That manifest is not a raw file of this experiment. Each unit is one
+  SQS message (`embedding-work-v1`), so C's `messagesSent` should equal `embeddingSelection.selected` (10,250 on
+  p15-10k-05); that check is made by hand against the pipeline-run evidence.
+- The source is p15-10k-05, a FAILED run (NeptuneLoad), because it is the only run with a real backlog; see "C on
+  p15-10k-05" above.
+- The provider is Voyage voyage-4-lite (Tier 1: 2,000 requests and 16M tokens per minute, decision-14, UNVERIFIED for
+  this account). The Titan V2 quota of 60 per minute and its 154-minute minimum drain no longer apply. embed-work runs
+  at most 3 sequential sessions of `embed_work_max_duration_seconds` 3300 with a 1,200 s wait between them. A drain
+  that needs more is reported as not drained (`drainedUtc` empty), never re-tuned.
+- No backlog autoscaling: G3 is not built, and the embed-work task count is 0 or 1. Its written justification (the
+  Titan quota bounds the drain) does not hold for Voyage; see "C on p15-10k-05".
 - Series to read: `queue_timeline.csv` (Visible, NotVisible, the backlog only where both exist, Sent, Received,
-  Deleted, DLQ visible, the embed-work task count and the active sessions), `embed_sessions.csv`, the Titan
-  Invocations and InvocationThrottles series in `metrics_timeline.csv`, and `summary.json` `embedding`
-  (`messagesSent`, `peakBacklog`, `drainTimeS_cloudwatch`, `drainTimeS_history_enqueueExit_to_lastSessionExit`,
-  `sessionReruns`, `redeliveriesReceivedMinusDeleted`, `throughputMessagesPerActiveSecond`).
-- Collect within 15 days of the run (60 s metric retention).
+  Deleted, DLQ visible, the embed-work task count and the active sessions), `embed_sessions.csv`, and `summary.json`
+  `embedding` (`messagesSent`, `peakBacklog`, `drainTimeS_cloudwatch`, `drainTimeS_history_enqueueExit_to_lastSessionExit`,
+  `sessionReruns`, `redeliveriesReceivedMinusDeleted`, `throughputMessagesPerActiveSecond`, and from v10
+  `embeddingModelSeries` and `embeddingModelCallsNote`). There is no model-call series for Voyage.
+- Collect within 15 days of the run (60 s metric retention): by 2026-12-09 for p15-10k-05.
 
-### D and F on the 10K services
+### D and F on the 10K services (updated in work order 86)
 
-D (both parts) and F run against the services of deploy 1 after the 10K run: Neptune loaded by that run, and about
-9,250 vectors in S3 Vectors. The D design, its bounds, the Haiku quota of 10 and the request target 4 are unchanged.
-The 15.8 s design latency was measured in Phase 14 on the sample corpus. A longer latency on the larger corpus only
-lowers the closed-loop call rate (level 8 stays one burst of 8). `d-query-scaling`'s go window (a level-2 answered p50
-of 15 to about 20 s) is measured by `d-query-load` on the 10K services. **D and F must finish before deploy 2**:
-the 50K deploy changes the services image's configuration, and the 50K run adds a second set of about 9,250 vectors
-(about 18,500 in the bucket).
+D (both parts) runs against the services once they are bound to p15-10k-07 (graph run run-ae9b974a..., ER run
+run-5ca9b969...), which deploy 12 does not yet do (see "Readiness" above). Data then served: Neptune
+scholarchain-course-graph-g2 loaded by p15-10k-07, and the 10,250 voyage-4-lite vectors in the -v2 indexes. F does not
+depend on the served graph run and can run on deploy 12. The D design, its bounds, the Haiku quota of 10 and the
+request target 4 (deployed) are unchanged. The 15.8 s design latency was measured in Phase 14 on the sample corpus with
+Titan. A longer latency on the larger corpus only lowers the closed-loop call rate (level 8 stays one burst of 8).
+`d-query-scaling`'s go window (a level-2 answered p50 of 15 to about 20 s) is measured by `d-query-load` on the rebound
+services. **D and F must finish before any 50K deploy**: the 50K deploy changes the deployed configuration
+(`pipeline_input = "50k"`), and the 50K run would write up to 10,250 more Voyage vectors into the same -v2 indexes,
+which every query searches (no run filter).
 
 ### Values this depends on (infra-engineer, work order 13, landed: agent-report-26)
 
 These values are in the repository (infra/config, infra/terraform; checked read-only in course.tfvars and
-variables.tf). They are not yet deployed. Deploy 1 still needs the date fill, the 10k input file copied over the
-deployed configuration, and `pipeline_input = "10k"` (today `"samples"`). The manifests do not set any of them: the
-plan and the run records bind them, and each run record must show them.
+variables.tf). **Work order 86:** they are deployed (deploy 12, configuration sha256 b5803b33..., `pipeline_input =
+"10k"`, snapshot dates filled: crossref and openalex 2026-11-23), and the rows below show the current values, read
+read-only on 2026-11-26. The manifests do not set any of them: the plan and the run records bind them, and each run
+record must show them.
 
-| Value | Landed value | Used by |
+| Value | Current value (work order 86) | Used by |
 |---|---|---|
-| Input selection | `pipeline_input` (samples, 10k, 50k) names `infra/config/inputs/scholarchain-config-course-<input>.yaml`, which must be byte-identical to the deployed `scholarchain-config-course.yaml` (`terraform_data.config_input_binding`). The 10k and 50k files differ only in the input name (globs) | A, B |
-| `hadoop.snapshots` crossref and openalex | `RETRIEVAL-DATE-UNSET` until the return set fills them. The placeholder is refused by `terraform_data.config_dates` and by core's loader | A, B (`datasetSnapshots`) |
+| Input selection | `pipeline_input` (samples, 10k, 50k) names `infra/config/inputs/scholarchain-config-course-<input>.yaml`, which must be byte-identical to the deployed `scholarchain-config-course.yaml` (`terraform_data.config_input_binding`). The 10k and 50k files differ only in the input name (globs). Deployed: 10k | A, B |
+| `hadoop.snapshots` crossref and openalex | 2026-11-23 (filled; the placeholder is refused by `terraform_data.config_dates` and by core's loader) | A, B (`datasetSnapshots`) |
 | `hadoop.partitions` | 6/3/6/6/6 on both | A, B |
-| `embedding_selection_policy`, `embedding_selection_target`, `embedding_max_candidate_units` | `embedding-selection-v1`, 9250, 400000 | A, B, C |
-| `embed_work_max_duration_seconds`, `embed_enqueue_timeout_seconds`, `pipeline_timeout_minutes` | 3600, 900, 720 (Neptune worst case 719 min, 666 without) | C |
+| `embedding_provider`, `embedding_selection_policy`, `embedding_selection_target`, `embedding_max_units` | voyage, `embedding-selection-v1`, 10250, 10500 (decision-14; was 9250 and Titan) | A, B, C |
+| `embed_work_max_duration_seconds`, `embed_enqueue_timeout_seconds`, `pipeline_timeout_minutes` | 3300, 1200, 750 (work orders 43 and 54) | C |
 | `pipeline_task_size` storage-loader and embed-enqueue | 8192 MiB (cpu 1024) on **both** inputs, one flagged scale change in course.tfvars | A, B |
-| `embedding_max_export_records_by_input` | 10k: 0 (flag omitted, bound `maxRecords` 1,000,000); 50k: 2500000 | B, condition (2) |
-| `er_jvm_max_heap_gib_by_input` | 10k: 10; 50k: 12 (condition (1)) | A, B |
+| `embedding_max_export_records_by_input` | 10k: 1500000 (work order 33; was omitted); 50k: 2500000 | B, condition (2) |
+| `storageRuntime.load.maxRecords` | 1,500,000 (work order 53; was 1,000,000) | A (NeptuneLoad) |
+| `er_jvm_max_heap_gib_by_input` | 10k: 6 (work order 22; was 10); 50k: 12 (condition (1)), which needs a primary node larger than m5.xlarge | A, B |
 | `emr_stage_timeout_minutes`, EBS size, `emr_instance_type` | unchanged until option (a) decides; `emr_primary_instance_type` (empty means `emr_instance_type`) exists for fallback (b) | B |
 | `hadoop_split_max_bytes` | 33554432 (`-D mapreduce.input.fileinputformat.split.maxsize`) | A, B |
 | ER stage record | `erStderr` (the memory preflight and `resources` lines verbatim; the preflight line is `er-memory-preflight-v2` from Phase 15 work order 28, `-v1` before; the stage script keeps it only while its own pattern accepts that version, see "derive.py v9"), parsed `memoryPreflight`, `resources` and `jvmMaxHeap`; derive reads the lines from `execution-history.json` | A, B |
@@ -197,17 +374,19 @@ history.
 
 ### Facts the design rests on
 
-- An answered SYNC query makes **exactly 1 Haiku call** (plus 1 Titan embedding). An answer takes about **15.8 s**
-  (the Phase 14 smoke query: about 1.8 s before synthesis, then an 11.7 s Haiku call). The workflow deadline is
-  21 s, and the client limit is 60 s (`maxTimeoutMs` 45 s + 15 s).
+- An answered SYNC query makes **exactly 1 Haiku call** (plus 1 question embedding: Titan V2 in Phase 14, voyage-4-lite
+  through the Voyage API since decision-14, which is not a Bedrock call). An answer took about **15.8 s**
+  (the Phase 14 smoke query, sample corpus, Titan: about 1.8 s before synthesis, then an 11.7 s Haiku call; not
+  re-measured on 10K data with Voyage). The workflow deadline is 21 s, and the client limit is 60 s (`maxTimeoutMs`
+  45 s + 15 s).
 - The runner (`scripts/run-experiment.sh`, owned by infra-engineer) runs closed-loop clients. Every client of a level
   starts at the same moment, and each sends its next request as soon as the last one returns. A level of c clients
   therefore sends **waves** of c requests, one wave every latency L. There is no think-time or pacing parameter.
   `requestsPerLevel` is shared by all levels and split evenly across the level's clients. The runner sleeps
   `pauseBetweenLevelsSeconds` after the **last** response of a level.
 - `operations.maxConcurrentLlmCalls` is 8 per task. It is implemented in `modules/rag` (policy
-  `model-call-limit-v1`, approved in review-report-05), pending the C1' commit and deploy, and a permit wait that
-  misses the deadline abstains. Every design below stays at or under 8 concurrent model calls per task.
+  `model-call-limit-v1`, approved in review-report-05), deployed (deploy 12 runs commit 7a29e243, and
+  `git diff 7a29e243 HEAD -- modules` is empty), and a permit wait that misses the deadline abstains. Every design below stays at or under 8 concurrent model calls per task.
 - **Retries.** `StructuredCaller` retries a rejected reply or a transient failure (`maxWorkflowRetries` 2, so up to 3
   calls per query) whenever the time left is at least the failed attempt's latency, with no backoff. About 1.8 s of
   the 21 s deadline are gone before synthesis, so **any first attempt rejected or failed in under about 9.6 s is
@@ -336,7 +515,8 @@ target from there (`queryLoad.scaling.requestTargetPerTaskPerMinute`), so it nee
   quota, not above it) between 12 and 15 s. Only an average of 12 s or less would exceed the quota. Each first
   attempt rejected or failed in under about 9.6 s can add up to 2 immediate retries; any throttle is reported as
   **BEDROCK THROTTLED**. The start burst is 2
-  calls. Titan gets 7.6 of its 60 per minute. At most 2 concurrent model calls, far below the limiter's 8.
+  calls. The question embedding gets 7.6 per minute (voyage-4-lite since decision-14, Tier 1 2,000 per minute; under
+  Titan it was 7.6 of 60). At most 2 concurrent model calls, far below the limiter's 8.
 - **Latency robustness of the scale-out:** every calendar minute holds at least 3 waves (6 requests > 4) while
   L <= 20 s. Above about 20 s, minutes with only 2 waves (4 requests, not above 4) break the 3-minute run. An answer
   cannot take more than the 21 s deadline. This is why the go condition below has an upper bound of about 20 s.
@@ -826,9 +1006,10 @@ and pins the frozen v1 history (2400, 6000, 1.5).
 Limits:
 - The verdict of a parsed line is not re-checked: `maxHeap` is printed rounded to 2 decimals, so the exact heap is
   unknown.
-- Until infra-engineer updates `infra/emr/steps/scholarchain-stage.sh` (its `ER_PREFLIGHT_RE` accepts only the v1
-  token, agent-report-59), a v2 run's stage record has `erStderr.memoryPreflight` null, so derive normally reports the
-  preflight line as "not collected". derive itself reads v2 lines.
+- ~~Until infra-engineer updates `infra/emr/steps/scholarchain-stage.sh` (its `ER_PREFLIGHT_RE` accepts only the v1
+  token, agent-report-59), a v2 run's stage record has `erStderr.memoryPreflight` null.~~ Resolved (work order 86
+  check): the stage script's `ER_PREFLIGHT_RE` accepts any `er-memory-preflight-v<N>` token (line 543), and
+  p15-10k-07's ER stage record carries the v2 line verbatim.
 - One real data point calibrates v2 (agent-report-59). The projection inherits that weakness.
 
 The self-test has **33 cases**. New or changed: a v1 line read with v1's coefficients (end to end and direct), a v2
@@ -844,6 +1025,27 @@ test and the burst test fail against derive v8. Seven mutants in scratch copies 
 - Python rounding instead of Java half up;
 - the decimal comma not accepted;
 - the current version left at v1.
+
+## derive.py v10 (Phase 15 work order 86)
+
+The current system made three derived statements stale or silent. No raw format changed and no runner change is
+needed. The generator is now `scholarchain-experiment-derive-v10`. No derived output exists yet (no raw run is
+committed), so nothing is re-derived.
+
+| Item | v10 behaviour |
+|---|---|
+| A FAILED source run (C on p15-10k-05) | `summary.md` opens with **PIPELINE EXECUTION <status>** when the measured pipeline execution (`execution.json` status) is not SUCCEEDED, for every pipeline kind. It names the execution and states that this is the source run's status, not the collection's. Before v10 the status appeared only in the `execution` table |
+| Embedding model series (C) | `summary.json` `embedding` gains `embeddingModelSeries` (the `bedrock embedding ...` labels in the export), `embeddingModelInvocations` and `embeddingModelThrottles` (Sums; null when the series is absent or empty, never 0) and `embeddingModelCallsNote`. With the voyage provider the runner requests no AWS/Bedrock series, and the note says that the model calls are not measured here |
+| `burstProjection.rule` (A) | States that the projection is independent of the heap the 10K run used (6 GiB on p15-10k-07) and is judged at the 50K ER heap of 12 GiB, which since work order 22 needs a primary node larger than m5.xlarge. The v8 wording "run the 50K input on the m5.xlarge primary only when" is removed. The rule itself and every number are unchanged |
+
+The self-test has **35 cases** (33 before). New: `test_embedding_failed_source_and_bedrock_model_series` (a FAILED
+source with two sessions and a failed NeptuneLoad state, the drain measured past an approximate count of 50, the
+bedrock series summed) and `test_burst_projection_p15_10k_07_counts` (p15-10k-07's counts with its 6 GiB-heap v2 line:
+INSUFFICIENT at 12 GiB, recommended 26.74 GiB, export 5,325,410 does not fit). Extended: the C drain test (no model
+series: empty and null, the note, no PIPELINE EXECUTION line) and B's all-soft-reads-failed test (the PIPELINE
+EXECUTION FAILED line before the field table). Four mutants in scratch copies were each caught: the PIPELINE
+EXECUTION line dropped, a missing model series reported as 0, the v8 rule wording restored, and the model series
+ignored.
 
 ## Budget and which runs are essential
 
@@ -862,12 +1064,18 @@ test and the burst test fail against derive v8. Seven mutants in scratch copies 
 - **Scale step:** B on the 50K run (work order 14). It is no longer blocked by G6, but it runs only after the option (a)
   go/no-go on A and a second deploy.
 - **Not runnable:** E (G9).
-- **No runnable experiment needs cycle 2** (graph-api to 1 and rebinding the services):
-  - query-api autoscaling, query-worker and the Neptune series all arrive with cycle 1;
-  - the runner calls no `/v1/graph` route;
-  - E stays blocked.
-  If the budget is tight, the human may run D, F, A, C and b0 in cycle 1 and decide on cycle 2
-  separately.
+- **Superseded by work order 86 (services rebind).** The step 1f text said that no runnable experiment needed
+  cycle 2 (graph-api to 1 and rebinding the services). That is no longer true for D. The current statement is
+  "Current system and readiness (work order 86)":
+  - **D, both parts (`d-query-load` and `d-query-scaling`), needs the services rebind** to p15-10k-07
+    (`services_graph_run_id` and `services_er_run_id` in course.tfvars; work order 88, then the plan, the human's
+    approval and deploy-engineer's deploy). Deploy 12 serves p14-sample-08 metrics, rankings and names next to the
+    p15-10k-07 graph and vectors, so D measured on it would not be "D on the 10K services".
+  - **A, C and F do not need the rebind.** A and C read the committed pipeline-run evidence and its execution (A on
+    p15-10k-07 with deploy 12's outputs, C on p15-10k-05 with deploy 8's outputs); F runs on deploy 12 or on the
+    rebound deployment.
+  - The graph-api half of cycle 2 is still not needed: the runner calls no `/v1/graph` route, and E stays blocked.
+  If the budget is tight, the human may run C, A, F and b0 now and schedule D after the rebind deploy.
 
 ## Gap status (step 1 gaps, updated after work order 02 and repair 01; nothing is applied yet)
 
@@ -894,10 +1102,12 @@ test and the burst test fail against derive v8. Seven mutants in scratch copies 
   run is reported as measured, never tuned during the run.
 - **R2, dead-letter behaviour for F: resolved.** infra-engineer confirmed it from the code in
   repair 01; agent report 02's claim was wrong.
-  - `QueryJobQueue.receive` (`modules/storage`, `QueryJobQueue.scala` lines 182-205) copies a
+  - `QueryJobQueue.receive` (`modules/storage`, `QueryJobQueue.scala`; cited as lines 182-205, which is the contract
+    comment; work order 86: receive 254-284 and deadLetter 385-418, comment 180-208, file unchanged at HEAD) copies a
     malformed body to the dead-letter queue, deletes it from the job queue and writes a
     `MALFORMED_MESSAGE` reject record.
-  - `QueryWorker.run` (`modules/services`, `QueryWorker.scala` lines 458-495) drains the
+  - `QueryWorker.run` (`modules/services`, `QueryWorker.scala`; cited as lines 458-495; work order 86: drain 461-476
+    and run 483-500, file unchanged at HEAD) drains the
     dead-letter queue after every poll: a malformed dead letter is recorded and deleted, never
     re-sent.
   - So **the worker empties the DLQ within seconds** (not yet observed in the cloud). The
@@ -921,8 +1131,8 @@ test and the burst test fail against derive v8. Seven mutants in scratch copies 
     code is in the explain record of the queryId on the same line. derive.py names this in
     `notMeasured`.
   - Runs made with the older 9-column file stay readable, labelled in `summary.md`.
-- **R6, `operations.maxConcurrentLlmCalls`: implemented in `modules/rag`, pending the C1' commit and deploy
-  (rag-engineer).** Until step 1e no main code read it (8), and concurrent Haiku calls per task were bounded only by
+- **R6, `operations.maxConcurrentLlmCalls`: implemented in `modules/rag` and deployed (work order 86 check: deploy
+  12 runs commit 7a29e243, whose `modules` tree equals HEAD's) (rag-engineer).** Until step 1e no main code read it (8), and concurrent Haiku calls per task were bounded only by
   the workflow bulkhead (`dependencyConcurrency` 16); that is the deployed Phase 14 state until C1' is deployed.
   experiment-engineer only reports it and does not change it. **Implemented, pending deploy:** the human chose "fix
   r6" (decision-03). rag-engineer implemented the limiter in `modules/rag` (`ModelCallLimiter`, policy
@@ -933,7 +1143,9 @@ test and the burst test fail against derive v8. Seven mutants in scratch copies 
 - **R4, query-api p95 alarm: unlikely since step 1e.** The sweep no longer has level 16. Level 8 lasts under a
   minute, and the alarm needs 3 of 5 minutes above 20 s p95. If it fires, it is reported.
 
-## Proposed execution order (work order 14: the 10K and 50K runs)
+## Proposed execution order (work order 14: the 10K and 50K runs; superseded by work order 86)
+
+The current order is "Proposed order (work order 86)" near the top. This one is kept as history.
 
 This order supersedes the step 1f order below, which is kept as history.
 

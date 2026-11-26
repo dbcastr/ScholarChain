@@ -25,11 +25,15 @@
 #   1. experiment-engineer commits the manifest (and, for kinds A-C, the evidence of the pipeline
 #      run it measures is already committed). Call that commit E; the tree is clean at E.
 #   2. The human writes docs/agent-runs/phase-NN/experiment-approval-<run_id>.md and commits ONLY
-#      that file (commit R, a child of E):
+#      that file (commit R, a child of the git_sha commit below; E for the first run):
 #        experiment_id: <id>
 #        manifest_path: experiments/<id>/manifest.json
 #        manifest_sha256: <sha256sum of the manifest>
-#        git_sha: <E, 40 hex>
+#        git_sha: <the current HEAD at approval time, 40 hex: the clean commit that holds every
+#                  earlier run's committed evidence (E for the first run); the record is
+#                  committed alone as its child. The clean-tree gate (common.sh:78-83) makes
+#                  each run's evidence a new commit, and sc_require_approved_commit
+#                  (common.sh:189-196) refuses a record pinned to an older commit (21)>
 #        environment: course
 #        region: us-east-1
 #        account_id: <12 digits>

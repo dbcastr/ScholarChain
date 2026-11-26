@@ -87,13 +87,22 @@ service_desired_counts = {
 # target once cycle 2 sets its count to 1.
 service_autoscaling_request_target = 4
 
-# The runs the services serve: bounded pipeline run p14-sample-08 (reports/deployments/
-# pipeline-runs/20261118T052900Z-b75d5aef8bc5-p14-sample-08/run-manifest.json). The graph run has
-# its RunLedger manifest, 720 metric and ranking items, 86 name-index items and 222 vectors
-# (amazon.titan-embed-text-v2:0, 1024 dimensions), and no Neptune graph. Unchanged in Phase 15
-# cycle 1; cycle 2 binds the services to the graph run that the Neptune-loading pipeline run makes.
-services_graph_run_id = "run-ca9c3d303757ff3416c05498816b76591c6e63c00ff110cd29e5382812a3e765"
-services_er_run_id    = "run-19fac4e6bd8f7f78cba4208025ac8dcb8d27a11f6ef09f0a3a4c7c4534519adf"
+# The runs the services serve: bounded pipeline run p15-10k-07 (reports/deployments/
+# pipeline-runs/20261126T055103Z-0825c30b1f1f-p15-10k-07/run-manifest.json; Phase 15 work order
+# 88, cycle 2). The graph run is that run's Spark run and the ER run its entity-resolution run.
+# The graph run has its RunLedger manifest (RecordRunManifest CREATED, contentHash
+# sha256:e63c89bb38796cd9e9556a113bf2eaa97a005b94058af4d51f9a96b3a52ae0fe), 58,077 metric and
+# 2,400 ranking items (MetricsLoad) and 84,061 name-index items (NameIndexLoad), and its graph is
+# the one in Neptune generation 2 (scholarchain-course-graph-g2: 195,491 nodes and 491,875
+# relationships, NeptuneLoad exit 0). 10,250 Voyage voyage-4-lite vectors in the -v2 indexes are
+# current for its selection. Counts are from that run's run-report.md and agent-report-109.
+# Before work order 88 the services served p14-sample-08 (graph run run-ca9c3d30..., ER run
+# run-19fac4e6...). These two values reach the service task definitions and the
+# runtime_environment output (both from locals.tf runtime_environment; outputs.tf:20-22), which
+# experiment D's precondition reads from the deployment's outputs.json. The pipeline task
+# definitions get a fixed sentinel instead (pipeline_environment).
+services_graph_run_id = "run-ae9b974a679e96a4e4afe09036355e6c83d30df9c1bc19969ce1e15769559576"
+services_er_run_id    = "run-5ca9b969db36930b85310ead4aa0a545ed789e46e3357370bda83b2e36e59b6d"
 
 # The client addresses allowed to reach the ALB on 443 are NOT set here: export
 # TF_VAR_ingress_allowed_cidrs (an HCL list such as '["<address>/32"]') before scripts/plan.sh and

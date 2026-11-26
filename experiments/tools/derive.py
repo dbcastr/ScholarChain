@@ -60,7 +60,12 @@ Derived outputs per kind:
             burstProjection (A only), and for A a BURST PRECONDITION line at the top of summary.md;
             (v9) an ER PREFLIGHT VERSION UNKNOWN line when a preflight line names an unknown version,
             and an ER PREFLIGHT LINE INCONSISTENT line when a line disagrees with its version
-    C    stages.csv, failures.csv, embed_sessions.csv, queue_timeline.csv, queue.svg
+    C    stages.csv, failures.csv, embed_sessions.csv, queue_timeline.csv, queue.svg; (v10) summary.json embedding
+            embeddingModelSeries, embeddingModelInvocations, embeddingModelThrottles and embeddingModelCallsNote: the
+            AWS/Bedrock series of the embedding model when the export has them (provider bedrock), otherwise empty
+            and null with a note that a non-Bedrock provider (voyage) publishes no series, never 0
+    A, B, C (v10) a PIPELINE EXECUTION <status> line at the top of summary.md when the measured pipeline execution
+            did not end SUCCEEDED (for example C on a run that FAILED after its embedding stages)
     D       levels.csv, status_counts.csv, abstention_codes.csv, level_metrics.csv,
             requests_per_minute.csv, requests_per_target.csv, ecs_scale_events.csv,
             bedrock_per_minute.csv, latency_by_level.svg, throughput_by_level.svg,
@@ -166,8 +171,9 @@ Definitions (stated so the numbers can be checked by hand):
                     and A's burst projection is refused, because the ER code is then newer than this mirror
     burst projection (v8, A only; option (a)) the 10K counters x 5 through a mirror of the CURRENT preflight
                     version (v9: er-memory-preflight-v2, the version the next run's ER applies, whatever version the
-                    run's own line names): floor = candidates x 3250 + mentions x 7800 bytes, recommended =
-                    ceil(floor x 1.5), verdict at a 12 GiB heap: OK when 12 GiB >= recommended, LOW_HEADROOM when
+                    run's own line names, and independent of the heap the 10K run used, 6 GiB on p15-10k-07):
+                    floor = candidates x 3250 + mentions x 7800 bytes, recommended =
+                    ceil(floor x 1.5), verdict at the 50K heap of 12 GiB: OK when 12 GiB >= recommended, LOW_HEADROOM when
                     >= floor, else INSUFFICIENT), plus a quadratic sensitivity (candidates x 25); export total x 5
                     against 2,500,000; allConditionsMet = linear verdict OK and the export fits (null when an input
                     is missing or the projection is refused)
@@ -187,7 +193,7 @@ import sys
 from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 
-GENERATOR_VERSION = "scholarchain-experiment-derive-v9"
+GENERATOR_VERSION = "scholarchain-experiment-derive-v10"
 RUN_SCHEMA = "scholarchain-experiment-run-v1"
 CW_SCHEMA = "cloudwatch-export-v1"
 DEFAULT_USD_PER_INSTANCE_HOUR = 0.24
@@ -1234,11 +1240,13 @@ def derive_scale_inputs(out: Outputs, files, summary, step_rows):
     met = None if er_ok is None or export_fits is None else (er_ok and export_fits)
     per_candidate, per_mention, headroom = ER_PREFLIGHT_COEFFICIENTS[ER_PREFLIGHT_CURRENT]
     summary["burstProjection"] = {
-        "rule": ("option (a), decision-08: project the 50K candidates and mentions from this 10K run through "
+        "rule": ("decision-08: project the 50K candidates and mentions from this 10K run through "
                  f"{ER_PREFLIGHT_CURRENT} (the preflight the next run's ER applies, whatever version this run's own line "
-                 "names) and run the 50K input on the m5.xlarge primary only when the linear projection "
-                 "is OK at a 12 GiB heap (recommended -Xmx at most 12 GiB), and only when 5 x the export record total is "
-                 "at most 2,500,000 (agent-report-24). Computed from raw counters; the human decides"),
+                 "names, and whatever heap this run used) and run the 50K input only when the linear projection "
+                 "is OK at the 50K ER heap of 12 GiB (recommended -Xmx at most 12 GiB; since Phase 15 work order 22 a "
+                 "12 GiB heap needs a primary node larger than m5.xlarge, a separate plan and cost approval), and only "
+                 "when 5 x the export record total is at most 2,500,000 (agent-report-24). Computed from raw counters; "
+                 "the human decides"),
         "preflightVersion": ER_PREFLIGHT_CURRENT,
         "preflightCoefficients": {"liveBytesPerCandidate": per_candidate, "liveBytesPerMention": per_mention,
                                   "gcHeadroom": headroom},
@@ -1509,6 +1517,21 @@ def derive_embedding(out: Outputs, files, cw, intervals, summary):
     hist_drain = None
     if enqueue and sessions and enqueue[0]["exited"] is not None and sessions[-1]["exited"] is not None:
         hist_drain = sessions[-1]["exited"] - enqueue[0]["exited"]
+    # v10: the embedding model's own call series. The runner requests AWS/Bedrock series for the embedding model only
+    # when the deployment's embedding provider is bedrock (scripts/lib/metrics.sh sc_cw_set_embedding); with the voyage
+    # provider (decision-14) no CloudWatch series exists for the model calls, so their rate and throttles are not raw
+    # data of this experiment. The absence is stated, never read as 0 calls or 0 throttles.
+    model_labels = sorted(lab for lab in by if lab.startswith("bedrock embedding "))
+    model_invocations = total(dict((by.get("bedrock embedding Invocations") or {}).get("points", [])))
+    model_throttles = total(dict((by.get("bedrock embedding InvocationThrottles") or {}).get("points", [])))
+    if model_labels:
+        model_note = ("AWS/Bedrock series of the embedding model are in the export (provider bedrock); the Sums are "
+                      "per model ID for the whole account in the metric window, and empty when the series has no datapoint")
+    else:
+        model_note = ("no AWS/Bedrock embedding series in the export: the runner requests them only for the bedrock "
+                      "provider, and a non-Bedrock provider (voyage, decision-14) publishes none, so the model calls, "
+                      "throttles and tokens are not measured here (they are in the embed-work session summaries of the "
+                      "pipeline-run evidence, which are not raw files of this experiment)")
     summary["embedding"] = {
         "queue": main, "deadLetterQueue": dlq,
         "messagesSent": total(sent), "messagesReceived": received_total, "messagesDeleted": deleted_total,
@@ -1524,6 +1547,10 @@ def derive_embedding(out: Outputs, files, cw, intervals, summary):
         "maxDeadLetterVisible": max(dlqv.values()) if dlqv else None,
         "maxEmbedWorkTaskCountCi": max(tasks.values()) if tasks else None,
         "scalingPolicy": "none deployed: embed-work runs as sequential Step Functions RunTask sessions (task count 0 or 1)",
+        "embeddingModelSeries": model_labels,
+        "embeddingModelInvocations": model_invocations,
+        "embeddingModelThrottles": model_throttles,
+        "embeddingModelCallsNote": model_note,
     }
     out.text("queue.svg", svg_chart(f"Embedding queue {main or '(none)'} and embed-work sessions", "time", "messages / tasks", [
         ("visible", sorted(vis.items())), ("in flight", sorted(inflight.items())), ("deleted per period", sorted(dele.items())),
@@ -2136,6 +2163,14 @@ def summary_md(summary) -> str:
     if ce["count"]:
         lines += [f"**INCOMPLETE COLLECTION: {ce['count']} read(s) failed. The affected values are missing, not zero. "
                   "See \"Collection errors\" below.**", ""]
+    ex_status = (summary.get("execution") or {}).get("status")
+    if ex_status and ex_status != "SUCCEEDED":
+        # v10: a pipeline kind may measure a pipeline execution that did not succeed (C on p15-10k-05, FAILED at
+        # NeptuneLoad after the embedding stages). The measured execution's own end state is stated first.
+        lines += [f"**PIPELINE EXECUTION {ex_status}: the measured pipeline execution "
+                  f"{summary['execution'].get('name') or '(unnamed)'} ended {ex_status}, not SUCCEEDED. Only the states it "
+                  f"ran are measured; see failures.csv and stages.csv. This is the source run's status, not this "
+                  f"collection's ({summary.get('status')}).**", ""]
     ql = summary.get("queryLoad") or {}
     bd = ql.get("bedrockSynthesis") or {}
     recorded = (ql.get("requestsCsv") or {}).get("abstentionRecorded", False)

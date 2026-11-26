@@ -46,6 +46,11 @@ Phase 15 work order 30 (derive v9): preflight lines keyed by their version token
 carrying v1 numbers is flagged inconsistent; a line with an unknown version is refused (not interpreted, flagged in
 summary.md) and refuses A's burst projection. The projection uses the current version (er-memory-preflight-v2), and
 the mirror test pins v2 and the v1 history against MemoryPreflight.scala.
+
+Phase 15 work order 86 (derive v10): a PIPELINE EXECUTION FAILED line at the top of summary.md when the measured
+pipeline execution did not succeed (C on p15-10k-05; also B's all-soft-reads-failed case), the embedding model's
+AWS/Bedrock series summed when present and empty/null with a note when absent (the voyage provider publishes none),
+and A's projection on p15-10k-07's counts with its 6 GiB-heap v2 line (INSUFFICIENT at 12 GiB; the export does not fit).
 """
 
 from __future__ import annotations
@@ -278,7 +283,7 @@ class DeriveTests(unittest.TestCase):
         man = load_json(os.path.join(out, "derived-manifest.json"))
         self.assertEqual(len(man["inputs"]), 4)
         self.assertEqual(man["unlistedRawFiles"], [])
-        self.assertEqual(man["generator"]["version"], "scholarchain-experiment-derive-v9")
+        self.assertEqual(man["generator"]["version"], "scholarchain-experiment-derive-v10")
 
     def test_refuses_output_inside_raw(self):
         fx = self.query_load_fixture()
@@ -504,6 +509,15 @@ class DeriveTests(unittest.TestCase):
         self.assertEqual(s["embedWorkActiveSeconds"], 200)
         self.assertEqual(s["throughputMessagesPerActiveSecond"], round(222 / 200, 4))
         self.assertEqual(s["maxDeadLetterVisible"], 0)
+        # v10: no AWS/Bedrock embedding series in the export (the voyage provider publishes none): empty and null,
+        # never 0, with the note.
+        self.assertEqual((s["embeddingModelSeries"], s["embeddingModelInvocations"], s["embeddingModelThrottles"]),
+                         ([], None, None))
+        self.assertTrue(s["embeddingModelCallsNote"].startswith("no AWS/Bedrock embedding series in the export"))
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertNotIn("PIPELINE EXECUTION", md)  # the execution SUCCEEDED
+        self.assertIn("| embeddingModelInvocations |  |", md)
         rows = read_csv(os.path.join(out, "queue_timeline.csv"))
         self.assertEqual(rows[2]["embed_work_sessions_active_history"], "1")  # [T0+120, T0+180) overlaps session 1
         self.assertEqual(len(rows), 8)  # only timestamps with at least one datapoint
@@ -584,6 +598,49 @@ class DeriveTests(unittest.TestCase):
         self.assertEqual((rows[iso(ts[4])]["visible"], rows[iso(ts[4])]["in_flight"], rows[iso(ts[4])]["backlog"]), ("", "30", ""))
         self.assertEqual(rows[iso(ts[2])]["backlog"], "90")
         self.assertEqual(rows[iso(ts[6])]["backlog"], "0")
+
+    # v10 (work order 86): C's source may be a pipeline execution that FAILED after its embedding stages (p15-10k-05
+    # failed at NeptuneLoad). The FAILED end state is stated first in summary.md; the embedding states are still
+    # measured. With a bedrock provider the export holds the embedding model's AWS/Bedrock series, summed here.
+    def test_embedding_failed_source_and_bedrock_model_series(self):
+        fx = Fixture(self.base, "c-embedding-backlog", "selftest-c-failed", "embedding-backlog")
+        fx.write("execution.json", {"name": "run-c5", "status": "FAILED", "startDate": iso(T0), "stopDate": iso(T0 + 3000)})
+        fx.write("execution-history.json", history([("EmbedEnqueue", 0, 600, 1, False), ("EmbedWork", 660, 2580, 1, False),
+                                                    ("EmbedWork", 2700, 2760, 1, False),
+                                                    ("NeptuneLoad", 2800, 2810, 1, True)]))
+        ts = [T0 + 60 * k for k in range(50)]
+        q = "scholarchain-course-embedding"
+        fx.write("cloudwatch.json", cw_doc([
+            (f"sqs {q} ApproximateNumberOfMessagesVisible", "AWS/SQS", "ApproximateNumberOfMessagesVisible", "Maximum",
+             [(ts[0], 0.0), (ts[10], 1000.0), (ts[30], 50.0), (ts[46], 0.0)]),
+            (f"sqs {q} ApproximateNumberOfMessagesNotVisible", "AWS/SQS", "ApproximateNumberOfMessagesNotVisible", "Maximum",
+             [(ts[0], 0.0), (ts[10], 0.0), (ts[30], 0.0), (ts[46], 0.0)]),
+            (f"sqs {q} NumberOfMessagesSent", "AWS/SQS", "NumberOfMessagesSent", "Sum", [(ts[5], 400.0), (ts[9], 600.0)]),
+            (f"sqs {q} NumberOfMessagesReceived", "AWS/SQS", "NumberOfMessagesReceived", "Sum", [(ts[20], 1000.0)]),
+            (f"sqs {q} NumberOfMessagesDeleted", "AWS/SQS", "NumberOfMessagesDeleted", "Sum", [(ts[20], 1000.0)]),
+            ("bedrock embedding Invocations", "AWS/Bedrock", "Invocations", "Sum", [(ts[15], 30.0), (ts[16], 30.0)]),
+            ("bedrock embedding InvocationThrottles", "AWS/Bedrock", "InvocationThrottles", "Sum", [(ts[15], 0.0), (ts[16], 2.0)]),
+            ("bedrock embedding InputTokenCount", "AWS/Bedrock", "InputTokenCount", "Sum", []),
+        ], 60))
+        fx.seal()
+        out = derive.derive(fx.raw)
+        summ = load_json(os.path.join(out, "summary.json"))
+        s = summ["embedding"]
+        self.assertEqual((summ["status"], summ["execution"]["status"], summ["execution"]["failureEvents"]),
+                         ("SUCCEEDED", "FAILED", 1))
+        self.assertEqual((s["messagesSent"], s["peakBacklog"], s["embedWorkSessions"], s["sessionReruns"]), (1000, 1000, 2, 1))
+        # Drained at ts[46] (both series 0), not at ts[30] (50 visible): 46 - 5 = 41 periods after the first send.
+        self.assertEqual((s["drainedUtc"], s["drainTimeS_cloudwatch"]), (iso(ts[46]), 41 * 60))
+        self.assertEqual(s["drainTimeS_history_enqueueExit_to_lastSessionExit"], 2760 - 600)
+        self.assertEqual(s["embeddingModelSeries"], ["bedrock embedding InputTokenCount", "bedrock embedding InvocationThrottles",
+                                                     "bedrock embedding Invocations"])
+        self.assertEqual((s["embeddingModelInvocations"], s["embeddingModelThrottles"]), (60, 2))
+        self.assertTrue(s["embeddingModelCallsNote"].startswith("AWS/Bedrock series of the embedding model are in the export"))
+        self.assertEqual(len(read_csv(os.path.join(out, "failures.csv"))), 1)
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertIn("**PIPELINE EXECUTION FAILED: the measured pipeline execution run-c5 ended FAILED, not SUCCEEDED. ", md)
+        self.assertLess(md.index("PIPELINE EXECUTION FAILED"), md.index("| Field | Value |"))
 
     def test_per_target_rate_paired_series_gap(self):
         m0 = (T0 // 60) * 60 + 60
@@ -917,6 +974,11 @@ class DeriveTests(unittest.TestCase):
             md = f.read()
         self.assertIn("INCOMPLETE COLLECTION: 4 read(s) failed", md)
         self.assertIn("does not name: job-counters.json", md)
+        # v10: the measured execution ended FAILED; summary.md says so before the field table.
+        self.assertIn("**PIPELINE EXECUTION FAILED: the measured pipeline execution run-b ended FAILED, not SUCCEEDED. "
+                      "Only the states it ran are measured; see failures.csv and stages.csv. This is the source run's "
+                      "status, not this collection's (SUCCEEDED).**", md)
+        self.assertLess(md.index("PIPELINE EXECUTION FAILED"), md.index("| Field | Value |"))
 
     # ----------------------------------------------------------------------------------------
     def test_query_load_scaling_tail_and_bedrock(self):
@@ -1478,6 +1540,52 @@ class DeriveTests(unittest.TestCase):
 
     # v9 (work order 30): each case runs end to end first, so it fails against derive v8 on its own (v8 parses only
     # v1 lines, without a version field, and has no unknown-version refusal).
+    # v10 (work order 86): A's source p15-10k-07 ran ER at a 6 GiB heap (its v2 line names maxHeap=6.00). The projection
+    # does not depend on that heap: it applies the current preflight to 5 x the counters at the 50K heap of 12 GiB. The
+    # counts are p15-10k-07's (842,092 candidates, 139,941 mentions, export total 1,065,082 from embed-enqueue's
+    # exportRecordsDeclared); the split over candidate kinds and export datasets is synthetic.
+    def test_burst_projection_p15_10k_07_counts(self):
+        hadoop = self.hadoop_10k(candidates_researcher=742092.0)
+        hadoop["stages"][0]["counters"]["scholarchain.normalize/written.mentions"] = 139941.0
+        spark = self.spark_10k()
+        sizes = {"graph-nodes": 195491, "graph-edges": 249624, "coauthor-edges": 242251, "researcher-metrics": 58077,
+                 "semantic-summaries": 319639}
+        self.assertEqual(sum(sizes.values()), 1065082)
+        for d in spark["datasets"]:
+            if d["name"] in sizes:
+                d["recordCount"] = float(sizes[d["name"]])
+        fx = self.scale_fixture("a-pipeline-baseline", "selftest-a-p15-10k-07", "pipeline-baseline", hadoop, spark,
+                                record_lines=[self.PREFLIGHT_10K_V2])
+        out = derive.derive(fx.raw)
+        s = load_json(os.path.join(out, "summary.json"))
+        si, bp = s["scaleInputs"], s["burstProjection"]
+        self.assertEqual((si["matchCandidatesTotal"], si["mentionsWritten"], si["exportRecordsDeclaredEquivalent"]),
+                         (842092, 139941, 1065082))
+        self.assertEqual((si["erPreflight"]["maxHeapGiB"], si["erPreflight"]["verdict"],
+                          si["erPreflightConsistentWithVersionCoefficients"], si["erPreflightAgreesWithHadoopCounters"]),
+                         (6.0, "OK", True, True))
+        self.assertEqual((bp["heapBytes"], bp["preflightVersion"]), (12 * 1024 ** 3, "er-memory-preflight-v2"))
+        self.assertEqual((bp["measured10k"]["liveFloorBytes"], bp["measured10k"]["recommendedHeapBytes"]),
+                         (3828338800, 5742508200))
+        # Linear x 5: 4,210,460 x 3250 + 699,705 x 7800 = 19,141,694,000 > 12 GiB (12,884,901,888): INSUFFICIENT;
+        # recommended ceil(x 1.5) = 28,712,541,000 = 26.74 GiB.
+        lin = bp["linear"]
+        self.assertEqual((lin["candidates"], lin["mentions"], lin["liveFloorBytes"], lin["recommendedHeapBytes"],
+                          lin["recommendedHeapGiB"], lin["verdict"]),
+                         (4210460, 699705, 19141694000, 28712541000, 26.74, "INSUFFICIENT"))
+        self.assertEqual((bp["quadraticSensitivity"]["recommendedHeapGiB"], bp["quadraticSensitivity"]["verdict"]),
+                         (103.21, "INSUFFICIENT"))
+        # Export: 5 x 1,065,082 = 5,325,410 > 2,500,000.
+        self.assertEqual((bp["exportRecordsProjected"], bp["exportFitsBurstLimit"]), (5325410, False))
+        self.assertEqual((bp["linearVerdictOk"], bp["allConditionsMet"]), (False, False))
+        self.assertIn("whatever heap this run used", bp["rule"])
+        self.assertNotIn("on the m5.xlarge primary only", bp["rule"])
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertIn("needs a recommended -Xmx of 26.74 GiB, verdict at 12 GiB INSUFFICIENT; quadratic sensitivity "
+                      "(candidates x 25) 103.21 GiB, INSUFFICIENT; export records 5 x 1065082 = 5325410 against 2500000: "
+                      "does not fit; all conditions met: false.", md)
+
     def test_er_preflight_v1_line_read_with_v1_coefficients(self):
         # End to end, kind A with a historical v1 line: parsed with v1's coefficients; the projection still uses v2.
         fx = self.scale_fixture("a-pipeline-baseline", "selftest-a-v1line", "pipeline-baseline", self.hadoop_10k(),
@@ -1561,7 +1669,7 @@ class DeriveTests(unittest.TestCase):
         s2 = load_json(os.path.join(out2, "summary.json"))
         si2, bp2 = s2["scaleInputs"], s2["burstProjection"]
         self.assertTrue(si2["erPreflight"].startswith("refused: the ER memory preflight line names er-memory-preflight-v3, "
-                                                      "which scholarchain-experiment-derive-v9 does not know"))
+                                                      "which scholarchain-experiment-derive-v10 does not know"))
         self.assertEqual((si2["erPreflightLines"], si2["erPreflightUnknownVersions"], si2["erPreflightVersions"]),
                          (0, ["er-memory-preflight-v3"], []))
         self.assertIsNone(si2["erPreflightAgreesWithHadoopCounters"])
@@ -1572,7 +1680,7 @@ class DeriveTests(unittest.TestCase):
         with open(os.path.join(out2, "summary.md"), encoding="utf-8") as f:
             md2 = f.read()
         self.assertIn("**ER PREFLIGHT VERSION UNKNOWN: memory preflight line(s) naming er-memory-preflight-v3 were refused "
-                      "(not interpreted); scholarchain-experiment-derive-v9 knows er-memory-preflight-v1, "
+                      "(not interpreted); scholarchain-experiment-derive-v10 knows er-memory-preflight-v1, "
                       "er-memory-preflight-v2. See scaleInputs.**", md2)
         self.assertIn("ER projection refused (unknown preflight version, see projectionRefused); export records 5 x 480000 "
                       "= 2400000 against 2500000: fits; all conditions met: unknown", md2)
