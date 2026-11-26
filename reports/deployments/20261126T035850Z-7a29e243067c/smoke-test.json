@@ -1,0 +1,457 @@
+{
+  "schemaVersion": "smoke-test-v4",
+  "environment": "course",
+  "expectedSha": "7a29e243067c3bcaf2b01af8a97f14fd0f2e3464",
+  "checkedAt": "2026-11-26T04:21:34Z",
+  "failures": 0,
+  "results": [
+    {
+      "check": "R1",
+      "passed": true,
+      "detail": "outputs image_tag 7a29e243067c3bcaf2b01af8a97f14fd0f2e3464"
+    },
+    {
+      "check": "R2",
+      "passed": true,
+      "detail": "scholarchain/course/services:7a29e243067c exists"
+    },
+    {
+      "check": "R2:scan",
+      "passed": true,
+      "detail": "scan of sha256:848a2b890da20d034d4030fd0001f58af5c89fb78835393340b949849a0ee779 (the tag's image manifest) COMPLETE: CRITICAL findings 0; counts {\"HIGH\":40,\"MEDIUM\":63,\"LOW\":8}"
+    },
+    {
+      "check": "R3:evidence-api",
+      "passed": true,
+      "detail": "services:7a29e243067c3bcaf2b01af8a97f14fd0f2e3464"
+    },
+    {
+      "check": "R3:explain-api",
+      "passed": true,
+      "detail": "services:7a29e243067c3bcaf2b01af8a97f14fd0f2e3464"
+    },
+    {
+      "check": "R3:graph-api",
+      "passed": true,
+      "detail": "services:7a29e243067c3bcaf2b01af8a97f14fd0f2e3464"
+    },
+    {
+      "check": "R3:jobs-api",
+      "passed": true,
+      "detail": "services:7a29e243067c3bcaf2b01af8a97f14fd0f2e3464"
+    },
+    {
+      "check": "R3:query-api",
+      "passed": true,
+      "detail": "services:7a29e243067c3bcaf2b01af8a97f14fd0f2e3464"
+    },
+    {
+      "check": "R3:query-worker",
+      "passed": true,
+      "detail": "services:7a29e243067c3bcaf2b01af8a97f14fd0f2e3464"
+    },
+    {
+      "check": "R3:pipeline-embed-enqueue",
+      "passed": true,
+      "detail": "services:7a29e243067c3bcaf2b01af8a97f14fd0f2e3464"
+    },
+    {
+      "check": "R3:pipeline-embed-work",
+      "passed": true,
+      "detail": "services:7a29e243067c3bcaf2b01af8a97f14fd0f2e3464"
+    },
+    {
+      "check": "R3:pipeline-storage-loader",
+      "passed": true,
+      "detail": "services:7a29e243067c3bcaf2b01af8a97f14fd0f2e3464"
+    },
+    {
+      "check": "R4:evidence-api:count",
+      "passed": true,
+      "detail": "running 1/1"
+    },
+    {
+      "check": "R4:evidence-api:rollout",
+      "passed": true,
+      "detail": "primary rollout COMPLETED"
+    },
+    {
+      "check": "R4:evidence-api:revision",
+      "passed": true,
+      "detail": "running tasks use scholarchain-course-evidence-api:25 with image tag 7a29e243067c"
+    },
+    {
+      "check": "R4:explain-api:count",
+      "passed": true,
+      "detail": "running 1/1"
+    },
+    {
+      "check": "R4:explain-api:rollout",
+      "passed": true,
+      "detail": "primary rollout COMPLETED"
+    },
+    {
+      "check": "R4:explain-api:revision",
+      "passed": true,
+      "detail": "running tasks use scholarchain-course-explain-api:25 with image tag 7a29e243067c"
+    },
+    {
+      "check": "R4:graph-api",
+      "passed": true,
+      "detail": "desired 0 (not running; revision checked by R3)"
+    },
+    {
+      "check": "R4:jobs-api:count",
+      "passed": true,
+      "detail": "running 1/1"
+    },
+    {
+      "check": "R4:jobs-api:rollout",
+      "passed": true,
+      "detail": "primary rollout COMPLETED"
+    },
+    {
+      "check": "R4:jobs-api:revision",
+      "passed": true,
+      "detail": "running tasks use scholarchain-course-jobs-api:25 with image tag 7a29e243067c"
+    },
+    {
+      "check": "R4:query-api:count",
+      "passed": true,
+      "detail": "running 1/1"
+    },
+    {
+      "check": "R4:query-api:rollout",
+      "passed": true,
+      "detail": "primary rollout COMPLETED"
+    },
+    {
+      "check": "R4:query-api:revision",
+      "passed": true,
+      "detail": "running tasks use scholarchain-course-query-api:25 with image tag 7a29e243067c"
+    },
+    {
+      "check": "R4:query-worker:count",
+      "passed": true,
+      "detail": "running 1/1"
+    },
+    {
+      "check": "R4:query-worker:rollout",
+      "passed": true,
+      "detail": "primary rollout COMPLETED"
+    },
+    {
+      "check": "R4:query-worker:revision",
+      "passed": true,
+      "detail": "running tasks use scholarchain-course-query-worker:25 with image tag 7a29e243067c"
+    },
+    {
+      "check": "S1:scholarchain-course-artifact-registry",
+      "passed": true,
+      "detail": "ACTIVE PITR ENABLED"
+    },
+    {
+      "check": "S1:scholarchain-course-entity-link-cache",
+      "passed": true,
+      "detail": "ACTIVE PITR ENABLED"
+    },
+    {
+      "check": "S1:scholarchain-course-evidence-bundle",
+      "passed": true,
+      "detail": "ACTIVE PITR ENABLED"
+    },
+    {
+      "check": "S1:scholarchain-course-idempotency",
+      "passed": true,
+      "detail": "ACTIVE PITR ENABLED"
+    },
+    {
+      "check": "S1:scholarchain-course-query-job",
+      "passed": true,
+      "detail": "ACTIVE PITR ENABLED"
+    },
+    {
+      "check": "S1:scholarchain-course-query-session",
+      "passed": true,
+      "detail": "ACTIVE PITR ENABLED"
+    },
+    {
+      "check": "S1:scholarchain-course-researcher-metric-cache",
+      "passed": true,
+      "detail": "ACTIVE PITR ENABLED"
+    },
+    {
+      "check": "S1:scholarchain-course-run-ledger",
+      "passed": true,
+      "detail": "ACTIVE PITR ENABLED"
+    },
+    {
+      "check": "S2:scholarchain-course-access-logs-577638354140",
+      "passed": true,
+      "detail": "all four settings on"
+    },
+    {
+      "check": "S2:scholarchain-course-artifacts-577638354140",
+      "passed": true,
+      "detail": "all four settings on"
+    },
+    {
+      "check": "S2:scholarchain-course-curated-577638354140",
+      "passed": true,
+      "detail": "all four settings on"
+    },
+    {
+      "check": "S2:scholarchain-course-graph-577638354140",
+      "passed": true,
+      "detail": "all four settings on"
+    },
+    {
+      "check": "S2:scholarchain-course-logs-577638354140",
+      "passed": true,
+      "detail": "all four settings on"
+    },
+    {
+      "check": "S2:scholarchain-course-rag-577638354140",
+      "passed": true,
+      "detail": "all four settings on"
+    },
+    {
+      "check": "S2:scholarchain-course-raw-577638354140",
+      "passed": true,
+      "detail": "all four settings on"
+    },
+    {
+      "check": "S2:scholarchain-course-reports-577638354140",
+      "passed": true,
+      "detail": "all four settings on"
+    },
+    {
+      "check": "S3:collaboration-community-v1",
+      "passed": true,
+      "detail": "dimension 1024"
+    },
+    {
+      "check": "S3:collaboration-community-v2",
+      "passed": true,
+      "detail": "dimension 1024"
+    },
+    {
+      "check": "S3:collaboration-path-v1",
+      "passed": true,
+      "detail": "dimension 1024"
+    },
+    {
+      "check": "S3:collaboration-path-v2",
+      "passed": true,
+      "detail": "dimension 1024"
+    },
+    {
+      "check": "S3:paper-abstract-v1",
+      "passed": true,
+      "detail": "dimension 1024"
+    },
+    {
+      "check": "S3:paper-abstract-v2",
+      "passed": true,
+      "detail": "dimension 1024"
+    },
+    {
+      "check": "S3:researcher-profile-v1",
+      "passed": true,
+      "detail": "dimension 1024"
+    },
+    {
+      "check": "S3:researcher-profile-v2",
+      "passed": true,
+      "detail": "dimension 1024"
+    },
+    {
+      "check": "S3:topic-institution-summary-v1",
+      "passed": true,
+      "detail": "dimension 1024"
+    },
+    {
+      "check": "S3:topic-institution-summary-v2",
+      "passed": true,
+      "detail": "dimension 1024"
+    },
+    {
+      "check": "S4:scholarchain-course-embedding",
+      "passed": true,
+      "detail": "reachable"
+    },
+    {
+      "check": "S4:scholarchain-course-embedding-dlq",
+      "passed": true,
+      "detail": "reachable"
+    },
+    {
+      "check": "S4:scholarchain-course-query-job",
+      "passed": true,
+      "detail": "reachable"
+    },
+    {
+      "check": "S4:scholarchain-course-query-job-dlq",
+      "passed": true,
+      "detail": "reachable"
+    },
+    {
+      "check": "S5",
+      "passed": true,
+      "detail": "ACTIVE"
+    },
+    {
+      "check": "S6",
+      "passed": true,
+      "detail": "ACTIVE"
+    },
+    {
+      "check": "H3:evidence-api",
+      "passed": true,
+      "detail": "targets [\"healthy\"] (expected at least 1, all healthy)"
+    },
+    {
+      "check": "H3:explain-api",
+      "passed": true,
+      "detail": "targets [\"healthy\"] (expected at least 1, all healthy)"
+    },
+    {
+      "check": "H3:jobs-api",
+      "passed": true,
+      "detail": "targets [\"healthy\"] (expected at least 1, all healthy)"
+    },
+    {
+      "check": "H3:query-api",
+      "passed": true,
+      "detail": "targets [\"healthy\"] (expected at least 1, all healthy)"
+    },
+    {
+      "check": "H1",
+      "passed": true,
+      "detail": "unauthenticated GET /v1/jobs/{id} -> 401 (expected 401)"
+    },
+    {
+      "check": "H2",
+      "passed": true,
+      "detail": "authenticated GET /v1/jobs/{unknown} -> 404 (expected 404)"
+    },
+    {
+      "check": "Q1",
+      "passed": true,
+      "detail": "POST /v1/query -> 200 queryId qry-ed9f7a69-d079-45c5-852e-03ed336b64d6 abstained false (expected 200 query-response-v1 COMPLETED, abstained false)"
+    },
+    {
+      "check": "Q2",
+      "passed": true,
+      "detail": "5 claim(s), 5 citing evidence; cited IDs missing from evidenceIds: none"
+    },
+    {
+      "check": "E1",
+      "passed": true,
+      "detail": "GET /v1/evidence/ev-a81ba1d64f72...?bundleId=bundle-b9f2f96c0f9e... -> 200 (expected 200 evidence-response-v1 with provenance)"
+    },
+    {
+      "check": "X1",
+      "passed": true,
+      "detail": "GET /v1/explain/{queryId} -> 200; plan {\"graphLimit\":5,\"vectorLimit\":5,\"maxPathDepth\":6,\"window\":{\"startYear\":2015,\"endYear\":2026}} within graphLimit 100, vectorLimit 50, maxPathDepth 6"
+    },
+    {
+      "check": "I1",
+      "passed": true,
+      "detail": "replay -> 200, Idempotent-Replayed true, queryId qry-ed9f7a69-d079-45c5-852e-03ed336b64d6 (first qry-ed9f7a69-d079-45c5-852e-03ed336b64d6), same answer hash true (a different queryId would be a duplicate query)"
+    },
+    {
+      "check": "I2",
+      "passed": true,
+      "detail": "-> 409 IDEMPOTENCY_CONFLICT (expected 409 IDEMPOTENCY_CONFLICT)"
+    },
+    {
+      "check": "ERR",
+      "passed": true,
+      "detail": "blank question -> 400 INVALID_REQUEST (expected 400 error-v1 INVALID_REQUEST on field question)"
+    },
+    {
+      "check": "H4:query-api",
+      "passed": true,
+      "detail": "POST /v1/query served 200"
+    },
+    {
+      "check": "H4:jobs-api",
+      "passed": true,
+      "detail": "GET /v1/jobs/{id} served 404"
+    },
+    {
+      "check": "H4:evidence-api",
+      "passed": true,
+      "detail": "GET /v1/evidence/{id} served 200"
+    },
+    {
+      "check": "H4:explain-api",
+      "passed": true,
+      "detail": "GET /v1/explain/{id} served 200"
+    }
+  ],
+  "imageScan": {
+    "repository": "scholarchain/course/services",
+    "tag": "7a29e243067c3bcaf2b01af8a97f14fd0f2e3464",
+    "tagDigest": "sha256:848a2b890da20d034d4030fd0001f58af5c89fb78835393340b949849a0ee779",
+    "tagMediaType": "application/vnd.oci.image.manifest.v1+json",
+    "tagArtifactMediaType": "application/vnd.oci.image.config.v1+json",
+    "scannedDigest": "sha256:848a2b890da20d034d4030fd0001f58af5c89fb78835393340b949849a0ee779",
+    "resolvedFrom": "manifest",
+    "platform": "linux/amd64",
+    "status": "COMPLETE",
+    "description": "The scan was completed successfully.",
+    "severityCounts": {
+      "HIGH": 40,
+      "MEDIUM": 63,
+      "LOW": 8
+    },
+    "critical": 0,
+    "scanCompletedAt": "2026-11-25T21:59:13-06:00",
+    "polls": 1,
+    "waitedSeconds": 0,
+    "pollIntervalSeconds": 10,
+    "maxWaitSeconds": 300,
+    "passed": true
+  },
+  "http": {
+    "baseUrl": "https://api.scholarchaindcast24.click",
+    "query": {
+      "question": "Who are the top 5 researchers with the most distinct coauthors between 2015 and 2026?",
+      "mode": "SYNC",
+      "requestedWindow": {
+        "startYear": 2015,
+        "endYear": 2026
+      },
+      "requestedRankingSize": 5,
+      "timeoutMs": 25000,
+      "idempotencyKey": "smoke-7a29e243067c-20261126T042119Z-3999231"
+    },
+    "configuredBounds": {
+      "file": "infra/config/scholarchain-config-course.yaml",
+      "sha256": "b5803b330fd18eaa153043d7d89180d26958a50ad8f92518068deec893d63ddd",
+      "graphLimit": 100,
+      "vectorLimit": 50,
+      "maxPathDepth": 6,
+      "maxTimeoutMs": 45000
+    },
+    "executedPlan": {
+      "graphLimit": 5,
+      "vectorLimit": 5,
+      "maxPathDepth": 6,
+      "window": {
+        "startYear": 2015,
+        "endYear": 2026
+      }
+    },
+    "result": {
+      "queryId": "qry-ed9f7a69-d079-45c5-852e-03ed336b64d6",
+      "answerHash": "sha256:271c0a262d65c6cae483579182d122505e13e3e8b88911c802a709a36f518f9c",
+      "claims": 5,
+      "evidenceBundleId": "bundle-b9f2f96c0f9e6f58fc95646b33d9aacb4e85defb3f790d02ddb17f604e1f7532",
+      "fetchedEvidenceId": "ev-a81ba1d64f72b862f3ca6de3ce821dd7c28ca08038d1792bb3a7d779f9352a33"
+    },
+    "abstentions": []
+  }
+}
