@@ -1,0 +1,13 @@
+environment: course
+region: us-east-1
+account_id: 577638354140
+git_sha: acfdc5da3d605500f5f274f7159da13a5ef1512a
+outputs_sha256: 5cad255a2b550e9d62c6b3458a6e50bacd382a16ed34f56e517c70e9cdfc6127
+run_id: p15-10k-06-diag-01
+expires_utc: 2026-11-28T12:00:00Z
+cost_bound_usd: 1
+approved_by: Daniel
+neptune_load_only_approved: true
+graph_run_id: run-cdd1c95b655543b07a423fb6f343f1144019e0a9b67a73a13ce31817b072ff4e
+graph_run_manifest: reports/deployments/pipeline-runs/20261125T191648Z-a25f84bf522e-p15-10k-06/run-manifest.json
+graph_run_manifest_sha256: ede2234cc79ce6334d74ccad4a088984ec9fcdedef3b60b9b62be242c24a2c44
