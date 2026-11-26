@@ -21,7 +21,7 @@ Each script's header comment is its full reference (`scripts/<name>.sh --help` p
 | `deploy.sh` | deploy-engineer | writes (apply, push) | `scripts/deploy.sh --env course --plan-dir <plan dir> --approval-record docs/agent-runs/phase-NN/plan-approval.md` |
 | `smoke-test.sh` | deploy.sh, rollback.sh, operators | reads + API calls | `scripts/smoke-test.sh --env course --expect-sha <sha> --outputs-file reports/deployments/<D>/outputs.json [--evidence-dir DIR] [--scan-poll-seconds N] [--scan-wait-seconds N]` |
 | `rollback.sh` | deploy-engineer (own failed deployment), incident-responder | writes (state machine) | `scripts/rollback.sh --env course --state-file reports/deployments/<D>/pre-deploy-state.json --reason "<text>" --approval-record <file>` (or `--dry-run`) |
-| `run-bounded-pipeline.sh` | deploy-engineer (cloud); module and test agents (`--local`) | writes (cloud mode) | `scripts/run-bounded-pipeline.sh --local` (default configuration: the samples input `infra/config/inputs/scholarchain-config-course-samples.yaml`, whatever input is deployed); `scripts/run-bounded-pipeline.sh --env course --approval-record <file> --outputs-file reports/deployments/<D>/outputs.json` (waits at most `--max-wait-minutes`, default 770, above the course state machine timeout of 750 minutes, work order 54) |
+| `run-bounded-pipeline.sh` | deploy-engineer (cloud); module and test agents (`--local`) | writes (cloud mode) | `scripts/run-bounded-pipeline.sh --local` (default configuration: the samples input `infra/config/inputs/scholarchain-config-course-samples.yaml`, whatever input is deployed); `scripts/run-bounded-pipeline.sh --env course --approval-record <file> --outputs-file reports/deployments/<D>/outputs.json` (waits at most `--max-wait-minutes`, default 770, above the course state machine timeout of 750 minutes, work order 54); `scripts/run-bounded-pipeline.sh --env course --neptune-load-only --approval-record <file> --outputs-file reports/deployments/<D>/outputs.json [--dry-run]` (Phase 15 work order 66: reruns only the neptune-load of the graph run that holds the Neptune lock, through the state machine; no EMR, no jars; default wait from the outputs, 88 minutes in course) |
 | `run-experiment.sh` | experiment-engineer | reads + API calls | `scripts/run-experiment.sh --validate-manifest experiments/<id>/manifest.json`; `scripts/run-experiment.sh --manifest experiments/<id>/manifest.json --approval-record <file> --outputs-file <file> [--pipeline-run-manifest <file>] [--dry-run]` |
 | `archive-evidence.sh` | deploy-engineer, experiment-engineer | none, or GetMetricData reads | `scripts/archive-evidence.sh --kind deployment --id <id> --plan-dir <dir>... --check-dir <dir>` (see its header for every source) |
 | `cleanup.sh` | human architect (`--execute`); deploy-engineer (`--dry-run` inventory only) | reads (dry run); writes (execute) | `scripts/cleanup.sh --env course --dry-run`; `scripts/cleanup.sh --env course --execute --confirm course/<account> [--var-file FILE]...` |
@@ -51,12 +51,30 @@ run-bounded-pipeline, run-experiment, archive-evidence) to their operators
    creations, high-cost capacity increases) and signs the plan checksum in `docs/agent-runs/phase-NN/plan-approval.md`
    (committed alone). `deploy.sh` refuses without it.
 2. **Deployment** (`deploy.sh`): clean tree, S3-backend plan from a clean tree, checksum, record,
-   account and Region gates. Cost bound in the record. The first apply of a plan with
+   account and Region gates. Gate 6 (Phase 15 work order 66): a plan that deletes or replaces a
+   stateful resource (the summary's "stateful deletions or replacements") is data destruction and
+   is refused unless the record carries `stateful_deletions_approved: <that count>` and standard
+   input is an interactive terminal (`infra/terraform/README.md` "Replacing the graph: human
+   procedure"). The terminal check refuses ordinary non-interactive callers only; a
+   pty-allocating wrapper would satisfy it. The controls are the human-written exact count and
+   the permission prompt, and by procedure the human runs that apply in their own terminal. Cost bound in the record. The first apply of a plan with
    `api_domain_name` set also waits (at most 30 minutes, inside the 3600 s Terraform timeout) for
    ACM to issue the API certificate; the domain and its hosted zone are human prerequisites
    (`infra/terraform/README.md` "Domain and hosted zone").
 3. **Pipeline run**: one committed record per run (`run_id`, expiry, outputs checksum, Neptune
    opt-in); `infra/terraform/README.md`.
+3a. **Neptune load-only run** (`--neptune-load-only`, Phase 15 work order 66): one committed
+   record per run with `neptune_load_only_approved: true`, the `graph_run_id` that holds the
+   Neptune lock, the committed `graph_run_manifest` of the pipeline run that produced it and its
+   `graph_run_manifest_sha256`, plus the usual environment, Region, account, `git_sha`,
+   `outputs_sha256`, `run_id`, `expires_utc`, `cost_bound_usd` and `approved_by` (exact format in
+   the script header and `infra/terraform/README.md` "Neptune load-only diagnostics run"). The
+   script refuses unless the lock is held by exactly that graph run. It ends with exit 0 and
+   RESULT PASS when the state machine records outcome `LOAD_FAILED_ERRORS_REQUESTED` (neptune-load
+   exit 6: a recorded load failed and the loader requested its stored errors; the expected
+   diagnostics outcome) or `LOAD_COMPLETED`. The run manifest names the neptune-load log stream;
+   check it for the loader details or a "loader details of <id> unavailable" line (exit 6 does not
+   prove the details were logged).
 4. **Experiment run** (`run-experiment.sh`): one committed record per run binding the manifest's
    sha256, the commit, the account, the Region, the cost bound, `approved_by` and an expiry
    (`infra/terraform/README.md` "Human approval flow for an experiment run"). For kind
@@ -87,7 +105,7 @@ run-bounded-pipeline, run-experiment, archive-evidence) to their operators
 | `target/package/<stamp>-<sha12>/{package-manifest.json,SHA256SUMS,build.log}` | `package.sh` | no |
 | `infra/terraform/.terraform/plans/<env>/<stamp>-<variant>/{plan.tfplan,plan.log,plan.txt,plan.sha256,summary.json,metadata.json}` | `plan.sh` | no (`plan.tfplan` holds input values: never commit or share) |
 | `reports/deployments/<stamp>-<sha12>/{deployment.json,pre-deploy-state.json,outputs.json,deployed-images.json,smoke-test.json,apply.log}` | `deploy.sh`, `smoke-test.sh` | committed by the human |
-| `reports/deployments/pipeline-runs/<stamp>-<sha12>-<run_id>/run-manifest.json` | cloud `run-bounded-pipeline.sh` | committed before the next run |
+| `reports/deployments/pipeline-runs/<stamp>-<sha12>-<run_id>/run-manifest.json` | cloud `run-bounded-pipeline.sh` (`bounded-pipeline-run-v5`; with `--neptune-load-only`, `neptune-load-only-run-v1`) | committed before the next run |
 | `target/bounded-pipeline/<stamp>/run-manifest.json` | `run-bounded-pipeline.sh --local` | no |
 | `experiments/<id>/raw/<run_id>/` | `run-experiment.sh` | committed before the next run (immutable) |
 | `reports/deployments/<id>/evidence/`, `experiments/<id>/evidence/<archive>/` | `archive-evidence.sh` | committed by the operator's phase |
@@ -235,8 +253,8 @@ target-group health check would be a reviewed network-exposure change.
 test makes an AWS call, and every test is offline except `test-terraform-tags.sh`,
 `test-terraform-state-machine-kms.sh`, `test-terraform-emr-release.sh`,
 `test-terraform-emr-network.sh`, `test-terraform-ingress.sh`, `test-terraform-scaling.sh`,
-`test-terraform-service-rollback-passrole.sh`, `test-terraform-course-inputs.sh`, `test-terraform-dashboard.sh` and
-`test-terraform-embedding-provider.sh` (shared helpers in
+`test-terraform-service-rollback-passrole.sh`, `test-terraform-course-inputs.sh`, `test-terraform-dashboard.sh`,
+`test-terraform-embedding-provider.sh` and `test-terraform-neptune-load-only.sh` (shared helpers in
 `scripts/tests/lib/terraform-copy.sh` and, for policy-document mutations,
 `scripts/tests/lib/tf-mutate.sh`):
 they need the pinned Terraform provider, and when neither `TF_PLUGIN_CACHE_DIR` nor an
@@ -745,6 +763,44 @@ resolve. The tests cover:
   `scripts/tests/fixtures/aws-read-calls/` is accepted; no test copies `cleanup.sh`), the wiring of
   gate 5 and T6 to the tested library functions, the pipeline's `RecordRunManifest` stage and
   timing figures, and the override guard below.
+- `scripts/lib/neptune-load-only.sh` (`test-neptune-load-only-lib.sh`, Phase 15 work order 66,
+  offline): the load-only values (graph run ID form, canonical run directory, execution name
+  within 80 characters, an input with no `codeVersion` and no `neptuneLoad`), the outputs check
+  (missing output exit 11; another schema, mode, cluster key or lock artifact exit 21), the source
+  run manifest check on the committed p15-10k-06 manifest and on copies with one defect each, the
+  inverse lock verdict (`held` only for exactly the graph run; `free`, `other:<run>`, `invalid`),
+  the default wait (88 minutes in course), and the outcome and result on synthetic
+  `DescribeExecution` answers (recorded exit 6 in both key casings and on the TaskFailed path is
+  exit 0, and its message says the loader requested its stored errors and points to the details
+  or a "details unavailable" line, never that they were logged; `LOAD_COMPLETED` exit 0; inconsistent, unreadable, FAILED and garbage exit 70; RUNNING
+  71). It reads, never runs, the bounded-pipeline script to check the wiring: the record keys of
+  each kind, and the outputs, diagnostics and source-manifest gates and the inverse lock gate
+  before the load-only `start-execution`, all before the job jar gate.
+- `scripts/lib/stateful-gate.sh` (`test-stateful-gate-lib.sh`, Phase 15 work order 66, offline):
+  deploy.sh gate 6 on synthetic plans. An image-only plan and the graph-reset procedure's first
+  plan (protection off, in place) list no stateful deletion; its second plan lists the Neptune
+  cluster, instance and both log groups. Pure deletions are listed too (work order 68): a Neptune
+  cluster `["delete"]`, a DynamoDB table `["create","delete"]` and a deposed `["delete"]`, so
+  narrowing `plan-summary.jq` to replacements fails the test. Four replacements are refused
+  (exit 21) without `stateful_deletions_approved`, with a wrong or non-numeric count, with a
+  count that is not a plain decimal 1-9999 (`010` against 8 deletions, a 20-digit value, `0`,
+  `+4`, ` 4`, `4.0` and others), and from a non-interactive caller; they pass only with the exact
+  count and an interactive caller. deploy.sh (read only)
+  runs the gate before the evidence directory, the image push and `terraform apply`.
+- `test-terraform-neptune-load-only.sh` (Phase 15 work order 66):
+  `infra/terraform/tests/neptune_load_only.tftest.hcl` passes with `course.tfvars` (6 runs: the
+  load-only states and their isolation from every EMR, record, loader and embedding state, the
+  inverse lock read and check, the derived run directory, the command equal to NeptuneLoad's, the
+  outcome states, the narrow IAM lock read, the output; Neptune off; generation 2 renaming the
+  cluster, instance, final snapshot, log groups, lock key and IAM conditions while the subnet
+  group, parameter groups and security group stay; the protection lifted; generations 0 and 2.5
+  refused). Static checks: the load-only task takes NeptuneLoad's task definition, command and the
+  shared RunTask settings, and the variable defaults keep the deployed identifier and protection
+  (the runs set both variables, so the test also passes after a human graph reset has put a later
+  generation into `course.tfvars`). Eight mutations in private copies must each fail it
+  (lock skipped, any holder accepted, a path to CreateCluster, a pipeline input with a mode, exit
+  6 recorded as completed, another loader command, a writable lock grant, a suffixed default
+  identifier).
 
 They never execute a gated script. The fixtures are `.txt` files, never executable, and are only
 read by the scanner.

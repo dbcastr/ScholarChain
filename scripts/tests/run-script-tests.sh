@@ -6,8 +6,8 @@
 # offline except test-terraform-tags.sh, test-terraform-state-machine-kms.sh,
 # test-terraform-emr-release.sh, test-terraform-emr-network.sh, test-terraform-ingress.sh,
 # test-terraform-scaling.sh, test-terraform-dashboard.sh,
-# test-terraform-service-rollback-passrole.sh, test-terraform-course-inputs.sh and
-# test-terraform-embedding-provider.sh,
+# test-terraform-service-rollback-passrole.sh, test-terraform-course-inputs.sh,
+# test-terraform-embedding-provider.sh and test-terraform-neptune-load-only.sh,
 # which need registry access for the pinned Terraform
 # provider when no cache holds it (it then downloads into a private temporary cache).
 #

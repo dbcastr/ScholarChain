@@ -25,6 +25,7 @@ before deploy-engineer applies it with `scripts/deploy.sh`. Nothing here is appl
 | `tests/emr_release.tftest.hcl`, `tests/emr_release_guard.tftest.hcl` | EMR release guard (Phase 14 repair 14): the transient and standing clusters request only applications that the release label offers, as recorded from `emr DescribeReleaseLabel` in `local.emr_release_applications` (`workflow.tf`); preconditions on the pipeline state machine and the standing cluster refuse anything else at plan time. The cluster tags, VPC, app subnets and EMR security groups carry `for-use-with-amazon-emr-managed-policies = true`. Mocked-provider plans (no AWS call) run by `scripts/tests/test-terraform-emr-release.sh` |
 | `tests/emr_network.tftest.hcl` | EMR network guard (Phase 14 repairs 19 to 21): the EMR primary and core groups have the documented private-subnet egress (all traffic to both EMR instance groups, TCP 443 to the service-access group that EMR's service VPC endpoint uses, TCP to the S3 prefix list, TCP 443 to the interface endpoints) plus TCP 443 to 0.0.0.0/0 when the NAT gateway exists. The planned security-group rules that name an EMR group, as the rule's group or as its referenced group, must be exactly that set (TCP 0-65535 to the S3 prefix list) plus the interface endpoints group's TCP 443 ingress from primary and core, with no duplicate (EMR writes their inbound rules). Since repair 21 the assertion leaves a rule out only when both its group and its referenced group are known non-EMR mock IDs, so a rule on a literal `sg-` ID, a variable or a data-source ID is compared too. The assertion reads only the rule resources listed in its rule-coverage block; what keeps that list complete is the static text scan of `infra/terraform/*.tf` in `scripts/tests/test-terraform-emr-network.sh` (N1), which refuses an `aws_vpc_security_group_ingress_rule` or `aws_vpc_security_group_egress_rule` resource (any name Terraform accepts) missing from the list, any `aws_security_group_rule` resource, any inline `ingress` or `egress` block, attribute or `dynamic` block in an `aws_security_group` or `aws_default_security_group`, any `*.tf.json` file, any `module` block, any `resource` or `data` header not in the `terraform fmt` form, any literal `sg-` ID in a `.tf` or environment file, and any `aws_security_group(s)` data source. Residuals, covered by code review only: the scan reads text, not HCL (it fails closed on the forms it does not parse, as listed); it does not look for rules created by other means (a provisioner, another resource type that writes rules); and the assertion compares only the rule instances of the mocked plan with the tested variable files, so a rule whose `count` or `for_each` is empty under the mock is not compared. Preconditions on the pipeline state machine and the standing cluster (`local.emr_egress_violations`) refuse a plan without that egress, and a plan in which the nodes have no path to the AWS APIs they call (`aws_api_path`: the NAT gateway, or interface endpoints for `kms` and `elasticmapreduce`). `enable_nat` and `enable_interface_endpoints` both default to false, so a plan with the variables.tf defaults fails. A mocked-provider plan (no AWS call) run by `scripts/tests/test-terraform-emr-network.sh` |
 | `tests/service_rollback_passrole.tftest.hcl` | Service-rollback PassRole guard (Phase 14 repair 32): the service-rollback state machine's role has exactly one `iam:PassRole` statement, exactly the execution role and the six service task roles (every role a service task definition names, no wildcard, not the loader role), with exactly StringEquals `iam:PassedToService` = `ecs-tasks.amazonaws.com`; and (repair 33) one `ecs:UpdateService` statement per service, whose only resource is that service's ARN and whose conditions are exactly ArnEquals `ecs:cluster` = the cluster and ArnLike `ecs:task-definition` = that service's own family (`<prefix>-<service>:*`, equal to its task definition's family), never `service/*` or `<prefix>-*:*`. A mocked-provider plan (no AWS call) run by `scripts/tests/test-terraform-service-rollback-passrole.sh`, which also mutation-checks it |
+| `tests/neptune_load_only.tftest.hcl` | Phase 15 work order 66: the pipeline state machine's Neptune load-only mode (input rule, isolation from every EMR, record, loader and embedding state, the inverse lock read and check, the derived run directory, the command equal to NeptuneLoad's, the outcome states, the one-key IAM lock read, output `neptune_load_only`), its absence without Neptune, and the graph-reset variables (generation 1 keeps the deployed cluster; generation 2 renames the cluster, instance, final snapshot, log groups, lock key and IAM conditions and reuses the subnet group, parameter groups and security group; protection lifted; invalid generations refused). A mocked-provider plan (no AWS call) run by `scripts/tests/test-terraform-neptune-load-only.sh`, which also mutation-checks it |
 | `environments/*.tfvars` | Environment values (no secrets); `course-all-toggles.tfvars` is review-only |
 | `backends/*.s3.hcl.example` | S3 backend settings, copied to `*.s3.hcl` after the state bucket exists |
 | `bootstrap/state-backend/` | Separate root module that creates the state bucket (run once by a human) |
@@ -1067,18 +1068,321 @@ split boundaries. The Hadoop stage record carries `splitMaxBytes`.
   read refuses the run. The record's value reaches the state machine as `neptuneLoad`;
   `ValidateRunInput` refuses a non-boolean value (and `true` without `enable_neptune`) before any
   EMR spend. With `false`, the run skips NeptuneLoad and succeeds after embeddings.
-- **Replacing the graph.** Loading a different graph run needs a graph reset: clearing the Neptune
-  cluster's data and the lock item. That is data destruction. The human architect approves and
-  executes it; no agent runs it, and no repository script performs it. Until then, every run uses
-  `neptune_load: false`.
-- **A failed load is not resumable.** A NeptuneLoad that fails after the lock is taken (exit 5, 6
-  or 7, or the execution's own timeout firing during NeptuneLoad) leaves the cluster held by an
-  incomplete, possibly partially loaded graph run. The pipeline cannot resume it: a new run has a
-  new commit `P` and so a new graph run ID, and the pre-run check refuses a held lock. Recovery is
-  the same human-approved, human-executed graph reset.
+- **Replacing the graph.** Loading a different graph run needs an empty graph store and a free
+  lock. Since Phase 15 work order 66 the graph reset is a **cluster replacement through
+  Terraform**: raising `neptune_cluster_generation` gives a new, empty cluster with a new
+  identifier (`<prefix>-graph-g<N>`), and because the lock key is the first DNS label of the
+  writer endpoint, a new, free lock key. That is data destruction (the old cluster and its
+  partial graph are deleted after a final snapshot). The human architect approves both plans and
+  applies the destructive one in their own terminal, by procedure. deploy.sh gate 6 refuses it
+  without the human-written exact `stateful_deletions_approved` count, and its terminal check
+  refuses ordinary non-interactive callers only (a pty-allocating wrapper would pass it; such a
+  wrapper raises the permission prompt). No agent runs it, and no repository code clears Neptune data. Exact steps: "Replacing the graph:
+  human procedure" below. Until then, every run uses `neptune_load: false`.
+- **A failed load is not resumable by a new pipeline run.** A NeptuneLoad that fails after the lock
+  is taken (exit 5, 6 or 7, or the execution's own timeout firing during NeptuneLoad) leaves the
+  cluster held by an incomplete, possibly partially loaded graph run. A new pipeline run cannot
+  resume it: it has a new commit `P` and so a new graph run ID, and the pre-run check refuses a
+  held lock. Two things remain possible. (1) The **Neptune load-only diagnostics run** reruns the
+  neptune-load of the graph run that holds the lock, with the deployed image: it resubmits nothing
+  that run already claimed, polls the recorded load IDs and requests and logs Neptune's stored
+  loader errors, or a "details unavailable" line when that request fails (section "Neptune load-only diagnostics run" below). Run it before any reset: the loader job
+  statuses live in the old cluster and go with it. (2) Recovery for a new load is the human
+  graph reset above. The same failed graph run can **not** be loaded into the new cluster: its
+  RunLedger load claims (keyed by graph run, target and plan hash, not by cluster) still name the
+  old cluster's load IDs, so neptune-load would poll IDs the new cluster does not know (a store
+  failure, exit 5). The next load is a new pipeline run (new `P`, new graph run ID) with
+  `neptune_load: true`, after the root cause of the failed load is fixed.
 - **Residual race.** The pre-run check and the load are minutes apart. If another run took the lock
   in between, NeptuneLoad still fails with CONFLICT, after the other stages. Run one pipeline at a
   time.
+
+### Neptune load-only diagnostics run (Phase 15 work order 66, Task A)
+
+**Why.** Pipeline run p15-10k-06 (agent-report-92) ended at NeptuneLoad with exit 6: the vertex
+bulk load `cb882447-...` reported `LOAD_CANCELLED_DUE_TO_ERRORS`, the relationship load
+`951e7773-...` was submitted, and the lock is held by graph run
+`run-cdd1c95b655543b07a423fb6f343f1144019e0a9b67a73a13ce31817b072ff4e`. The row-level cause was
+never logged. The storage change in `dfeca3d` makes neptune-load fetch and log Neptune's stored
+loader errors (privacy-bounded), and a rerun for the same graph run with the same arguments
+resubmits nothing: the lock is Unchanged for the same run, the load claims answer
+AlreadySubmitted, the recorded load IDs are polled, the stored errors are requested and logged
+(or a "details unavailable" line when that request fails), and it exits 6 again.
+The cluster is private (no bastion, no VPN, ECS Exec off), so this rerun is the only way to read
+the errors.
+
+**Mechanism chosen: a state machine input mode** (option (i) of the work order), not a direct
+`RunTask` by the operator (option (ii)).
+- The pipeline state machine accepts a second input shape, `{"mode": "neptune-load-only",
+  "graphRunId": "<run>"}` (`workflow.tf` `local.neptune_load_only_states`; only with
+  `enable_neptune`). `ValidateRunInput` routes it to `NeptuneLoadOnlyReadLock` (one consistent
+  DynamoDB `GetItem` of the lock item), `NeptuneLoadOnlyLockHeldByRun` (continues only when the
+  lock's `runId` equals `graphRunId`; otherwise `NeptuneLoadOnlyLockNotHeldByRun`, a Fail state,
+  and nothing runs), `NeptuneLoadOnlyRunDirectory` (the canonical
+  `s3://<graph>/graph/spark-graph-analytics/run=<graphRunId>/`, derived, never an input) and
+  `NeptuneLoadOnly`, which is the pipeline's NeptuneLoad task: the same storage-loader task
+  definition, the same `neptune-load --graph-run-id --graph-run-dir --max-rejects
+  --max-wait-seconds --poll-interval-seconds` command built from the same Terraform variables,
+  the same bound (4800 s in course), retry and network. So the plan hash (48086334...) and the
+  claims are the pipeline's. Exit 0 goes to `NeptuneLoadOnlyLoadCompleted`, exit 6 (success output
+  or the `States.TaskFailed` cause) to `NeptuneLoadOnlyErrorsRequested`; each records
+  `{outcome, neptuneLoadExitCode}` at `$.loadOnlyOutcome` and ends in the Succeed state
+  `NeptuneLoadOnlySucceeded`. Any other exit code, a timeout or a start failure ends in
+  `NeptuneLoadOnlyFailed` (the pipeline-failed alert fires). No EMR cluster and no other stage
+  can be reached from these states (`tests/neptune_load_only.tftest.hcl` "isolation").
+- A pipeline input must not carry `mode` any more (the pipeline rule requires it absent), and the
+  load-only input carries no `codeVersion` and no `neptuneLoad`, so a state machine deployed
+  before this change refuses it at `ValidateRunInput` (RunInputInvalid) before any EMR spend.
+- Least privilege. The operator (pipeline-operator role) needs nothing new: it already holds
+  `states:StartExecution` on this state machine, `DescribeExecution` on its executions,
+  `kms:Decrypt` through Step Functions, and the one-key lock `GetItem`. The state machine role
+  gains two statements, only with `enable_neptune`: `ReadNeptuneGraphLockForLoadOnly`
+  (`dynamodb:GetItem` on ArtifactRegistry, `ForAllValues:StringEquals dynamodb:LeadingKeys =
+  neptune-graph/<cluster>`, the same scope as the operator's pre-run read) and
+  `DecryptGraphLockReadThroughDynamoDB` (`kms:Decrypt` on the data key through DynamoDB only).
+  It already holds RunTask of the storage-loader family and PassRole of the loader and execution
+  roles. Option (ii) would have given the human operator principal `ecs:RunTask` on the
+  storage-loader family plus `iam:PassRole` on the loader and ECS execution roles, with a free
+  command override: that principal could then run any storage-loader subcommand (every loader
+  writes) with any arguments, outside the state machine's bounds and audit trail. Option (i) fixes
+  the command in the reviewed definition; the only input is a run ID the state machine checks
+  against the lock.
+- The mode cannot load a graph run into a free cluster (the lock check), and it resubmits nothing
+  the held run already claimed. It would submit only a load of that same run that was never
+  claimed, which is the loader's own resume behaviour for the lock holder. For run-cdd1c95b...
+  both loads are claimed and submitted, so it submits nothing.
+- Output `neptune_load_only` announces the mode (`supported`, schema `neptune-load-only-v1`,
+  `cluster_key`, `lock_artifact`, `cluster_generation`, the storage-loader `log_group`
+  `/scholarchain/course/ecs/pipeline-storage-loader`, `log_stream_prefix`
+  `pipeline/storage-loader/`, `state_timeout_seconds` and `start_retry_wait_seconds`).
+
+**Script.** No new gated script name (the guard binds each gated script to its operator; a new
+name would be a constitutional change): `scripts/run-bounded-pipeline.sh --env course
+--neptune-load-only --approval-record <record> --outputs-file reports/deployments/<D>/outputs.json
+[--max-wait-minutes M] [--dry-run]`, operator deploy-engineer. Gates, each before
+StartExecution: clean tree; the record is committed alone on top of `P` and unexpired; `run_id`
+unused; outputs file committed and bound by sha256; deployed configuration equals the committed
+file; `C..P` only under `reports/**` and `docs/agent-runs/**`; egress; `enable_neptune`; the
+outputs announce the mode for the cluster key of the writer endpoint; the deployed commit `C`
+descends from `dfeca3d` (the loader diagnostics; an older image would exit 6 again without
+logging); the graph run manifest named by the record is committed under
+`reports/deployments/pipeline-runs/`, has the record's sha256, and is a `bounded-pipeline-run-v5`
+cloud run that opted in to the Neptune load against this cluster and whose Spark run and run
+directory are the graph run's; the account; the **inverse lock gate** (one consistent `GetItem`
+finds the lock item held by exactly `graph_run_id`; a free cluster, another holder or a failed
+read refuses); no execution named `neptune-load-only-<P12>-<run_id>` exists. No job jar, no
+upload. Default wait: the state timeout plus the start-retry waits plus 5 minutes (88 minutes in
+course).
+
+**Approval record** (written and committed alone by the human, commit `R`, a child of `P`):
+
+```text
+environment: course
+region: us-east-1
+account_id: 577638354140
+git_sha: <P: the commit holding the committed outputs.json of the deployment that runs the dfeca3d-or-later image and this state machine>
+outputs_sha256: <sha256sum of reports/deployments/<D>/outputs.json>
+run_id: <6-40 of a-z, 0-9 and '-', new, for example p15-10k-06-diag-01>
+expires_utc: <YYYY-MM-DDTHH:MM:SSZ, at most 72 hours after commit R>
+cost_bound_usd: 1
+approved_by: <name>
+neptune_load_only_approved: true
+graph_run_id: run-cdd1c95b655543b07a423fb6f343f1144019e0a9b67a73a13ce31817b072ff4e
+graph_run_manifest: reports/deployments/pipeline-runs/20261125T191648Z-a25f84bf522e-p15-10k-06/run-manifest.json
+graph_run_manifest_sha256: ede2234cc79ce6334d74ccad4a088984ec9fcdedef3b60b9b62be242c24a2c44
+```
+
+The record must not carry `pipeline_run_approved`, and a pipeline record must not carry
+`neptune_load_only_approved` (one record, one kind of run). The manifest checksum above is that
+of the committed p15-10k-06 manifest (computed 2026-11-25; agent-report-92 quotes ede2234c...).
+The current deployment (deploy 9, `f94571963fbe`, outputs sha256 `0e3df394...`) does not qualify:
+it predates `dfeca3d` and has no `neptune_load_only` output, so the script refuses it (exit 11).
+
+**Result and evidence.** The script judges the run by the outcome the state machine records,
+not by exit 6 alone (`scripts/lib/neptune-load-only.sh` `sc_nlo_result`). SUCCEEDED with
+`LOAD_FAILED_ERRORS_REQUESTED` (neptune-load exit 6) is the **expected** diagnostics outcome:
+`RESULT PASS load-only execution ...: neptune-load exit 6: a recorded load failed and the loader
+requested its stored errors (the expected diagnostics outcome); check the log stream for the
+loader details or a "loader details of <id> unavailable" line`, exit 0. Exit 6 does not prove
+that the details were logged: the loader's detail request itself can fail, and it then logs
+`neptune-load: loader details of <id> unavailable (...)` instead. The outcome is named
+`LOAD_FAILED_ERRORS_REQUESTED` for that reason (review-report-25 finding 2).
+`LOAD_COMPLETED` also passes. Lock not held, another exit code (for example 5 when Neptune no
+longer keeps the job status), a timeout or a start failure is exit 70; still running is 71.
+Either way it writes `reports/deployments/pipeline-runs/<stamp>-<P12>-<run_id>/run-manifest.json`
+(schema `neptune-load-only-run-v1`): the execution, the outcome (status, error, recorded outcome
+and exit code, the task's exit code, ARN, task definition, stop reason and command), the graph
+run and its source manifest, the lock check, and `neptuneLoadLog` (Region, log group
+`/scholarchain/course/ecs/pipeline-storage-loader`, stream `pipeline/storage-loader/<task id>`).
+That stream holds, for each failed load, either the loader errors (codes, file tail, record
+number, privacy-bounded messages) or the "details unavailable" line; it is readable read-only
+with `logs:GetLogEvents`. Cost: one storage-loader Fargate task for a few
+minutes (at most the 4800 s bound), a few state transitions and two DynamoDB reads: cents.
+
+**Flow.** (1) Deploy the change through a reviewed plan (next paragraph) and commit the
+deployment evidence (commit `P`). (2) Commit the record above (commit `R`). (3) deploy-engineer
+runs the script (optionally `--dry-run` first, which reads the lock but starts nothing). (4)
+Commit the run evidence, read the loader errors, route the root cause to storage-engineer. (5)
+Only then consider the graph reset below.
+
+**Expected next plan** (this change at its defaults, `scripts/plan.sh --env course` at the new
+commit against the deploy 9 state): replace the 6 service and 3 pipeline task definitions (new
+image tag; the storage-loader image now carries the dfeca3d diagnostics); update in place the ECS
+services, `aws_sfn_state_machine.pipeline` (ValidateRunInput gains the load-only rule and the
+pipeline rule requires no `mode`; 12 `NeptuneLoadOnly*` states; new Comment and RunInputInvalid
+cause), `aws_iam_role_policy.pipeline_states` (+ `ReadNeptuneGraphLockForLoadOnly`,
++ `DecryptGraphLockReadThroughDynamoDB`, and the re-rendered task definition ARNs) and possibly
+`aws_iam_role_policy.service_rollback_states` (re-rendered task definition ARNs, as in every plan
+at a new commit); a new output `neptune_load_only`. No Neptune, DynamoDB, S3, vector, queue, KMS
+or secret change, no stateful deletion or replacement, no high-cost creation. The cluster keeps
+`scholarchain-course-graph` and its deletion protection (`neptune_cluster_generation` 1 and
+`neptune_deletion_protection` true by default). `aws_iam_role_policy.pipeline_operator` renders
+the same lock key as before (`local.neptune_lock_artifact`), so it does not change.
+
+### Replacing the graph: human procedure (Phase 15 work order 66, Task B)
+
+**Mechanism.** Two default-off variables (`variables.tf`):
+- `neptune_cluster_generation` (default 1). Generation 1 is the deployed identifier
+  `scholarchain-course-graph`; generation N >= 2 is `scholarchain-course-graph-g<N>`
+  (`locals.tf`). The identifier forces replacement of the cluster, its instance
+  (`<identifier>-0`) and its two log groups (`/aws/neptune/<identifier>/audit` and
+  `/slowquery`). The new cluster is empty, its endpoint is new, and so is the lock key
+  `neptune-graph/<identifier>`: the new cluster is free. Generations only go up (generation 1's
+  old lock item would meet a reused identifier).
+- `neptune_deletion_protection` (default true). The cluster's protection is
+  `local.protect && var.neptune_deletion_protection`. false lifts it for Neptune alone (cleanup
+  mode lifts it for everything), in place: Neptune applies `DeletionProtection` immediately,
+  whatever `apply_immediately` says (ModifyDBCluster API reference: `ApplyImmediately` "only
+  affects NewDBClusterIdentifier"), with no outage (Neptune user guide, "Deleting a DB Instance").
+
+**Why replacement, and not something else.** Neptune's fast reset (`/system`
+`initiateDatabaseReset`/`performDatabaseReset`) keeps the cluster and its endpoint, so the lock key
+stays held and the lock item would also have to be deleted. It needs an HTTPS client inside the
+VPC with `neptune-db:ResetDatabase`; there is no bastion, no VPN, ECS Exec is off, the console
+cannot query Neptune, and a repository task that calls it would be code that clears Neptune data,
+which this work order excludes. A point-in-time restore to before the load also creates a new
+cluster, so it gains nothing over an empty one. Replacement needs only Terraform, which the
+human already reviews and applies.
+
+**Analysis.**
+- **Deletion protection.** With protection on, Terraform's replacement would delete the instance
+  (the API allows deleting the last instance of a protected cluster) and then fail at
+  `DeleteDBCluster`, leaving a cluster without an instance that is still billed for storage. So
+  protection is lifted first, in its own plan, and set back to true in the replacing plan (the
+  new cluster is created protected).
+- **Final snapshot.** Outside cleanup mode the old cluster is deleted with the final snapshot
+  `<old identifier>-final` (`scholarchain-course-graph-final`), taken from the old state's
+  values. It holds the partial graph of the failed load; Terraform does not manage it, so it stays
+  until the human deletes it (USD 0.021/GB-month; the graph is small). Deleting a cluster deletes
+  its automated backups. The name must be free, or the cluster deletion fails after the
+  instance is gone (precheck below). Each generation has its own snapshot name, so later resets do
+  not collide.
+- **Reused, unchanged:** the subnet group `scholarchain-course-graph`, the cluster and instance
+  parameter groups `scholarchain-course-graph-cluster` and `-instance`, the security group
+  `scholarchain-course-neptune` and its rules, and the bulk-load role and its policy (attached to
+  the new cluster at creation through `iam_roles`). Their names do not carry the identifier.
+- **Endpoint propagation.** `SCHOLARCHAIN_NEPTUNE_ENDPOINT` and `..._READER_ENDPOINT` change, so
+  the 6 service and 3 pipeline task definitions are replaced and the ECS services roll (they are
+  replaced anyway at a new commit); `emr/env/pipeline.env` is updated in place; the deployment
+  configuration object `config/<env>/<sha256>/` does not change (it holds placeholders only). The
+  `neptune-db` ARN carries the cluster resource ID, so the services' `ReadGraph`, the loader's
+  `NeptuneBulkLoad`, and both lock reads (pipeline-operator and pipeline-states,
+  `dynamodb:LeadingKeys`) are updated in place; so are the state machine (lock key), the
+  dashboard's Neptune widgets and the `neptune-cpu` alarm (dimension `DBClusterIdentifier`).
+- **Downtime and cost.** Neptune is unavailable from the instance deletion until the new instance
+  is available: delete instance, delete cluster with final snapshot, create cluster, create
+  instance, about 30-60 minutes (UNVERIFIED for this account). graph-api runs 0 tasks; query-api
+  makes no Neptune call at startup, readiness or warm-up; the served graph run
+  (`services_graph_run_id`) was never loaded into Neptune. No double billing (destroy before
+  create); the instance rate stays USD 0.093/h; add the snapshot storage. The apply can exceed
+  deploy.sh's default Terraform timeout of 3600 s: run it with `SC_TF_TIMEOUT=7200`.
+- **The old lock items.** `neptune-graph/scholarchain-course-graph` with version `CURRENT`
+  (`runId` run-cdd1c95b...) and with version `run-cdd1c95b...` (its plan record) stay in
+  ArtifactRegistry. They are harmless: the loader and both lock reads use the new key, and the
+  pipeline-operator and state machine roles can no longer even read the old one. Recommendation:
+  **keep them** as the record of which graph run held generation 1. Deleting them is DynamoDB
+  data destruction (human only) and is needed only if generation 1's identifier were ever reused,
+  which the procedure forbids. If the human nevertheless decides to delete the `CURRENT` item,
+  the exact command (human principal, not an agent) is:
+
+  ```bash
+  aws dynamodb delete-item --region us-east-1 \
+    --table-name scholarchain-course-artifact-registry \
+    --key '{"artifactName":{"S":"neptune-graph/scholarchain-course-graph"},"version":{"S":"CURRENT"}}' \
+    --condition-expression 'runId = :r' \
+    --expression-attribute-values '{":r":{"S":"run-cdd1c95b655543b07a423fb6f343f1144019e0a9b67a73a13ce31817b072ff4e"}}'
+  ```
+
+- **The old load claims.** The RunLedger claims of run-cdd1c95b... (keyed by graph run, target and
+  plan hash) keep the old cluster's load IDs. They are why the same graph run cannot be loaded
+  into the new cluster (see "A failed load is not resumable by a new pipeline run"). The next load
+  is a new pipeline run with a new graph run ID; no claim needs deleting.
+- **plan.sh and deploy.sh.** `scripts/plan.sh` never refuses a plan: its summary prints "stateful
+  deletions or replacements: N" with every address, and `summary.json` and the counts record it.
+  Before work order 66, deploy.sh applied any plan whose checksum the human approved, so
+  deploy-engineer could have executed the replacement. **deploy.sh gate 6** (since work order 66,
+  `scripts/lib/stateful-gate.sh`) refuses a plan with any stateful deletion or replacement unless
+  the record carries `stateful_deletions_approved: <exactly that count>` (a plain decimal 1-9999,
+  compared as a string) and standard input is an interactive terminal. The terminal check refuses
+  ordinary non-interactive callers only; it is not proof that a human is present, because a
+  pty-allocating wrapper (for example `script -qec ...`) would pass it (review-report-25 finding
+  1). The controls are the exact count, which only the human writes in the committed record after
+  reading the plan summary, and the permission prompt, which such a wrapper raises (no allow rule
+  matches it). By procedure the human applies that one plan, with deploy.sh, in their own
+  terminal, which keeps deploy.sh's evidence, image push, service wait and smoke test. The first plan
+  (protection off) has no stateful deletion and goes the normal way through deploy-engineer.
+  Rollback caveat: if the smoke test failed after the replacement, deploy.sh's automatic rollback
+  would return the services to task definitions that name the deleted cluster's endpoint; the
+  smoke test reads no Neptune, so this is unlikely, and a forward fix (a new plan) recovers.
+
+**Procedure** (human architect; agents do not run steps marked HUMAN):
+0. Prerequisites. (a) The load-only diagnostics run above is done, its evidence committed and the
+   loader errors read: the old cluster's job statuses are deleted with it. (b) The root-cause fix
+   is planned (storage-engineer); otherwise the next load fails the same way and holds the new
+   cluster too. (c) No pipeline execution is RUNNING. (d) Read-only precheck that the final
+   snapshot name is free: `aws neptune describe-db-cluster-snapshots --region us-east-1
+   --db-cluster-snapshot-identifier scholarchain-course-graph-final` must fail with
+   `DBClusterSnapshotNotFoundFault` (if the snapshot exists, stop: the deletion would fail after
+   the instance is gone).
+1. **Plan A, protection off (non-destructive).** In `environments/course.tfvars` add
+   `neptune_deletion_protection = false` with a dated comment, commit (`C1`), `sbt dockerLocal` at
+   `C1`, `scripts/plan.sh --env course`. Expected: `aws_neptune_cluster.graph[0]` update in place
+   (`deletion_protection` true -> false), the usual task definition replacements and service
+   updates of a new commit, "stateful deletions or replacements: 0". Any stateful deletion: stop.
+   Approve the checksum as usual; deploy-engineer runs deploy.sh; commit the evidence. Keep the
+   window until step 2 short: the cluster is unprotected.
+2. **Plan B, replacement (destructive).** In `course.tfvars` set
+   `neptune_cluster_generation = 2` and set `neptune_deletion_protection` back to true (or remove
+   the line), commit (`C2`), `sbt dockerLocal` at `C2`, `scripts/plan.sh --env course`. Expected
+   summary: "stateful deletions or replacements: 4" exactly `aws_neptune_cluster.graph[0]`,
+   `aws_neptune_cluster_instance.graph[0]`, `aws_cloudwatch_log_group.neptune["audit"]` and
+   `aws_cloudwatch_log_group.neptune["slowquery"]`; high-cost creation
+   `aws_neptune_cluster_instance.graph[0]`; the 9 task definitions replaced; in-place updates of
+   the ECS services, the state machine, `pipeline_env`, the dashboard, the `neptune-cpu` alarm and
+   the IAM role policies named above (task roles, loader, pipeline_operator, pipeline_states). No
+   DynamoDB, S3, vector, queue, KMS or secret deletion: if any appears, stop.
+3. **Record (HUMAN).** The normal plan approval record plus `stateful_deletions_approved: 4`
+   (list the four addresses as comment lines), committed alone.
+4. **Apply (HUMAN, own terminal, deployment principal).**
+   `SC_TF_TIMEOUT=7200 scripts/deploy.sh --env course --plan-dir <plan dir> --approval-record <record>`.
+   Gate 6 passes only with the exact count and a terminal on standard input (the terminal check
+   refuses ordinary non-interactive callers only). Commit the deployment evidence.
+5. **Verify (read-only, any operator).** `DescribeDBClusters` lists
+   `scholarchain-course-graph-g2` available with `DeletionProtection` true and no
+   `scholarchain-course-graph`; the snapshot `scholarchain-course-graph-final` is available; the
+   new `outputs.json` has `neptune_endpoints.writer` starting with `scholarchain-course-graph-g2.`
+   and `neptune_load_only.cluster_key` `scholarchain-course-graph-g2`. The next pipeline record
+   with `neptune_load: true` passes the pre-run lock check (no item under
+   `neptune-graph/scholarchain-course-graph-g2`).
+6. **Next load.** After the root-cause fix is deployed: a new pipeline run (new `P`, new graph run
+   ID) with `neptune_load: true`. Later resets repeat steps 1-5 with generation 3, 4, ...
+
+Recovery: if plan B's apply fails after the instance was deleted (protection still on because
+step 1 was skipped, or the snapshot name taken), the old cluster remains without an instance
+(storage still billed). Fix the cause (step 1, or a free snapshot name), plan again (Terraform then
+plans the cluster replacement and the instance creation), approve and apply as in steps 3-4.
+Deleting the final snapshot later is data destruction by the human:
+`aws neptune delete-db-cluster-snapshot --region us-east-1 --db-cluster-snapshot-identifier scholarchain-course-graph-final`.
 
 ## Human prerequisites (outside Terraform)
 
@@ -1187,6 +1491,13 @@ nothing but the approval record. `scripts/deploy.sh` (and the cloud mode of
    never approves a pipeline run (see the next section).
 4. **Deploy** at `A`: deploy-engineer runs
    `scripts/deploy.sh --env course --plan-dir <plan dir from step 2> --approval-record docs/agent-runs/phase-NN/plan-approval.md`.
+   Exception (deploy.sh gate 6, Phase 15 work order 66): a plan whose summary lists stateful
+   deletions or replacements is data destruction. Its record also carries
+   `stateful_deletions_approved: <that count>`, and by procedure the human architect runs this
+   command in their own terminal. deploy.sh refuses it without the exact count, and its terminal
+   check refuses ordinary non-interactive callers only (a pty-allocating wrapper would pass it);
+   the controls are the human-written exact count and the permission prompt. Example: step 4 of
+   "Replacing the graph: human procedure".
 5. **Commit the deployment evidence** that deploy.sh wrote to `reports/deployments/<D>/`
    (untracked, so the tree is dirty until then): `deployment.json` (with the ECR image digest),
    `pre-deploy-state.json`, `outputs.json`, `deployed-images.json` (image digest, every task
@@ -1603,13 +1914,15 @@ and 770, "Bounded pipeline stages"). Ordering constraints:
 - One cluster holds one graph run for ever (see "Neptune: one graph run per cluster"). Only one
   run may opt in. A failed NeptuneLoad after the lock is taken needs a human graph reset.
 
-**Turning Neptune off later.** With `cleanup_mode` false the cluster has deletion protection, and
-no variable lifts it for Neptune alone. So a plan that only sets `enable_neptune = false` destroys
-the instance and then fails on the cluster deletion. The cluster is left with no instance: storage
-is still billed, and the state needs a reviewed follow-up. The supported full removal is
-`scripts/cleanup.sh`, which destroys the cluster without a final snapshot. Removing Neptune alone
-first needs a reviewed Terraform change, for example a Neptune-only protection variable, so that a
-plan can lift the protection before the toggle goes off. Outside cleanup mode the deletion takes
+**Turning Neptune off later.** With `cleanup_mode` false the cluster has deletion protection. A
+plan that only sets `enable_neptune = false` destroys the instance and then fails on the cluster
+deletion. The cluster is left with no instance: storage is still billed, and the state needs a
+reviewed follow-up. The supported full removal is `scripts/cleanup.sh`, which destroys the cluster
+without a final snapshot. Since Phase 15 work order 66 the Neptune-only protection variable
+`neptune_deletion_protection` exists: removing Neptune alone is a first plan with
+`neptune_deletion_protection = false` (in place, no outage), then a second plan with
+`enable_neptune = false`, which deletes the cluster and its instance (deploy.sh gate 6: a
+human-run apply). Outside cleanup mode the deletion takes
 the final snapshot `scholarchain-course-graph-final`. Terraform does not manage it, so it stays
 (USD 0.021/GB-month) until a human deletes it. A second enable/disable cycle would collide with
 that snapshot name. Either removal is a destructive change that the human approves.
@@ -2003,7 +2316,9 @@ against one committed outputs file, before an expiry.
 
    `neptune_load` is required: `true` opts this run in to the Neptune load, which is accepted only
    for a deployment with `enable_neptune` whose cluster holds no graph run yet (see "Neptune: one
-   graph run per cluster"); otherwise write `false`.
+   graph run per cluster"); otherwise write `false`. A rerun of only the neptune-load of the graph
+   run that holds the lock uses a different record and `--neptune-load-only` ("Neptune load-only
+   diagnostics run").
 
 4. **Run** at `R`: deploy-engineer runs
    `scripts/run-bounded-pipeline.sh --env course --approval-record <record> --outputs-file reports/deployments/<D>/outputs.json`

@@ -771,6 +771,30 @@ variable "neptune_query_timeout_ms" {
   default     = 20000
 }
 
+# Graph reset by cluster replacement (Phase 15 work order 66, Task B; infra/terraform/README.md
+# "Replacing the graph: human procedure"). Both defaults keep the deployed cluster exactly as it is:
+# generation 1 is the identifier <prefix>-graph and deletion protection stays on, so a plan with
+# the defaults has no Neptune change. Only the human architect changes them, in
+# environments/<env>.tfvars, in the two reviewed plans of that procedure; every change of the
+# generation is data destruction (the old cluster and its graph are deleted after a final
+# snapshot).
+variable "neptune_cluster_generation" {
+  description = "Generation of the Neptune cluster. 1 (default) is the identifier <prefix>-graph; N >= 2 is <prefix>-graph-g<N>. Changing it REPLACES the cluster, its instances and its two log groups (a new, empty graph store with a new endpoint), so the storage loader's graph lock key neptune-graph/<cluster identifier> changes and the new cluster is free. Generations only ever go up: going back to an earlier identifier would meet that generation's old lock item. Human-run procedure only (README \"Replacing the graph\")."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.neptune_cluster_generation == floor(var.neptune_cluster_generation) && var.neptune_cluster_generation >= 1 && var.neptune_cluster_generation <= 99
+    error_message = "neptune_cluster_generation must be an integer of 1-99."
+  }
+}
+
+variable "neptune_deletion_protection" {
+  description = "Deletion protection of the Neptune cluster outside cleanup mode (default true; cleanup_mode lifts it for everything). false lifts it for Neptune alone, in place and without an outage, as the first of the two plans of the human graph-reset procedure; the second plan sets it back to true together with the new neptune_cluster_generation. Never leave it false."
+  type        = bool
+  default     = true
+}
+
 # ---------------------------------------------------------------------------------------------
 # EMR (release from project/Versions.scala: emr-spark-8.1.0, Hadoop 3.4.2, Spark 4.1.1, Scala 2.13)
 # ---------------------------------------------------------------------------------------------

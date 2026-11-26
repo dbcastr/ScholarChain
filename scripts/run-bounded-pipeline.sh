@@ -9,6 +9,13 @@
 #   scripts/run-bounded-pipeline.sh --env course --approval-record FILE --outputs-file FILE
 #                                   [--attempt N] [--adjudicator none|fake]
 #                                   [--max-wait-minutes M] [--dry-run]
+#   scripts/run-bounded-pipeline.sh --env course --neptune-load-only --approval-record FILE
+#                                   --outputs-file FILE [--max-wait-minutes M] [--dry-run]
+#
+# --neptune-load-only (Phase 15 work order 66, Task A; section "Neptune load-only mode" below):
+# reruns ONLY the storage-loader neptune-load of an existing graph run that already holds the
+# Neptune graph lock, through the pipeline state machine, with the deployed image and exactly the
+# pipeline's neptune-load arguments. No EMR, no other stage, no job jar, no upload.
 #
 # Configuration (decision D1): one committed file per environment,
 # infra/config/scholarchain-config-<env>.yaml. Cloud mode takes no --config: the state machine
@@ -136,6 +143,62 @@
 #           or target/bounded-pipeline/<stamp>/run-manifest.json (local,
 #           bounded-pipeline-run-v2: configuration and checksum, dataset snapshots, the Hadoop,
 #           entity-resolution and Spark run IDs, and their output directories).
+# Neptune load-only mode (--neptune-load-only; Phase 15 work order 66, Task A). Purpose: after a
+# NeptuneLoad that failed once the lock was taken (p15-10k-06: exit 6, lock held by graph run
+# run-cdd1c95b...), rerun that graph run's neptune-load so the loader logs Neptune's stored loader
+# errors. The loader resubmits nothing for the same graph run (the lock is Unchanged, every claimed
+# load is AlreadySubmitted); it polls the recorded load IDs and logs the errors. One record
+# authorizes ONE such run. Human flow:
+#   1. A deployment whose image contains the loader diagnostics (outputs image_tag descends from
+#      dfeca3d) and whose state machine has the mode (outputs neptune_load_only.supported true,
+#      schema neptune-load-only-v1) is live; its evidence is committed (commit P, as above: P may
+#      differ from the deployed commit C only under reports/** and docs/agent-runs/**).
+#   2. Write a NEW record under docs/agent-runs/ and commit ONLY that file (commit R, a child of P):
+#        environment: course
+#        region: us-east-1
+#        account_id: <12 digits>
+#        git_sha: <P, 40 hex>
+#        outputs_sha256: <sha256 of reports/deployments/<D>/outputs.json>
+#        run_id: <6-40 of [a-z0-9-], new for every run>
+#        expires_utc: <YYYY-MM-DDTHH:MM:SSZ, at most 72 hours after commit R>
+#        cost_bound_usd: <for example 1>
+#        approved_by: <name>
+#        neptune_load_only_approved: true
+#        graph_run_id: <run-<64 hex>, the graph run that holds the lock>
+#        graph_run_manifest: reports/deployments/pipeline-runs/<dir>/run-manifest.json
+#        graph_run_manifest_sha256: <sha256 of that committed run manifest>
+#      The record must not carry pipeline_run_approved; a pipeline record must not carry
+#      neptune_load_only_approved (one record, one kind of run).
+#   3. deploy-engineer runs this script at R with --neptune-load-only, the record and the outputs
+#      file. No jars are needed (`sbt packageJobs` is not part of this flow).
+# Gates (each failure stops before StartExecution): the clean tree, record, commit binding,
+# expiry, unused run_id, outputs binding, configuration and C..P gates of cloud mode; egress;
+# enable_neptune; the outputs announce the mode for the cluster key of the writer endpoint
+# (scripts/lib/neptune-load-only.sh sc_nlo_check_outputs); the deployed commit C descends from the
+# diagnostics commit; the graph run manifest is committed under reports/deployments/pipeline-runs/,
+# its sha256 equals the record's, and it is a bounded-pipeline-run-v5 cloud run that opted in to
+# the Neptune load against this cluster, whose Spark run is graph_run_id with the canonical run
+# directory s3://<graph>/graph/spark-graph-analytics/run=<graph_run_id>/; the account; the INVERSE
+# lock gate: one consistent GetItem of the lock item finds it held by exactly graph_run_id (a free
+# cluster, another holder or a failed read refuses); no execution of that name exists. The state
+# machine repeats the lock check itself (NeptuneLoadOnlyLockHeldByRun) before the task starts.
+# Then it starts the execution neptune-load-only-<P12>-<run_id> with input
+# {"mode":"neptune-load-only","graphRunId":"<graph_run_id>"} and waits (default: the
+# NeptuneLoadOnly state timeout plus the RunTask start-retry waits from the outputs, plus 5
+# minutes; --max-wait-minutes overrides).
+# Result (scripts/lib/neptune-load-only.sh sc_nlo_result): the run is judged by the outcome the
+# state machine records, not by exit 6 alone. SUCCEEDED with outcome LOAD_FAILED_ERRORS_REQUESTED
+# (neptune-load exit 6: a recorded load failed and the loader requested its stored errors) is the
+# EXPECTED diagnostics outcome and ends with RESULT PASS and exit 0; LOAD_COMPLETED (exit 0) also
+# passes. Exit 6 does not prove that the details were logged: the detail request itself can fail.
+# Any other end (lock not held, another exit code, timeout, start failure) is exit 70; still
+# running is 71. Either way the manifest
+# reports/deployments/pipeline-runs/<stamp>-<P12>-<run_id>/run-manifest.json
+# (neptune-load-only-run-v1) records the execution, the outcome, the task's exit code, ARN, task
+# definition and command, and the neptune-load log stream (log group and stream
+# pipeline/storage-loader/<task id>). Check that stream for the loader details of each failed load,
+# or for a "neptune-load: loader details of <id> unavailable" line.
+#
 # Exit codes: 0 succeeded (or dry run); 2 usage; 11 input missing; 20 dirty tree; 21 approval;
 # 22 account; 24 artifact missing or provenance refused; 40 AWS; 70 run failed; 71 run did not
 # finish in time.
@@ -146,6 +209,8 @@ SC_NAME="run-bounded-pipeline"
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 # shellcheck source=scripts/lib/provenance.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/provenance.sh"
+# shellcheck source=scripts/lib/neptune-load-only.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/neptune-load-only.sh"
 
 usage() { sc_usage "${BASH_SOURCE[0]}"; }
 
@@ -197,6 +262,10 @@ adjudicator="none"
 # order 54 (infra/terraform/README.md "Bounded pipeline stages").
 max_wait=770
 dry_run=false
+load_only=false
+max_wait_set=false
+attempt_set=false
+adjudicator_set=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --local) mode="local"; shift ;;
@@ -205,9 +274,10 @@ while [[ $# -gt 0 ]]; do
     --env-file) env_file="${2:-}"; shift 2 ;;
     --approval-record) approval="${2:-}"; shift 2 ;;
     --outputs-file) outputs="${2:-}"; shift 2 ;;
-    --attempt) attempt="${2:-}"; shift 2 ;;
-    --adjudicator) adjudicator="${2:-}"; shift 2 ;;
-    --max-wait-minutes) max_wait="${2:-}"; shift 2 ;;
+    --attempt) attempt="${2:-}"; attempt_set=true; shift 2 ;;
+    --adjudicator) adjudicator="${2:-}"; adjudicator_set=true; shift 2 ;;
+    --max-wait-minutes) max_wait="${2:-}"; max_wait_set=true; shift 2 ;;
+    --neptune-load-only) load_only=true; shift ;;
     --dry-run) dry_run=true; shift ;;
     -h | --help) usage; exit 0 ;;
     *) usage >&2; sc_die 2 "unknown argument: $1" ;;
@@ -215,6 +285,12 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -n "$mode" ]] || { usage >&2; sc_die 2 "choose --local or --env ENV"; }
+if $load_only; then
+  [[ "$mode" == "cloud" ]] || sc_die 2 "--neptune-load-only is a cloud mode (--env ENV); it has no local form"
+  if $attempt_set || $adjudicator_set; then
+    sc_die 2 "--neptune-load-only takes no --attempt or --adjudicator (it runs no EMR stage)"
+  fi
+fi
 [[ "$attempt" =~ ^[1-9][0-9]{0,2}$ ]] || sc_die 2 "--attempt must be an integer >= 1"
 [[ "$adjudicator" == "none" || "$adjudicator" == "fake" ]] || sc_die 2 "--adjudicator must be none or fake"
 [[ "$max_wait" =~ ^[1-9][0-9]{0,3}$ ]] || sc_die 2 "--max-wait-minutes must be a positive integer"
@@ -334,14 +410,41 @@ sc_require_clean_tree
 
 sc_step "gate: approval record and commit binding"
 sc_require_tracked_file "$approval"
-for key in environment region account_id git_sha outputs_sha256 run_id expires_utc cost_bound_usd approved_by pipeline_run_approved neptune_load; do
+record_keys=(environment region account_id git_sha outputs_sha256 run_id expires_utc cost_bound_usd approved_by)
+if $load_only; then
+  record_keys+=(neptune_load_only_approved graph_run_id graph_run_manifest graph_run_manifest_sha256)
+else
+  record_keys+=(pipeline_run_approved neptune_load)
+fi
+for key in "${record_keys[@]}"; do
   [[ -n "$(sc_record_field "$approval" "$key")" ]] || sc_die 21 "approval record lacks '${key}:'"
 done
-[[ "$(sc_record_field "$approval" pipeline_run_approved)" == "true" ]] || sc_die 21 "approval record does not approve a pipeline run"
-# The explicit Neptune opt-in: exactly `true` or `false`, nothing else (fail closed).
-neptune_load="$(sc_record_field "$approval" neptune_load)"
-[[ "$neptune_load" == "true" || "$neptune_load" == "false" ]] ||
-  sc_die 21 "approval record neptune_load must be exactly true or false (found '${neptune_load}')"
+graph_run_id=""
+graph_run_manifest_rel=""
+if $load_only; then
+  # One record, one kind of run (work order 66): a load-only record never approves a pipeline run.
+  [[ "$(sc_record_field "$approval" neptune_load_only_approved)" == "true" ]] ||
+    sc_die 21 "approval record does not approve a Neptune load-only run (neptune_load_only_approved is not true)"
+  [[ -z "$(sc_record_field "$approval" pipeline_run_approved)" ]] ||
+    sc_die 21 "a Neptune load-only record must not carry pipeline_run_approved (one record, one kind of run)"
+  graph_run_id="$(sc_record_field "$approval" graph_run_id)"
+  sc_nlo_graph_run_id_ok "$graph_run_id" || sc_die 21 "approval record graph_run_id must be run-<64 lowercase hex> (found '${graph_run_id}')"
+  graph_run_manifest_rel="$(sc_record_field "$approval" graph_run_manifest)"
+  sc_nlo_manifest_relpath_ok "$graph_run_manifest_rel" ||
+    sc_die 21 "approval record graph_run_manifest must be reports/deployments/pipeline-runs/<dir>/run-manifest.json (found '${graph_run_manifest_rel}')"
+  [[ "$(sc_record_field "$approval" graph_run_manifest_sha256)" =~ ^[0-9a-f]{64}$ ]] ||
+    sc_die 21 "approval record graph_run_manifest_sha256 must be 64 lowercase hex"
+  # Not used in this mode; the pipeline-only Neptune opt-in block below is skipped.
+  neptune_load="false"
+else
+  [[ "$(sc_record_field "$approval" pipeline_run_approved)" == "true" ]] || sc_die 21 "approval record does not approve a pipeline run"
+  [[ -z "$(sc_record_field "$approval" neptune_load_only_approved)" ]] ||
+    sc_die 21 "a pipeline record must not carry neptune_load_only_approved (one record, one kind of run; use --neptune-load-only)"
+  # The explicit Neptune opt-in: exactly `true` or `false`, nothing else (fail closed).
+  neptune_load="$(sc_record_field "$approval" neptune_load)"
+  [[ "$neptune_load" == "true" || "$neptune_load" == "false" ]] ||
+    sc_die 21 "approval record neptune_load must be exactly true or false (found '${neptune_load}')"
+fi
 [[ "$(sc_record_field "$approval" environment)" == "$env_name" ]] || sc_die 21 "approval record environment differs"
 run_id="$(sc_record_field "$approval" run_id)"
 [[ "$run_id" =~ ^[a-z0-9][a-z0-9-]{5,39}$ ]] || sc_die 21 "approval record run_id must be 6-40 characters of [a-z0-9-], starting with a letter or digit"
@@ -417,13 +520,21 @@ sc_step "gate: egress for the transient EMR cluster and the loader tasks"
 [[ "$(o '.toggles.value.nat')" == "true" || "$(o '.toggles.value.interface_endpoints')" == "true" ]] ||
   sc_die 21 "the deployment has neither enable_nat nor enable_interface_endpoints; apply a reviewed plan that enables one before a cloud run"
 
-sc_step "gate: Neptune opt-in (neptune_load: ${neptune_load}) agrees with the deployment"
+if $load_only; then
+  sc_step "gate: the deployment has Neptune (load-only mode)"
+else
+  sc_step "gate: Neptune opt-in (neptune_load: ${neptune_load}) agrees with the deployment"
+fi
 lock_table=""
 cluster_key=""
 lock_artifact=""
-if [[ "$neptune_load" == "true" ]]; then
-  [[ "$(o '.toggles.value.neptune')" == "true" ]] ||
+if $load_only || [[ "$neptune_load" == "true" ]]; then
+  if [[ "$(o '.toggles.value.neptune')" != "true" ]]; then
+    if $load_only; then
+      sc_die 21 "the Neptune load-only mode needs a deployment with enable_neptune = true"
+    fi
     sc_die 21 "the record opts in to the Neptune load (neptune_load: true) but the deployment has enable_neptune = false; write a record with neptune_load: false"
+  fi
   # The lock key exactly as storage derives it (LoaderCommands.scala NeptuneLoadCommand.clusterKey:
   # trim, lower-case, the text before the first '.', [a-z0-9][a-z0-9-]{0,62}) from the endpoint
   # the loader tasks receive (pipeline environment SCHOLARCHAIN_NEPTUNE_ENDPOINT, equal to the
@@ -444,10 +555,158 @@ if [[ "$neptune_load" == "true" ]]; then
   lock_artifact="neptune-graph/${cluster_key}"
 fi
 
+graph_run_dir=""
+graph_run_manifest_sum=""
+source_run_json="{}"
+if $load_only; then
+  sc_step "gate: the deployed state machine has the Neptune load-only mode for cluster ${cluster_key} (outputs neptune_load_only)"
+  sc_nlo_check_outputs "$outputs" "$cluster_key"
+
+  sc_step "gate: the deployed image ${deployed_commit:0:12} contains the loader-error diagnostics (${SC_NLO_DIAGNOSTICS_COMMIT:0:12})"
+  # An older image would end with exit 6 again without logging Neptune's stored errors.
+  git -C "$SC_REPO_ROOT" cat-file -e "${SC_NLO_DIAGNOSTICS_COMMIT}^{commit}" 2>/dev/null ||
+    sc_die 11 "the diagnostics commit ${SC_NLO_DIAGNOSTICS_COMMIT} is not in this repository"
+  git -C "$SC_REPO_ROOT" merge-base --is-ancestor "$SC_NLO_DIAGNOSTICS_COMMIT" "$deployed_commit" ||
+    sc_die 21 "the deployed commit ${deployed_commit} does not contain the loader-error diagnostics commit ${SC_NLO_DIAGNOSTICS_COMMIT}; deploy a later commit through a reviewed plan first"
+
+  sc_step "gate: committed run manifest of graph run ${graph_run_id}"
+  sc_require_tracked_file "${SC_REPO_ROOT}/${graph_run_manifest_rel}" "graph run manifest"
+  [[ "$(sc_repo_relpath "${SC_REPO_ROOT}/${graph_run_manifest_rel}")" == "$graph_run_manifest_rel" ]] ||
+    sc_die 21 "the graph run manifest resolves to another path than ${graph_run_manifest_rel}"
+  graph_run_manifest_sum="$(sc_sha256 "${SC_REPO_ROOT}/${graph_run_manifest_rel}")"
+  [[ "$graph_run_manifest_sum" == "$(sc_record_field "$approval" graph_run_manifest_sha256)" ]] ||
+    sc_die 21 "sha256 of ${graph_run_manifest_rel} (${graph_run_manifest_sum}) differs from the record's graph_run_manifest_sha256"
+  graph_bucket="$(o '.buckets.value.graph // empty')"
+  [[ "$graph_bucket" == "$(o '.runtime_environment.value.SCHOLARCHAIN_GRAPH_BUCKET // empty')" && -n "$graph_bucket" ]] ||
+    sc_die 11 "the outputs file has no consistent graph bucket (buckets.graph and SCHOLARCHAIN_GRAPH_BUCKET differ or are empty)"
+  source_run_json="$(sc_nlo_check_source_manifest "${SC_REPO_ROOT}/${graph_run_manifest_rel}" "$graph_run_id" "$graph_bucket" "$cluster_key")"
+  graph_run_dir="$(sc_nlo_run_dir "$graph_bucket" "$graph_run_id")"
+  sc_info "graph run ${graph_run_id} from pipeline run $(jq -r .runId <<<"$source_run_json") (status $(jq -r .status <<<"$source_run_json")); run directory ${graph_run_dir}"
+fi
+
 sc_step "gate: account"
 caller="$(sc_caller_account)" || sc_die 40 "sts get-caller-identity failed"
 [[ "$caller" == "$(sc_record_field "$approval" account_id)" && "$caller" == "$(o .account_id.value)" ]] ||
   sc_die 22 "credentials, approval record and deployment do not name the same account"
+
+if $load_only; then
+  # ------------------------------------------------------------------------------------------
+  # Neptune load-only mode (header "Neptune load-only mode"; scripts/lib/neptune-load-only.sh)
+  # ------------------------------------------------------------------------------------------
+  sc_step "gate: inverse lock: Neptune cluster ${cluster_key} is held by exactly graph run ${graph_run_id} (ArtifactRegistry ${lock_artifact} CURRENT)"
+  # The same consistent, read-only and idempotent GetItem as the pipeline's pre-run check; here the
+  # item must exist and name exactly this graph run. A failed read refuses (fail closed).
+  lock_key="$(jq -nc --arg a "$lock_artifact" '{artifactName:{S:$a}, version:{S:"CURRENT"}}')"
+  lock_item="$(sc_retry 3 10 sc_aws dynamodb get-item --table-name "$lock_table" --key "$lock_key" --consistent-read)" ||
+    sc_die 40 "dynamodb get-item of the Neptune graph lock failed; refusing the load-only run"
+  [[ -n "$lock_item" ]] || lock_item='{}'
+  lock_verdict="$(sc_nlo_lock_verdict "$lock_item" "$graph_run_id")"
+  case "$lock_verdict" in
+    held) sc_info "the lock is held by ${graph_run_id}: its neptune-load may be rerun (it resubmits nothing it already claimed)" ;;
+    free) sc_die 21 "Neptune cluster ${cluster_key} holds no graph run (no lock item): there is no held load to diagnose, and the load-only mode never loads a graph run into a free cluster" ;;
+    other:*) sc_die 21 "Neptune cluster ${cluster_key} is held by graph run ${lock_verdict#other:}, not ${graph_run_id}; refusing" ;;
+    *) sc_die 40 "dynamodb get-item returned no readable lock item; refusing the load-only run" ;;
+  esac
+
+  state_machine="$(o .pipeline_state_machine_arn.value)"
+  [[ "$state_machine" == arn:*:states:*:stateMachine:* ]] || sc_die 11 "the outputs file has no pipeline_state_machine_arn"
+  execution="$(sc_nlo_execution_name "$git_sha" "$run_id")"
+  expected_execution_arn="${state_machine/:stateMachine:/:execution:}:${execution}"
+
+  sc_step "gate: no execution named ${execution} exists"
+  if describe_err="$(sc_aws stepfunctions describe-execution --execution-arn "$expected_execution_arn" --query status --output text 2>&1 >/dev/null)"; then
+    sc_die 21 "execution ${execution} already exists: run_id ${run_id} was used; one approval record authorizes one run"
+  fi
+  [[ "$describe_err" == *ExecutionDoesNotExist* ]] || {
+    printf '%s\n' "$describe_err" >&2
+    sc_die 40 "describe-execution ${execution} failed for a reason other than ExecutionDoesNotExist"
+  }
+
+  nlo_timeout="$(o '.neptune_load_only.value.state_timeout_seconds')"
+  nlo_retry="$(o '.neptune_load_only.value.start_retry_wait_seconds')"
+  if ! $max_wait_set; then
+    max_wait="$(sc_nlo_default_wait_minutes "$nlo_timeout" "$nlo_retry")" ||
+      sc_die 11 "cannot derive the default wait from neptune_load_only (state_timeout_seconds ${nlo_timeout}, start_retry_wait_seconds ${nlo_retry})"
+  fi
+  log_group="$(o '.neptune_load_only.value.log_group')"
+  log_stream_prefix="$(o '.neptune_load_only.value.log_stream_prefix')"
+  input="$(sc_nlo_input_json "$graph_run_id")"
+
+  if $dry_run; then
+    sc_step "cloud dry run (load-only): actions that would run"
+    printf '    start execution %s of %s with input %s\n' "$execution" "$state_machine" "$input"
+    printf '    (the state machine reads the lock again, then runs only storage-loader neptune-load for %s with the run directory %s; no EMR cluster, no other stage, nothing uploaded)\n' "$graph_run_id" "$graph_run_dir"
+    printf '    wait at most %s minutes; neptune-load log: group %s, stream %s<task id>\n' "$max_wait" "$log_group" "$log_stream_prefix"
+    sc_result "PASS cloud dry run (load-only); nothing started (the record stays unused)"
+    exit 0
+  fi
+
+  sc_step "start the load-only execution ${execution}"
+  started_at="$(sc_utc_now)"
+  # Not retried: a second StartExecution with this name fails with ExecutionAlreadyExists.
+  execution_arn="$(sc_aws stepfunctions start-execution --state-machine-arn "$state_machine" --name "$execution" \
+    --input "$input" --query executionArn --output text)" || sc_die 40 "start-execution failed (ExecutionAlreadyExists means run_id ${run_id} was used)"
+  sc_info "execution ${execution_arn}"
+
+  sc_step "wait for the load-only execution (at most ${max_wait} minutes; the NeptuneLoadOnly state has its own timeout of ${nlo_timeout} s)"
+  deadline=$(($(date +%s) + max_wait * 60))
+  status="RUNNING"
+  while [[ "$status" == "RUNNING" ]]; do
+    if (($(date +%s) > deadline)); then
+      break
+    fi
+    sleep 30
+    status="$(sc_retry 3 10 sc_aws stepfunctions describe-execution --execution-arn "$execution_arn" --query status --output text)" ||
+      sc_die 40 "describe-execution failed"
+    sc_info "status ${status}"
+  done
+
+  sc_step "read the load-only outcome (execution output; the state machine records it at \$.loadOnlyOutcome)"
+  exec_json="$(sc_retry 3 10 sc_aws stepfunctions describe-execution --execution-arn "$execution_arn")" ||
+    sc_die 40 "describe-execution of ${execution} failed; the outcome is in the execution history"
+  outcome="$(sc_nlo_outcome "$exec_json")"
+  IFS=$'\t' read -r result_code result_message < <(sc_nlo_result "$outcome")
+  task_arn="$(jq -r '.taskArn // empty' <<<"$outcome")"
+  log_stream="$(sc_nlo_log_stream "$log_stream_prefix" "$task_arn")"
+
+  evidence="${runs_root}/$(sc_utc_stamp)-${git_sha:0:12}-${run_id}"
+  mkdir -p "$evidence"
+  jq -n --arg schema "$SC_NLO_MANIFEST_SCHEMA" --arg sha "$git_sha" --arg head "$(sc_git_sha)" --arg run "$run_id" \
+    --arg exec "$execution_arn" --arg status "$status" --argjson input "$input" --arg started "$started_at" \
+    --argjson outcome "$outcome" --argjson code "$result_code" --arg message "$result_message" \
+    --arg gid "$graph_run_id" --arg gdir "$graph_run_dir" --arg gman "$graph_run_manifest_rel" --arg gsum "$graph_run_manifest_sum" \
+    --argjson source "$source_run_json" \
+    --arg lock_table "$lock_table" --arg lock_artifact "$lock_artifact" --arg cluster "$cluster_key" \
+    --arg lg "$log_group" --arg ls "$log_stream" --arg region "$AWS_REGION" \
+    --arg cfg_sha "$config_sum" --arg cfg_key "$config_key" --arg cfg_file "${config#"$SC_REPO_ROOT"/}" \
+    --arg approval "${approval#"$SC_REPO_ROOT"/}" --arg expires "$expires_utc" --arg outputs "$outputs_rel" --arg outputs_sum "$outputs_sum" \
+    --arg image "$deployed_commit" --arg diag "$SC_NLO_DIAGNOSTICS_COMMIT" \
+    --argjson c2p "$(printf '%s\0' "${c_to_p_paths[@]}" | jq -Rs 'split("\u0000") | map(select(length > 0))')" \
+    --argjson tasks "$(jq -c '.pipeline_task_definition_arns.value // {}' "$outputs")" \
+    --argjson wait "$max_wait" --arg at "$(sc_utc_now)" \
+    '{schemaVersion:$schema, mode:"neptune-load-only", codeVersion:$sha, headSha:$head, runId:$run,
+      executionArn:$exec, status:$status, input:$input, startedAt:$started, maxWaitMinutes:$wait,
+      result:{exitCode:$code, message:$message}, outcome:$outcome,
+      graphRun:{runId:$gid, runDirectory:$gdir, sourceRunManifest:$gman, sourceRunManifestSha256:$gsum, sourceRun:$source},
+      neptuneGraphLock:{checkedBeforeStart:true, heldBeforeStart:true, holderBeforeStart:$gid, table:$lock_table,
+        clusterKey:$cluster, artifactName:$lock_artifact, version:"CURRENT"},
+      neptuneLoadLog:{region:$region, logGroup:$lg, logStream:(if $ls == "" then null else $ls end)},
+      config:{file:$cfg_file, sha256:$cfg_sha, key:$cfg_key},
+      approvalRecord:$approval, approvalExpiresUtc:$expires, outputsFile:$outputs, outputsSha256:$outputs_sum,
+      deployedImageTag:$image, diagnosticsCommit:$diag, deployedCommitDiff:$c2p, pipelineTaskDefinitions:$tasks,
+      recordedAt:$at}' >"$evidence/run-manifest.json"
+  sc_info "manifest ${evidence#"$SC_REPO_ROOT"/}/run-manifest.json (commit it before the next run)"
+  if [[ -n "$log_stream" ]]; then
+    sc_info "neptune-load log (the loader details of each failed load, or a 'loader details of <id> unavailable' line): Region ${AWS_REGION}, log group ${log_group}, stream ${log_stream}"
+  else
+    sc_info "neptune-load log: no task ARN in the execution output; see the execution history and the log group ${log_group}"
+  fi
+  if [[ "$result_code" == "0" ]]; then
+    sc_result "PASS load-only execution ${execution}: ${result_message}"
+    exit 0
+  fi
+  sc_die "$result_code" "load-only execution ${execution}: ${result_message}; see the execution history and the log group ${log_group}"
+fi
 
 if [[ "$neptune_load" == "true" ]]; then
   sc_step "gate: Neptune cluster ${cluster_key} holds no graph run (ArtifactRegistry ${lock_artifact} CURRENT)"

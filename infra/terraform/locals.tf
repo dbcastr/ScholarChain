@@ -155,8 +155,14 @@ locals {
   vector_bucket_name         = "${local.prefix}-vectors-${local.account_id}"
   vector_non_filterable_keys = ["chunkOrdinal", "metricVersion", "summaryVersion", "textHash", "textRef"]
   # Both index sets (variables.tf vector_indexes and voyage_vector_indexes; Phase 15 decision-14).
-  vector_index_name_list       = sort(distinct(concat(values(var.vector_indexes), values(var.voyage_vector_indexes))))
-  neptune_cluster_identifier   = "${local.prefix}-graph"
+  vector_index_name_list = sort(distinct(concat(values(var.vector_indexes), values(var.voyage_vector_indexes))))
+  # Generation 1 keeps the original identifier, so the default plan has no Neptune change; a later
+  # generation replaces the cluster (variables.tf neptune_cluster_generation, Phase 15 work order
+  # 66). The storage loader's graph lock key is the first DNS label of the writer endpoint, i.e.
+  # this identifier (LoaderCommands.scala NeptuneLoadCommand.clusterKey), so a new generation has
+  # a new, free lock.
+  neptune_cluster_identifier   = var.neptune_cluster_generation == 1 ? "${local.prefix}-graph" : "${local.prefix}-graph-g${var.neptune_cluster_generation}"
+  neptune_lock_artifact        = "neptune-graph/${lower(local.neptune_cluster_identifier)}"
   neptune_disabled_placeholder = "neptune-disabled.invalid"
 
   # -------------------------------------------------------------------------------------------

@@ -13,7 +13,8 @@
 #   emr-service / emr-ec2                      -> EMR control plane / job data access
 #   pipeline-states (Step Functions)           -> transient EMR clusters tagged for this project,
 #                                                 the three pipeline ECS task definitions, the
-#                                                 EMR stage records
+#                                                 EMR stage records, and (Neptune load-only mode,
+#                                                 enable_neptune only) the one graph lock item
 #   service-rollback-states (Step Functions)   -> UpdateService with a recorded task definition only,
 #                                                 passing only the service task definitions' roles
 #   release-deployer / pipeline-operator       -> deployment execution, separate from runtime
@@ -1019,6 +1020,42 @@ data "aws_iam_policy_document" "pipeline_states" {
     }
   }
 
+  # Neptune load-only mode (Phase 15 work order 66, Task A; workflow.tf NeptuneLoadOnlyReadLock;
+  # only with enable_neptune): one consistent GetItem of the storage NeptuneLoader's graph lock
+  # item, so the state machine itself refuses to run neptune-load for a graph run that does not
+  # already hold the cluster. dynamodb:LeadingKeys limits the read to that one partition key, the
+  # same scope the pipeline-operator role has for its pre-run check; no other table, key or action.
+  dynamic "statement" {
+    for_each = var.enable_neptune ? [1] : []
+    content {
+      sid       = "ReadNeptuneGraphLockForLoadOnly"
+      actions   = ["dynamodb:GetItem"]
+      resources = [aws_dynamodb_table.this["artifact-registry"].arn]
+      condition {
+        test     = "ForAllValues:StringEquals"
+        variable = "dynamodb:LeadingKeys"
+        values   = [local.neptune_lock_artifact]
+      }
+    }
+  }
+
+  # The table is encrypted with the data key (dynamodb.tf); DynamoDB decrypts the table key on
+  # behalf of the caller. Decrypt only, only through DynamoDB (a kms:ViaService naming DynamoDB,
+  # never Step Functions, so the state machine KMS guard's grant rule accepts it).
+  dynamic "statement" {
+    for_each = var.enable_neptune ? [1] : []
+    content {
+      sid       = "DecryptGraphLockReadThroughDynamoDB"
+      actions   = ["kms:Decrypt"]
+      resources = [aws_kms_key.data.arn]
+      condition {
+        test     = "StringEquals"
+        variable = "kms:ViaService"
+        values   = ["dynamodb.${local.region}.amazonaws.com"]
+      }
+    }
+  }
+
   statement {
     sid = "LogDelivery"
     actions = [
@@ -1331,7 +1368,7 @@ data "aws_iam_policy_document" "pipeline_operator" {
       condition {
         test     = "ForAllValues:StringEquals"
         variable = "dynamodb:LeadingKeys"
-        values   = ["neptune-graph/${lower(local.neptune_cluster_identifier)}"]
+        values   = [local.neptune_lock_artifact]
       }
     }
   }

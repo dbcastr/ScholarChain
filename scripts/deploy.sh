@@ -26,7 +26,17 @@
 #      `approved_by` and `cost_bound_usd`; HEAD equals C or descends from it with a diff limited
 #      to the approval record (any other drift refuses: re-plan and re-approve);
 #   5. the caller's account equals the approved account, and the plan's allowed_account_ids
-#      contains it.
+#      contains it;
+#   6. (Phase 15 work order 66; scripts/lib/stateful-gate.sh) when the plan deletes or replaces any
+#      stateful resource (the plan summary's stateful_deletions_or_replacements: Neptune cluster or
+#      instance, DynamoDB table, S3 bucket, vector bucket or index, queue, KMS key, secret, ECR
+#      repository, log group, EMR cluster), the record must carry
+#      `stateful_deletions_approved: <exactly that count>` (a plain decimal 1-9999, compared as a
+#      string) AND standard input must be an interactive terminal. The terminal check refuses
+#      ordinary non-interactive callers only (a pty-allocating wrapper would pass it); the
+#      controls are the exact count, which only the human writes in the committed record, and the
+#      permission prompt, and by procedure the human architect runs such a plan in their own
+#      terminal. A plan without such a change is unaffected.
 # Approval record format (one "key: value" per line, written and committed by the human):
 #   environment: course
 #   region: us-east-1
@@ -35,6 +45,8 @@
 #   plan_sha256: <64 hex>
 #   cost_bound_usd: 25
 #   approved_by: <name>
+#   stateful_deletions_approved: <N>   (only for a plan with N stateful deletions or replacements;
+#                                        the human then runs this script in their own terminal)
 #
 # Then: record the pre-deployment ECS state (rollback target; a failure to read the current state
 # stops the deployment), push the services image tagged with the approved SHA (immutable),
@@ -89,6 +101,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/lib/api-hostname.sh"
 # shellcheck source=scripts/lib/ingress.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/ingress.sh"
+# shellcheck source=scripts/lib/stateful-gate.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/stateful-gate.sh"
 
 usage() { sc_usage "${BASH_SOURCE[0]}"; }
 
@@ -173,6 +187,14 @@ sc_api_smoke_inputs "$plan_json"
 # The allowed client CIDRs of the approved plan (scripts/lib/ingress.sh; header). Before any
 # mutation; exits 2, 11 or 23, naming the variable only.
 sc_ingress_plan_inputs "$plan_json"
+
+sc_step "gate 6: stateful deletions or replacements (data destruction is human-executed)"
+# Before any mutation (scripts/lib/stateful-gate.sh; header gate 6). The list is the plan
+# summary's, computed from the approved plan file itself.
+stateful_deletions="$(sc_stateful_deletions "$plan_json")" || sc_die 30 "could not summarize the approved plan's stateful changes"
+stdin_interactive=false
+[[ -t 0 ]] && stdin_interactive=true
+sc_stateful_gate "$stateful_deletions" "$(sc_record_field "$approval" stateful_deletions_approved)" "$stdin_interactive"
 
 evidence="${SC_REPO_ROOT}/reports/deployments/$(sc_utc_stamp)-${git_sha:0:12}"
 mkdir -p "$evidence"

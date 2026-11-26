@@ -171,6 +171,22 @@ output "neptune_endpoints" {
   value       = { writer = local.neptune_writer_endpoint, reader = local.neptune_reader_endpoint }
 }
 
+output "neptune_load_only" {
+  description = "The pipeline state machine's Neptune load-only input mode (Phase 15 work order 66, Task A; workflow.tf). scripts/run-bounded-pipeline.sh --neptune-load-only requires supported = true and this schema, checks cluster_key against the writer endpoint, and derives its default wait from the state timeout and the RunTask start-retry waits. The neptune-load log stream of a run is <log_stream_prefix><task id> in log_group."
+  value = {
+    supported                = var.enable_neptune
+    schema                   = "neptune-load-only-v1"
+    mode                     = local.neptune_load_only_mode
+    cluster_key              = var.enable_neptune ? lower(local.neptune_cluster_identifier) : ""
+    lock_artifact            = var.enable_neptune ? local.neptune_lock_artifact : ""
+    cluster_generation       = var.neptune_cluster_generation
+    log_group                = aws_cloudwatch_log_group.pipeline_task["storage-loader"].name
+    log_stream_prefix        = "pipeline/storage-loader/"
+    state_timeout_seconds    = local.neptune_load_only_timeout_seconds
+    start_retry_wait_seconds = local.ecs_start_retry_wait_seconds
+  }
+}
+
 output "alb_dns_name" {
   description = "ALB DNS name (empty when enable_ingress is false)."
   value       = var.enable_ingress ? aws_lb.api[0].dns_name : ""

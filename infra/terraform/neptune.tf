@@ -6,6 +6,15 @@
 # The bulk-load role (iam.tf, aws_iam_role.neptune_bulk_load) is attached to the cluster; the
 # loader passes its ARN in StartLoaderJob (modules/storage/.../aws/AwsNeptune.scala), and the
 # Neptune loader reads graph/neptune-load/ through the S3 gateway endpoint of the data subnets.
+#
+# Graph reset (Phase 15 work order 66, Task B): the cluster identifier carries
+# var.neptune_cluster_generation (locals.tf; generation 1 is the original <prefix>-graph). A new
+# generation replaces the cluster, its instances and the two log groups below (their names carry
+# the identifier); the subnet group, both parameter groups, the security group and the bulk-load
+# role are reused unchanged. Outside cleanup mode the old cluster is deleted with the final
+# snapshot <old identifier>-final (kept, not managed by Terraform), which needs the protection
+# lifted first by var.neptune_deletion_protection = false in a separate, earlier plan. Human
+# procedure only: infra/terraform/README.md "Replacing the graph".
 
 resource "aws_neptune_subnet_group" "graph" {
   count = var.enable_neptune ? 1 : 0
@@ -55,7 +64,7 @@ resource "aws_cloudwatch_log_group" "neptune" {
 }
 
 resource "aws_neptune_cluster" "graph" {
-  #checkov:skip=CKV2_AWS_58:deletion_protection is local.protect, true unless the human sets cleanup_mode through scripts/cleanup.sh; checkov cannot evaluate the expression.
+  #checkov:skip=CKV2_AWS_58:deletion_protection is local.protect && var.neptune_deletion_protection, true unless the human sets cleanup_mode through scripts/cleanup.sh or runs the graph-reset procedure; checkov cannot evaluate the expression.
   count = var.enable_neptune ? 1 : 0
 
   cluster_identifier                    = local.neptune_cluster_identifier
@@ -77,11 +86,14 @@ resource "aws_neptune_cluster" "graph" {
   preferred_backup_window      = "07:00-08:00"
   preferred_maintenance_window = "sun:08:30-sun:09:30"
   copy_tags_to_snapshot        = true
-  deletion_protection          = local.protect
-  skip_final_snapshot          = var.cleanup_mode
-  final_snapshot_identifier    = var.cleanup_mode ? null : "${local.neptune_cluster_identifier}-final"
-  apply_immediately            = false
-  allow_major_version_upgrade  = false
+  # neptune_deletion_protection (default true) lifts the protection for Neptune alone: the first
+  # plan of the human graph-reset procedure (README "Replacing the graph"). Neptune applies the
+  # change immediately, whatever apply_immediately says, and without an outage.
+  deletion_protection         = local.protect && var.neptune_deletion_protection
+  skip_final_snapshot         = var.cleanup_mode
+  final_snapshot_identifier   = var.cleanup_mode ? null : "${local.neptune_cluster_identifier}-final"
+  apply_immediately           = false
+  allow_major_version_upgrade = false
 
   dynamic "serverless_v2_scaling_configuration" {
     for_each = var.neptune_serverless ? [1] : []

@@ -200,7 +200,35 @@ resource "aws_sqs_queue_policy" "tls_only" {
 #   { "codeVersion": "<40-hex Git SHA of the job jars>", "attempt": "1", "adjudicator": "none",
 #     "neptuneLoad": true|false }
 # The configuration is not an input: the bootstrap action installs the Terraform-managed object
-# config/<env>/<sha256>/scholarchain-config.yaml named literally below (config.tf).
+# config/<env>/<sha256>/scholarchain-config.yaml named literally below (config.tf). A pipeline
+# input must not carry "mode" (ValidateRunInput refuses it), so it can never be read as the
+# load-only input below.
+#
+# Neptune load-only mode (Phase 15 work order 66, Task A; only with enable_neptune). Input, built by
+# scripts/run-bounded-pipeline.sh --neptune-load-only:
+#   { "mode": "neptune-load-only", "graphRunId": "run-<64 hex>" }
+# No codeVersion and no neptuneLoad: a state machine without this mode (deployed before work order
+# 66) refuses the input at ValidateRunInput (RunInputInvalid) before any EMR spend.
+#   ValidateRunInput -> NeptuneLoadOnlyReadLock (one consistent DynamoDB GetItem of the graph lock
+#   item (neptune-graph/<cluster>, CURRENT), the only key the role may read)
+#   -> NeptuneLoadOnlyLockHeldByRun (the lock's runId must equal graphRunId: the inverse lock gate,
+#      so this mode can only rerun the neptune-load of the graph run that already holds the cluster;
+#      a free cluster or another holder fails NeptuneLoadOnlyLockNotHeldByRun, nothing runs)
+#   -> NeptuneLoadOnlyRunDirectory (the canonical Spark run directory
+#      s3://<graph>/graph/spark-graph-analytics/run=<graphRunId>/, derived, never an input)
+#   -> NeptuneLoadOnly (the SAME storage-loader neptune-load command, task definition, bound and
+#      network as NeptuneLoad: --graph-run-id, --graph-run-dir, --max-rejects, --max-wait-seconds,
+#      --poll-interval-seconds; so the plan hash and the RunLedger load claims are the pipeline's:
+#      a claimed load is never resubmitted, the recorded load IDs are polled, and on a failed load
+#      the loader requests its stored errors and logs them, or a "details unavailable" line when
+#      that request fails)
+#   -> exit 0: NeptuneLoadOnlyLoadCompleted, exit 6: NeptuneLoadOnlyErrorsRequested (the expected
+#      diagnostics outcome), each a Pass that records {outcome, neptuneLoadExitCode} at
+#      $.loadOnlyOutcome, then NeptuneLoadOnlySucceeded; any other exit code, a timeout or a start
+#      failure: NeptuneLoadOnlyFailed (so the pipeline-failed alert fires).
+# No EMR cluster, no other stage. The mode cannot load a graph run into a free cluster (the lock
+# gate), and it resubmits nothing the run already claimed; it would submit only a load of that same
+# run that was never claimed, which is the loader's own resume behaviour for the lock holder.
 # ---------------------------------------------------------------------------------------------
 locals {
   emr_ebs = {
@@ -531,9 +559,13 @@ locals {
   # absent or non-numeric code never matches.
   #   task  : the success output at $.lastTask;
   #   cause : embed-work's States.TaskFailed cause, parsed to $.embedExit.task.
+  #   loadonly : the load-only NeptuneLoadOnly state's States.TaskFailed cause, parsed to
+  #              $.loadOnlyExit.task.
+  # code6 is used only by the load-only states (neptune-load exit 6: a recorded load failed; the
+  # loader requested its stored errors, and logged them or a "details unavailable" line).
   exit_code_paths = ["Containers[0].ExitCode", "containers[0].exitCode"]
   exit_rules = {
-    for root_key, root in { task = "$.lastTask", cause = "$.embedExit.task" } : root_key => {
+    for root_key, root in { task = "$.lastTask", cause = "$.embedExit.task", loadonly = "$.loadOnlyExit.task" } : root_key => {
       code0 = { Or = [for p in local.exit_code_paths : { And = [
         { Variable = "${root}.${p}", IsPresent = true },
         { Variable = "${root}.${p}", IsNumeric = true },
@@ -543,6 +575,11 @@ locals {
         { Variable = "${root}.${p}", IsPresent = true },
         { Variable = "${root}.${p}", IsNumeric = true },
         { Variable = "${root}.${p}", NumericEquals = 9 },
+      ] }] }
+      code6 = { Or = [for p in local.exit_code_paths : { And = [
+        { Variable = "${root}.${p}", IsPresent = true },
+        { Variable = "${root}.${p}", IsNumeric = true },
+        { Variable = "${root}.${p}", NumericEquals = 6 },
       ] }] }
       present = { Or = [for p in local.exit_code_paths : { And = [
         { Variable = "${root}.${p}", IsPresent = true },
@@ -577,13 +614,144 @@ locals {
     }
   } : {}
 
-  # neptuneLoad must be a boolean; with enable_neptune = false it must be false.
+  # neptuneLoad must be a boolean; with enable_neptune = false it must be false. A pipeline input
+  # has no "mode" (work order 66: only the load-only input carries one).
   run_input_rule = {
     And = concat(
-      [{ Variable = "$.neptuneLoad", IsPresent = true }, { Variable = "$.neptuneLoad", IsBoolean = true }],
+      [
+        { Variable = "$.mode", IsPresent = false },
+        { Variable = "$.neptuneLoad", IsPresent = true }, { Variable = "$.neptuneLoad", IsBoolean = true },
+      ],
       var.enable_neptune ? [] : [{ Variable = "$.neptuneLoad", BooleanEquals = false }]
     )
   }
+
+  # ---- Neptune load-only mode (Phase 15 work order 66, Task A; header above) -----------------
+  neptune_load_only_mode = "neptune-load-only"
+  # The load-only input: mode exactly "neptune-load-only" and a string graphRunId of the run-*
+  # shape (the loader checks the full RunId form and that the run directory belongs to it).
+  neptune_load_only_rule = {
+    And = [
+      { Variable = "$.mode", IsPresent = true },
+      { Variable = "$.mode", IsString = true },
+      { Variable = "$.mode", StringEquals = local.neptune_load_only_mode },
+      { Variable = "$.graphRunId", IsPresent = true },
+      { Variable = "$.graphRunId", IsString = true },
+      { Variable = "$.graphRunId", StringMatches = "run-*" },
+    ]
+  }
+  # The state's TimeoutSeconds, as for NeptuneLoad; the script's default wait derives from it
+  # (output neptune_load_only).
+  neptune_load_only_timeout_seconds = local.run_task.NeptuneLoad.bound + local.ecs_start_margin_seconds
+
+  # A for expression, not a conditional: the two branches of `cond ? {...} : {}` would need the same
+  # object type.
+  neptune_load_only_states = { for name, state in {
+    NeptuneLoadOnlyReadLock = {
+      Type           = "Task"
+      Resource       = "arn:${local.partition}:states:::dynamodb:getItem"
+      TimeoutSeconds = local.record_read_timeout
+      Parameters = {
+        TableName            = aws_dynamodb_table.this["artifact-registry"].name
+        Key                  = { artifactName = { S = local.neptune_lock_artifact }, version = { S = "CURRENT" } }
+        ConsistentRead       = true
+        ProjectionExpression = "runId"
+      }
+      ResultPath = "$.graphLock"
+      Retry      = [{ ErrorEquals = ["States.ALL"], IntervalSeconds = 10, MaxAttempts = 2, BackoffRate = 2 }]
+      Catch      = [{ ErrorEquals = ["States.ALL"], ResultPath = "$.error", Next = "NeptuneLoadOnlyFailed" }]
+      Next       = "NeptuneLoadOnlyLockHeldByRun"
+    }
+    NeptuneLoadOnlyLockHeldByRun = {
+      Type = "Choice"
+      Choices = [{
+        And = [
+          { Variable = "$.graphLock.Item.runId.S", IsPresent = true },
+          { Variable = "$.graphLock.Item.runId.S", IsString = true },
+          { Variable = "$.graphLock.Item.runId.S", StringEqualsPath = "$.graphRunId" },
+        ]
+        Next = "NeptuneLoadOnlyRunDirectory"
+      }]
+      Default = "NeptuneLoadOnlyLockNotHeldByRun"
+    }
+    # The same place NeptuneLoad's command reads the run ID and run directory from
+    # (local.spark_run_id, local.spark_run_dir), so the command is literally the pipeline's.
+    NeptuneLoadOnlyRunDirectory = {
+      Type = "Pass"
+      Parameters = {
+        spark = {
+          parsed = {
+            "runId.$"        = "$.graphRunId"
+            "runDirectory.$" = "States.Format('s3://${aws_s3_bucket.data["graph"].bucket}/${local.graph_run_prefix}{}/', $.graphRunId)"
+          }
+        }
+      }
+      ResultPath = "$.records"
+      Next       = "NeptuneLoadOnly"
+    }
+    NeptuneLoadOnly = {
+      Type           = "Task"
+      Resource       = "arn:${local.partition}:states:::ecs:runTask.sync"
+      TimeoutSeconds = local.neptune_load_only_timeout_seconds
+      Parameters = merge(local.ecs_run_common, {
+        TaskDefinition = aws_ecs_task_definition.pipeline[local.run_task.NeptuneLoad.task].arn
+        Overrides = {
+          ContainerOverrides = [{ Name = local.run_task.NeptuneLoad.task, "Command.$" = "States.Array(${local.run_task.NeptuneLoad.cmd})" }]
+        }
+      })
+      ResultPath = "$.lastTask"
+      Retry      = local.ecs_retry
+      Catch = [
+        { ErrorEquals = ["States.TaskFailed"], ResultPath = "$.loadOnlyError", Next = "NeptuneLoadOnlyExitCode" },
+        { ErrorEquals = ["States.ALL"], ResultPath = "$.error", Next = "NeptuneLoadOnlyFailed" },
+      ]
+      Next = "NeptuneLoadOnlyExit"
+    }
+    NeptuneLoadOnlyExit = {
+      Type = "Choice"
+      Choices = [
+        merge(local.exit_rules.task.code0, { Next = "NeptuneLoadOnlyLoadCompleted" }),
+        merge(local.exit_rules.task.code6, { Next = "NeptuneLoadOnlyErrorsRequested" }),
+        merge(local.exit_rules.task.present, { Next = "NeptuneLoadOnlyFailed" }),
+      ]
+      Default = "TaskExitCodeMissing"
+    }
+    # States.TaskFailed path: the cause is the stopped task's description as JSON (as for EmbedWork).
+    NeptuneLoadOnlyExitCode = {
+      Type       = "Pass"
+      Parameters = { "task.$" = "States.StringToJson($.loadOnlyError.Cause)" }
+      ResultPath = "$.loadOnlyExit"
+      Next       = "NeptuneLoadOnlyExited6"
+    }
+    NeptuneLoadOnlyExited6 = {
+      Type    = "Choice"
+      Choices = [merge(local.exit_rules.loadonly.code6, { Next = "NeptuneLoadOnlyErrorsRequested" })]
+      Default = "NeptuneLoadOnlyFailed"
+    }
+    NeptuneLoadOnlyLoadCompleted = {
+      Type       = "Pass"
+      Result     = { outcome = "LOAD_COMPLETED", neptuneLoadExitCode = 0 }
+      ResultPath = "$.loadOnlyOutcome"
+      Next       = "NeptuneLoadOnlySucceeded"
+    }
+    NeptuneLoadOnlyErrorsRequested = {
+      Type       = "Pass"
+      Result     = { outcome = "LOAD_FAILED_ERRORS_REQUESTED", neptuneLoadExitCode = 6 }
+      ResultPath = "$.loadOnlyOutcome"
+      Next       = "NeptuneLoadOnlySucceeded"
+    }
+    NeptuneLoadOnlySucceeded = { Type = "Succeed" }
+    NeptuneLoadOnlyLockNotHeldByRun = {
+      Type  = "Fail"
+      Error = "ScholarChain.NeptuneLoadOnlyLockNotHeldByRun"
+      Cause = "Load-only mode: the Neptune graph lock (ArtifactRegistry neptune-graph/<cluster>, CURRENT) is not held by the input's graphRunId (free, or held by another graph run). Nothing ran: this mode only reruns the neptune-load of the graph run that already holds the cluster."
+    }
+    NeptuneLoadOnlyFailed = {
+      Type  = "Fail"
+      Error = "ScholarChain.NeptuneLoadOnlyFailed"
+      Cause = "Load-only mode: the graph lock could not be read, or neptune-load ended with an exit code other than 0 or 6, timed out or could not start. See the execution history and the log group /<prefix>/ecs/pipeline-storage-loader (stream pipeline/storage-loader/<task id>)."
+    }
+  } : name => state if var.enable_neptune }
 
   record_reader = {
     ReadEntityResolutionRecord = { stage = "entity-resolution", path = "$.records.entityResolution", next = "ReadSparkRecord" }
@@ -734,8 +902,11 @@ locals {
 
   check_and_embed_states = {
     ValidateRunInput = {
-      Type    = "Choice"
-      Choices = [merge(local.run_input_rule, { Next = "CreateCluster" })]
+      Type = "Choice"
+      Choices = concat(
+        var.enable_neptune ? [merge(local.neptune_load_only_rule, { Next = "NeptuneLoadOnlyReadLock" })] : [],
+        [merge(local.run_input_rule, { Next = "CreateCluster" })]
+      )
       Default = "RunInputInvalid"
     }
     CheckStageRecords = {
@@ -850,17 +1021,17 @@ locals {
     RunInputInvalid = {
       Type  = "Fail"
       Error = "ScholarChain.RunInputInvalid"
-      Cause = "The execution input's neptuneLoad is missing or not a boolean, or is true while enable_neptune is false. Nothing ran (no EMR cluster was created). scripts/run-bounded-pipeline.sh sets it from the approval record's neptune_load."
+      Cause = "The execution input's neptuneLoad is missing or not a boolean, or is true while enable_neptune is false, or the input carries a mode that this deployment does not accept (the load-only mode needs enable_neptune and a run-* graphRunId). Nothing ran (no EMR cluster was created). scripts/run-bounded-pipeline.sh sets neptuneLoad from the approval record's neptune_load."
     }
   }
 
   pipeline_definition = {
-    Comment        = "ScholarChain bounded pipeline: transient EMR cluster (Hadoop -> entity resolution -> Spark), then Fargate loaders and embeddings, and the opt-in Neptune load last."
+    Comment        = "ScholarChain bounded pipeline: transient EMR cluster (Hadoop -> entity resolution -> Spark), then Fargate loaders and embeddings, and the opt-in Neptune load last. Input mode neptune-load-only (enable_neptune only) reruns only the neptune-load of the graph run that holds the Neptune lock."
     TimeoutSeconds = var.pipeline_timeout_minutes * 60
     StartAt        = "ValidateRunInput"
     States = merge(
       local.emr_states, local.record_states, local.loader_states, local.loader_exit_states,
-      local.neptune_opt_in_states, local.check_and_embed_states
+      local.neptune_opt_in_states, local.check_and_embed_states, local.neptune_load_only_states
     )
   }
 }
