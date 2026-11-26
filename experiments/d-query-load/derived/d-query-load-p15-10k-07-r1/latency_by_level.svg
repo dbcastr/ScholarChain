@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="440" viewBox="0 0 960 440" font-family="sans-serif" font-size="12">
+<rect width="960" height="440" fill="white"/>
+<text x="70" y="22" font-size="15">Client latency by concurrency (nearest rank; all requests and answered only)</text>
+<rect x="70" y="40" width="660" height="340" fill="none" stroke="#444"/>
+<line x1="70" y1="380.0" x2="730" y2="380.0" stroke="#ddd"/>
+<text x="64" y="384.0" text-anchor="end">0</text>
+<line x1="70" y1="295.0" x2="730" y2="295.0" stroke="#ddd"/>
+<text x="64" y="299.0" text-anchor="end">2041.2</text>
+<line x1="70" y1="210.0" x2="730" y2="210.0" stroke="#ddd"/>
+<text x="64" y="214.0" text-anchor="end">4082.4</text>
+<line x1="70" y1="125.0" x2="730" y2="125.0" stroke="#ddd"/>
+<text x="64" y="129.0" text-anchor="end">6123.6</text>
+<line x1="70" y1="40.0" x2="730" y2="40.0" stroke="#ddd"/>
+<text x="64" y="44.0" text-anchor="end">8164.8</text>
+<text x="70.0" y="398" text-anchor="middle">1</text>
+<text x="235.0" y="398" text-anchor="middle">2.75</text>
+<text x="400.0" y="398" text-anchor="middle">4.5</text>
+<text x="565.0" y="398" text-anchor="middle">6.25</text>
+<text x="730.0" y="398" text-anchor="middle">8</text>
+<text x="400.0" y="425" text-anchor="middle">concurrent clients</text>
+<text x="16" y="210.0" transform="rotate(-90 16 210.0)" text-anchor="middle">latency (ms)</text>
+<polyline fill="none" stroke="#1f77b4" stroke-width="2" points="70.0,113.7 164.3,114.8 352.9,98.9 730.0,76.4"/>
+<circle cx="70.0" cy="113.7" r="3" fill="#1f77b4"/>
+<circle cx="164.3" cy="114.8" r="3" fill="#1f77b4"/>
+<circle cx="352.9" cy="98.9" r="3" fill="#1f77b4"/>
+<circle cx="730.0" cy="76.4" r="3" fill="#1f77b4"/>
+<rect x="742" y="45" width="12" height="12" fill="#1f77b4"/>
+<text x="760" y="55">p50</text>
+<polyline fill="none" stroke="#d62728" stroke-width="2" points="70.0,89.4 164.3,101.0 352.9,64.0 730.0,56.2"/>
+<circle cx="70.0" cy="89.4" r="3" fill="#d62728"/>
+<circle cx="164.3" cy="101.0" r="3" fill="#d62728"/>
+<circle cx="352.9" cy="64.0" r="3" fill="#d62728"/>
+<circle cx="730.0" cy="56.2" r="3" fill="#d62728"/>
+<rect x="742" y="63" width="12" height="12" fill="#d62728"/>
+<text x="760" y="73">p95</text>
+<polyline fill="none" stroke="#2ca02c" stroke-width="2" points="70.0,89.4 164.3,101.0 352.9,64.0 730.0,56.2"/>
+<circle cx="70.0" cy="89.4" r="3" fill="#2ca02c"/>
+<circle cx="164.3" cy="101.0" r="3" fill="#2ca02c"/>
+<circle cx="352.9" cy="64.0" r="3" fill="#2ca02c"/>
+<circle cx="730.0" cy="56.2" r="3" fill="#2ca02c"/>
+<rect x="742" y="81" width="12" height="12" fill="#2ca02c"/>
+<text x="760" y="91">p99</text>
+<polyline fill="none" stroke="#ff7f0e" stroke-width="2" points="70.0,113.7 164.3,114.8 352.9,98.9 730.0,76.4"/>
+<circle cx="70.0" cy="113.7" r="3" fill="#ff7f0e"/>
+<circle cx="164.3" cy="114.8" r="3" fill="#ff7f0e"/>
+<circle cx="352.9" cy="98.9" r="3" fill="#ff7f0e"/>
+<circle cx="730.0" cy="76.4" r="3" fill="#ff7f0e"/>
+<rect x="742" y="99" width="12" height="12" fill="#ff7f0e"/>
+<text x="760" y="109">answered p50</text>
+<polyline fill="none" stroke="#9467bd" stroke-width="2" points="70.0,89.4 164.3,101.0 352.9,64.0 730.0,56.2"/>
+<circle cx="70.0" cy="89.4" r="3" fill="#9467bd"/>
+<circle cx="164.3" cy="101.0" r="3" fill="#9467bd"/>
+<circle cx="352.9" cy="64.0" r="3" fill="#9467bd"/>
+<circle cx="730.0" cy="56.2" r="3" fill="#9467bd"/>
+<rect x="742" y="117" width="12" height="12" fill="#9467bd"/>
+<text x="760" y="127">answered p95</text>
+</svg>

@@ -1,0 +1,9 @@
+[
+  {
+    "code": "L-CCA5DF70",
+    "name": "Cross-region model inference requests per minute for Anthropic Claude Haiku 4.5",
+    "value": 10.0,
+    "unit": "None",
+    "adjustable": true
+  }
+]

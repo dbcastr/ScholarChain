@@ -1,0 +1,5 @@
+concurrency,requests,ok,errors,http_4xx,http_5xx,transport_errors,error_rate,p50_ms,p95_ms,p99_ms,mean_ms,max_ms,ok_p50_ms,ok_p95_ms,duration_s,throughput_rps,window_start_utc,window_end_utc,answered,abstained,outcome_unknown,answered_p50_ms,answered_p95_ms,answered_p99_ms,abstained_p50_ms,abstained_p95_ms,answered_throughput_rps,abstained_throughput_rps
+1,8,8,0,0,0,0,0,6394,6978,6978,6485.125,6978,6394,6978,52.185,0.1533,2026-11-26T18:14:55Z,2026-11-26T18:15:47Z,8,0,0,6394,6978,6978,,,0.1533,0
+2,8,8,0,0,0,0,0,6369,6700,6700,6455.25,6700,6369,6700,26.111,0.3064,2026-11-26T18:17:47Z,2026-11-26T18:18:13Z,8,0,0,6369,6700,6700,,,0.3064,0
+4,8,8,0,0,0,0,0,6750,7589,7589,6871.625,7589,6750,7589,14.481,0.5524,2026-11-26T18:20:13Z,2026-11-26T18:20:27Z,8,0,0,6750,7589,7589,,,0.5524,0
+8,8,8,0,0,0,0,0,7290,7776,7776,7304.125,7776,7290,7776,7.776,1.0288,2026-11-26T18:22:27Z,2026-11-26T18:22:34Z,8,0,0,7290,7776,7776,,,1.0288,0

@@ -1,0 +1,186 @@
+{
+  "schemaVersion": "scholarchain-experiment-run-v1",
+  "experimentId": "d-query-load",
+  "kind": "query-load",
+  "runId": "d-query-load-p15-10k-07-r1",
+  "status": "SUCCEEDED",
+  "reason": null,
+  "collectionErrors": [],
+  "commitSha": "dd278e89afde1c972f1ca10b8fc3b8d64a6ce095",
+  "headSha": "7ff939d4d0995d91e50b9b25d7ccb2a9cf01e47c",
+  "manifest": {
+    "path": "experiments/d-query-load/manifest.json",
+    "sha256": "e3132b9cc51a648d69ec3a4789905f6ade5173f1f755907cd19173f7ae23e5cc",
+    "content": {
+      "schemaVersion": "scholarchain-experiment-manifest-v1",
+      "experimentId": "d-query-load",
+      "kind": "query-load",
+      "environment": "course",
+      "region": "us-east-1",
+      "costBoundUsd": 3.2,
+      "maxDurationMinutes": 30,
+      "parameters": {
+        "concurrencyLevels": [
+          1,
+          2,
+          4,
+          8
+        ],
+        "requestsPerLevel": 8,
+        "pauseBetweenLevelsSeconds": 120,
+        "metricPeriodSeconds": 60,
+        "scaleInTailMinutes": 0
+      },
+      "notes": "Experiment D part 1 of 2: concurrency sweep at fixed capacity within the Haiku quota (decision-04: L-CCA5DF70 stays at 10 per minute). DRAFT, Phase 15 step 1e, work orders 14 and 86; not approved. PRECONDITION: the services serve p15-10k-07, so the outputs file of the approval record has SCHOLARCHAIN_SERVICES_GRAPH_RUN_ID run-ae9b974a... and SCHOLARCHAIN_SERVICES_ER_RUN_ID run-5ca9b969... (deploy 12 still serves the p14-sample-08 runs; README work order 86). Data then served: Neptune scholarchain-course-graph-g2 (195,491 nodes, 491,875 relationships), 58,077 metric and 2,400 ranking items, 84,061 name-index items, 10,250 voyage-4-lite vectors in the -v2 indexes. Levels 1, 2, 4, 8 clients, 8 SYNC POST /v1/query per level (32), 120 s pauses, 60 s metrics; the question from the latest graph.windows entry (2015-2026). An answered query makes 1 Haiku 4.5 call and 1 voyage-4-lite query embedding through the Voyage API (Tier 1 2,000 per minute, decision-14), so the Haiku quota is the only binding one. A level makes at most 8 FIRST attempts, plus up to 2 immediate retries for each attempt rejected or failed in under about 9.6 s; the 120 s pause keeps every 60 s window to one level. At 15.8 s (Phase 14 smoke query, sample corpus, Titan; not re-measured) level 1 holds at most 4 calls in any 60 s, levels 2 and 4 at most 8, level 8 one burst of 8, equal to the per-task model-call limit of 8 (deployed). No scale-out at request target 4 (deployed): at most 1 consecutive minute above target. Expected about 10 min, worst case 21. Bound 4 x 8 x USD 0.10 = USD 3.20; expected Bedrock about USD 0.40. Preconditions: query-api at 1 task, no other query or async-job traffic, embed-work idle, assume the experiment-operator role just before. Run before d-query-scaling. Any throttle is reported as BEDROCK THROTTLED, never re-tuned. Not measured: Neptune and vector-query latency (G10). Derive: python3 -I experiments/tools/derive.py experiments/d-query-load/raw/RUN_ID"
+    }
+  },
+  "approvalRecord": "docs/agent-runs/phase-15/experiment-approval-d-query-load-p15-10k-07-r1.md",
+  "approvalExpiresUtc": "2026-11-29T00:00:00Z",
+  "account": "577638354140",
+  "region": "us-east-1",
+  "environment": "course",
+  "costBoundUsd": 3.2,
+  "outputsFile": {
+    "path": "reports/deployments/20261126T075813Z-b4ac4421c8a4/outputs.json",
+    "sha256": "22a4ef3e9666a17eb0ff8474dcddd124d6fb9d1bb2f0f725a1869ca00ce2c0ab"
+  },
+  "pipelineRunManifest": null,
+  "configuration": {
+    "file": "infra/config/scholarchain-config-course.yaml",
+    "sha256": "b5803b330fd18eaa153043d7d89180d26958a50ad8f92518068deec893d63ddd"
+  },
+  "datasetSnapshots": {
+    "dblp": "2026-10-03",
+    "openalex": "2026-11-23",
+    "orcid": "2026-10-22",
+    "crossref": "2026-11-23"
+  },
+  "resourceLimits": {
+    "manifest": {
+      "maxDurationMinutes": 30,
+      "costBoundUsd": 3.2,
+      "parameters": {
+        "concurrencyLevels": [
+          1,
+          2,
+          4,
+          8
+        ],
+        "requestsPerLevel": 8,
+        "pauseBetweenLevelsSeconds": 120,
+        "metricPeriodSeconds": 60,
+        "scaleInTailMinutes": 0
+      }
+    },
+    "deploymentToggles": {
+      "cleanup_mode": false,
+      "emr": false,
+      "ingress": true,
+      "interface_endpoints": false,
+      "nat": true,
+      "neptune": true,
+      "services": true
+    },
+    "serviceDesiredCounts": {
+      "evidence-api": 1,
+      "explain-api": 1,
+      "graph-api": 0,
+      "jobs-api": 1,
+      "query-api": 1,
+      "query-worker": 1
+    },
+    "serviceAutoscaling": {
+      "graph-api": {
+        "cpu_target": null,
+        "follows_load": false,
+        "max_tasks": 0,
+        "min_tasks": 0,
+        "policies": [],
+        "request_metric": null,
+        "request_target": null,
+        "scale_in_cooldown_sec": null,
+        "scale_out_cooldown_sec": null
+      },
+      "query-api": {
+        "cpu_target": 60,
+        "follows_load": true,
+        "max_tasks": 2,
+        "min_tasks": 1,
+        "policies": [
+          "scholarchain-course-query-api-requests",
+          "scholarchain-course-query-api-cpu"
+        ],
+        "request_metric": "FILL(AWS/ApplicationELB RequestCountPerTarget Sum per minute, 0)",
+        "request_target": 4,
+        "scale_in_cooldown_sec": 300,
+        "scale_out_cooldown_sec": 60
+      }
+    },
+    "requestTimeoutMs": 25000,
+    "clientMaxSeconds": 60,
+    "bedrockQuotas": [
+      {
+        "code": "L-CCA5DF70",
+        "name": "Cross-region model inference requests per minute for Anthropic Claude Haiku 4.5",
+        "value": 10.0,
+        "unit": "None",
+        "adjustable": true
+      }
+    ]
+  },
+  "runIds": {
+    "experimentRunId": "d-query-load-p15-10k-07-r1",
+    "queryLoadQuestion": "Who are the top 5 researchers with the most distinct coauthors between 2015 and 2026?",
+    "requestsSent": 32,
+    "requestOutcomes": {
+      "abstained": 0,
+      "abstentionCodes": {},
+      "answered": 32,
+      "http200": 32,
+      "requests": 32
+    },
+    "scaleInTailSeconds": 0,
+    "observationEnd": "2026-11-26T18:22:34Z"
+  },
+  "startedAt": "2026-11-26T18:14:55Z",
+  "endedAt": "2026-11-26T18:23:39Z",
+  "metricLocations": {
+    "rawFiles": [
+      {
+        "path": "experiments/d-query-load/raw/d-query-load-p15-10k-07-r1/bedrock-quotas.json",
+        "sha256": "6ebe4e657175d4cc8485fa694f51e8470f8614b1c5274a8ec1deb84d33e0935d"
+      },
+      {
+        "path": "experiments/d-query-load/raw/d-query-load-p15-10k-07-r1/cloudwatch.json",
+        "sha256": "2bbca3b2bffa316ddf0b3300f5c2c762228a6ab9b0b41f6b80fcd0674bd5084a"
+      },
+      {
+        "path": "experiments/d-query-load/raw/d-query-load-p15-10k-07-r1/levels.json",
+        "sha256": "c96c90a995960a5fc103315ef2f65665e97c3314df27b5aa06e23b56cc96651d"
+      },
+      {
+        "path": "experiments/d-query-load/raw/d-query-load-p15-10k-07-r1/request-body.json",
+        "sha256": "2a133dd425ee40d64749a8d930ad1468ccbc983a121575e24044a6461ab96e21"
+      },
+      {
+        "path": "experiments/d-query-load/raw/d-query-load-p15-10k-07-r1/requests.csv",
+        "sha256": "7aee4c98c70f0e0beb56e386510c70b161ae106aec1644d241941ecc8a461202"
+      }
+    ],
+    "cloudwatch": {
+      "namespaces": [
+        "AWS/ApplicationELB",
+        "AWS/Bedrock",
+        "AWS/DynamoDB",
+        "AWS/ECS",
+        "AWS/Neptune",
+        "AWS/SQS",
+        "ECS/ContainerInsights"
+      ],
+      "window": {
+        "start": "2026-11-26T18:13:55Z",
+        "end": "2026-11-26T18:23:34Z"
+      }
+    }
+  }
+}

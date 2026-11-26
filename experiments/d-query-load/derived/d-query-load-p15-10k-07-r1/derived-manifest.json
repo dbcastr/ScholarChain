@@ -1,0 +1,123 @@
+{
+  "generator": {
+    "path": "experiments/tools/derive.py",
+    "sha256": "3f69a1a1b6e457ba0e1cf5016b8a7a1c3e5c8749c045252ade1d78951473cb6d",
+    "usdPerInstanceHour": 0.24,
+    "usdPerMillionInputTokens": 1.0,
+    "usdPerMillionOutputTokens": 5.0,
+    "version": "scholarchain-experiment-derive-v12"
+  },
+  "inputs": [
+    {
+      "path": "experiments/d-query-load/raw/d-query-load-p15-10k-07-r1/bedrock-quotas.json",
+      "sha256": "6ebe4e657175d4cc8485fa694f51e8470f8614b1c5274a8ec1deb84d33e0935d"
+    },
+    {
+      "path": "experiments/d-query-load/raw/d-query-load-p15-10k-07-r1/cloudwatch.json",
+      "sha256": "2bbca3b2bffa316ddf0b3300f5c2c762228a6ab9b0b41f6b80fcd0674bd5084a"
+    },
+    {
+      "path": "experiments/d-query-load/raw/d-query-load-p15-10k-07-r1/levels.json",
+      "sha256": "c96c90a995960a5fc103315ef2f65665e97c3314df27b5aa06e23b56cc96651d"
+    },
+    {
+      "path": "experiments/d-query-load/raw/d-query-load-p15-10k-07-r1/request-body.json",
+      "sha256": "2a133dd425ee40d64749a8d930ad1468ccbc983a121575e24044a6461ab96e21"
+    },
+    {
+      "path": "experiments/d-query-load/raw/d-query-load-p15-10k-07-r1/requests.csv",
+      "sha256": "7aee4c98c70f0e0beb56e386510c70b161ae106aec1644d241941ecc8a461202"
+    }
+  ],
+  "omittedOutputs": [],
+  "outputs": [
+    {
+      "path": "abstention_codes.csv",
+      "sha256": "592d9dfc709dcbf3a536bb876b127f1aaa9878960cc374c6e1f77e0bb614d1fe"
+    },
+    {
+      "path": "bedrock_per_minute.csv",
+      "sha256": "e4d1b62ad63be56fe10db84c25a1608d6e2da26e17094833a89ac26667311f59"
+    },
+    {
+      "path": "collection_errors.csv",
+      "sha256": "211fce9c6994f7014ede1a730251f2dc2be80a5ae86e5273d6fe573272a7a316"
+    },
+    {
+      "path": "ecs_scale_events.csv",
+      "sha256": "a10af4f8991e3ae56dfb251bcc458337d468c824dae3311fe048b95d4ab981c8"
+    },
+    {
+      "path": "ecs_tasks.svg",
+      "sha256": "b5e6263719da581cae0b2e878c0bf496fa7a3cc71c07dc096c67a1946bcf69c2"
+    },
+    {
+      "path": "latency_by_level.svg",
+      "sha256": "009966a04629184dbc9b71d4b9b3691436c14b7e1a52a553d6d3451c93b3de83"
+    },
+    {
+      "path": "level_metrics.csv",
+      "sha256": "abdcc0e1f2e5b9adbb6c3b2659753f1f40385e018040289f37efd20789c7782f"
+    },
+    {
+      "path": "levels.csv",
+      "sha256": "45602403de22c3567495f0d0a44dd5a9810ff2551d94fdbbe0cd330c1e148f4f"
+    },
+    {
+      "path": "metrics_long.csv",
+      "sha256": "947cd2fa6da83e5b0eeddb1fc186ea1eb3dd6f750fe57572cd6e9f2c0e0f61b7"
+    },
+    {
+      "path": "metrics_timeline.csv",
+      "sha256": "5bf8381f401928e9c42b8ff3791188143a029623bcd5b285480da0fceaadc811"
+    },
+    {
+      "path": "neptune.svg",
+      "sha256": "c5cc243d5e3cb52235f595f6341737883769a86aabb95b5d3bff204ae7e5b605"
+    },
+    {
+      "path": "requests_per_minute.csv",
+      "sha256": "4896126d8c4b9d5695d387a330e2b4a4867c6a1221056974557faa0bf9b11ed3"
+    },
+    {
+      "path": "requests_per_target.csv",
+      "sha256": "ed02ffe2b2b684cc62e615f6089edc17a13e269b7ef787f65b95b60ca7c59ab7"
+    },
+    {
+      "path": "requests_timeline.svg",
+      "sha256": "964cbda46385b5e73be0cae433e050e7a05083c9afd78765f8cb80b81dee0785"
+    },
+    {
+      "path": "scaling.svg",
+      "sha256": "889d44fb56b79c3d5f5019df9fbbf0479bd94081cfa63be201ee1a213e357756"
+    },
+    {
+      "path": "series_summary.csv",
+      "sha256": "0f7ea1870faebbe6da4e8524486477cae24f7286670ad3bba2f862086ad7aba9"
+    },
+    {
+      "path": "status_counts.csv",
+      "sha256": "fc8e3dfa6ad08569d37a35a872089af31c0417d9669b05e8584b4ab6b0f7b123"
+    },
+    {
+      "path": "summary.json",
+      "sha256": "31b8361b123d8c6c26135476389320b20a4241b0109800f1fbbdee1094e8e4d1"
+    },
+    {
+      "path": "summary.md",
+      "sha256": "50241329f6278c4345a9647a60c0cc90ddc12cd5b1403bd644d629433a6bc72b"
+    },
+    {
+      "path": "throughput_by_level.svg",
+      "sha256": "5b0cb85a2b57339a49fec3dd18a5291ad1d2094b9bbb667530ecaeb21f190c9d"
+    }
+  ],
+  "schemaVersion": "scholarchain-experiment-derived-v1",
+  "source": {
+    "kind": "query-load",
+    "rawDirectory": "experiments/d-query-load/raw/d-query-load-p15-10k-07-r1",
+    "runRecordSha256": "07ff9511076f30c37190112cc15d412ac55920bd3f5ffbe04d0e06e49ce439b1",
+    "status": "SUCCEEDED"
+  },
+  "unlistedRawFiles": []
+}

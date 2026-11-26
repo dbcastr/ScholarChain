@@ -1,0 +1,7 @@
+{
+  "question": "Who are the top 5 researchers with the most distinct coauthors between 2015 and 2026?",
+  "mode": "SYNC",
+  "constraints": {
+    "timeoutMs": 25000
+  }
+}

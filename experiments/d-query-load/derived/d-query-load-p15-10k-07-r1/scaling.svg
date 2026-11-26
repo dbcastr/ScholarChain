@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="440" viewBox="0 0 960 440" font-family="sans-serif" font-size="12">
+<rect width="960" height="440" fill="white"/>
+<text x="70" y="22" font-size="15">query-api scaling: tasks and ALB requests per target per period</text>
+<rect x="70" y="40" width="660" height="340" fill="none" stroke="#444"/>
+<line x1="70" y1="380.0" x2="730" y2="380.0" stroke="#ddd"/>
+<text x="64" y="384.0" text-anchor="end">0</text>
+<line x1="70" y1="295.0" x2="730" y2="295.0" stroke="#ddd"/>
+<text x="64" y="299.0" text-anchor="end">2.1</text>
+<line x1="70" y1="210.0" x2="730" y2="210.0" stroke="#ddd"/>
+<text x="64" y="214.0" text-anchor="end">4.2</text>
+<line x1="70" y1="125.0" x2="730" y2="125.0" stroke="#ddd"/>
+<text x="64" y="129.0" text-anchor="end">6.3</text>
+<line x1="70" y1="40.0" x2="730" y2="40.0" stroke="#ddd"/>
+<text x="64" y="44.0" text-anchor="end">8.4</text>
+<text x="70.0" y="398" text-anchor="middle">18:13:00</text>
+<text x="235.0" y="398" text-anchor="middle">18:15:15</text>
+<text x="400.0" y="398" text-anchor="middle">18:17:30</text>
+<text x="565.0" y="398" text-anchor="middle">18:19:45</text>
+<text x="730.0" y="398" text-anchor="middle">18:22:00</text>
+<text x="400.0" y="425" text-anchor="middle">time (UTC, 2026-11-26)</text>
+<text x="16" y="210.0" transform="rotate(-90 16 210.0)" text-anchor="middle">tasks ; requests per target</text>
+<polyline fill="none" stroke="#1f77b4" stroke-width="2" points="70.0,339.5 143.3,339.5 143.3,339.5 216.7,339.5 216.7,339.5 290.0,339.5 290.0,339.5 363.3,339.5 363.3,339.5 436.7,339.5 436.7,339.5 510.0,339.5 510.0,339.5 583.3,339.5 583.3,339.5 656.7,339.5 656.7,339.5 730.0,339.5 730.0,339.5"/>
+<circle cx="70.0" cy="339.5" r="3" fill="#1f77b4"/>
+<circle cx="143.3" cy="339.5" r="3" fill="#1f77b4"/>
+<circle cx="216.7" cy="339.5" r="3" fill="#1f77b4"/>
+<circle cx="290.0" cy="339.5" r="3" fill="#1f77b4"/>
+<circle cx="363.3" cy="339.5" r="3" fill="#1f77b4"/>
+<circle cx="436.7" cy="339.5" r="3" fill="#1f77b4"/>
+<circle cx="510.0" cy="339.5" r="3" fill="#1f77b4"/>
+<circle cx="583.3" cy="339.5" r="3" fill="#1f77b4"/>
+<circle cx="656.7" cy="339.5" r="3" fill="#1f77b4"/>
+<circle cx="730.0" cy="339.5" r="3" fill="#1f77b4"/>
+<rect x="742" y="45" width="12" height="12" fill="#1f77b4"/>
+<text x="760" y="55">desired tasks</text>
+<polyline fill="none" stroke="#d62728" stroke-width="2" points="70.0,339.5 143.3,339.5 143.3,339.5 216.7,339.5 216.7,339.5 290.0,339.5 290.0,339.5 363.3,339.5 363.3,339.5 436.7,339.5 436.7,339.5 510.0,339.5 510.0,339.5 583.3,339.5 583.3,339.5 656.7,339.5 656.7,339.5 730.0,339.5 730.0,339.5"/>
+<circle cx="70.0" cy="339.5" r="3" fill="#d62728"/>
+<circle cx="143.3" cy="339.5" r="3" fill="#d62728"/>
+<circle cx="216.7" cy="339.5" r="3" fill="#d62728"/>
+<circle cx="290.0" cy="339.5" r="3" fill="#d62728"/>
+<circle cx="363.3" cy="339.5" r="3" fill="#d62728"/>
+<circle cx="436.7" cy="339.5" r="3" fill="#d62728"/>
+<circle cx="510.0" cy="339.5" r="3" fill="#d62728"/>
+<circle cx="583.3" cy="339.5" r="3" fill="#d62728"/>
+<circle cx="656.7" cy="339.5" r="3" fill="#d62728"/>
+<circle cx="730.0" cy="339.5" r="3" fill="#d62728"/>
+<rect x="742" y="63" width="12" height="12" fill="#d62728"/>
+<text x="760" y="73">running tasks</text>
+<polyline fill="none" stroke="#2ca02c" stroke-width="2" points="70.0,380.0 143.3,380.0 143.3,380.0 216.7,380.0 216.7,56.2 290.0,56.2 290.0,380.0 363.3,380.0 363.3,299.0 436.7,299.0 436.7,137.1 510.0,137.1 510.0,380.0 583.3,380.0 583.3,56.2 656.7,56.2 656.7,380.0 730.0,380.0 730.0,56.2"/>
+<circle cx="70.0" cy="380.0" r="3" fill="#2ca02c"/>
+<circle cx="143.3" cy="380.0" r="3" fill="#2ca02c"/>
+<circle cx="216.7" cy="56.2" r="3" fill="#2ca02c"/>
+<circle cx="290.0" cy="380.0" r="3" fill="#2ca02c"/>
+<circle cx="363.3" cy="299.0" r="3" fill="#2ca02c"/>
+<circle cx="436.7" cy="137.1" r="3" fill="#2ca02c"/>
+<circle cx="510.0" cy="380.0" r="3" fill="#2ca02c"/>
+<circle cx="583.3" cy="56.2" r="3" fill="#2ca02c"/>
+<circle cx="656.7" cy="380.0" r="3" fill="#2ca02c"/>
+<circle cx="730.0" cy="56.2" r="3" fill="#2ca02c"/>
+<rect x="742" y="81" width="12" height="12" fill="#2ca02c"/>
+<text x="760" y="91">requests per target</text>
+<polyline fill="none" stroke="#ff7f0e" stroke-width="2" points="70.0,218.1 143.3,218.1 143.3,218.1 216.7,218.1 216.7,218.1 290.0,218.1 290.0,218.1 363.3,218.1 363.3,218.1 436.7,218.1 436.7,218.1 510.0,218.1 510.0,218.1 583.3,218.1 583.3,218.1 656.7,218.1 656.7,218.1 730.0,218.1 730.0,218.1"/>
+<circle cx="70.0" cy="218.1" r="3" fill="#ff7f0e"/>
+<circle cx="143.3" cy="218.1" r="3" fill="#ff7f0e"/>
+<circle cx="216.7" cy="218.1" r="3" fill="#ff7f0e"/>
+<circle cx="290.0" cy="218.1" r="3" fill="#ff7f0e"/>
+<circle cx="363.3" cy="218.1" r="3" fill="#ff7f0e"/>
+<circle cx="436.7" cy="218.1" r="3" fill="#ff7f0e"/>
+<circle cx="510.0" cy="218.1" r="3" fill="#ff7f0e"/>
+<circle cx="583.3" cy="218.1" r="3" fill="#ff7f0e"/>
+<circle cx="656.7" cy="218.1" r="3" fill="#ff7f0e"/>
+<circle cx="730.0" cy="218.1" r="3" fill="#ff7f0e"/>
+<rect x="742" y="99" width="12" height="12" fill="#ff7f0e"/>
+<text x="760" y="109">request target</text>
+</svg>

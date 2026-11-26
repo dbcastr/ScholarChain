@@ -1,0 +1,457 @@
+concurrency,label,datapoints,mean,max,sum
+1,alb evidence-api HTTPCode_Target_4XX_Count,0,,,
+2,alb evidence-api HTTPCode_Target_4XX_Count,0,,,
+4,alb evidence-api HTTPCode_Target_4XX_Count,0,,,
+8,alb evidence-api HTTPCode_Target_4XX_Count,0,,,
+1,alb evidence-api HTTPCode_Target_5XX_Count,0,,,
+2,alb evidence-api HTTPCode_Target_5XX_Count,0,,,
+4,alb evidence-api HTTPCode_Target_5XX_Count,0,,,
+8,alb evidence-api HTTPCode_Target_5XX_Count,0,,,
+1,alb evidence-api RequestCount,2,0,0,0
+2,alb evidence-api RequestCount,2,0,0,0
+4,alb evidence-api RequestCount,1,0,0,0
+8,alb evidence-api RequestCount,1,0,0,0
+1,alb evidence-api TargetResponseTime p50,0,,,
+2,alb evidence-api TargetResponseTime p50,0,,,
+4,alb evidence-api TargetResponseTime p50,0,,,
+8,alb evidence-api TargetResponseTime p50,0,,,
+1,alb evidence-api TargetResponseTime p95,0,,,
+2,alb evidence-api TargetResponseTime p95,0,,,
+4,alb evidence-api TargetResponseTime p95,0,,,
+8,alb evidence-api TargetResponseTime p95,0,,,
+1,alb evidence-api TargetResponseTime p99,0,,,
+2,alb evidence-api TargetResponseTime p99,0,,,
+4,alb evidence-api TargetResponseTime p99,0,,,
+8,alb evidence-api TargetResponseTime p99,0,,,
+1,alb explain-api HTTPCode_Target_4XX_Count,0,,,
+2,alb explain-api HTTPCode_Target_4XX_Count,0,,,
+4,alb explain-api HTTPCode_Target_4XX_Count,0,,,
+8,alb explain-api HTTPCode_Target_4XX_Count,0,,,
+1,alb explain-api HTTPCode_Target_5XX_Count,0,,,
+2,alb explain-api HTTPCode_Target_5XX_Count,0,,,
+4,alb explain-api HTTPCode_Target_5XX_Count,0,,,
+8,alb explain-api HTTPCode_Target_5XX_Count,0,,,
+1,alb explain-api RequestCount,2,0,0,0
+2,alb explain-api RequestCount,2,0,0,0
+4,alb explain-api RequestCount,1,0,0,0
+8,alb explain-api RequestCount,1,0,0,0
+1,alb explain-api TargetResponseTime p50,0,,,
+2,alb explain-api TargetResponseTime p50,0,,,
+4,alb explain-api TargetResponseTime p50,0,,,
+8,alb explain-api TargetResponseTime p50,0,,,
+1,alb explain-api TargetResponseTime p95,0,,,
+2,alb explain-api TargetResponseTime p95,0,,,
+4,alb explain-api TargetResponseTime p95,0,,,
+8,alb explain-api TargetResponseTime p95,0,,,
+1,alb explain-api TargetResponseTime p99,0,,,
+2,alb explain-api TargetResponseTime p99,0,,,
+4,alb explain-api TargetResponseTime p99,0,,,
+8,alb explain-api TargetResponseTime p99,0,,,
+1,alb graph-api HTTPCode_Target_4XX_Count,0,,,
+2,alb graph-api HTTPCode_Target_4XX_Count,0,,,
+4,alb graph-api HTTPCode_Target_4XX_Count,0,,,
+8,alb graph-api HTTPCode_Target_4XX_Count,0,,,
+1,alb graph-api HTTPCode_Target_5XX_Count,0,,,
+2,alb graph-api HTTPCode_Target_5XX_Count,0,,,
+4,alb graph-api HTTPCode_Target_5XX_Count,0,,,
+8,alb graph-api HTTPCode_Target_5XX_Count,0,,,
+1,alb graph-api RequestCount,0,,,
+2,alb graph-api RequestCount,0,,,
+4,alb graph-api RequestCount,0,,,
+8,alb graph-api RequestCount,0,,,
+1,alb graph-api TargetResponseTime p50,0,,,
+2,alb graph-api TargetResponseTime p50,0,,,
+4,alb graph-api TargetResponseTime p50,0,,,
+8,alb graph-api TargetResponseTime p50,0,,,
+1,alb graph-api TargetResponseTime p95,0,,,
+2,alb graph-api TargetResponseTime p95,0,,,
+4,alb graph-api TargetResponseTime p95,0,,,
+8,alb graph-api TargetResponseTime p95,0,,,
+1,alb graph-api TargetResponseTime p99,0,,,
+2,alb graph-api TargetResponseTime p99,0,,,
+4,alb graph-api TargetResponseTime p99,0,,,
+8,alb graph-api TargetResponseTime p99,0,,,
+1,alb jobs-api HTTPCode_Target_4XX_Count,0,,,
+2,alb jobs-api HTTPCode_Target_4XX_Count,0,,,
+4,alb jobs-api HTTPCode_Target_4XX_Count,0,,,
+8,alb jobs-api HTTPCode_Target_4XX_Count,0,,,
+1,alb jobs-api HTTPCode_Target_5XX_Count,0,,,
+2,alb jobs-api HTTPCode_Target_5XX_Count,0,,,
+4,alb jobs-api HTTPCode_Target_5XX_Count,0,,,
+8,alb jobs-api HTTPCode_Target_5XX_Count,0,,,
+1,alb jobs-api RequestCount,2,0,0,0
+2,alb jobs-api RequestCount,2,0,0,0
+4,alb jobs-api RequestCount,1,0,0,0
+8,alb jobs-api RequestCount,1,0,0,0
+1,alb jobs-api TargetResponseTime p50,0,,,
+2,alb jobs-api TargetResponseTime p50,0,,,
+4,alb jobs-api TargetResponseTime p50,0,,,
+8,alb jobs-api TargetResponseTime p50,0,,,
+1,alb jobs-api TargetResponseTime p95,0,,,
+2,alb jobs-api TargetResponseTime p95,0,,,
+4,alb jobs-api TargetResponseTime p95,0,,,
+8,alb jobs-api TargetResponseTime p95,0,,,
+1,alb jobs-api TargetResponseTime p99,0,,,
+2,alb jobs-api TargetResponseTime p99,0,,,
+4,alb jobs-api TargetResponseTime p99,0,,,
+8,alb jobs-api TargetResponseTime p99,0,,,
+1,alb query-api HTTPCode_Target_4XX_Count,0,,,
+2,alb query-api HTTPCode_Target_4XX_Count,0,,,
+4,alb query-api HTTPCode_Target_4XX_Count,0,,,
+8,alb query-api HTTPCode_Target_4XX_Count,0,,,
+1,alb query-api HTTPCode_Target_5XX_Count,0,,,
+2,alb query-api HTTPCode_Target_5XX_Count,0,,,
+4,alb query-api HTTPCode_Target_5XX_Count,0,,,
+8,alb query-api HTTPCode_Target_5XX_Count,0,,,
+1,alb query-api RequestCount,2,4,8,8
+2,alb query-api RequestCount,2,4,6,8
+4,alb query-api RequestCount,1,8,8,8
+8,alb query-api RequestCount,1,8,8,8
+1,alb query-api TargetResponseTime p50,1,6.29,6.289574,6.29
+2,alb query-api TargetResponseTime p50,2,6.364,6.484786,12.728
+4,alb query-api TargetResponseTime p50,1,6.423,6.423111,6.423
+8,alb query-api TargetResponseTime p50,1,6.905,6.905232,6.905
+1,alb query-api TargetResponseTime p95,1,6.615,6.614691,6.615
+2,alb query-api TargetResponseTime p95,2,6.478,6.535975,12.956
+4,alb query-api TargetResponseTime p95,1,6.675,6.675364,6.675
+8,alb query-api TargetResponseTime p95,1,7.125,7.12472,7.125
+1,alb query-api TargetResponseTime p99,1,6.644,6.644391,6.644
+2,alb query-api TargetResponseTime p99,2,6.488,6.540545,12.976
+4,alb query-api TargetResponseTime p99,1,6.698,6.698261,6.698
+8,alb query-api TargetResponseTime p99,1,7.145,7.144564,7.145
+1,bedrock synthesis InputTokenCount,1,45728,45728,45728
+2,bedrock synthesis InputTokenCount,2,22864,34296,45728
+4,bedrock synthesis InputTokenCount,1,45728,45728,45728
+8,bedrock synthesis InputTokenCount,1,45728,45728,45728
+1,bedrock synthesis InvocationClientErrors,0,,,
+2,bedrock synthesis InvocationClientErrors,0,,,
+4,bedrock synthesis InvocationClientErrors,0,,,
+8,bedrock synthesis InvocationClientErrors,0,,,
+1,bedrock synthesis InvocationLatency average,1,5684.75,5684.75,5684.75
+2,bedrock synthesis InvocationLatency average,2,5674.083,5685.666667,11348.167
+4,bedrock synthesis InvocationLatency average,1,5622.75,5622.75,5622.75
+8,bedrock synthesis InvocationLatency average,1,5651,5651,5651
+1,bedrock synthesis InvocationLatency p95,1,5771.327,5771.327487,5771.327
+2,bedrock synthesis InvocationLatency p95,2,5712.278,5753.508163,11424.557
+4,bedrock synthesis InvocationLatency p95,1,5692.302,5692.302031,5692.302
+8,bedrock synthesis InvocationLatency p95,1,5721.354,5721.353825,5721.354
+1,bedrock synthesis InvocationServerErrors,0,,,
+2,bedrock synthesis InvocationServerErrors,0,,,
+4,bedrock synthesis InvocationServerErrors,0,,,
+8,bedrock synthesis InvocationServerErrors,0,,,
+1,bedrock synthesis InvocationThrottles,0,,,
+2,bedrock synthesis InvocationThrottles,0,,,
+4,bedrock synthesis InvocationThrottles,0,,,
+8,bedrock synthesis InvocationThrottles,0,,,
+1,bedrock synthesis Invocations,1,8,8,8
+2,bedrock synthesis Invocations,2,4,6,8
+4,bedrock synthesis Invocations,1,8,8,8
+8,bedrock synthesis Invocations,1,8,8,8
+1,bedrock synthesis OutputTokenCount,1,9752,9752,9752
+2,bedrock synthesis OutputTokenCount,2,4876,7314,9752
+4,bedrock synthesis OutputTokenCount,1,9752,9752,9752
+8,bedrock synthesis OutputTokenCount,1,9752,9752,9752
+1,dynamodb scholarchain-course-artifact-registry ConsumedReadCapacityUnits,2,0,0,0
+2,dynamodb scholarchain-course-artifact-registry ConsumedReadCapacityUnits,2,0,0,0
+4,dynamodb scholarchain-course-artifact-registry ConsumedReadCapacityUnits,0,,,
+8,dynamodb scholarchain-course-artifact-registry ConsumedReadCapacityUnits,0,,,
+1,dynamodb scholarchain-course-artifact-registry ConsumedWriteCapacityUnits,2,0,0,0
+2,dynamodb scholarchain-course-artifact-registry ConsumedWriteCapacityUnits,2,0,0,0
+4,dynamodb scholarchain-course-artifact-registry ConsumedWriteCapacityUnits,0,,,
+8,dynamodb scholarchain-course-artifact-registry ConsumedWriteCapacityUnits,0,,,
+1,dynamodb scholarchain-course-artifact-registry ReadThrottleEvents,0,,,
+2,dynamodb scholarchain-course-artifact-registry ReadThrottleEvents,0,,,
+4,dynamodb scholarchain-course-artifact-registry ReadThrottleEvents,0,,,
+8,dynamodb scholarchain-course-artifact-registry ReadThrottleEvents,0,,,
+1,dynamodb scholarchain-course-artifact-registry WriteThrottleEvents,0,,,
+2,dynamodb scholarchain-course-artifact-registry WriteThrottleEvents,0,,,
+4,dynamodb scholarchain-course-artifact-registry WriteThrottleEvents,0,,,
+8,dynamodb scholarchain-course-artifact-registry WriteThrottleEvents,0,,,
+1,dynamodb scholarchain-course-entity-link-cache ConsumedReadCapacityUnits,2,0,0,0
+2,dynamodb scholarchain-course-entity-link-cache ConsumedReadCapacityUnits,2,0,0,0
+4,dynamodb scholarchain-course-entity-link-cache ConsumedReadCapacityUnits,0,,,
+8,dynamodb scholarchain-course-entity-link-cache ConsumedReadCapacityUnits,0,,,
+1,dynamodb scholarchain-course-entity-link-cache ConsumedWriteCapacityUnits,2,0,0,0
+2,dynamodb scholarchain-course-entity-link-cache ConsumedWriteCapacityUnits,2,0,0,0
+4,dynamodb scholarchain-course-entity-link-cache ConsumedWriteCapacityUnits,0,,,
+8,dynamodb scholarchain-course-entity-link-cache ConsumedWriteCapacityUnits,0,,,
+1,dynamodb scholarchain-course-entity-link-cache ReadThrottleEvents,0,,,
+2,dynamodb scholarchain-course-entity-link-cache ReadThrottleEvents,0,,,
+4,dynamodb scholarchain-course-entity-link-cache ReadThrottleEvents,0,,,
+8,dynamodb scholarchain-course-entity-link-cache ReadThrottleEvents,0,,,
+1,dynamodb scholarchain-course-entity-link-cache WriteThrottleEvents,0,,,
+2,dynamodb scholarchain-course-entity-link-cache WriteThrottleEvents,0,,,
+4,dynamodb scholarchain-course-entity-link-cache WriteThrottleEvents,0,,,
+8,dynamodb scholarchain-course-entity-link-cache WriteThrottleEvents,0,,,
+1,dynamodb scholarchain-course-evidence-bundle ConsumedReadCapacityUnits,2,0,0,0
+2,dynamodb scholarchain-course-evidence-bundle ConsumedReadCapacityUnits,2,0,0,0
+4,dynamodb scholarchain-course-evidence-bundle ConsumedReadCapacityUnits,0,,,
+8,dynamodb scholarchain-course-evidence-bundle ConsumedReadCapacityUnits,0,,,
+1,dynamodb scholarchain-course-evidence-bundle ConsumedWriteCapacityUnits,2,80,160,160
+2,dynamodb scholarchain-course-evidence-bundle ConsumedWriteCapacityUnits,2,80,120,160
+4,dynamodb scholarchain-course-evidence-bundle ConsumedWriteCapacityUnits,1,160,160,160
+8,dynamodb scholarchain-course-evidence-bundle ConsumedWriteCapacityUnits,1,160,160,160
+1,dynamodb scholarchain-course-evidence-bundle ReadThrottleEvents,0,,,
+2,dynamodb scholarchain-course-evidence-bundle ReadThrottleEvents,0,,,
+4,dynamodb scholarchain-course-evidence-bundle ReadThrottleEvents,0,,,
+8,dynamodb scholarchain-course-evidence-bundle ReadThrottleEvents,0,,,
+1,dynamodb scholarchain-course-evidence-bundle WriteThrottleEvents,0,,,
+2,dynamodb scholarchain-course-evidence-bundle WriteThrottleEvents,0,,,
+4,dynamodb scholarchain-course-evidence-bundle WriteThrottleEvents,0,,,
+8,dynamodb scholarchain-course-evidence-bundle WriteThrottleEvents,0,,,
+1,dynamodb scholarchain-course-idempotency ConsumedReadCapacityUnits,2,0,0,0
+2,dynamodb scholarchain-course-idempotency ConsumedReadCapacityUnits,2,0,0,0
+4,dynamodb scholarchain-course-idempotency ConsumedReadCapacityUnits,0,,,
+8,dynamodb scholarchain-course-idempotency ConsumedReadCapacityUnits,0,,,
+1,dynamodb scholarchain-course-idempotency ConsumedWriteCapacityUnits,2,0,0,0
+2,dynamodb scholarchain-course-idempotency ConsumedWriteCapacityUnits,2,0,0,0
+4,dynamodb scholarchain-course-idempotency ConsumedWriteCapacityUnits,0,,,
+8,dynamodb scholarchain-course-idempotency ConsumedWriteCapacityUnits,0,,,
+1,dynamodb scholarchain-course-idempotency ReadThrottleEvents,0,,,
+2,dynamodb scholarchain-course-idempotency ReadThrottleEvents,0,,,
+4,dynamodb scholarchain-course-idempotency ReadThrottleEvents,0,,,
+8,dynamodb scholarchain-course-idempotency ReadThrottleEvents,0,,,
+1,dynamodb scholarchain-course-idempotency WriteThrottleEvents,0,,,
+2,dynamodb scholarchain-course-idempotency WriteThrottleEvents,0,,,
+4,dynamodb scholarchain-course-idempotency WriteThrottleEvents,0,,,
+8,dynamodb scholarchain-course-idempotency WriteThrottleEvents,0,,,
+1,dynamodb scholarchain-course-query-job ConsumedReadCapacityUnits,2,0,0,0
+2,dynamodb scholarchain-course-query-job ConsumedReadCapacityUnits,2,0,0,0
+4,dynamodb scholarchain-course-query-job ConsumedReadCapacityUnits,0,,,
+8,dynamodb scholarchain-course-query-job ConsumedReadCapacityUnits,0,,,
+1,dynamodb scholarchain-course-query-job ConsumedWriteCapacityUnits,2,0,0,0
+2,dynamodb scholarchain-course-query-job ConsumedWriteCapacityUnits,2,0,0,0
+4,dynamodb scholarchain-course-query-job ConsumedWriteCapacityUnits,0,,,
+8,dynamodb scholarchain-course-query-job ConsumedWriteCapacityUnits,0,,,
+1,dynamodb scholarchain-course-query-job ReadThrottleEvents,0,,,
+2,dynamodb scholarchain-course-query-job ReadThrottleEvents,0,,,
+4,dynamodb scholarchain-course-query-job ReadThrottleEvents,0,,,
+8,dynamodb scholarchain-course-query-job ReadThrottleEvents,0,,,
+1,dynamodb scholarchain-course-query-job WriteThrottleEvents,0,,,
+2,dynamodb scholarchain-course-query-job WriteThrottleEvents,0,,,
+4,dynamodb scholarchain-course-query-job WriteThrottleEvents,0,,,
+8,dynamodb scholarchain-course-query-job WriteThrottleEvents,0,,,
+1,dynamodb scholarchain-course-query-session ConsumedReadCapacityUnits,2,0,0,0
+2,dynamodb scholarchain-course-query-session ConsumedReadCapacityUnits,2,0,0,0
+4,dynamodb scholarchain-course-query-session ConsumedReadCapacityUnits,0,,,
+8,dynamodb scholarchain-course-query-session ConsumedReadCapacityUnits,0,,,
+1,dynamodb scholarchain-course-query-session ConsumedWriteCapacityUnits,2,20,40,40
+2,dynamodb scholarchain-course-query-session ConsumedWriteCapacityUnits,2,20,30,40
+4,dynamodb scholarchain-course-query-session ConsumedWriteCapacityUnits,1,40,40,40
+8,dynamodb scholarchain-course-query-session ConsumedWriteCapacityUnits,1,40,40,40
+1,dynamodb scholarchain-course-query-session ReadThrottleEvents,0,,,
+2,dynamodb scholarchain-course-query-session ReadThrottleEvents,0,,,
+4,dynamodb scholarchain-course-query-session ReadThrottleEvents,0,,,
+8,dynamodb scholarchain-course-query-session ReadThrottleEvents,0,,,
+1,dynamodb scholarchain-course-query-session WriteThrottleEvents,0,,,
+2,dynamodb scholarchain-course-query-session WriteThrottleEvents,0,,,
+4,dynamodb scholarchain-course-query-session WriteThrottleEvents,0,,,
+8,dynamodb scholarchain-course-query-session WriteThrottleEvents,0,,,
+1,dynamodb scholarchain-course-researcher-metric-cache ConsumedReadCapacityUnits,2,24,42,48
+2,dynamodb scholarchain-course-researcher-metric-cache ConsumedReadCapacityUnits,2,24,24,48
+4,dynamodb scholarchain-course-researcher-metric-cache ConsumedReadCapacityUnits,1,48,48,48
+8,dynamodb scholarchain-course-researcher-metric-cache ConsumedReadCapacityUnits,1,48,48,48
+1,dynamodb scholarchain-course-researcher-metric-cache ConsumedWriteCapacityUnits,2,0,0,0
+2,dynamodb scholarchain-course-researcher-metric-cache ConsumedWriteCapacityUnits,2,0,0,0
+4,dynamodb scholarchain-course-researcher-metric-cache ConsumedWriteCapacityUnits,0,,,
+8,dynamodb scholarchain-course-researcher-metric-cache ConsumedWriteCapacityUnits,0,,,
+1,dynamodb scholarchain-course-researcher-metric-cache ReadThrottleEvents,0,,,
+2,dynamodb scholarchain-course-researcher-metric-cache ReadThrottleEvents,0,,,
+4,dynamodb scholarchain-course-researcher-metric-cache ReadThrottleEvents,0,,,
+8,dynamodb scholarchain-course-researcher-metric-cache ReadThrottleEvents,0,,,
+1,dynamodb scholarchain-course-researcher-metric-cache WriteThrottleEvents,0,,,
+2,dynamodb scholarchain-course-researcher-metric-cache WriteThrottleEvents,0,,,
+4,dynamodb scholarchain-course-researcher-metric-cache WriteThrottleEvents,0,,,
+8,dynamodb scholarchain-course-researcher-metric-cache WriteThrottleEvents,0,,,
+1,dynamodb scholarchain-course-run-ledger ConsumedReadCapacityUnits,2,0,0,0
+2,dynamodb scholarchain-course-run-ledger ConsumedReadCapacityUnits,2,0,0,0
+4,dynamodb scholarchain-course-run-ledger ConsumedReadCapacityUnits,0,,,
+8,dynamodb scholarchain-course-run-ledger ConsumedReadCapacityUnits,0,,,
+1,dynamodb scholarchain-course-run-ledger ConsumedWriteCapacityUnits,2,0,0,0
+2,dynamodb scholarchain-course-run-ledger ConsumedWriteCapacityUnits,2,0,0,0
+4,dynamodb scholarchain-course-run-ledger ConsumedWriteCapacityUnits,0,,,
+8,dynamodb scholarchain-course-run-ledger ConsumedWriteCapacityUnits,0,,,
+1,dynamodb scholarchain-course-run-ledger ReadThrottleEvents,0,,,
+2,dynamodb scholarchain-course-run-ledger ReadThrottleEvents,0,,,
+4,dynamodb scholarchain-course-run-ledger ReadThrottleEvents,0,,,
+8,dynamodb scholarchain-course-run-ledger ReadThrottleEvents,0,,,
+1,dynamodb scholarchain-course-run-ledger WriteThrottleEvents,0,,,
+2,dynamodb scholarchain-course-run-ledger WriteThrottleEvents,0,,,
+4,dynamodb scholarchain-course-run-ledger WriteThrottleEvents,0,,,
+8,dynamodb scholarchain-course-run-ledger WriteThrottleEvents,0,,,
+1,ecs evidence-api CPUUtilization,2,0.475,0.480324,0.951
+2,ecs evidence-api CPUUtilization,2,0.459,0.458973,0.917
+4,ecs evidence-api CPUUtilization,1,0.459,0.459484,0.459
+8,ecs evidence-api CPUUtilization,0,,,
+1,ecs evidence-api DesiredTaskCount,2,1,1,2
+2,ecs evidence-api DesiredTaskCount,2,1,1,2
+4,ecs evidence-api DesiredTaskCount,1,1,1,1
+8,ecs evidence-api DesiredTaskCount,1,1,1,1
+1,ecs evidence-api MemoryUtilization,2,35.742,35.742188,71.484
+2,ecs evidence-api MemoryUtilization,2,35.742,35.742188,71.484
+4,ecs evidence-api MemoryUtilization,1,35.742,35.742188,35.742
+8,ecs evidence-api MemoryUtilization,0,,,
+1,ecs evidence-api RunningTaskCount,2,1,1,2
+2,ecs evidence-api RunningTaskCount,2,1,1,2
+4,ecs evidence-api RunningTaskCount,1,1,1,1
+8,ecs evidence-api RunningTaskCount,1,1,1,1
+1,ecs explain-api CPUUtilization,2,0.493,0.504745,0.985
+2,ecs explain-api CPUUtilization,2,0.49,0.49859,0.98
+4,ecs explain-api CPUUtilization,1,0.524,0.524337,0.524
+8,ecs explain-api CPUUtilization,0,,,
+1,ecs explain-api DesiredTaskCount,2,1,1,2
+2,ecs explain-api DesiredTaskCount,2,1,1,2
+4,ecs explain-api DesiredTaskCount,1,1,1,1
+8,ecs explain-api DesiredTaskCount,1,1,1,1
+1,ecs explain-api MemoryUtilization,2,37.305,37.304688,74.609
+2,ecs explain-api MemoryUtilization,2,37.305,37.304688,74.609
+4,ecs explain-api MemoryUtilization,1,37.305,37.304688,37.305
+8,ecs explain-api MemoryUtilization,0,,,
+1,ecs explain-api RunningTaskCount,2,1,1,2
+2,ecs explain-api RunningTaskCount,2,1,1,2
+4,ecs explain-api RunningTaskCount,1,1,1,1
+8,ecs explain-api RunningTaskCount,1,1,1,1
+1,ecs graph-api CPUUtilization,0,,,
+2,ecs graph-api CPUUtilization,0,,,
+4,ecs graph-api CPUUtilization,0,,,
+8,ecs graph-api CPUUtilization,0,,,
+1,ecs graph-api DesiredTaskCount,0,,,
+2,ecs graph-api DesiredTaskCount,0,,,
+4,ecs graph-api DesiredTaskCount,0,,,
+8,ecs graph-api DesiredTaskCount,0,,,
+1,ecs graph-api MemoryUtilization,0,,,
+2,ecs graph-api MemoryUtilization,0,,,
+4,ecs graph-api MemoryUtilization,0,,,
+8,ecs graph-api MemoryUtilization,0,,,
+1,ecs graph-api RunningTaskCount,0,,,
+2,ecs graph-api RunningTaskCount,0,,,
+4,ecs graph-api RunningTaskCount,0,,,
+8,ecs graph-api RunningTaskCount,0,,,
+1,ecs jobs-api CPUUtilization,2,0.162,0.162153,0.324
+2,ecs jobs-api CPUUtilization,2,0.161,0.162665,0.322
+4,ecs jobs-api CPUUtilization,1,0.162,0.161761,0.162
+8,ecs jobs-api CPUUtilization,0,,,
+1,ecs jobs-api DesiredTaskCount,2,1,1,2
+2,ecs jobs-api DesiredTaskCount,2,1,1,2
+4,ecs jobs-api DesiredTaskCount,1,1,1,1
+8,ecs jobs-api DesiredTaskCount,1,1,1,1
+1,ecs jobs-api MemoryUtilization,2,35.352,35.351562,70.703
+2,ecs jobs-api MemoryUtilization,2,35.352,35.351562,70.703
+4,ecs jobs-api MemoryUtilization,1,35.352,35.351562,35.352
+8,ecs jobs-api MemoryUtilization,0,,,
+1,ecs jobs-api RunningTaskCount,2,1,1,2
+2,ecs jobs-api RunningTaskCount,2,1,1,2
+4,ecs jobs-api RunningTaskCount,1,1,1,1
+8,ecs jobs-api RunningTaskCount,1,1,1,1
+1,ecs query-api CPUUtilization,2,3.713,7.186241,7.427
+2,ecs query-api CPUUtilization,2,3.552,6.850803,7.104
+4,ecs query-api CPUUtilization,1,2.338,2.338072,2.338
+8,ecs query-api CPUUtilization,0,,,
+1,ecs query-api DesiredTaskCount,2,1,1,2
+2,ecs query-api DesiredTaskCount,2,1,1,2
+4,ecs query-api DesiredTaskCount,1,1,1,1
+8,ecs query-api DesiredTaskCount,1,1,1,1
+1,ecs query-api MemoryUtilization,2,27.686,27.832031,55.371
+2,ecs query-api MemoryUtilization,2,28.158,28.28776,56.315
+4,ecs query-api MemoryUtilization,1,28.532,28.531901,28.532
+8,ecs query-api MemoryUtilization,0,,,
+1,ecs query-api RunningTaskCount,2,1,1,2
+2,ecs query-api RunningTaskCount,2,1,1,2
+4,ecs query-api RunningTaskCount,1,1,1,1
+8,ecs query-api RunningTaskCount,1,1,1,1
+1,ecs query-worker CPUUtilization,2,0.429,0.544417,0.858
+2,ecs query-worker CPUUtilization,2,0.413,0.489576,0.826
+4,ecs query-worker CPUUtilization,1,0.31,0.309647,0.31
+8,ecs query-worker CPUUtilization,0,,,
+1,ecs query-worker DesiredTaskCount,2,1,1,2
+2,ecs query-worker DesiredTaskCount,2,1,1,2
+4,ecs query-worker DesiredTaskCount,1,1,1,1
+8,ecs query-worker DesiredTaskCount,1,1,1,1
+1,ecs query-worker MemoryUtilization,2,16.602,16.601562,33.203
+2,ecs query-worker MemoryUtilization,2,16.781,16.959635,33.561
+4,ecs query-worker MemoryUtilization,1,17.285,17.285156,17.285
+8,ecs query-worker MemoryUtilization,0,,,
+1,ecs query-worker RunningTaskCount,2,1,1,2
+2,ecs query-worker RunningTaskCount,2,1,1,2
+4,ecs query-worker RunningTaskCount,1,1,1,1
+8,ecs query-worker RunningTaskCount,1,1,1,1
+1,neptune BufferCacheHitRatio,2,100,100,200
+2,neptune BufferCacheHitRatio,2,100,100,200
+4,neptune BufferCacheHitRatio,1,100,100,100
+8,neptune BufferCacheHitRatio,1,100,100,100
+1,neptune CPUUtilization,2,6.925,7.058216,13.85
+2,neptune CPUUtilization,2,7.025,7.058922,14.05
+4,neptune CPUUtilization,1,7.2,7.2,7.2
+8,neptune CPUUtilization,0,,,
+1,neptune FreeableMemory,2,4944687104,4945211392,9889374208
+2,neptune FreeableMemory,2,4946057216,4947632128,9892114432
+4,neptune FreeableMemory,1,4943933440,4943933440,4943933440
+8,neptune FreeableMemory,1,4940840960,4940840960,4940840960
+1,neptune MainRequestQueuePendingRequests,2,0,0,0
+2,neptune MainRequestQueuePendingRequests,2,0,0,0
+4,neptune MainRequestQueuePendingRequests,1,0,0,0
+8,neptune MainRequestQueuePendingRequests,1,0,0,0
+1,neptune OpenCypherRequestsPerSec,2,0,0,0
+2,neptune OpenCypherRequestsPerSec,2,0,0,0
+4,neptune OpenCypherRequestsPerSec,1,0,0,0
+8,neptune OpenCypherRequestsPerSec,1,0,0,0
+1,neptune TotalClientErrorsPerSec,2,0,0,0
+2,neptune TotalClientErrorsPerSec,2,0,0,0
+4,neptune TotalClientErrorsPerSec,1,0,0,0
+8,neptune TotalClientErrorsPerSec,1,0,0,0
+1,neptune TotalRequestsPerSec,2,0,0,0
+2,neptune TotalRequestsPerSec,2,0,0,0
+4,neptune TotalRequestsPerSec,1,0,0,0
+8,neptune TotalRequestsPerSec,1,0,0,0
+1,neptune TotalServerErrorsPerSec,2,0,0,0
+2,neptune TotalServerErrorsPerSec,2,0,0,0
+4,neptune TotalServerErrorsPerSec,1,0,0,0
+8,neptune TotalServerErrorsPerSec,1,0,0,0
+1,sqs scholarchain-course-query-job ApproximateAgeOfOldestMessage,2,0,0,0
+2,sqs scholarchain-course-query-job ApproximateAgeOfOldestMessage,2,0,0,0
+4,sqs scholarchain-course-query-job ApproximateAgeOfOldestMessage,1,0,0,0
+8,sqs scholarchain-course-query-job ApproximateAgeOfOldestMessage,1,0,0,0
+1,sqs scholarchain-course-query-job ApproximateNumberOfMessagesNotVisible,2,0,0,0
+2,sqs scholarchain-course-query-job ApproximateNumberOfMessagesNotVisible,2,0,0,0
+4,sqs scholarchain-course-query-job ApproximateNumberOfMessagesNotVisible,1,0,0,0
+8,sqs scholarchain-course-query-job ApproximateNumberOfMessagesNotVisible,1,0,0,0
+1,sqs scholarchain-course-query-job ApproximateNumberOfMessagesVisible,2,0,0,0
+2,sqs scholarchain-course-query-job ApproximateNumberOfMessagesVisible,2,0,0,0
+4,sqs scholarchain-course-query-job ApproximateNumberOfMessagesVisible,1,0,0,0
+8,sqs scholarchain-course-query-job ApproximateNumberOfMessagesVisible,1,0,0,0
+1,sqs scholarchain-course-query-job NumberOfMessagesDeleted,2,0,0,0
+2,sqs scholarchain-course-query-job NumberOfMessagesDeleted,2,0,0,0
+4,sqs scholarchain-course-query-job NumberOfMessagesDeleted,1,0,0,0
+8,sqs scholarchain-course-query-job NumberOfMessagesDeleted,1,0,0,0
+1,sqs scholarchain-course-query-job NumberOfMessagesReceived,2,0,0,0
+2,sqs scholarchain-course-query-job NumberOfMessagesReceived,2,0,0,0
+4,sqs scholarchain-course-query-job NumberOfMessagesReceived,1,0,0,0
+8,sqs scholarchain-course-query-job NumberOfMessagesReceived,1,0,0,0
+1,sqs scholarchain-course-query-job NumberOfMessagesSent,2,0,0,0
+2,sqs scholarchain-course-query-job NumberOfMessagesSent,2,0,0,0
+4,sqs scholarchain-course-query-job NumberOfMessagesSent,1,0,0,0
+8,sqs scholarchain-course-query-job NumberOfMessagesSent,1,0,0,0
+1,sqs scholarchain-course-query-job-dlq ApproximateAgeOfOldestMessage,2,0,0,0
+2,sqs scholarchain-course-query-job-dlq ApproximateAgeOfOldestMessage,2,0,0,0
+4,sqs scholarchain-course-query-job-dlq ApproximateAgeOfOldestMessage,1,0,0,0
+8,sqs scholarchain-course-query-job-dlq ApproximateAgeOfOldestMessage,1,0,0,0
+1,sqs scholarchain-course-query-job-dlq ApproximateNumberOfMessagesNotVisible,2,0,0,0
+2,sqs scholarchain-course-query-job-dlq ApproximateNumberOfMessagesNotVisible,2,0,0,0
+4,sqs scholarchain-course-query-job-dlq ApproximateNumberOfMessagesNotVisible,1,0,0,0
+8,sqs scholarchain-course-query-job-dlq ApproximateNumberOfMessagesNotVisible,1,0,0,0
+1,sqs scholarchain-course-query-job-dlq ApproximateNumberOfMessagesVisible,2,0,0,0
+2,sqs scholarchain-course-query-job-dlq ApproximateNumberOfMessagesVisible,2,0,0,0
+4,sqs scholarchain-course-query-job-dlq ApproximateNumberOfMessagesVisible,1,0,0,0
+8,sqs scholarchain-course-query-job-dlq ApproximateNumberOfMessagesVisible,1,0,0,0
+1,sqs scholarchain-course-query-job-dlq NumberOfMessagesDeleted,2,0,0,0
+2,sqs scholarchain-course-query-job-dlq NumberOfMessagesDeleted,2,0,0,0
+4,sqs scholarchain-course-query-job-dlq NumberOfMessagesDeleted,1,0,0,0
+8,sqs scholarchain-course-query-job-dlq NumberOfMessagesDeleted,1,0,0,0
+1,sqs scholarchain-course-query-job-dlq NumberOfMessagesReceived,2,0,0,0
+2,sqs scholarchain-course-query-job-dlq NumberOfMessagesReceived,2,0,0,0
+4,sqs scholarchain-course-query-job-dlq NumberOfMessagesReceived,1,0,0,0
+8,sqs scholarchain-course-query-job-dlq NumberOfMessagesReceived,1,0,0,0
+1,sqs scholarchain-course-query-job-dlq NumberOfMessagesSent,2,0,0,0
+2,sqs scholarchain-course-query-job-dlq NumberOfMessagesSent,2,0,0,0
+4,sqs scholarchain-course-query-job-dlq NumberOfMessagesSent,1,0,0,0
+8,sqs scholarchain-course-query-job-dlq NumberOfMessagesSent,1,0,0,0

@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="440" viewBox="0 0 960 440" font-family="sans-serif" font-size="12">
+<rect width="960" height="440" fill="white"/>
+<text x="70" y="22" font-size="15">query-api tasks, CPU and memory (CloudWatch)</text>
+<rect x="70" y="40" width="660" height="340" fill="none" stroke="#444"/>
+<line x1="70" y1="380.0" x2="730" y2="380.0" stroke="#ddd"/>
+<text x="64" y="384.0" text-anchor="end">0</text>
+<line x1="70" y1="295.0" x2="730" y2="295.0" stroke="#ddd"/>
+<text x="64" y="299.0" text-anchor="end">7.58</text>
+<line x1="70" y1="210.0" x2="730" y2="210.0" stroke="#ddd"/>
+<text x="64" y="214.0" text-anchor="end">15.16</text>
+<line x1="70" y1="125.0" x2="730" y2="125.0" stroke="#ddd"/>
+<text x="64" y="129.0" text-anchor="end">22.74</text>
+<line x1="70" y1="40.0" x2="730" y2="40.0" stroke="#ddd"/>
+<text x="64" y="44.0" text-anchor="end">30.32</text>
+<text x="70.0" y="398" text-anchor="middle">18:13:00</text>
+<text x="235.0" y="398" text-anchor="middle">18:15:15</text>
+<text x="400.0" y="398" text-anchor="middle">18:17:30</text>
+<text x="565.0" y="398" text-anchor="middle">18:19:45</text>
+<text x="730.0" y="398" text-anchor="middle">18:22:00</text>
+<text x="400.0" y="425" text-anchor="middle">time (UTC, 2026-11-26)</text>
+<text x="16" y="210.0" transform="rotate(-90 16 210.0)" text-anchor="middle">tasks ; percent</text>
+<polyline fill="none" stroke="#1f77b4" stroke-width="2" points="70.0,368.8 143.3,368.8 143.3,368.8 216.7,368.8 216.7,368.8 290.0,368.8 290.0,368.8 363.3,368.8 363.3,368.8 436.7,368.8 436.7,368.8 510.0,368.8 510.0,368.8 583.3,368.8 583.3,368.8 656.7,368.8 656.7,368.8 730.0,368.8 730.0,368.8"/>
+<circle cx="70.0" cy="368.8" r="3" fill="#1f77b4"/>
+<circle cx="143.3" cy="368.8" r="3" fill="#1f77b4"/>
+<circle cx="216.7" cy="368.8" r="3" fill="#1f77b4"/>
+<circle cx="290.0" cy="368.8" r="3" fill="#1f77b4"/>
+<circle cx="363.3" cy="368.8" r="3" fill="#1f77b4"/>
+<circle cx="436.7" cy="368.8" r="3" fill="#1f77b4"/>
+<circle cx="510.0" cy="368.8" r="3" fill="#1f77b4"/>
+<circle cx="583.3" cy="368.8" r="3" fill="#1f77b4"/>
+<circle cx="656.7" cy="368.8" r="3" fill="#1f77b4"/>
+<circle cx="730.0" cy="368.8" r="3" fill="#1f77b4"/>
+<rect x="742" y="45" width="12" height="12" fill="#1f77b4"/>
+<text x="760" y="55">ecs query-api DesiredTaskCount</text>
+<polyline fill="none" stroke="#d62728" stroke-width="2" points="70.0,368.8 143.3,368.8 143.3,368.8 216.7,368.8 216.7,368.8 290.0,368.8 290.0,368.8 363.3,368.8 363.3,368.8 436.7,368.8 436.7,368.8 510.0,368.8 510.0,368.8 583.3,368.8 583.3,368.8 656.7,368.8 656.7,368.8 730.0,368.8 730.0,368.8"/>
+<circle cx="70.0" cy="368.8" r="3" fill="#d62728"/>
+<circle cx="143.3" cy="368.8" r="3" fill="#d62728"/>
+<circle cx="216.7" cy="368.8" r="3" fill="#d62728"/>
+<circle cx="290.0" cy="368.8" r="3" fill="#d62728"/>
+<circle cx="363.3" cy="368.8" r="3" fill="#d62728"/>
+<circle cx="436.7" cy="368.8" r="3" fill="#d62728"/>
+<circle cx="510.0" cy="368.8" r="3" fill="#d62728"/>
+<circle cx="583.3" cy="368.8" r="3" fill="#d62728"/>
+<circle cx="656.7" cy="368.8" r="3" fill="#d62728"/>
+<circle cx="730.0" cy="368.8" r="3" fill="#d62728"/>
+<rect x="742" y="63" width="12" height="12" fill="#d62728"/>
+<text x="760" y="73">ecs query-api RunningTaskCount</text>
+<polyline fill="none" stroke="#2ca02c" stroke-width="2" points="70.0,377.3 143.3,377.3 143.3,377.3 216.7,377.3 216.7,299.4 290.0,299.4 290.0,376.4 363.3,376.4 363.3,377.2 436.7,377.2 436.7,303.2 510.0,303.2 510.0,376.7 583.3,376.7 583.3,353.8 656.7,353.8 656.7,377.1"/>
+<circle cx="70.0" cy="377.3" r="3" fill="#2ca02c"/>
+<circle cx="143.3" cy="377.3" r="3" fill="#2ca02c"/>
+<circle cx="216.7" cy="299.4" r="3" fill="#2ca02c"/>
+<circle cx="290.0" cy="376.4" r="3" fill="#2ca02c"/>
+<circle cx="363.3" cy="377.2" r="3" fill="#2ca02c"/>
+<circle cx="436.7" cy="303.2" r="3" fill="#2ca02c"/>
+<circle cx="510.0" cy="376.7" r="3" fill="#2ca02c"/>
+<circle cx="583.3" cy="353.8" r="3" fill="#2ca02c"/>
+<circle cx="656.7" cy="377.1" r="3" fill="#2ca02c"/>
+<rect x="742" y="81" width="12" height="12" fill="#2ca02c"/>
+<text x="760" y="91">ecs query-api CPUUtilization</text>
+<polyline fill="none" stroke="#ff7f0e" stroke-width="2" points="70.0,71.2 143.3,71.2 143.3,71.2 216.7,71.2 216.7,67.9 290.0,67.9 290.0,64.8 363.3,64.8 363.3,65.7 436.7,65.7 436.7,62.8 510.0,62.8 510.0,62.0 583.3,62.0 583.3,60.0 656.7,60.0 656.7,56.2"/>
+<circle cx="70.0" cy="71.2" r="3" fill="#ff7f0e"/>
+<circle cx="143.3" cy="71.2" r="3" fill="#ff7f0e"/>
+<circle cx="216.7" cy="67.9" r="3" fill="#ff7f0e"/>
+<circle cx="290.0" cy="64.8" r="3" fill="#ff7f0e"/>
+<circle cx="363.3" cy="65.7" r="3" fill="#ff7f0e"/>
+<circle cx="436.7" cy="62.8" r="3" fill="#ff7f0e"/>
+<circle cx="510.0" cy="62.0" r="3" fill="#ff7f0e"/>
+<circle cx="583.3" cy="60.0" r="3" fill="#ff7f0e"/>
+<circle cx="656.7" cy="56.2" r="3" fill="#ff7f0e"/>
+<rect x="742" y="99" width="12" height="12" fill="#ff7f0e"/>
+<text x="760" y="109">ecs query-api MemoryUtilization</text>
+</svg>
