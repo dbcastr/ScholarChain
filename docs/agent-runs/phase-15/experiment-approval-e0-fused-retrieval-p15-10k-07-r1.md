@@ -1,0 +1,13 @@
+experiment_id: e0-fused-retrieval
+manifest_path: experiments/e0-fused-retrieval/manifest.json
+manifest_sha256: cd28d47d2a5c29412d6c80dee7ec7d2af1f397430262658bf0ff4336e0b4f858
+run_id: e0-fused-retrieval-p15-10k-07-r1
+environment: course
+region: us-east-1
+account_id: 577638354140
+git_sha: 495e37454a6eaba13e2ce9c233b5cf922f4b0d22
+expires_utc: 2026-11-29T00:00:00Z
+cost_bound_usd: 3.3
+outputs_sha256: 22a4ef3e9666a17eb0ff8474dcddd124d6fb9d1bb2f0f725a1869ca00ce2c0ab
+approved_by: Daniel
+experiment_run_approved: true
