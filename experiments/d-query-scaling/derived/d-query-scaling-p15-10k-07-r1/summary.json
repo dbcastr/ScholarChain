@@ -1,0 +1,394 @@
+{
+  "cloudwatch": {
+    "emptySeries": 46,
+    "emptySeriesLabels": [
+      "alb evidence-api HTTPCode_Target_4XX_Count",
+      "alb evidence-api HTTPCode_Target_5XX_Count",
+      "alb evidence-api TargetResponseTime p50",
+      "alb evidence-api TargetResponseTime p95",
+      "alb evidence-api TargetResponseTime p99",
+      "alb explain-api HTTPCode_Target_4XX_Count",
+      "alb explain-api HTTPCode_Target_5XX_Count",
+      "alb explain-api TargetResponseTime p50",
+      "alb explain-api TargetResponseTime p95",
+      "alb explain-api TargetResponseTime p99",
+      "alb graph-api HTTPCode_Target_4XX_Count",
+      "alb graph-api HTTPCode_Target_5XX_Count",
+      "alb graph-api RequestCount",
+      "alb graph-api TargetResponseTime p50",
+      "alb graph-api TargetResponseTime p95",
+      "alb graph-api TargetResponseTime p99",
+      "alb jobs-api HTTPCode_Target_4XX_Count",
+      "alb jobs-api HTTPCode_Target_5XX_Count",
+      "alb jobs-api TargetResponseTime p50",
+      "alb jobs-api TargetResponseTime p95",
+      "alb jobs-api TargetResponseTime p99",
+      "alb query-api HTTPCode_Target_4XX_Count",
+      "alb query-api HTTPCode_Target_5XX_Count",
+      "bedrock synthesis InvocationClientErrors",
+      "bedrock synthesis InvocationServerErrors",
+      "bedrock synthesis InvocationThrottles",
+      "dynamodb scholarchain-course-artifact-registry ReadThrottleEvents",
+      "dynamodb scholarchain-course-artifact-registry WriteThrottleEvents",
+      "dynamodb scholarchain-course-entity-link-cache ReadThrottleEvents",
+      "dynamodb scholarchain-course-entity-link-cache WriteThrottleEvents",
+      "dynamodb scholarchain-course-evidence-bundle ReadThrottleEvents",
+      "dynamodb scholarchain-course-evidence-bundle WriteThrottleEvents",
+      "dynamodb scholarchain-course-idempotency ReadThrottleEvents",
+      "dynamodb scholarchain-course-idempotency WriteThrottleEvents",
+      "dynamodb scholarchain-course-query-job ReadThrottleEvents",
+      "dynamodb scholarchain-course-query-job WriteThrottleEvents",
+      "dynamodb scholarchain-course-query-session ReadThrottleEvents",
+      "dynamodb scholarchain-course-query-session WriteThrottleEvents",
+      "dynamodb scholarchain-course-researcher-metric-cache ReadThrottleEvents",
+      "dynamodb scholarchain-course-researcher-metric-cache WriteThrottleEvents",
+      "dynamodb scholarchain-course-run-ledger ReadThrottleEvents",
+      "dynamodb scholarchain-course-run-ledger WriteThrottleEvents",
+      "ecs graph-api CPUUtilization",
+      "ecs graph-api DesiredTaskCount",
+      "ecs graph-api MemoryUtilization",
+      "ecs graph-api RunningTaskCount"
+    ],
+    "incompleteSeries": [],
+    "messages": [],
+    "present": true,
+    "series": 114,
+    "window": {
+      "end": "2026-11-26T19:38:50Z",
+      "start": "2026-11-26T18:59:44Z"
+    }
+  },
+  "collectionErrors": {
+    "count": 0,
+    "entries": [],
+    "placeholderFilesNotInRunRecord": [],
+    "recordedByRunner": true,
+    "unreadableRawFiles": []
+  },
+  "commitSha": "d4ae2650d791b240a057a75117e7b1bc487e020f",
+  "costBoundUsd": 12,
+  "datasetSnapshots": {
+    "crossref": "2026-11-23",
+    "dblp": "2026-10-03",
+    "openalex": "2026-11-23",
+    "orcid": "2026-10-22"
+  },
+  "endedAt": "2026-11-26T19:38:52Z",
+  "experimentId": "d-query-scaling",
+  "kind": "query-load",
+  "neptune": {
+    "notMeasured": "per-query latency: AWS/Neptune publishes request rates, queue depth, errors, CPU, memory and cache hit ratio, not query latency",
+    "series": {
+      "BufferCacheHitRatio": {
+        "datapoints": 39,
+        "max": 100.0,
+        "mean": 100,
+        "sum": 3900
+      },
+      "CPUUtilization": {
+        "datapoints": 39,
+        "max": 8.042336861405117,
+        "mean": 7.2703,
+        "sum": 283.5417
+      },
+      "FreeableMemory": {
+        "datapoints": 39,
+        "max": 4950126592.0,
+        "mean": 4941081363.6923,
+        "sum": 192702173184
+      },
+      "MainRequestQueuePendingRequests": {
+        "datapoints": 39,
+        "max": 0.0,
+        "mean": 0,
+        "sum": 0
+      },
+      "OpenCypherRequestsPerSec": {
+        "datapoints": 39,
+        "max": 0.0,
+        "mean": 0,
+        "sum": 0
+      },
+      "TotalClientErrorsPerSec": {
+        "datapoints": 39,
+        "max": 0.0,
+        "mean": 0,
+        "sum": 0
+      },
+      "TotalRequestsPerSec": {
+        "datapoints": 39,
+        "max": 0.0,
+        "mean": 0,
+        "sum": 0
+      },
+      "TotalServerErrorsPerSec": {
+        "datapoints": 39,
+        "max": 0.0,
+        "mean": 0,
+        "sum": 0
+      }
+    },
+    "stateWindows": []
+  },
+  "omittedOutputs": [],
+  "queryLoad": {
+    "abstained": 0,
+    "abstentionCodes": {},
+    "answered": 120,
+    "bedrockQuotas": {
+      "quotas": [
+        {
+          "adjustable": true,
+          "code": "L-CCA5DF70",
+          "name": "Cross-region model inference requests per minute for Anthropic Claude Haiku 4.5",
+          "unit": "None",
+          "value": 10.0
+        }
+      ],
+      "rawFileAndRunRecordAgree": true,
+      "source": "bedrock-quotas.json",
+      "status": "recorded"
+    },
+    "bedrockSynthesis": {
+      "clientErrors": null,
+      "estimatedUsd": 1.4173,
+      "firstAttemptBoundNote": "D design: at most 8 first synthesis attempts per minute; retries of attempts rejected or failed in under about 9.6 s can add more. Compared with the calendar-minute Invocations Sum (null unless the series has 60 s periods); a minute at or below 8 does not prove every sliding 60 s window was. Throttled attempts are counted in InvocationThrottles",
+      "firstAttemptBoundPerMinute": 8,
+      "inputTokens": 685920.0,
+      "invocations": 120.0,
+      "latencyAverageMaxMs": 5794.2,
+      "latencyP95MaxMs": 6593.273638382925,
+      "maxInvocationsPerMinute": 10,
+      "maxInvocationsPerPeriod": 10,
+      "maxThrottlesPerPeriod": null,
+      "minutesAboveFirstAttemptBound": 12,
+      "minutesAboveFirstAttemptBoundUtc": [
+        "2026-11-26T19:01:00Z",
+        "2026-11-26T19:02:00Z",
+        "2026-11-26T19:03:00Z",
+        "2026-11-26T19:04:00Z",
+        "2026-11-26T19:05:00Z",
+        "2026-11-26T19:06:00Z",
+        "2026-11-26T19:07:00Z",
+        "2026-11-26T19:08:00Z",
+        "2026-11-26T19:09:00Z",
+        "2026-11-26T19:10:00Z",
+        "2026-11-26T19:11:00Z",
+        "2026-11-26T19:12:00Z"
+      ],
+      "outputTokens": 146280.0,
+      "periodsWithThrottles": null,
+      "scope": "AWS/Bedrock per model ID for the whole account in the metric window (other callers count too); an estimate at the given list prices, not a bill",
+      "serverErrors": null,
+      "throttles": null,
+      "usdPerMillionInputTokens": 1.0,
+      "usdPerMillionOutputTokens": 5.0
+    },
+    "errors": 0,
+    "levels": [
+      {
+        "abstained": 0,
+        "abstainedP50": null,
+        "abstainedP95": null,
+        "abstainedThroughputRps": 0,
+        "abstentionCodes": {},
+        "answered": 120,
+        "answeredP50": 5978,
+        "answeredP95": 6488,
+        "answeredP99": 6985,
+        "answeredThroughputRps": 0.1654,
+        "durationS": 725.517,
+        "errorRate": 0,
+        "errors": 0,
+        "http4xx": 0,
+        "http5xx": 0,
+        "level": 1,
+        "max": 9906,
+        "mean": 6033.1667,
+        "ok": 120,
+        "okP50": 5978,
+        "okP95": 6488,
+        "outcomeUnknown": 0,
+        "p50": 5978,
+        "p95": 6488,
+        "p99": 6985,
+        "requests": 120,
+        "throughputRps": 0.1654,
+        "transport": 0,
+        "windowEndUtc": "2026-11-26T19:12:50Z",
+        "windowStartUtc": "2026-11-26T19:00:44Z"
+      }
+    ],
+    "maxRunningTasksQueryApi": 2.0,
+    "notMeasured": [
+      "Neptune query latency (AWS/Neptune has no per-query latency metric; the runner's ranking question reads DynamoDB and S3 Vectors, so the exported Neptune series show the graph store idle)",
+      "vector-query latency (S3 Vectors publishes no CloudWatch metric; services do not log dependency latency)",
+      "answer content (responses are not stored; only queryId or error code, abstained and abstention code)",
+      "audited abstention codes (abstention_code is the runner's best-effort reading of the answer summary, policy abstention-from-summary-v1, UNKNOWN when unmatched; the audited code is in the explain record of the queryId on the same line)"
+    ],
+    "ok": 120,
+    "outcomeUnknown": 0,
+    "percentileMethod": "nearest rank over all requests of the level (errors included); okP50/okP95 over 2xx only (answers and abstentions); answeredP50/P95/P99 over answered 2xx only; abstainedP50/P95 over abstained 2xx only",
+    "question": "Who are the top 5 researchers with the most distinct coauthors between 2015 and 2026?",
+    "requestOutcomes": {
+      "agree": true,
+      "definitions": "runner's: http200 = status 200; answered and abstained by the abstained column whatever the status",
+      "recomputed": {
+        "abstained": 0,
+        "abstentionCodes": {},
+        "answered": 120,
+        "http200": 120,
+        "requests": 120
+      },
+      "runner": {
+        "abstained": 0,
+        "abstentionCodes": {},
+        "answered": 120,
+        "http200": 120,
+        "requests": 120
+      }
+    },
+    "requests": 120,
+    "requestsCsv": {
+      "abstentionRecorded": true,
+      "columns": 11,
+      "description": "11 columns (Phase 15 repair 01): abstained and abstention_code per request",
+      "format": "requests-csv-11-columns"
+    },
+    "scaling": {
+      "autoscaling": {
+        "cpu_target": 60,
+        "follows_load": true,
+        "max_tasks": 2,
+        "min_tasks": 1,
+        "policies": [
+          "scholarchain-course-query-api-requests",
+          "scholarchain-course-query-api-cpu"
+        ],
+        "request_metric": "FILL(AWS/ApplicationELB RequestCountPerTarget Sum per minute, 0)",
+        "request_target": 4,
+        "scale_in_cooldown_sec": 300,
+        "scale_out_cooldown_sec": 60
+      },
+      "definitions": "task level = floor(Average + 0.5); per-target rate = ALB RequestCount / running task level, only at minutes where both series have a datapoint and the level is not 0 (otherwise empty, counted in perTargetPeriodsSkipped, never above target) (approximates the policy metric requestMetric, which divides by healthy targets; the runner exports RequestCount, not RequestCountPerTarget); delays at the metric period's resolution",
+      "firstScaleInAfterScaleOutUtc_desired": "2026-11-26T19:31:00Z",
+      "firstScaleInAfterScaleOutUtc_running": "2026-11-26T19:31:00Z",
+      "firstScaleOutUtc_desired": "2026-11-26T19:07:00Z",
+      "firstScaleOutUtc_running": "2026-11-26T19:08:00Z",
+      "followsLoad": true,
+      "followsLoadNote": "true: request and CPU target-tracking policies, both with scale-in",
+      "loadEndUtc": "2026-11-26T19:12:50.469Z",
+      "loadStartUtc": "2026-11-26T19:00:44.952Z",
+      "longestConsecutivePeriodsAboveTarget": 12,
+      "maxDesiredTaskLevel": 2,
+      "maxRunningTaskLevel": 2,
+      "observationEndUtc": "2026-11-26T19:37:50Z",
+      "perTargetPeriodsComputed": 39,
+      "perTargetPeriodsSkipped": {
+        "albWithoutRunningTaskCount": 0,
+        "runningTaskCountWithoutAlb": 0,
+        "runningTaskLevelZero": 0
+      },
+      "periodsAboveRequestTarget": 12,
+      "requestMetric": "FILL(AWS/ApplicationELB RequestCountPerTarget Sum per minute, 0)",
+      "requestTargetPerTaskPerMinute": 4,
+      "resolutionS": 60,
+      "scaleInAfterLoadEndS": 1089.531,
+      "scaleInDuringLoad": false,
+      "scaleInObserved": true,
+      "scaleInTailSeconds": 1500,
+      "scaleOutAfterLoadStartS": 375.048,
+      "scaleOutObserved": true,
+      "service": "query-api"
+    }
+  },
+  "reason": null,
+  "region": "us-east-1",
+  "resourceLimits": {
+    "bedrockQuotas": [
+      {
+        "adjustable": true,
+        "code": "L-CCA5DF70",
+        "name": "Cross-region model inference requests per minute for Anthropic Claude Haiku 4.5",
+        "unit": "None",
+        "value": 10.0
+      }
+    ],
+    "clientMaxSeconds": 60,
+    "deploymentToggles": {
+      "cleanup_mode": false,
+      "emr": false,
+      "ingress": true,
+      "interface_endpoints": false,
+      "nat": true,
+      "neptune": true,
+      "services": true
+    },
+    "manifest": {
+      "costBoundUsd": 12,
+      "maxDurationMinutes": 45,
+      "parameters": {
+        "concurrencyLevels": [
+          1
+        ],
+        "metricPeriodSeconds": 60,
+        "pauseBetweenLevelsSeconds": 0,
+        "requestsPerLevel": 120,
+        "scaleInTailMinutes": 25
+      }
+    },
+    "requestTimeoutMs": 25000,
+    "serviceAutoscaling": {
+      "graph-api": {
+        "cpu_target": null,
+        "follows_load": false,
+        "max_tasks": 0,
+        "min_tasks": 0,
+        "policies": [],
+        "request_metric": null,
+        "request_target": null,
+        "scale_in_cooldown_sec": null,
+        "scale_out_cooldown_sec": null
+      },
+      "query-api": {
+        "cpu_target": 60,
+        "follows_load": true,
+        "max_tasks": 2,
+        "min_tasks": 1,
+        "policies": [
+          "scholarchain-course-query-api-requests",
+          "scholarchain-course-query-api-cpu"
+        ],
+        "request_metric": "FILL(AWS/ApplicationELB RequestCountPerTarget Sum per minute, 0)",
+        "request_target": 4,
+        "scale_in_cooldown_sec": 300,
+        "scale_out_cooldown_sec": 60
+      }
+    },
+    "serviceDesiredCounts": {
+      "evidence-api": 1,
+      "explain-api": 1,
+      "graph-api": 0,
+      "jobs-api": 1,
+      "query-api": 1,
+      "query-worker": 1
+    }
+  },
+  "runId": "d-query-scaling-p15-10k-07-r1",
+  "runIds": {
+    "experimentRunId": "d-query-scaling-p15-10k-07-r1",
+    "observationEnd": "2026-11-26T19:37:50Z",
+    "queryLoadQuestion": "Who are the top 5 researchers with the most distinct coauthors between 2015 and 2026?",
+    "requestOutcomes": {
+      "abstained": 0,
+      "abstentionCodes": {},
+      "answered": 120,
+      "http200": 120,
+      "requests": 120
+    },
+    "requestsSent": 120,
+    "scaleInTailSeconds": 1500
+  },
+  "startedAt": "2026-11-26T19:00:44Z",
+  "status": "SUCCEEDED"
+}

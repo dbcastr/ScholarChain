@@ -1,0 +1,123 @@
+{
+  "generator": {
+    "path": "experiments/tools/derive.py",
+    "sha256": "3f69a1a1b6e457ba0e1cf5016b8a7a1c3e5c8749c045252ade1d78951473cb6d",
+    "usdPerInstanceHour": 0.24,
+    "usdPerMillionInputTokens": 1.0,
+    "usdPerMillionOutputTokens": 5.0,
+    "version": "scholarchain-experiment-derive-v12"
+  },
+  "inputs": [
+    {
+      "path": "experiments/d-query-scaling/raw/d-query-scaling-p15-10k-07-r1/bedrock-quotas.json",
+      "sha256": "6ebe4e657175d4cc8485fa694f51e8470f8614b1c5274a8ec1deb84d33e0935d"
+    },
+    {
+      "path": "experiments/d-query-scaling/raw/d-query-scaling-p15-10k-07-r1/cloudwatch.json",
+      "sha256": "f56d6ab233127e47ba6a968de066e34c24bce8b385bdffcfc8fa1579f0228e13"
+    },
+    {
+      "path": "experiments/d-query-scaling/raw/d-query-scaling-p15-10k-07-r1/levels.json",
+      "sha256": "e1aa8d5deb532dedc0cb9261619332353e12d21977a785381fbe4a6a04007fb5"
+    },
+    {
+      "path": "experiments/d-query-scaling/raw/d-query-scaling-p15-10k-07-r1/request-body.json",
+      "sha256": "2a133dd425ee40d64749a8d930ad1468ccbc983a121575e24044a6461ab96e21"
+    },
+    {
+      "path": "experiments/d-query-scaling/raw/d-query-scaling-p15-10k-07-r1/requests.csv",
+      "sha256": "697718a97cf98d74c23bdc9bc2a09ae467b15831a61c957ccf13536033682f0d"
+    }
+  ],
+  "omittedOutputs": [],
+  "outputs": [
+    {
+      "path": "abstention_codes.csv",
+      "sha256": "592d9dfc709dcbf3a536bb876b127f1aaa9878960cc374c6e1f77e0bb614d1fe"
+    },
+    {
+      "path": "bedrock_per_minute.csv",
+      "sha256": "98bedfbda2b3f30271b52627cb59d0dc0c7844a8855d490e426e5e97ff67a9df"
+    },
+    {
+      "path": "collection_errors.csv",
+      "sha256": "211fce9c6994f7014ede1a730251f2dc2be80a5ae86e5273d6fe573272a7a316"
+    },
+    {
+      "path": "ecs_scale_events.csv",
+      "sha256": "c5dce34b238e5aeea13c1044a5fd59448261a4ef9ec035d26a8af4178e28421b"
+    },
+    {
+      "path": "ecs_tasks.svg",
+      "sha256": "cd6b3a35bfd480428b6acd4519de1cc63c336bc486e646a57d948f32518f205b"
+    },
+    {
+      "path": "latency_by_level.svg",
+      "sha256": "d0a01b456850debb2b03e1cb833d96c003a7d6120a8e0b88a112161a3b0689fc"
+    },
+    {
+      "path": "level_metrics.csv",
+      "sha256": "88d0596d7a7e7df68e5a8bc3df7d074e59ad453542e40519b6c7558f2c3c4a43"
+    },
+    {
+      "path": "levels.csv",
+      "sha256": "02a464b560ea8252bd521545b526451e922d841df4ed0bdcd4738431da4964bd"
+    },
+    {
+      "path": "metrics_long.csv",
+      "sha256": "236487b9f153204698fec365dc1399a77d4ac379ab68e45b5a73f2a9e0d8ffff"
+    },
+    {
+      "path": "metrics_timeline.csv",
+      "sha256": "1875eeee9cbaf27342218327e2cb5267c85e31031ddf365a821fe79da3e0c1a9"
+    },
+    {
+      "path": "neptune.svg",
+      "sha256": "ed765610890881dee5c0543710ea6f50582580a363c2800432a933545341db7e"
+    },
+    {
+      "path": "requests_per_minute.csv",
+      "sha256": "ff50eabe1a2539dbc9797f2071e797147ec3a04f0afe530f7aa1061a1b5e2601"
+    },
+    {
+      "path": "requests_per_target.csv",
+      "sha256": "b6640c189e156b2a8814e00fd72180f8bf0a8d27a7165e4256044e9d2a25c31a"
+    },
+    {
+      "path": "requests_timeline.svg",
+      "sha256": "39d62189a42f76f90280663f1b9e58fc52bff0f15e65fc43da7cfda2d239ad47"
+    },
+    {
+      "path": "scaling.svg",
+      "sha256": "f7a8d7025d7a5dc8215c9c645272aebdb3f6371f050a37edb66dbe4331a2f0f8"
+    },
+    {
+      "path": "series_summary.csv",
+      "sha256": "ad896a6bc02bb7407e7a1312f8e32a4343f614b2823108f4a133d5fe15191716"
+    },
+    {
+      "path": "status_counts.csv",
+      "sha256": "6f4550ec4abeeeeccb95db28fe4f68c9f560e6d6731bf361b7b2c5dcf485ecfe"
+    },
+    {
+      "path": "summary.json",
+      "sha256": "5029d6f062c63d09c30b4437c38541664cd0c424d97a648fad83ef803cf384ab"
+    },
+    {
+      "path": "summary.md",
+      "sha256": "fe8362cf087f8446c1c02a898ee4786764c77278273873e7fedf9dd0c5d671fa"
+    },
+    {
+      "path": "throughput_by_level.svg",
+      "sha256": "ec9e1a5d494ee50d9d62bdef054fc2ac50b44f649fb74e5c8ab5eb46f009df57"
+    }
+  ],
+  "schemaVersion": "scholarchain-experiment-derived-v1",
+  "source": {
+    "kind": "query-load",
+    "rawDirectory": "experiments/d-query-scaling/raw/d-query-scaling-p15-10k-07-r1",
+    "runRecordSha256": "b41cc4dc2d927985e37437459f9cb008885afc174e3f769fde81056c358adc85",
+    "status": "SUCCEEDED"
+  },
+  "unlistedRawFiles": []
+}

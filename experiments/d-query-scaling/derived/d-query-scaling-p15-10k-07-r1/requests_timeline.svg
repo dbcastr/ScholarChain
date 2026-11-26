@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="440" viewBox="0 0 960 440" font-family="sans-serif" font-size="12">
+<rect width="960" height="440" fill="white"/>
+<text x="70" y="22" font-size="15">Requests completed per UTC minute</text>
+<rect x="70" y="40" width="660" height="340" fill="none" stroke="#444"/>
+<line x1="70" y1="380.0" x2="730" y2="380.0" stroke="#ddd"/>
+<text x="64" y="384.0" text-anchor="end">0</text>
+<line x1="70" y1="295.0" x2="730" y2="295.0" stroke="#ddd"/>
+<text x="64" y="299.0" text-anchor="end">2.62</text>
+<line x1="70" y1="210.0" x2="730" y2="210.0" stroke="#ddd"/>
+<text x="64" y="214.0" text-anchor="end">5.25</text>
+<line x1="70" y1="125.0" x2="730" y2="125.0" stroke="#ddd"/>
+<text x="64" y="129.0" text-anchor="end">7.88</text>
+<line x1="70" y1="40.0" x2="730" y2="40.0" stroke="#ddd"/>
+<text x="64" y="44.0" text-anchor="end">10.5</text>
+<text x="70.0" y="398" text-anchor="middle">19:00:00</text>
+<text x="235.0" y="398" text-anchor="middle">19:03:00</text>
+<text x="400.0" y="398" text-anchor="middle">19:06:00</text>
+<text x="565.0" y="398" text-anchor="middle">19:09:00</text>
+<text x="730.0" y="398" text-anchor="middle">19:12:00</text>
+<text x="400.0" y="425" text-anchor="middle">time (UTC, 2026-11-26)</text>
+<text x="16" y="210.0" transform="rotate(-90 16 210.0)" text-anchor="middle">requests</text>
+<polyline fill="none" stroke="#1f77b4" stroke-width="2" points="70.0,315.2 125.0,315.2 125.0,56.2 180.0,56.2 180.0,56.2 235.0,56.2 235.0,56.2 290.0,56.2 290.0,56.2 345.0,56.2 345.0,56.2 400.0,56.2 400.0,56.2 455.0,56.2 455.0,88.6 510.0,88.6 510.0,56.2 565.0,56.2 565.0,56.2 620.0,56.2 620.0,56.2 675.0,56.2 675.0,56.2 730.0,56.2 730.0,88.6"/>
+<circle cx="70.0" cy="315.2" r="3" fill="#1f77b4"/>
+<circle cx="125.0" cy="56.2" r="3" fill="#1f77b4"/>
+<circle cx="180.0" cy="56.2" r="3" fill="#1f77b4"/>
+<circle cx="235.0" cy="56.2" r="3" fill="#1f77b4"/>
+<circle cx="290.0" cy="56.2" r="3" fill="#1f77b4"/>
+<circle cx="345.0" cy="56.2" r="3" fill="#1f77b4"/>
+<circle cx="400.0" cy="56.2" r="3" fill="#1f77b4"/>
+<circle cx="455.0" cy="88.6" r="3" fill="#1f77b4"/>
+<circle cx="510.0" cy="56.2" r="3" fill="#1f77b4"/>
+<circle cx="565.0" cy="56.2" r="3" fill="#1f77b4"/>
+<circle cx="620.0" cy="56.2" r="3" fill="#1f77b4"/>
+<circle cx="675.0" cy="56.2" r="3" fill="#1f77b4"/>
+<circle cx="730.0" cy="88.6" r="3" fill="#1f77b4"/>
+<rect x="742" y="45" width="12" height="12" fill="#1f77b4"/>
+<text x="760" y="55">completed</text>
+<polyline fill="none" stroke="#d62728" stroke-width="2" points="70.0,380.0 125.0,380.0 125.0,380.0 180.0,380.0 180.0,380.0 235.0,380.0 235.0,380.0 290.0,380.0 290.0,380.0 345.0,380.0 345.0,380.0 400.0,380.0 400.0,380.0 455.0,380.0 455.0,380.0 510.0,380.0 510.0,380.0 565.0,380.0 565.0,380.0 620.0,380.0 620.0,380.0 675.0,380.0 675.0,380.0 730.0,380.0 730.0,380.0"/>
+<circle cx="70.0" cy="380.0" r="3" fill="#d62728"/>
+<circle cx="125.0" cy="380.0" r="3" fill="#d62728"/>
+<circle cx="180.0" cy="380.0" r="3" fill="#d62728"/>
+<circle cx="235.0" cy="380.0" r="3" fill="#d62728"/>
+<circle cx="290.0" cy="380.0" r="3" fill="#d62728"/>
+<circle cx="345.0" cy="380.0" r="3" fill="#d62728"/>
+<circle cx="400.0" cy="380.0" r="3" fill="#d62728"/>
+<circle cx="455.0" cy="380.0" r="3" fill="#d62728"/>
+<circle cx="510.0" cy="380.0" r="3" fill="#d62728"/>
+<circle cx="565.0" cy="380.0" r="3" fill="#d62728"/>
+<circle cx="620.0" cy="380.0" r="3" fill="#d62728"/>
+<circle cx="675.0" cy="380.0" r="3" fill="#d62728"/>
+<circle cx="730.0" cy="380.0" r="3" fill="#d62728"/>
+<rect x="742" y="63" width="12" height="12" fill="#d62728"/>
+<text x="760" y="73">errors</text>
+</svg>

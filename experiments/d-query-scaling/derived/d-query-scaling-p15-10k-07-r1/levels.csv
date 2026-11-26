@@ -1,0 +1,2 @@
+concurrency,requests,ok,errors,http_4xx,http_5xx,transport_errors,error_rate,p50_ms,p95_ms,p99_ms,mean_ms,max_ms,ok_p50_ms,ok_p95_ms,duration_s,throughput_rps,window_start_utc,window_end_utc,answered,abstained,outcome_unknown,answered_p50_ms,answered_p95_ms,answered_p99_ms,abstained_p50_ms,abstained_p95_ms,answered_throughput_rps,abstained_throughput_rps
+1,120,120,0,0,0,0,0,5978,6488,6985,6033.167,9906,5978,6488,725.517,0.1654,2026-11-26T19:00:44Z,2026-11-26T19:12:50Z,120,0,0,5978,6488,6985,,,0.1654,0

@@ -1,0 +1,5 @@
+timestamp_utc,service,metric,from_tasks,to_tasks,direction,phase
+2026-11-26T19:07:00Z,query-api,DesiredTaskCount,1,2,scale-out,during load
+2026-11-26T19:08:00Z,query-api,RunningTaskCount,1,2,scale-out,during load
+2026-11-26T19:31:00Z,query-api,DesiredTaskCount,2,1,scale-in,after load (tail)
+2026-11-26T19:31:00Z,query-api,RunningTaskCount,2,1,scale-in,after load (tail)
