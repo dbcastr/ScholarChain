@@ -37,11 +37,11 @@ run-bounded-pipeline, run-experiment, archive-evidence) to their operators
 | `SCHOLARCHAIN_AWS_READONLY_PROFILE` | `plan.sh --readonly-profile` | AWS profile of the read-only principal for review plans (value never printed) |
 | `AWS_PROFILE` | deploy, rollback, cloud pipeline, run-experiment, archive-evidence (metrics), cleanup, smoke-test | the operator's principal (deployment or pipeline-operator role for writes; for `run-experiment.sh` a profile that assumes the read-only experiment-operator role, Terraform output `experiment_operator_role_arn`, with MFA) |
 | `TF_VAR_budget_notification_email` | `plan.sh`, `deploy.sh`, `cleanup.sh --execute` | budget alert address (sensitive; redacted in plans) |
-| `TF_VAR_ingress_allowed_cidrs` | `plan.sh` (required when `enable_ingress` is true in the variable files), `deploy.sh` (required, and equal to the plan's value, when the approved plan has client CIDRs), `cleanup.sh --execute` (required, and equal to the CIDRs of the ALB client rule in the state, while the state holds that rule; exit 11 otherwise) | the allowed client CIDRs of the ALB, an HCL list such as `'["<address>/32"]'` (Phase 14 repairs 27 and 28). Personal data: never in a committed file (`plan.sh` refuses a variable file that assigns `ingress_allowed_cidrs`), never printed. Terraform marks the variable sensitive, but the rule's instance address still carries the value, so the scripts filter Terraform's output before printing or writing `plan.log`, `plan.txt`, `apply.log` and the cleanup logs and inventory (`scripts/lib/ingress.sh` `sc_redact_ingress`): the exact values on every line, and every IPv4 literal on `alb_https` lines, on `# (because key [...])` reason lines, inside `alb_https` plan blocks and in diagnostics about `alb_https`, whatever the environment holds (so an old or deployed value is hidden there too). A value that is not in the environment and appears in any other place is not recognised by the filter. The leak scan (`sc_ingress_leak_scan`) looks for the exact values and for IPv4 literals in a wider `alb_https` scope written independently of the filter: on a trace `plan.sh` fails (exit 31), and `deploy.sh` and `cleanup.sh` replace every IPv4 literal of the evidence file. An old value outside every `alb_https` context is found by neither. The terminal copy is filtered only. Export it only in the session that plans and deploys (see `infra/terraform/README.md`). `plan.sh --review-placeholders` supplies the documentation range TEST-NET-1 when it is unset (flagged `placeholder_ingress_cidrs`; `deploy.sh` refuses that plan) |
+| `TF_VAR_ingress_allowed_cidrs` | `run-experiment.sh` query-set (optional: when set, its addresses are refused in the raw files), `plan.sh` (required when `enable_ingress` is true in the variable files), `deploy.sh` (required, and equal to the plan's value, when the approved plan has client CIDRs), `cleanup.sh --execute` (required, and equal to the CIDRs of the ALB client rule in the state, while the state holds that rule; exit 11 otherwise) | the allowed client CIDRs of the ALB, an HCL list such as `'["<address>/32"]'` (Phase 14 repairs 27 and 28). Personal data: never in a committed file (`plan.sh` refuses a variable file that assigns `ingress_allowed_cidrs`), never printed. Terraform marks the variable sensitive, but the rule's instance address still carries the value, so the scripts filter Terraform's output before printing or writing `plan.log`, `plan.txt`, `apply.log` and the cleanup logs and inventory (`scripts/lib/ingress.sh` `sc_redact_ingress`): the exact values on every line, and every IPv4 literal on `alb_https` lines, on `# (because key [...])` reason lines, inside `alb_https` plan blocks and in diagnostics about `alb_https`, whatever the environment holds (so an old or deployed value is hidden there too). A value that is not in the environment and appears in any other place is not recognised by the filter. The leak scan (`sc_ingress_leak_scan`) looks for the exact values and for IPv4 literals in a wider `alb_https` scope written independently of the filter: on a trace `plan.sh` fails (exit 31), and `deploy.sh` and `cleanup.sh` replace every IPv4 literal of the evidence file. An old value outside every `alb_https` context is found by neither. The terminal copy is filtered only. Export it only in the session that plans and deploys (see `infra/terraform/README.md`). `plan.sh --review-placeholders` supplies the documentation range TEST-NET-1 when it is unset (flagged `placeholder_ingress_cidrs`; `deploy.sh` refuses that plan) |
 | `TF_PLUGIN_CACHE_DIR` | `plan.sh`, `check.sh` (optional) | provider cache |
 | `SCHOLARCHAIN_SMOKE_API_KEY` | `smoke-test.sh` (and `deploy.sh` when services and ingress are on) | bearer API key of the smoke-test principal; sent to curl on stdin |
-| `SCHOLARCHAIN_API_BASE_URL` | `smoke-test.sh` and `deploy.sh` (optional), `run-experiment.sh` (query-load, required) | `https://<host>` that the ALB certificate names. Optional for `deploy.sh` and `smoke-test.sh`, which default to the Terraform output `api_base_url` (`https://<api_domain_name>`); `deploy.sh` refuses a value that differs from the plan's `api_base_url` |
-| `SCHOLARCHAIN_EXPERIMENT_API_KEY` | `run-experiment.sh` (query-load) | bearer API key of the experiment principal; sent to curl on stdin |
+| `SCHOLARCHAIN_API_BASE_URL` | `smoke-test.sh` and `deploy.sh` (optional), `run-experiment.sh` (query-load and query-set, required) | `https://<host>` that the ALB certificate names. Optional for `deploy.sh` and `smoke-test.sh`, which default to the Terraform output `api_base_url` (`https://<api_domain_name>`); `deploy.sh` refuses a value that differs from the plan's `api_base_url` |
+| `SCHOLARCHAIN_EXPERIMENT_API_KEY` | `run-experiment.sh` (query-load and query-set) | bearer API key of the experiment principal; sent to curl on stdin. For query-set it needs `query:write`, `explain:read` and `evidence:read` (the smoke-test key's scopes), and the value is also refused in the raw files |
 | `SC_AWS_TIMEOUT`, `SC_TF_TIMEOUT` | all (optional) | per-call AWS CLI timeout (default 120 s) and Terraform timeout (default 3600 s) |
 
 ## Human approval points
@@ -80,7 +80,10 @@ run-bounded-pipeline, run-experiment, archive-evidence) to their operators
    (`infra/terraform/README.md` "Human approval flow for an experiment run"). For kind
    `failure-recovery` the record may also carry the optional key `failure_trigger`: 1-64
    characters of `[A-Za-z0-9._-]` naming the approved safe failure the human triggers during the
-   window (recorded as `runIds.failureTrigger`, never executed; refused for other kinds).
+   window (recorded as `runIds.failureTrigger`, never executed; refused for other kinds). For kind
+   `query-set` the record binds the question set too: the manifest's `questionsSha256` is the
+   sha256 of the committed `experiments/<id>/questions.json`, and the record binds the manifest's
+   sha256 (see "Experiment kind query-set" below).
 5. **Rollback** of an accepted release: a committed record bound to the state file's checksum.
 5a. **Voyage API key** (Phase 15 decision-14): before any apply with `embedding_provider =
    "voyage"`, the human writes the key into the Terraform-created secret (ARN in the `embedding`
@@ -110,6 +113,170 @@ run-bounded-pipeline, run-experiment, archive-evidence) to their operators
 | `experiments/<id>/raw/<run_id>/` | `run-experiment.sh` | committed before the next run (immutable) |
 | `reports/deployments/<id>/evidence/`, `experiments/<id>/evidence/<archive>/` | `archive-evidence.sh` | committed by the operator's phase |
 | `reports/deployments/cleanup/<stamp>/` | `cleanup.sh` | committed by the human |
+
+## Experiment kind query-set (Phase 15 work order 117)
+
+This kind evaluates fused retrieval on a labelled question set (Phase 15 decisions 19 and 20).
+`run-experiment.sh` asks the committed questions through the deployed API one at a time and keeps
+the answers, explain records and evidence. The contract is in the header of the query-set section
+of `scripts/lib/experiment.sh`. Its self-test is `scripts/tests/test-experiment-query-set.sh`.
+
+**Manifest parameters** (`kind: "query-set"`; every other top-level key as for the other kinds):
+
+| Parameter | Range | Meaning |
+|---|---|---|
+| `questionCount` | integer 1..40 | number of questions in the question set |
+| `pauseBetweenQuestionsSeconds` | integer 6..120 | pause after one question's reads, before the next question |
+| `maxEvidenceReadsPerQuery` | integer 0..250 | evidence reads per answer: the first IDs of `answer.evidenceIds`, in order |
+| `evidenceReadsPerSecond` | integer 1..5 | evidence read rate, start to start |
+| `metricPeriodSeconds` | 60 or 300 | CloudWatch period, as for the other kinds |
+| `questionsSha256` | string `\A[0-9a-f]{64}\z`: 64 lowercase hex, no line break | sha256 of `experiments/<id>/questions.json` (the only string parameter) |
+
+The manifest is refused (exit 25) in any of these cases:
+- `questionCount` x USD 0.10 (`SC_EXPERIMENT_USD_PER_QUESTION`) exceeds `costBoundUsd`. For
+  example, 30 questions need a bound of at least USD 3.00.
+- The pauses alone, (`questionCount` - 1) x `pauseBetweenQuestionsSeconds`, do not fit in
+  `maxDurationMinutes`.
+
+Kind `retrieval-modes` stays refused.
+
+**Question set.** The path is fixed: `experiments/<id>/questions.json`, at most 65536 bytes. The
+file must have exactly this shape, with no other key at either level:
+
+```json
+{
+  "schemaVersion": "scholarchain-question-set-v1",
+  "questions": [
+    {"questionId": "q01-ranking-top5", "question": "Who are the top 5 researchers with the most distinct coauthors between 2015 and 2026?"}
+  ]
+}
+```
+
+- `questionId` is 1-64 characters of `[a-z0-9_-]`, starts with `[a-z0-9]`, and is unique.
+- `question` is 1-500 Unicode code points and must not be only spaces. It must not contain:
+  - a control character (U+0000-U+001F, U+007F-U+009F);
+  - U+2028 or U+2029;
+  - a bidirectional control (U+202A-U+202E, U+2066-U+2069);
+  - `://`, a backquote, `$(` or a backslash.
+- The number of entries equals `questionCount`. The questions are asked in file order.
+- The run gate requires the file to be committed and byte-identical to its HEAD blob (exit 21),
+  and its sha256 to equal `questionsSha256` (exit 25).
+- `--validate-manifest` checks the shape, sha256 and count offline. It does not check whether the
+  file is committed.
+
+Labels, plans and ground truth belong to experiment-engineer's own files, not to this one.
+
+**Run loop.** The questions are asked strictly one at a time, and no question is ever re-asked
+automatically. For each question:
+1. `POST /v1/query` (`SYNC`, `constraints.timeoutMs` = `servicesRuntime.query.defaultTimeoutMs`,
+   curl `--max-time` = `maxTimeoutMs`/1000 + 15). The request uses query-load's headers, and the
+   key goes to curl on stdin. The body is built with `jq --arg`.
+2. Right after it, `GET /v1/explain/{queryId}`, sent only after an HTTP 200 with a well-formed
+   `queryId`.
+3. `GET /v1/evidence/{id}?bundleId={answer.evidenceBundleId}` for at most
+   `maxEvidenceReadsPerQuery` IDs, at most `evidenceReadsPerSecond` per second.
+4. The pause.
+
+Explain and evidence reads use curl `--max-time` 15 s. Every request also uses curl
+`--max-filesize` 4 MiB (exit 63). curl applies it when the reply announces its size. The 4 MiB
+`omitted` rule below stays as the backstop.
+
+A reply counts as complete only with HTTP 200 **and** curl exit 0. curl reports the status of the
+headers even when `--max-time` or `--max-filesize` ends the transfer mid-body (exit 28 or 63).
+Only a complete reply:
+- counts in the `*Http200` counters of `runIds.querySet`;
+- counts for the FAILED rule;
+- is followed by the explain and evidence reads.
+
+The raw lines keep `httpStatus` and `curlExit` as received. `runIds.requestOutcomes.http200` keeps
+query-load's meaning (status only), so readers of `requests.csv` must check `curl_exit` too.
+
+Links and IDs from the response are untrusted:
+- The API's own link (`links.explain`, `links.evidence[]`) is used only when, after host
+  relativization, it is exactly the path built from the IDs.
+- Any other link is never followed. The path is built from the IDs instead, and `linkUsed` is
+  recorded as false.
+- IDs are checked against the core grammars before they go into a URL (`qry-...`, `ev-<64 hex>`,
+  `bundle-<64 hex>`). jq anchors these patterns with `\A...\z`, because jq's `$` would also match
+  before a final newline. The IDs are checked again in bash before any path is built. A malformed ID,
+  including one with a line break, is recorded as skipped. It never fails the run and never
+  reaches a URL.
+- The loop reads each `questionId` and its `question` together, by index, and checks both again.
+
+The deadline: no question starts once `maxDurationMinutes` is reached, or would be reached by the
+pause. No evidence read starts past the deadline either. The questions not asked are recorded in
+`runIds.querySet` (`questionsNotSent`, `notSentQuestionIds`, `deadlineReached`).
+
+**Raw files** (`experiments/<id>/raw/<run_id>/`; the sha256 of each is in `run-record.json`
+`metricLocations.rawFiles`):
+
+| File | Content |
+|---|---|
+| `run-record.json` | as for every kind; `runIds.questionsFile`, `runIds.questionsSha256`, `runIds.querySet` (summary `query-set-summary-v1`), `runIds.requestsSent`, `runIds.requestOutcomes` |
+| `questions.json` | copy of the committed question set (its sha256 is checked against `questionsSha256`) |
+| `requests.csv` | query-load's eleven columns plus `question_id`, one line per `POST /v1/query`; `level` and `client` are 1, `seq` is the question's ordinal |
+| `responses.jsonl` | `{questionId, httpStatus, bodyKind, body}` per query |
+| `explain.jsonl` | `{questionId, queryId, httpStatus, curlExit, startEpochMs, endEpochMs, latencyMs, linkUsed, skipped, bodyKind, body}` per question asked |
+| `evidence.jsonl` | `{questionId, queryId, bundleId, ordinal, evidenceId, httpStatus, curlExit, startEpochMs, endEpochMs, latencyMs, linkUsed, skipped, bodyKind, body}` per evidence ID within the cap (`ordinal` is the 1-based position in `answer.evidenceIds`) |
+| `bedrock-quotas.json`, `cloudwatch.json` | as for query-load (the services set) |
+
+Field values:
+- `httpStatus` is null when curl got no reply (see `curlExit`) or when the call was skipped
+  (`skipped` names the reason).
+- `queryId` is null in explain and evidence lines when the query response had no well-formed
+  `queryId`. It is never an empty string.
+- A query whose reply was HTTP 200 but incomplete is skipped with the reason
+  `query HTTP 200 with curl exit <n> (incomplete reply)`.
+- `bodyKind` is one of:
+  - `json`: the parsed reply;
+  - `text`: a non-JSON reply, cut to 4096 code points after the host rewrite;
+  - `empty`: a reply with no body;
+  - `omitted`: a reply above 4 MiB, with its size in `bodyBytes`;
+  - `none`: no request was made.
+
+**Response bodies and the host** (human decision-20 keeps the bodies). Under policy
+`api-host-relativized-v1`, the runner rewrites every string and object key of a body
+case-insensitively, before anything is written:
+- each `http(s)://<API host>[:port]` prefix is removed, so an absolute link becomes the relative
+  path that the API also serves;
+- each other occurrence of the API host becomes `<api-host>`.
+
+`runIds.querySet.bodiesWithApiHost` counts the bodies that were rewritten. After the shared secret
+scan, a second scan over the raw files and over `run-record.json` refuses:
+- the experiment API key;
+- the API host;
+- any IPv4 CIDR (`a.b.c.d/n`);
+- the addresses of `TF_VAR_ingress_allowed_cidrs`, when it is set. They are found by
+  `sc_ingress_address_locations` in `scripts/lib/ingress.sh`, which `run-experiment.sh` sources.
+  That library stays the only reader of the variable (`test-ingress-cidrs.sh`). Without it, the
+  scan fails closed with the location `ingress-address-scan:unavailable`.
+
+A match records status FAILED, with `file:line` locations and never the text, and exits 72.
+
+The same scans also run before every FAILED record (review-report-38). This covers `fail_run` and
+the run guard's writer after an unplanned exit or a signal. Any hit's locations are appended to the
+reason, and the final message then says the human decides before anything is committed, instead
+of "commit them".
+
+**FAILED rule.** A run is FAILED (exit 72, with a FAILED `run-record.json`; failed runs are never
+discarded) in any of these cases:
+- an HTTP 401 or 403 from any call. The loop stops at once, because the key is not accepted or
+  lacks a scope.
+- no question was sent.
+- no question got a complete HTTP 200 (curl exit 0).
+- a local failure of the loop.
+
+Other HTTP failures (4xx, 429, 5xx, curl timeouts) are recorded per call, and the loop goes on.
+
+**AWS.** query-set adds no AWS operation. It uses HTTPS to the API plus query-load's
+`service-quotas get-service-quota` and `cloudwatch get-metric-data`, so
+`scripts/tests/fixtures/experiment-cli-operations.txt` and the experiment-operator policy are
+unchanged. Gates and exit codes are those of the other kinds:
+- 21: the question set is not committed or differs from HEAD;
+- 25: the question set or manifest is refused, or the deployment runs no `explain-api` (or no
+  `evidence-api` when `maxEvidenceReadsPerQuery` > 0);
+- 11: the key or base URL is missing;
+- 72: the run failed.
 
 ## Image scan check R2:scan (Phase 14 repair 08)
 
@@ -341,6 +508,45 @@ resolve. The tests cover:
   error, a non-JSON or empty body; never any summary text), the `requests.csv` header (the nine
   Phase 13 columns first, then `abstained,abstention_code`), `runIds.requestOutcomes` counts, and
   that the raw secret scan still covers `requests.csv`.
+- The experiment kind query-set (`test-experiment-query-set.sh`, Phase 15 work order 117). It
+  runs `sc_qs_run` against the stub curl with a simulated clock, so nothing waits, and covers:
+  - **Manifest parameters:** every bound, `questionsSha256` grammar and type, foreign
+    parameters, the cost bound (30 x USD 0.10 accepted at 3.00, refused at 2.99) and the pause fit.
+  - **Question set:** shape, sha256, count, `questionId` grammar and uniqueness, the 500
+    code-point bound measured in code points, every refused character class and fragment, size,
+    symbolic links, and exit 25.
+  - **HEAD-blob gate:** run in a `--shared --no-checkout` clone under the private temporary
+    directory, with nothing committed. A committed, identical file passes; a changed,
+    uncommitted or symlinked one exits 21.
+  - **Loop order and pacing:** query, explain, then evidence, per question; 500 ms and 200 ms
+    between reads; the pause, with none after the last question.
+  - **Evidence caps:** caps 0 and 1.
+  - **Untrusted IDs and links:** malformed evidence IDs and foreign links are never followed.
+  - **Deadline cut:** before a question, before the first question, and before an evidence read.
+  - **Host policy:** absolute links relativized; the host in text, keys, upper case and with a
+    port.
+  - **Raw file shapes** and `sc_experiment_raw_hashes`.
+  - **Leak scan:** the key, the host, a CIDR and an ingress address are refused; a DOI, a version
+    number and a longer address are not.
+  - **FAILED paths:** 401 on the query, 403 on an evidence read, 503 on every query, a local
+    failure, and an unreadable summary.
+  - **Review-report-38 repairs:**
+    - **Line breaks:** a line break in a `questionId`, `questionsSha256`, `environment` or
+      `region` is refused. A server evidence ID with a newline is skipped, never requested, and
+      the run goes on. An unvalidated question file reaching the loop fails it before any request.
+    - **queryId null:** a malformed server `queryId` gives `queryId` null in explain and evidence
+      lines.
+    - **Incomplete replies:** HTTP 200 with curl exit 28 is not counted and fails an all-incomplete
+      run.
+    - **`--max-filesize`:** every call passes it; a reply above it is recorded with exit 63 and no
+      body.
+    - **Host at the cut:** a host straddling code point 4096 is rewritten before the cut.
+    - **FAILED-path scans:** the library functions are tested. A synthetic driver runs a
+      text-identical copy of the runner's `failed_leak_scan` and `record_failed` under the real
+      run guard: a key in a body ends in a FAILED reason with the location only and a "human
+      decides" message, and a clean failure still says to commit.
+  - **Runner wiring (static):** gate order, dispatch, `fail_run` on every failure reason, the scan
+    order, and no AWS call in the new code.
 - The experiment runner's AWS CLI operations and EMR soft reads (`test-experiment-cli-ops.sh`,
   Phase 15 work order 95). Run c-p15-10k-05-r1 failed (exit 72) because the installed CLI,
   aws-cli/2.39.6, has no EMR `list-instance-groups` command. The runner now copies
@@ -448,10 +654,15 @@ resolve. The tests cover:
   throwaway repository checks an invalid untracked file (fails), a deleted index entry (skipped),
   a file staged for deletion and an ignored invalid file (not listed), a name with a space and a
   leading dash, exact counts, and a tracked file made invalid in the work tree (fails).
-- `check.sh` gate G12 (Phase 15 repair 02, review-report-02 risk) runs experiment-engineer's
-  `python3 -I -W error::ResourceWarning experiments/tools/test_derive.py` (synthetic raw
-  directories in a temporary directory; no AWS call) and fails on a non-zero exit. check.sh only
-  runs it; `experiments/**` is experiment-engineer's.
+- `check.sh` gate G12 runs experiment-engineer's self-tests, each with
+  `timeout 900 python3 -I -W error::ResourceWarning`:
+  - `experiments/tools/test_derive.py` (Phase 15 repair 02, review-report-02 risk);
+  - `experiments/tools/test_build_labels.py` (the work order 118 label builder; added after
+    agent-report-139).
+
+  Both use synthetic inputs in a temporary directory and make no AWS call. Both always run, and
+  the gate fails when either exits non-zero, including when a file is missing. check.sh only runs
+  them; `experiments/**` is experiment-engineer's.
 - `test-plan-summary.sh` (Phase 15 repair 01): `scripts/lib/plan-summary.jq`, the program behind
   `plan.sh`'s `summary.json`, on a synthetic plan: counts, high-cost creations, and
   `high_cost_capacity_increases` (an ECS `desired_count` raised on update, a scalable target's

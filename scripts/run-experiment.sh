@@ -11,15 +11,19 @@
 #                             [--pipeline-run-manifest reports/deployments/pipeline-runs/<run>/run-manifest.json] \
 #                             [--dry-run]
 #
-#   --validate-manifest  offline schema check of a manifest (no approval, no AWS, no writes)
+#   --validate-manifest  offline schema check of a manifest (no approval, no AWS, no writes); for
+#                        kind query-set also of its question set experiments/<id>/questions.json
+#                        (shape, sha256 and count; not whether it is committed)
 #   --dry-run            every gate below, including the read-only account check, then print
 #                        what would run; nothing is written and no experiment traffic is sent
 #
 # Manifest schema (JSON, committed under experiments/<id>/, owned by experiment-engineer): see
 # scripts/lib/experiment.sh (the six kinds of the specification's Phase 15 experiments A-F and
-# their bounded integer parameters). A manifest never supplies a command, a path to execute, a URL
-# or a shell fragment; cloud work goes only through fixed read operations listed below and, for
-# query-load, through the deployed API at SCHOLARCHAIN_API_BASE_URL.
+# their bounded integer parameters, plus query-set, the fused-retrieval evaluation of Phase 15
+# decisions 19 and 20, whose question set and raw files are specified there too). A manifest never
+# supplies a command, a path to execute, a URL or a shell fragment; cloud work goes only through
+# fixed read operations listed below and, for query-load and query-set, through the deployed API
+# at SCHOLARCHAIN_API_BASE_URL.
 #
 # Human approval flow (mirrors the bounded-pipeline flow in infra/terraform/README.md):
 #   1. experiment-engineer commits the manifest (and, for kinds A-C, the evidence of the pipeline
@@ -55,6 +59,9 @@
 #   - the manifest is a committed regular file at experiments/<id>/manifest.json, identical to
 #     its HEAD blob (21 otherwise), and valid (25);
 #   - kind retrieval-modes is refused (25): query-request-v1 has no retrieval-mode selector;
+#   - query-set: the question set experiments/<id>/questions.json is a committed regular file,
+#     identical to its HEAD blob (21 otherwise), with the manifest's questionsSha256, exactly
+#     questionCount questions and the grammar of scripts/lib/experiment.sh (25 otherwise);
 #   - clean tree (20); the record is a committed regular file under docs/agent-runs/, identical to
 #     its HEAD blob, with every key above, experiment_run_approved true, and values equal to the
 #     manifest (path, sha256, id, environment, Region, cost bound); expires_utc in the future and
@@ -66,8 +73,9 @@
 #   - run_id unused: experiments/<id>/raw/<run_id>/ does not exist (26: raw results are immutable)
 #     and no run-record.json under experiments/ records it (21);
 #   - the caller's account equals the record and the outputs file (22);
-#   - query-load: SCHOLARCHAIN_EXPERIMENT_API_KEY is a well-formed key and SCHOLARCHAIN_API_BASE_URL
-#     an https base URL (11), and the deployment runs query-api (25).
+#   - query-load and query-set: SCHOLARCHAIN_EXPERIMENT_API_KEY is a well-formed key and
+#     SCHOLARCHAIN_API_BASE_URL an https base URL (11), and the deployment runs query-api (25);
+#     query-set also explain-api, and evidence-api when maxEvidenceReadsPerQuery > 0 (25).
 #
 # What each kind does (all AWS calls are reads with timeouts; reads are retried):
 #   pipeline-baseline, pipeline-burst (A, B): stepfunctions DescribeExecution and
@@ -116,6 +124,18 @@
 #     Insights, ALB, query-job queues, DynamoDB, the synthesis model, and AWS/Neptune with
 #     enable_neptune). Clients stop starting requests when maxDurationMinutes is reached, and the
 #     tail is cut to fit it.
+#   query-set (Phase 15 work order 117): the committed questions, strictly one at a time (no
+#     automatic re-ask): POST /v1/query (SYNC, constraints.timeoutMs = defaultTimeoutMs, curl
+#     --max-time = maxTimeoutMs + 15 s, the same headers and key handling as query-load), right
+#     after it GET /v1/explain/{queryId}, then GET /v1/evidence/{id}?bundleId=<bundle> for at
+#     most maxEvidenceReadsPerQuery IDs of answer.evidenceIds at evidenceReadsPerSecond (reads:
+#     curl --max-time 15 s), then pauseBetweenQuestionsSeconds. No question starts past
+#     maxDurationMinutes; the questions not asked are recorded (runIds.querySet). An HTTP 401 or
+#     403 stops the loop and the run is FAILED; so is a run in which no question got HTTP 200.
+#     Every timing and status is recorded (requests.csv, explain.jsonl, evidence.jsonl); response
+#     bodies are kept (human decision-20) with the API host relativized or replaced
+#     (api-host-relativized-v1, scripts/lib/experiment.sh sc_qs_line). Then the same Bedrock quota
+#     and CloudWatch reads as query-load. No AWS operation beyond those of query-load.
 #   failure-recovery (F): every pollSeconds for observeMinutes: sqs GetQueueAttributes of every
 #     queue and ecs DescribeServices of every running service, one JSON line per sample; then the
 #     services' recent events and GetMetricData for the recovery set. The safe failure itself is
@@ -133,7 +153,9 @@
 #                    status (SUCCEEDED or FAILED, never dropped), and the metric locations (every
 #                    raw file with its sha256, the CloudWatch namespaces and the window)
 #   and the kind's files (execution.json, execution-history.json, emr-*.json, requests.csv,
-#   observations.jsonl, service-events.json, cloudwatch.json).
+#   observations.jsonl, service-events.json, cloudwatch.json; for query-set questions.json, a copy
+#   of the committed question set whose sha256 is runIds.questionsSha256, requests.csv,
+#   responses.jsonl, explain.jsonl, evidence.jsonl, bedrock-quotas.json and cloudwatch.json).
 # A failure after the raw directory exists still writes run-record.json with status FAILED, the
 # reason and the start and end times, and the script exits 72; failed runs are never silently
 # discarded. This covers explicit failures and, through the run guard in scripts/lib/experiment.sh
@@ -142,7 +164,12 @@
 # On any exit the guard also stops the query-load clients and removes their temporary directory.
 # The raw files are scanned for secret-like text (SC_LEAK_PATTERNS) BEFORE the final record is
 # written: a match records status FAILED with the file:line locations (never the text) and exits
-# 72, so SUCCEEDED is never left behind for a run whose results must first be reviewed.
+# 72, so SUCCEEDED is never left behind for a run whose results must first be reviewed. For
+# query-set, whose raw files hold response bodies, the scan also refuses the experiment API key,
+# the API host, any IPv4 CIDR and the addresses of TF_VAR_ingress_allowed_cidrs (when set), in the
+# raw files and in run-record.json (sc_qs_leaks). The same scans run before every FAILED record
+# (fail_run and the guard's writer record_failed; review-report-38 finding 2): a hit's locations
+# are appended to the reason, and the message then says the human decides before committing.
 #
 # Principal: the Terraform-managed experiment-operator role (infra/terraform/iam.tf
 # experiment_operator, output experiment_operator_role_arn; Phase 15 work order 02, G1), assumed
@@ -153,7 +180,9 @@
 # scripts/tests/fixtures/experiment-cli-operations.txt, and test-experiment-cli-ops.sh checks that
 # the role's policy in iam.tf grants every recorded action.
 # Inputs (names only): AWS_PROFILE (that profile), SCHOLARCHAIN_EXPERIMENT_API_KEY and
-# SCHOLARCHAIN_API_BASE_URL (query-load only; the key goes to curl on stdin and is never printed).
+# SCHOLARCHAIN_API_BASE_URL (query-load and query-set only; the key goes to curl on stdin and is
+# never printed), TF_VAR_ingress_allowed_cidrs (optional, query-set: its addresses are refused in
+# the raw files; never printed).
 # Exit codes: 0 done (or dry run, or valid manifest); 2 usage; 10 tool missing; 11 input missing;
 # 20 dirty tree; 21 approval; 22 account; 25 manifest refused; 26 raw directory exists; 40 AWS;
 # 72 experiment run failed.
@@ -168,6 +197,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/provenance.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/lib/experiment.sh"
 # shellcheck source=scripts/lib/metrics.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/metrics.sh"
+# The query-set leak scan's ingress-address check (sc_ingress_address_locations); only this library
+# reads TF_VAR_ingress_allowed_cidrs (scripts/tests/test-ingress-cidrs.sh).
+# shellcheck source=scripts/lib/ingress.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/ingress.sh"
 
 usage() { sc_usage "${BASH_SOURCE[0]}"; }
 
@@ -214,7 +247,14 @@ if [[ -n "$validate_only" ]]; then
   id="$(manifest_id "$validate_only")" || sc_die 25 "the manifest must be experiments/<id>/manifest.json inside the repository"
   sc_experiment_require_manifest "$validate_only" "$id"
   kind="$(jq -r .kind "$validate_only")"
-  sc_result "PASS manifest experiments/${id}/manifest.json is valid (kind ${kind}); validation only, nothing was run"
+  qs_note=""
+  if [[ "$kind" == "query-set" ]]; then
+    sc_step "validate question set (offline)"
+    sc_experiment_require_questions "$(dirname "$validate_only")/questions.json" \
+      "$(jq -r .parameters.questionsSha256 "$validate_only")" "$(jq -r .parameters.questionCount "$validate_only")"
+    qs_note="; question set experiments/${id}/questions.json is valid (not checked: committed)"
+  fi
+  sc_result "PASS manifest experiments/${id}/manifest.json is valid (kind ${kind})${qs_note}; validation only, nothing was run"
   exit 0
 fi
 
@@ -236,6 +276,16 @@ manifest_sum="$(sc_sha256 "$manifest")"
 sc_info "experiment ${id}: kind ${kind}, ${env_name}/${region}, cost bound USD ${cost_bound}, at most ${max_minutes} minutes"
 if [[ "$kind" == "retrieval-modes" ]]; then
   sc_die 25 "kind retrieval-modes cannot run through the deployed API: query-request-v1 (modules/services/src/main/scala/scholarchain/services/api/Wire.scala) has no retrieval-mode selector, so graph-only, vector-only and fused retrieval cannot be chosen per request; it needs a reviewed rag or services change first"
+fi
+questions=""
+questions_sum=""
+if [[ "$kind" == "query-set" ]]; then
+  sc_step "gate: committed question set bound to the manifest"
+  questions="${SC_REPO_ROOT}/experiments/${id}/questions.json"
+  sc_require_tracked_file "$questions" "question set"
+  sc_experiment_require_questions "$questions" "$(m .parameters.questionsSha256)" "$(m .parameters.questionCount)"
+  questions_sum="$(sc_sha256 "$questions")"
+  sc_info "question set experiments/${id}/questions.json: $(m .parameters.questionCount) questions, sha256 ${questions_sum}"
 fi
 
 sc_step "gate: clean source tree"
@@ -317,8 +367,9 @@ caller="$(sc_retry 3 5 sc_caller_account 2>/dev/null)" || sc_die 40 "sts get-cal
   sc_die 22 "credentials (${caller}), approval record (${approved_account}) and deployment ($(o .account_id.value)) do not name the same account"
 
 base_url=""
-if [[ "$kind" == "query-load" ]]; then
-  sc_step "gate: query-load inputs"
+api_host=""
+if [[ "$kind" == "query-load" || "$kind" == "query-set" ]]; then
+  sc_step "gate: ${kind} inputs"
   sc_require_cmd curl
   sc_api_key_ok SCHOLARCHAIN_EXPERIMENT_API_KEY ||
     sc_die 11 "SCHOLARCHAIN_EXPERIMENT_API_KEY must hold a well-formed API key (32-512 b64token characters; value not printed)"
@@ -326,6 +377,13 @@ if [[ "$kind" == "query-load" ]]; then
   base_url="$SCHOLARCHAIN_API_BASE_URL"
   sc_https_base_url "$base_url"
   [[ "$(o '.ecs_services.value["query-api"] // 0')" -gt 0 ]] || sc_die 25 "the deployment runs no query-api task (ecs_services in ${outputs_rel})"
+  if [[ "$kind" == "query-set" ]]; then
+    api_host="$(sc_qs_api_host "$base_url")" || sc_die 2 "cannot read the host of SCHOLARCHAIN_API_BASE_URL"
+    [[ "$(o '.ecs_services.value["explain-api"] // 0')" -gt 0 ]] || sc_die 25 "the deployment runs no explain-api task (ecs_services in ${outputs_rel})"
+    if [[ "$(m .parameters.maxEvidenceReadsPerQuery)" -gt 0 ]]; then
+      [[ "$(o '.ecs_services.value["evidence-api"] // 0')" -gt 0 ]] || sc_die 25 "the deployment runs no evidence-api task (ecs_services in ${outputs_rel})"
+    fi
+  fi
   sc_info "API ${base_url}; estimated query cost USD $(sc_experiment_query_cost "$manifest") (bound USD ${cost_bound})"
 fi
 
@@ -342,6 +400,10 @@ if $dry_run; then
       printf '    levels %s x %s requests to %s/v1/query (question: %s), a %s-minute scale-in tail, then CloudWatch (%s s) into experiments/%s/raw/%s/\n' \
         "$(m '.parameters.concurrencyLevels | map(tostring) | join(",")')" "$(m .parameters.requestsPerLevel)" "$base_url" \
         "$(sc_experiment_query_question "$config" || echo '<graph.windows unreadable>')" "$(m '.parameters.scaleInTailMinutes // 0')" "$period" "$id" "$run_id" ;;
+    query-set)
+      printf '    %s questions of experiments/%s/questions.json one at a time to %s/v1/query, each followed by its explain record and at most %s evidence reads at %s/s, %s s pause, then CloudWatch (%s s) into experiments/%s/raw/%s/\n' \
+        "$(m .parameters.questionCount)" "$id" "$base_url" "$(m .parameters.maxEvidenceReadsPerQuery)" \
+        "$(m .parameters.evidenceReadsPerSecond)" "$(m .parameters.pauseBetweenQuestionsSeconds)" "$period" "$id" "$run_id" ;;
     failure-recovery)
       printf '    observe for %s minutes every %s s, then CloudWatch (%s s) into experiments/%s/raw/%s/\n' \
         "$(m .parameters.observeMinutes)" "$(m .parameters.pollSeconds)" "$period" "$id" "$run_id" ;;
@@ -369,16 +431,19 @@ reason="the run did not finish"
 # Reads that may fail without failing the run (soft_read): each failure is one entry here and in
 # run-record.json (collectionErrors), and its raw file holds {"error": ...}; never silently dropped.
 collection_errors='[]'
+# Leak scans of a FAILED run (review-report-38 finding 2): a FAILED record is never written without
+# the scans of the success path (sc_experiment_raw_leaks, plus sc_qs_raw_leaks for query-set).
+# leak_hits holds their locations (never text), leak_scan_done says they already ran.
+leak_hits=""
+leak_scan_done=false
 
 # write_run_record: run-record.json from the current status and reason, written to a partial file
 # and renamed, so a failed write never leaves a truncated record. Returns non-zero on failure.
 write_run_record() {
-  local files='[]' f h partial="${raw}/.run-record.json.partial"
-  while IFS= read -r -d '' f; do
-    [[ "$f" == "${raw}/run-record.json" || "$f" == "$partial" ]] && continue
-    h="$(sc_sha256 "$f")" || return 1
-    files="$(jq -c --arg p "${f#"$SC_REPO_ROOT"/}" --arg h "$h" '. + [{path:$p, sha256:$h}]' <<<"$files")" || return 1
-  done < <(find "$raw" -type f -print0 | LC_ALL=C sort -z)
+  local files partial="${raw}/.run-record.json.partial"
+  # Every raw file except the record and its partial file, with its sha256
+  # (sc_experiment_raw_hashes, scripts/lib/experiment.sh).
+  files="$(sc_experiment_raw_hashes "$raw")" || return 1
   if ! write_run_record_json "$files" >"$partial"; then
     rm -f -- "$partial"
     return 1
@@ -386,11 +451,28 @@ write_run_record() {
   mv -f -- "$partial" "${raw}/run-record.json"
 }
 
-# record_failed <reason>: the run guard's writer (must return, never exit).
+# failed_leak_scan: before a FAILED record is written, the raw files are scanned as on the success
+# path (once); any hit's locations are appended to the reason (sc_experiment_leak_note: locations
+# only, and "the human decides before committing"). leak_scan_done is set only after the scan and
+# the reason are complete, so a scan interrupted by a signal runs again in the guard's writer
+# (review-report-39).
+failed_leak_scan() {
+  [[ "$leak_scan_done" == "true" ]] && return 0
+  leak_hits="$(sc_experiment_failed_leaks "$raw" "$kind" "$api_host")"
+  [[ -z "$leak_hits" ]] || reason="${reason}$(sc_experiment_leak_note "$leak_hits")"
+  leak_scan_done=true
+}
+
+# record_failed <reason>: the run guard's writer (must return, never exit). It scans the raw
+# files, writes the FAILED record, scans the record, and hands any hit to the guard
+# (SC_RUN_LEAK_HITS), whose final message then says the human decides before committing.
 record_failed() {
   status="FAILED"
   reason="$1"
-  write_run_record
+  failed_leak_scan
+  write_run_record || return 1
+  leak_hits+="$(sc_experiment_record_leaks "${raw}/run-record.json" "$kind" "$api_host")"
+  SC_RUN_LEAK_HITS="$leak_hits"
 }
 
 write_run_record_json() {
@@ -422,8 +504,13 @@ write_run_record_json() {
 fail_run() {
   reason="$1"
   status="FAILED"
+  failed_leak_scan
   write_run_record || sc_warn "run-record.json could not be written"
+  leak_hits+="$(sc_experiment_record_leaks "${raw}/run-record.json" "$kind" "$api_host")"
   sc_run_guard_recorded
+  if [[ -n "$leak_hits" ]]; then
+    sc_die 72 "experiment ${id} run ${run_id} failed: ${reason}; raw results and run-record.json (status FAILED) are in experiments/${id}/raw/${run_id}/; the leak scan found secret-like text or a refused value at ${leak_hits% } (the text is not printed): the human decides how to handle them before anything is committed"
+  fi
   sc_die 72 "experiment ${id} run ${run_id} failed: ${reason}; raw results and run-record.json (status FAILED) are in experiments/${id}/raw/${run_id}/ (commit them; failed runs are never discarded)"
 }
 
@@ -851,6 +938,58 @@ run_query_load() {
 }
 
 # ---------------------------------------------------------------------------------------------
+# Kind query-set: the committed question set, one question at a time (Phase 15 work order 117).
+# The loop, the raw file shapes, the host policy and the failure rule are in
+# scripts/lib/experiment.sh (sc_qs_run, sc_qs_failure_reason); this function wires them to the
+# run record, then reads the same Bedrock quotas and CloudWatch set as query-load.
+# ---------------------------------------------------------------------------------------------
+run_query_set() {
+  local timeout_ms max_timeout_ms max work summary qs_rc qs_reason n pause cap rate
+  timeout_ms="$(sc_yaml_scalar "$config" servicesRuntime.query.defaultTimeoutMs)"
+  max_timeout_ms="$(sc_yaml_scalar "$config" servicesRuntime.query.maxTimeoutMs)"
+  [[ "$timeout_ms" =~ ^[0-9]+$ && "$max_timeout_ms" =~ ^[0-9]+$ ]] || fail_run "cannot read servicesRuntime.query time limits from ${config#"$SC_REPO_ROOT"/}"
+  max=$((max_timeout_ms / 1000 + 15))
+  work="$(mktemp -d "${TMPDIR:-/tmp}/scholarchain-query-set.XXXXXX")"
+  chmod 700 "$work"
+  # Removed by the run guard on every exit (its EXIT trap must not be replaced here).
+  SC_RUN_TMPDIRS+=("$work")
+  # The committed question set (checked at the gate) is the first raw file; its copy must keep the
+  # sha256 the manifest binds.
+  cp -- "$questions" "${raw}/questions.json"
+  [[ "$(sc_sha256 "${raw}/questions.json")" == "$questions_sum" && "$questions_sum" == "$(m .parameters.questionsSha256)" ]] ||
+    fail_run "the copy of the question set does not have the manifest's questionsSha256"
+  run_ids="$(jq -c --arg f "experiments/${id}/questions.json" --arg s "$questions_sum" \
+    '. + {questionsFile:$f, questionsSha256:$s}' <<<"$run_ids")"
+  n="$(m .parameters.questionCount)"
+  pause="$(m .parameters.pauseBetweenQuestionsSeconds)"
+  cap="$(m .parameters.maxEvidenceReadsPerQuery)"
+  rate="$(m .parameters.evidenceReadsPerSecond)"
+  limits="$(jq -c --argjson t "$timeout_ms" --argjson m "$max" --argjson r "$SC_QS_READ_MAX_SECONDS" \
+    '. + {requestTimeoutMs:$t, clientMaxSeconds:$m, readClientMaxSeconds:$r}' <<<"$limits")"
+  sc_run_step "query-set: ${n} questions one at a time (at most ${cap} evidence reads per query at ${rate}/s, ${pause} s pause)"
+  summary="${work}/query-set-summary.json"
+  qs_rc=0
+  sc_qs_run "${raw}/questions.json" "$raw" "$work" "$base_url" "$timeout_ms" "$max" "$pause" "$cap" "$rate" "$deadline" "$summary" || qs_rc=$?
+  window_end="$(sc_utc_now)"
+  if [[ -s "$summary" ]] && jq -e . "$summary" >/dev/null 2>&1; then
+    run_ids="$(jq -c --slurpfile s "$summary" --argjson o "$(sc_experiment_request_outcomes "${raw}/requests.csv" || echo null)" \
+      '. + {querySet:$s[0], requestsSent:$s[0].questionsSent, requestOutcomes:$o}' <<<"$run_ids")"
+  fi
+  qs_reason="$(sc_qs_failure_reason "$qs_rc" "$summary")"
+  [[ -z "$qs_reason" ]] || fail_run "$qs_reason"
+  sc_info "$(jq -r '"\(.questionsSent) of \(.questionsPlanned) questions sent (\(.queryHttp200) HTTP 200); \(.evidenceReadsRequested) evidence reads"' "$summary")"
+  # Metrics: one period of margin before the first and after the last request.
+  window_start="$(date -u -d "${window_start} ${period} seconds ago" +%Y-%m-%dT%H:%M:%SZ)"
+  window_end="$(date -u -d "${window_end} ${period} seconds" +%Y-%m-%dT%H:%M:%SZ)"
+  sc_info "waiting ${period} s so the last metric period is published"
+  sleep "$period"
+  sc_run_step "query-set: Bedrock quotas"
+  collect_bedrock_quotas
+  sc_run_step "query-set: CloudWatch (${period} s) ${window_start} .. ${window_end}"
+  export_metrics sc_cw_set_services "$outputs" "$period" || fail_run "cloudwatch get-metric-data failed"
+}
+
+# ---------------------------------------------------------------------------------------------
 # Kind F: observation of a failure and its recovery (the failure is triggered by the human).
 # ---------------------------------------------------------------------------------------------
 run_failure_recovery() {
@@ -904,6 +1043,7 @@ run_failure_recovery() {
 case "$kind" in
   pipeline-baseline | pipeline-burst | embedding-backlog) run_pipeline_kind ;;
   query-load) run_query_load ;;
+  query-set) run_query_set ;;
   failure-recovery) run_failure_recovery ;;
   *) fail_run "internal error: unsupported kind ${kind}" ;;
 esac
@@ -912,14 +1052,25 @@ esac
 # cannot be scanned, records status FAILED with the locations (never the text) and exits 72, so a
 # SUCCEEDED record is never left behind for results that need review first.
 sc_run_step "secret scan of the raw results"
+# Both scans run before either result is acted on, so the FAILED reason lists every location;
+# fail_run then does not scan again (leak_scan_done).
 if leaks="$(sc_experiment_raw_leaks "$raw")"; then
-  fail_run "secret-like text, or a file that could not be scanned, in the raw results at ${leaks% } (the text is not printed); the human decides how to handle them before anything is committed"
+  leak_hits+="$leaks"
+fi
+# query-set keeps response bodies: the API key, the API host, IPv4 CIDRs and the ingress
+# addresses are refused too (sc_qs_leaks; the host policy removes the host before writing).
+if [[ "$kind" == "query-set" ]] && leaks="$(sc_qs_raw_leaks "$raw" "$api_host")"; then
+  leak_hits+="$leaks"
+fi
+leak_scan_done=true
+if [[ -n "$leak_hits" ]]; then
+  fail_run "secret-like text, the experiment API key, the API host, an IPv4 CIDR or an ingress address (query-set), or a file that could not be scanned, in the raw results at ${leak_hits% } (the text is not printed); the human decides how to handle them before anything is committed"
 fi
 status="SUCCEEDED"
 reason=""
 write_run_record
-if sc_leak_scan "${raw}/run-record.json"; then
-  fail_run "secret-like text in run-record.json (the text is not printed); the human decides how to handle it before anything is committed"
+if [[ -n "$(sc_experiment_record_leaks "${raw}/run-record.json" "$kind" "$api_host")" ]]; then
+  fail_run "secret-like text, or for query-set the experiment API key, the API host, an IPv4 CIDR or an ingress address, in run-record.json (the text is not printed); the human decides how to handle it before anything is committed"
 fi
 sc_run_guard_recorded
 printf 'RAW %s\n' "experiments/${id}/raw/${run_id}/"

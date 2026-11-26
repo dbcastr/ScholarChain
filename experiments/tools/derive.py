@@ -100,6 +100,22 @@ Derived outputs per kind:
             an abstention, and a REQUESTS.CSV FORMAT line for a 9-column file
     F       service_timeline.csv, queue_samples.csv, recovery.csv, dlq_events.csv,
             dlq_cloudwatch.csv, service_events.csv, recovery.svg
+    query-set (v13, e0-fused-retrieval) questions.csv, retrieval_at_k.csv, metrics_by_category.csv; summary.json
+            querySetInputs (label binding), querySet (overall means with seeded bootstrap 95% intervals, Bedrock
+            totals, definitions, notMeasured) and querySetQuestions; summary.md opens with a QUERY SET line. Raw files
+            (runner of work order 117, scripts/lib/experiment.sh): responses.jsonl, explain.jsonl and evidence.jsonl
+            (one object per line with questionId, httpStatus (null when skipped or no reply), curlExit, skipped,
+            bodyKind and body; only complete replies are data: HTTP 200 AND curl exit 0 AND bodyKind json, the query's
+            curl exit taken from requests.csv (agent-report-134); exit 28 is a timeout, 63 an oversized reply),
+            requests.csv (query-load's 11 columns plus question_id: query latency of complete replies), a raw copy of
+            questions.json, and runIds.querySet (passed through). summary.md opens with EXPLAIN INCOMPLETE or QUERY
+            INCOMPLETE when fewer questions than were sent got a complete reply (the runner keeps such a run
+            SUCCEEDED, review-report-38); scored
+            against experiments/<id>/labels.json (--labels), whose questionsSha256 must equal the run's manifest
+            parameter and the raw questions.json copy.
+            v13 also: review-report-35 findings 1-5 (EMR capacity below the minimum worded separately, a managed-scaling
+            file without limits is not a collection error, the shuffle statement when events were kept, the job index
+            coverage note) and per-experiment synthesis design bounds (SYNTHESIS_FIRST_ATTEMPT_BOUNDS)
 
 Definitions (stated so the numbers can be checked by hand):
     percentile      nearest rank: the value at rank ceil(p/100 * n) of the sorted sample
@@ -186,9 +202,10 @@ Definitions (stated so the numbers can be checked by hand):
                     Haiku 4.5 list prices USD 1 and USD 5 per million, UNVERIFIED); empty unless
                     both token series have datapoints. The series are
                     per model ID for the whole account, so other callers in the window count too
-    design bound    D's 8 first synthesis attempts per minute (SYNTHESIS_FIRST_ATTEMPT_BOUND_PER_MINUTE),
-                    compared with each 60 s Invocations Sum of the synthesis model: maxInvocationsPerMinute
-                    and minutesAboveFirstAttemptBound (null when the series is empty or not 60 s)
+    design bound    (v13) the experiment's first synthesis attempts per minute (SYNTHESIS_FIRST_ATTEMPT_BOUNDS:
+                    d-query-load 8, d-query-scaling 10), compared with each 60 s Invocations Sum of the synthesis
+                    model: maxInvocationsPerMinute and minutesAboveFirstAttemptBound (null when the series is empty
+                    or not 60 s, or when the experiment has no registered bound)
     scale inputs    (v8, A and B) from hadoop-pipeline-report.json: normalize orcid.INPUT_SPLITS (ORCID map tasks),
                     orcid.INPUT_RECORDS, written.mentions; every blocking, candidates and identifiers counter;
                     the stats (largestBlock, largestExpandedBlock, largestIdGroup); candidates = sum of
@@ -225,23 +242,28 @@ import io
 import json
 import math
 import os
+import random
 import re
 import sys
 from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 
-GENERATOR_VERSION = "scholarchain-experiment-derive-v12"
+GENERATOR_VERSION = "scholarchain-experiment-derive-v13"
 RUN_SCHEMA = "scholarchain-experiment-run-v1"
 CW_SCHEMA = "cloudwatch-export-v1"
 DEFAULT_USD_PER_INSTANCE_HOUR = 0.24
 # Claude Haiku 4.5 on Bedrock, USD per million tokens (list price, UNVERIFIED for this account).
 DEFAULT_USD_PER_M_INPUT = 1.0
 DEFAULT_USD_PER_M_OUTPUT = 5.0
-# Experiment D design bound (experiments/README.md "Experiment D under the Haiku quota", step 1f): at most 8 FIRST
-# synthesis attempts per minute; retries of rejected or fast-failing attempts can add more. derive compares the
-# per-minute AWS/Bedrock Invocations of the synthesis model with it. A design value of the D manifests, not an
-# environment value: the applied quota itself is read by the runner (bedrock-quotas.json).
-SYNTHESIS_FIRST_ATTEMPT_BOUND_PER_MINUTE = 8
+# Experiment D design bounds (experiments/README.md "Experiment D under the Haiku quota", step 1f, and
+# "d-query-scaling (work order 112, current)"): the most FIRST synthesis attempts per minute each D manifest was
+# designed for; retries of rejected or fast-failing attempts can add more. derive compares the per-minute AWS/Bedrock
+# Invocations of the synthesis model with the bound of the run's experiment. v13 (decision-20 item 4): the bound is
+# per experiment. d-query-load allows 8; d-query-scaling (1 client, work order 112) allows 10, the quota itself, so
+# its r1 maximum of 10 is not above its design. An experiment without an entry has no design bound: the comparison is
+# null with the reason, never 0. Design values of the manifests, not environment values: the applied quota itself is
+# read by the runner (bedrock-quotas.json).
+SYNTHESIS_FIRST_ATTEMPT_BOUNDS = {"d-query-load": 8, "d-query-scaling": 10}
 # Option (a) go/no-go for experiment B (decision-07, decision-08, agent-report-22 Q4, agent-report-24), derive v8. Design
 # values of the A and B manifests, not environment values.
 BURST_INPUT_FACTOR = 5  # 50K / 10K DBLP works
@@ -1320,7 +1342,27 @@ def derive_job_index(out: Outputs, files, summary, rec):
     for r in rows:
         statuses[r["status"]] = statuses.get(r["status"], 0) + 1
     have = bool(rows)
+    # v13 (review-report-35 finding 5): the index totals cover only the jobs whose file names were recorded (files
+    # whose events were not kept). They are set beside the files read and kept, so a partial total is never read as
+    # the run's total.
+    jh = (summary.get("jobCounters") or {}).get("mapreduceJobHistory") or job_history_files(rec or {}, summary)
+    attempted, kept = jh.get("filesAttempted"), jh.get("filesKept")
+    coverage = {
+        "namesRecorded": len(names),
+        "jobsIndexed": len(rows),
+        "filesAttempted": attempted,
+        "filesKept": kept,
+        "eventJobs": ((summary.get("jobCounters") or {}).get("mapreduceTotals") or {}).get("jobs"),
+        "note": ("the index totals cover only the jobs named in job-history collection errors (files whose events were "
+                 "not kept), not the run: jobs whose events were kept are counted in mapreduce_jobs.csv and "
+                 "jobCounters, and files skipped by the count bound are not named at all"
+                 + (f"; {len(rows)} job(s) indexed from {len(names)} recorded name(s), against {num(attempted)} "
+                    f"job-history file(s) read and {num(kept)} kept" if attempted is not None else
+                    f"; {len(rows)} job(s) indexed from {len(names)} recorded name(s); the files read and kept are "
+                    "not recorded (a runner older than Phase 15 repair 01)")),
+    }
     summary["mapreduceJobIndex"] = {
+        "coverage": coverage,
         "source": JOB_INDEX_SOURCE,
         "sourceDescription": ("Hadoop job index (FileNameIndexUtils) of the job-history file names in run-record.json "
                               "collectionErrors; separate from the event-based mapreduce_jobs.csv and jobCounters"),
@@ -1359,7 +1401,11 @@ def shuffle_statement(files, summary):
               f"(REDUCE_SHUFFLE_BYTES summed over the completed jobs; totals complete: {num(complete) or 'unknown'})")
     else:
         mr_bytes = None
-        if any("holds no job-level event" in e or e.startswith("parse of job history") for e in jh_errors):
+        if jc.get("mapreduce") == "available":
+            # v13 (review-report-35 finding 3): events were kept (jobs completed), they just carry no shuffle counter.
+            why = ("the job-history events were kept, but no completed job carries a REDUCE_SHUFFLE_BYTES counter "
+                   "(see mapreduce_jobs.csv)")
+        elif any("holds no job-level event" in e or e.startswith("parse of job history") for e in jh_errors):
             why = "the job-history events were unreadable by the runner's reader"
         elif jh_errors:
             why = "the job-history files were not read (see Collection errors)"
@@ -1398,17 +1444,32 @@ def capacity_used(files, summary):
     hi = limits.get("MaximumCapacityUnits") if isinstance(limits, dict) else None
     unit = limits.get("UnitType") if isinstance(limits, dict) else None
     peak = inst.get("maxConcurrentCoreTask") if isinstance(inst, dict) else None
-    lim_why = None if isinstance(limits, dict) else unavailable(files, "emr-managed-scaling.json")
+    if isinstance(limits, dict):
+        lim_why = None
+    elif isinstance(load_data(files, "emr-managed-scaling.json"), dict):
+        # v13 (review-report-35 finding 2): a readable file without ManagedScalingPolicy.ComputeLimits is not a
+        # collection error; the cluster had no managed scaling policy (or the response had no limits).
+        lim_why = ("emr-managed-scaling.json is readable but has no ManagedScalingPolicy.ComputeLimits (no managed "
+                   "scaling policy was attached)")
+    else:
+        lim_why = unavailable(files, "emr-managed-scaling.json")
     peak_why = (None if peak is not None else inst.get("rolesUnknown") if isinstance(inst, dict)
                 else unavailable(files, "emr-instances.json"))
     differs = (peak != lo) if lo is not None and peak is not None else None
+    above = (peak > lo) if lo is not None and peak is not None else None
     bounds = (f"managed scaling {unit or 'units unknown'} minimum {num(lo)}, maximum {num(hi)}" if lim_why is None
               else f"managed scaling bounds unknown ({lim_why})")
     measured = (f"measured maximum concurrent CORE/TASK instances {num(peak)} (instance timeline, emr-instances.json)"
                 if peak is not None else f"measured maximum concurrent CORE/TASK instances unknown ({peak_why})")
-    if differs is True:
+    # v13 (review-report-35 finding 1): "scaled above its minimum" only when the peak is above the minimum; a peak
+    # below the minimum (for example 0 against 1) is worded separately.
+    if above is True:
         verdict = (f"The configured minimum ({num(lo)}) differs from the measured maximum ({num(peak)}): the cluster "
                    "scaled above its minimum, so this run did not run at minimum EMR capacity.")
+    elif differs is True:
+        verdict = (f"The measured maximum ({num(peak)}) is below the configured minimum ({num(lo)}): the instance "
+                   "timeline never reached the minimum (for example instances that never became ready, or a timeline "
+                   "that misses instances), so the run did not run above its minimum; the gap is not explained here.")
     elif differs is False:
         verdict = (f"The measured maximum equals the configured minimum ({num(lo)}): the core/task capacity stayed at "
                    "the minimum.")
@@ -1421,6 +1482,7 @@ def capacity_used(files, summary):
         **({"measuredMaxUnavailable": peak_why} if peak_why else {}),
         "cloudWatchMaxTotalNodesRunning": emr.get("maxTotalNodesRunning"),
         "minimumDiffersFromMeasuredMaximum": differs,
+        "measuredMaximumAboveMinimum": above,
         "statement": f"{bounds}; {measured}. {verdict}",
     }
 
@@ -2228,9 +2290,10 @@ def level_events(points):
     return ev
 
 
-def derive_scaling(out: Outputs, cw, reqs, rec, summary_ql, rates):
+def derive_scaling(out: Outputs, cw, reqs, rec, summary_ql, rates, exp_id=None):
     """ECS scale events, the per-target request rate and the scale-in tail of experiment D. reqs is None when
-    requests.csv gives no data (v11): the load window and the client columns are then unknown, never 0."""
+    requests.csv gives no data (v11): the load window and the client columns are then unknown, never 0. exp_id selects
+    the synthesis design bound (v13, SYNTHESIS_FIRST_ATTEMPT_BOUNDS)."""
     by = cw_by_label(cw)
     run_ids = rec.get("runIds") or {}
     reqs_known = reqs is not None
@@ -2395,21 +2458,27 @@ def derive_scaling(out: Outputs, cw, reqs, rec, summary_ql, rates):
     # Compared only at a 60 s period: a calendar-minute Sum above the bound shows the bound was passed, but a Sum at
     # or below it does not prove that every sliding 60 s window stayed within it.
     per_minute = bool(inv_p) and (by.get("bedrock synthesis Invocations") or {}).get("period") == 60
-    above = sorted(t for t, v in inv_p.items() if v > SYNTHESIS_FIRST_ATTEMPT_BOUND_PER_MINUTE) if per_minute else None
+    bound = SYNTHESIS_FIRST_ATTEMPT_BOUNDS.get(exp_id)
+    compared = per_minute and bound is not None
+    above = sorted(t for t, v in inv_p.items() if v > bound) if compared else None
     summary_ql["bedrockSynthesis"] = {
         "invocations": total("Invocations"), "inputTokens": tin, "outputTokens": tout,
         "throttles": thr_total, "clientErrors": total("InvocationClientErrors"),
         "serverErrors": total("InvocationServerErrors"),
         "maxInvocationsPerPeriod": rnd(max(inv_p.values(), default=None)),
         "maxThrottlesPerPeriod": rnd(max(thr_p.values(), default=None)),
-        "firstAttemptBoundPerMinute": SYNTHESIS_FIRST_ATTEMPT_BOUND_PER_MINUTE,
+        "firstAttemptBoundPerMinute": bound,
+        "firstAttemptBoundExperiment": exp_id,
         "maxInvocationsPerMinute": rnd(max(inv_p.values())) if per_minute else None,
-        "minutesAboveFirstAttemptBound": len(above) if per_minute else None,
-        "minutesAboveFirstAttemptBoundUtc": [iso(t) for t in above] if per_minute else None,
-        "firstAttemptBoundNote": "D design: at most 8 first synthesis attempts per minute; retries of attempts rejected or "
-                                 "failed in under about 9.6 s can add more. Compared with the calendar-minute Invocations "
-                                 "Sum (null unless the series has 60 s periods); a minute at or below 8 does not prove every "
-                                 "sliding 60 s window was. Throttled attempts are counted in InvocationThrottles",
+        "minutesAboveFirstAttemptBound": len(above) if compared else None,
+        "minutesAboveFirstAttemptBoundUtc": [iso(t) for t in above] if compared else None,
+        "firstAttemptBoundNote": (
+            f"{exp_id} design: at most {bound} first synthesis attempts per minute; retries of attempts rejected or "
+            "failed fast can add more. Compared with the calendar-minute Invocations Sum (null unless the series has "
+            f"60 s periods); a minute at or below {bound} does not prove every sliding 60 s window was. Throttled "
+            "attempts are counted in InvocationThrottles" if bound is not None else
+            f"no design bound is registered for {exp_id} (SYNTHESIS_FIRST_ATTEMPT_BOUNDS), so no minute is compared; "
+            "maxInvocationsPerMinute is still reported"),
         "periodsWithThrottles": (sum(1 for v in thr_p.values() if v > 0) if thr_p else None),
         "latencyAverageMaxMs": max((v for _, v in (by.get("bedrock synthesis InvocationLatency average") or {}).get("points", [])), default=None),
         "latencyP95MaxMs": max((v for _, v in (by.get("bedrock synthesis InvocationLatency p95") or {}).get("points", [])), default=None),
@@ -2614,7 +2683,657 @@ def derive_query_load(out: Outputs, files, cw, summary, rec=None, rates=(DEFAULT
         "maxRunningTasksQueryApi": max((v for lab, p in ecs if lab.endswith("RunningTaskCount") for _, v in p), default=None),
         "notMeasured": not_measured,
     }
-    derive_scaling(out, cw, reqs if known else None, rec, summary["queryLoad"], rates)
+    derive_scaling(out, cw, reqs if known else None, rec, summary["queryLoad"], rates, summary.get("experimentId"))
+
+
+# ---------------------------------------------------------------------------------------------
+# v13 kind query-set (experiment e0-fused-retrieval, decision-20): retrieval, plan, identity and abstention accuracy
+# of the fused workflow against pre-registered labels (experiments/<id>/labels.json, built by build_labels.py)
+# ---------------------------------------------------------------------------------------------
+QS_LABELS_SCHEMA = "scholarchain-query-set-labels-v1"
+QS_KS = (1, 3, 5, 10)
+QS_BOOTSTRAP_RESAMPLES = 2000
+QS_BOOTSTRAP_SEED = 20261126
+# core ResearcherId shapes: ORCID-based and cluster IDs (many p15-10k-07 researchers have orcid: IDs).
+QS_ID_RE = re.compile(r"orcid:[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{3}[0-9X]|"
+                      r"sc-researcher:[a-z0-9]+(?:-[a-z0-9]+)*-v[1-9][0-9]*:[0-9a-f]{64}")
+# A number token: digits with optional comma thousands separators (19,225 is one number, 19225) and an optional
+# decimal part (review-report-40 F3). "1,2" stays two numbers; "1,2345" is 1 and 2345.
+QS_NUMBER_RE = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\w]|\.\d)|\d+(?:\.\d+)?(?![\w]|\.\d))")
+QS_RAW = ("responses.jsonl", "explain.jsonl", "evidence.jsonl")
+
+
+def qs_status(rec):
+    """httpStatus of a raw line (scripts/lib/experiment.sh, work order 117); None when there was no reply or the call
+    was skipped (the runner writes null and the reason in "skipped")."""
+    v = rec.get("httpStatus") if isinstance(rec, dict) else None
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
+
+
+def qs_curl(rec, fallback=None):
+    """curlExit of a raw line; `fallback` (requests.csv curl_exit of the question) when the line has no such key
+    (responses.jsonl lines carry none); None when neither is known."""
+    v = rec.get("curlExit") if isinstance(rec, dict) and "curlExit" in rec else fallback
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
+
+
+def qs_complete(rec, curl_fallback=None) -> bool:
+    """A complete reply (work order 117 repair, agent-report-134): HTTP 200 AND curl exit 0 AND not skipped AND
+    bodyKind json. Exit 28 (timeout) or 63 (oversized, usually bodyKind empty) with a 200 status is incomplete. An
+    unknown curl exit is incomplete (fail closed)."""
+    return (isinstance(rec, dict) and qs_status(rec) == 200 and qs_curl(rec, curl_fallback) == 0
+            and rec.get("skipped") in (None, False, "") and rec.get("bodyKind", "json") == "json")
+
+
+def qs_body(rec, curl_fallback=None):
+    """The JSON body of one raw line, or None. The runner's lines carry {httpStatus, curlExit, skipped, bodyKind,
+    body}; bodyKind is json, text, empty, omitted or none. Only a complete reply (qs_complete) with a JSON object body
+    (a JSON string holding one is parsed) is data: a skipped call, a null or error status, a non-zero curl exit and a
+    text, empty or omitted body give no values, never zeros."""
+    if not qs_complete(rec, curl_fallback):
+        return None
+    b = rec.get("body")
+    if isinstance(b, str):
+        try:
+            b = json.loads(b)
+        except ValueError:
+            return None
+    return b if isinstance(b, dict) else None
+
+
+QS_REQUESTS_COLUMNS = REQUESTS_V2_COLUMNS + ["question_id"]
+
+
+def qs_requests(files):
+    """(latencies of the complete query replies in ms, {question_id: curl_exit}, reason or None) from requests.csv:
+    query-load's 11 columns plus question_id (work order 117). A complete reply is http_status 200 AND curl_exit 0
+    (agent-report-134: runIds.requestOutcomes.http200 keeps the status-only meaning, so curl_exit is checked here).
+    Absent, unreadable or another header: (None, {}, reason)."""
+    if "requests.csv" not in files or raw_problem(files, "requests.csv"):
+        return None, {}, unavailable(files, "requests.csv") if "requests.csv" in files else "requests.csv not collected"
+    with open(files["requests.csv"]["abs"], "r", encoding="utf-8", newline="") as f:
+        reader = csv_rows(f, "requests.csv")
+        header = next(reader, None)
+        if header != QS_REQUESTS_COLUMNS:
+            return None, {}, f"requests.csv header is not the query-set format: {header}"
+        lat, curl = [], {}
+        for cells in reader:
+            if len(cells) != len(header):
+                continue
+            r = dict(zip(header, cells))
+            ce = r["curl_exit"].strip()
+            curl[r["question_id"]] = int(ce) if re.fullmatch(r"\d{1,3}", ce) else None
+            if r["http_status"].strip() == "200" and ce == "0" and r["latency_ms"].strip().isdigit():
+                lat.append(int(r["latency_ms"]))
+    return lat, curl, None
+
+
+def qs_lines(files, name):
+    """The records of a raw JSON Lines file, or (None, reason) when it gives no data."""
+    if name not in files or raw_problem(files, name):
+        return None, unavailable(files, name) if name in files else f"{name} not collected"
+    out = []
+    with open(files[name]["abs"], "r", encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                v = json.loads(line)
+                if isinstance(v, dict):
+                    out.append(v)
+    return out, None
+
+
+def qs_qid(rec):
+    v = rec.get("questionId", rec.get("question_id")) if isinstance(rec, dict) else None
+    return v if isinstance(v, str) else None
+
+
+def qs_window_text(w):
+    if isinstance(w, dict) and isinstance(w.get("startYear"), int) and isinstance(w.get("endYear"), int):
+        return f"{w['startYear']}-{w['endYear']}"
+    return None
+
+
+def qs_dcg(grades):
+    return sum((2 ** g - 1) / math.log2(i + 2) for i, g in enumerate(grades))
+
+
+def qs_rank_metrics(ranked_grades, ideal_grades, n_relevant):
+    """P@K (K fixed as the denominator), R@K (None when n_relevant is None or 0), Hit@K, nDCG@K (gain 2^grade - 1,
+    log2(rank + 1) discount; ideal = ideal_grades sorted, cut at K; None when the ideal DCG is 0) for K in QS_KS, and
+    RR (1 / rank of the first relevant item, 0 when none). ranked_grades: 0 = not relevant."""
+    out = {}
+    first = next((i for i, g in enumerate(ranked_grades) if g > 0), None)
+    out["rr"] = (1.0 / (first + 1)) if first is not None else 0.0
+    for k in QS_KS:
+        top = ranked_grades[:k]
+        hits = sum(1 for g in top if g > 0)
+        idcg = qs_dcg(sorted(ideal_grades, reverse=True)[:k])
+        out[f"p@{k}"] = hits / k
+        out[f"r@{k}"] = (hits / n_relevant) if n_relevant else None
+        out[f"hit@{k}"] = 1 if hits else 0
+        out[f"ndcg@{k}"] = (qs_dcg(top) / idcg) if idcg > 0 else None
+    return out
+
+
+def qs_numbers(text):
+    return [t.replace(",", "") for t in QS_NUMBER_RE.findall(text or "")]
+
+
+def qs_number_found(expected: str, tokens) -> bool:
+    """An expected number is found when a number token in the answer equals it, or equals it rounded to the token's
+    own decimal places (an answer may print 4.67 for 4.666667)."""
+    try:
+        e = float(expected)
+    except ValueError:
+        return False
+    for t in tokens:
+        d = len(t.split(".")[1]) if "." in t else 0
+        if float(t) == e or (d > 0 and abs(round(e, d) - float(t)) < 10 ** -(d + 3)):
+            return True
+    return False
+
+
+def qs_bootstrap(values):
+    """(mean, lower, upper) with a seeded percentile bootstrap 95% interval over questions; None when empty."""
+    vs = [v for v in values if v is not None]
+    if not vs:
+        return None
+    rng = random.Random(QS_BOOTSTRAP_SEED)
+    n = len(vs)
+    means = sorted(sum(vs[rng.randrange(n)] for _ in range(n)) / n for _ in range(QS_BOOTSTRAP_RESAMPLES))
+    lo = means[int(math.floor(0.025 * (QS_BOOTSTRAP_RESAMPLES - 1)))]
+    hi = means[int(math.ceil(0.975 * (QS_BOOTSTRAP_RESAMPLES - 1)))]
+    return {"mean": rnd(sum(vs) / n, 4), "ci95Lower": rnd(lo, 4), "ci95Upper": rnd(hi, 4), "n": n}
+
+
+def qs_load_labels(path, rec, repo, exp_id):
+    """The label set, checked against the run: schema, and questionsSha256 equal to the manifest parameter the run
+    recorded (rec.manifest.content.parameters, else resourceLimits.manifest.parameters). A labelsSha256 parameter, when
+    the manifest has one, must equal the file's sha256. Refuses a mismatch; reports a binding it cannot check."""
+    if not os.path.isfile(path):
+        raise DeriveError(f"query-set labels not found: {path} (pass --labels)")
+    labels = load_json(path)
+    if not isinstance(labels, dict) or labels.get("schemaVersion") != QS_LABELS_SCHEMA:
+        raise DeriveError(f"{path} is not a {QS_LABELS_SCHEMA} document")
+    params = (((rec.get("manifest") or {}).get("content") or {}).get("parameters")
+              or ((rec.get("resourceLimits") or {}).get("manifest") or {}).get("parameters") or {})
+    sha = sha256_file(path)
+    binding = {"labelsPath": os.path.relpath(os.path.realpath(path), repo).replace(os.sep, "/"), "labelsSha256": sha,
+               "labelSetVersion": labels.get("labelSetVersion"), "questionsSha256": labels.get("questionsSha256")}
+    run_q = params.get("questionsSha256") or (rec.get("runIds") or {}).get("questionsSha256")
+    if run_q is None:
+        binding["questionsBinding"] = "not checked: the run record names no questionsSha256 parameter"
+    elif run_q != labels.get("questionsSha256"):
+        raise DeriveError(f"labels questionsSha256 {labels.get('questionsSha256')} differs from the run's {run_q}")
+    else:
+        binding["questionsBinding"] = "labels.questionsSha256 equals the run's manifest parameter questionsSha256"
+    if params.get("labelsSha256") is not None and params["labelsSha256"] != sha:
+        raise DeriveError(f"labels.json sha256 {sha} differs from the run's labelsSha256 {params['labelsSha256']}")
+    if params.get("labelsSha256") is not None:
+        binding["labelsBinding"] = "labels.json sha256 equals the run's manifest parameter labelsSha256"
+    qpath = os.path.join(repo, "experiments", exp_id, "questions.json")
+    if os.path.isfile(qpath):
+        qsha = sha256_file(qpath)
+        binding["questionsFileSha256"] = qsha
+        if qsha != labels.get("questionsSha256"):
+            raise DeriveError(f"{qpath} sha256 {qsha} differs from labels.questionsSha256")
+        qdoc = load_json(qpath)
+        texts = {q.get("questionId"): q.get("question") for q in (qdoc or {}).get("questions") or []}
+        for q in labels.get("questions") or []:
+            if texts.get(q.get("questionId")) != q.get("question"):
+                raise DeriveError(f"question {q.get('questionId')} differs between questions.json and labels.json")
+    return labels, binding
+
+
+def qs_score_question(lab, resp, expl, evidence, resp_curl=None, expect=None):
+    """One question's measured values against its label. resp, expl: raw records (or None); evidence: {evidenceId:
+    body} of the complete evidence replies for this question; resp_curl: requests.csv curl_exit of the query (the
+    responses.jsonl line has no curlExit); expect: {graphRunId, metricVersion} of the labels. Every value is None when
+    its input is missing or incomplete, never 0."""
+    expect = expect or {}
+    row = {"questionId": lab["questionId"], "category": lab.get("category"), "specCategory": lab.get("specCategory"),
+           "probe": lab.get("probe")}
+    rbody, ebody = qs_body(resp, resp_curl), qs_body(expl)
+    row["queryHttpStatus"] = qs_status(resp) if resp is not None else None
+    row["queryCurlExit"] = qs_curl(resp, resp_curl) if resp is not None else None
+    # review-report-40 F8: an unknown curl exit (requests.csv unreadable) leaves completeness unknown, not false.
+    row["queryComplete"] = (None if resp is None or (row["queryCurlExit"] is None and qs_status(resp) == 200)
+                            else qs_complete(resp, resp_curl))
+    row["explainHttpStatus"] = qs_status(expl) if expl is not None else None
+    row["explainCurlExit"] = qs_curl(expl) if expl is not None else None
+    row["explainComplete"] = qs_complete(expl) if expl is not None else None
+    row["explainSkipped"] = (expl.get("skipped") or None) if isinstance(expl, dict) else None
+    answer = (rbody or {}).get("answer") if rbody else None
+    intended = lab.get("intended") or {}
+    row["abstained"] = answer.get("abstained") if isinstance(answer, dict) else None
+    row["abstentionCorrect"] = (row["abstained"] == bool(intended.get("abstain"))) if row["abstained"] is not None else None
+    # Plan, from the explain record (the stored plan and the recorded operations).
+    plan = (ebody or {}).get("plan") if ebody else None
+    ops = (ebody or {}).get("operations") if ebody else None
+    if isinstance(ops, list):
+        row["operations"] = sorted(o for o in ops if isinstance(o, str))
+        row["planOperationsExact"] = row["operations"] == sorted(intended.get("operations") or [])
+    else:
+        row["operations"], row["planOperationsExact"] = None, None
+    if isinstance(plan, dict):
+        row["planRankingMetric"] = plan.get("rankingMetric")
+        row["planMetricMatch"] = plan.get("rankingMetric") == intended.get("rankingMetric")
+        row["planWindow"] = qs_window_text(plan.get("window"))
+        row["planWindowMatch"] = (row["planWindow"] == intended.get("window")) if intended.get("window") else None
+    else:
+        row["planRankingMetric"] = row["planMetricMatch"] = row["planWindow"] = row["planWindowMatch"] = None
+    parts = [row["planOperationsExact"], row["planMetricMatch"]] + (
+        [row["planWindowMatch"]] if intended.get("window") else [])
+    row["planExact"] = None if any(p is None for p in parts) else all(parts)
+    # Identity outcomes.
+    outcomes = (ebody or {}).get("identityOutcomes") if ebody else None
+    want = intended.get("identity") or []
+    if not want or not isinstance(outcomes, list):
+        row["identityCorrect"] = None
+    else:
+        def met(w):
+            for o in outcomes:
+                if not isinstance(o, dict) or o.get("status") != w.get("status"):
+                    continue
+                if w.get("researcherId") and o.get("researcherId") != w["researcherId"]:
+                    continue
+                if w.get("query") and str(o.get("query", "")).casefold() != w["query"].casefold():
+                    continue
+                return True
+            return False
+        row["identityCorrect"] = all(met(w) for w in want)
+    # Evidence lists and recorded types and scores.
+    ev = (ebody or {}).get("evidence") if ebody else None
+    comps = {c.get("evidenceId"): c for c in ((ebody or {}).get("scoreComponents") or []) if isinstance(c, dict)}
+    graph_ids = list(ev.get("graphEvidenceIds") or []) if isinstance(ev, dict) else None
+    sem_ids = list(ev.get("semanticEvidenceIds") or []) if isinstance(ev, dict) else None
+    omitted = list(ev.get("omittedEvidenceIds") or []) if isinstance(ev, dict) else None
+    row["graphItems"] = len(graph_ids) if graph_ids is not None else None
+    row["semanticItems"] = len(sem_ids) if sem_ids is not None else None
+    row["omittedItems"] = len(omitted) if omitted is not None else None
+    row["evidenceRead"] = len(evidence)
+
+    def etype(i):
+        t = (comps.get(i) or {}).get("evidenceType")
+        return t if isinstance(t, str) else ((evidence.get(i) or {}).get("evidenceType"))
+    # review-report-40 F2: graph evidence IDs embed the graph run, and metric record IDs the metric version. A served
+    # bundle of another run or metric version cannot match the labels, so its graph values are not scored (null).
+    run, mvs = (ebody or {}).get("graphRunId"), (ebody or {}).get("metricVersions")
+    if ebody is None or not expect:
+        row["graphRunMatch"] = None
+    else:
+        row["graphRunMatch"] = (run == expect.get("graphRunId")
+                                and isinstance(mvs, list) and (not mvs or expect.get("metricVersion") in mvs))
+    graph_ok = row["graphRunMatch"] is not False
+    # Graph section: unranked list (fact-type priority, referenceId). Set precision and recall are the measures; the
+    # @K values are on the served order and are not aggregated (review-report-40 F7).
+    g = lab.get("graph") or {}
+    row["graph"] = None
+    if g.get("measured") and graph_ids is not None and graph_ok:
+        rel = {k: int(v) for k, v in (g.get("relevant") or {}).items()}
+        focus = set(g.get("focusTypes") or [])
+        served = [i for i in graph_ids if not focus or etype(i) in focus]
+        grades = [rel.get(i, 0) for i in served]
+        found = sum(1 for i in served if i in rel)
+        with_omitted = len((set(served) | set(omitted or [])) & set(rel))
+        m = qs_rank_metrics(grades, list(rel.values()), len(rel))
+        prec = (found / len(served)) if served else None
+        ceiling = g.get("precisionCeiling")
+        exp_served = g.get("expectedServed")
+        m.update({"focusItems": len(served), "relevant": len(rel), "relevantRetrieved": found,
+                  "setPrecision": prec,
+                  "setRecall": (found / len(rel)) if rel else None,
+                  "setRecallWithOmitted": (with_omitted / len(rel)) if rel else None,
+                  # review-report-40 F1: the pre-registered ceiling of a plan-conformant workflow, the ratio, and how
+                  # much of the expected-served set was served (conformance) and what else was served.
+                  "precisionCeiling": ceiling, "recallCeiling": g.get("recallCeiling"),
+                  "setPrecisionRelative": (prec / ceiling) if prec is not None and ceiling else None,
+                  "servedConformance": (len(set(served) & set(exp_served)) / len(exp_served))
+                  if exp_served else None,
+                  "unexpectedServed": len(set(served) - set(exp_served)) if exp_served is not None else None})
+        row["graph"] = m
+    # Semantic section: ranked by recorded vector distance (lower first, then evidence ID); relevance judged from the
+    # evidence read; an item not read is unjudged and counted as not relevant (unjudged counts are reported).
+    s = lab.get("semantic") or {}
+    row["semantic"] = None
+    # review-report-40 F7: a measured semantic section with nothing retrieved has no ranked list: its values are null
+    # and it is counted (semanticEmpty); a non-empty list with no relevant item scores 0, never null.
+    row["semanticEmpty"] = (len(sem_ids) == 0) if s.get("measured") and sem_ids is not None else None
+    if s.get("measured") and sem_ids:
+        prim, sec = set(s.get("primaryResearcherIds") or []), set(s.get("secondaryResearcherIds") or [])
+        names = [n.casefold() for n in s.get("names") or [] if n]
+
+        def score_of(i):
+            v = (comps.get(i) or {}).get("score")
+            return (0, float(v), i) if isinstance(v, (int, float)) and not isinstance(v, bool) else (1, 0.0, i)
+        ranked = sorted(sem_ids, key=score_of)
+        grades, unjudged = [], 0
+        for i in ranked:
+            b = evidence.get(i)
+            if b is None:
+                unjudged += 1
+                grades.append(0)
+                continue
+            rids = set(b.get("researcherIds") or [])
+            text = str(b.get("content") or "").casefold()
+            if rids & prim or any(n in text for n in names):
+                grades.append(2)
+            elif rids & sec:
+                grades.append(1)
+            else:
+                grades.append(0)
+        m = qs_rank_metrics(grades, grades, None)
+        for k in QS_KS:
+            m[f"r@{k}"] = None  # no catalog of all relevant vectors (decision-20): Recall is not measured
+            if m[f"ndcg@{k}"] is None:
+                m[f"ndcg@{k}"] = 0.0  # items retrieved, none relevant
+        m.update({"unjudged": unjudged, "unjudgedInTop10": sum(1 for i in ranked[:10] if i not in evidence),
+                  "judged": len(ranked) - unjudged})
+        row["semantic"] = m
+    # Exact top-N from the read metric facts (their ranks), with the ID-set overlap as the fallback.
+    tn = g.get("topN")
+    row["topNOverlap"] = row["topNExactOrder"] = None
+    if tn and graph_ids is not None and graph_ok:
+        exp_ev = tn.get("evidenceIds") or []
+        row["topNOverlap"] = sum(1 for e in exp_ev if e in set(graph_ids))
+        ranks = []
+        for i in graph_ids:
+            b = evidence.get(i)
+            if not b or b.get("evidenceType") != "METRIC_RECORD":
+                continue
+            try:
+                fact = json.loads(b.get("content") or "")
+            except ValueError:
+                continue
+            if qs_window_text(fact.get("window")) != tn.get("window"):
+                continue
+            for r in fact.get("ranks") or []:
+                if r.get("metric") == tn.get("metric") and isinstance(r.get("rank"), int) and r["rank"] <= tn["n"]:
+                    ranks.append((r["rank"], fact.get("researcherId")))
+        got = [x for _r, x in sorted(ranks)]
+        row["topNExactOrder"] = (got == list(tn.get("researcherIds") or [])) if len(got) >= tn["n"] else None
+    # Shortest path validity from the read path facts.
+    pl = g.get("path")
+    row["pathCorrect"] = None
+    if pl and graph_ids is not None and graph_ok:
+        paths = [i for i in graph_ids if etype(i) == "GRAPH_PATH"]
+        if pl.get("distance") is None:
+            row["pathCorrect"] = not paths
+        elif not paths:
+            row["pathCorrect"] = False
+        else:
+            dag, verdicts = set(pl.get("dagEdgeIds") or []), []
+            for i in paths:
+                b = evidence.get(i)
+                if not b:
+                    continue
+                try:
+                    fact = json.loads(b.get("content") or "")
+                except ValueError:
+                    verdicts.append(False)
+                    continue
+                rp, es = fact.get("researcherPath") or [], fact.get("edgeIds") or []
+                verdicts.append(fact.get("hops") == pl["distance"] and len(es) == pl["distance"]
+                                and set(es) <= dag and {rp[0], rp[-1]} == {pl["source"], pl["target"]}
+                                if rp else False)
+            row["pathCorrect"] = all(verdicts) if verdicts else None
+    # Answer-quality by-products.
+    claims = answer.get("claims") if isinstance(answer, dict) else None
+    texts = ([str(answer.get("summary") or "")] + [str(c.get("text") or "") for c in claims or [] if isinstance(c, dict)]
+             if isinstance(answer, dict) else [])
+    row["claims"] = len(claims) if isinstance(claims, list) else None
+    row["claimSupport"] = (sum(1 for c in claims if isinstance(c, dict) and c.get("verificationStatus") == "VERIFIED")
+                           / len(claims)) if claims else None
+    a = lab.get("answer") or {}
+    ids_found = set(QS_ID_RE.findall(" ".join(texts))) if texts else set()
+    allowed, expected_ids = set(a.get("allowedIds") or []), list(a.get("expectedIds") or [])
+    row["identifiersCited"] = len(ids_found) if texts else None
+    # review-report-40 F6: with no allowed ID (abstention controls), any cited researcher ID is wrong: precision 0.
+    row["identifierPrecision"] = (len(ids_found & allowed) / len(ids_found)) if ids_found else None
+    row["identifierRecall"] = (sum(1 for x in expected_ids if x in ids_found) / len(expected_ids)) \
+        if expected_ids and texts else None
+    nums = a.get("expectedNumbers") or []
+    toks = qs_numbers(" ".join(texts))
+    row["numericAccuracy"] = (sum(1 for n in nums if qs_number_found(str(n), toks)) / len(nums)) \
+        if nums and texts and not row["abstained"] else None
+    # Pre-registered known-defect prediction (decision-21): reported in the probe section, never in the means.
+    kd = lab.get("knownDefect")
+    if isinstance(kd, dict):
+        row["knownDefect"] = kd.get("decision")
+        row["predictedAbstain"] = kd.get("predictedAbstain")
+        row["predictionHeld"] = (row["abstained"] == kd.get("predictedAbstain")) if row["abstained"] is not None else None
+    return row
+
+
+QS_QUESTION_COLUMNS = [
+    "questionId", "category", "specCategory", "probe", "queryHttpStatus", "queryCurlExit", "queryComplete",
+    "explainHttpStatus", "explainCurlExit", "explainComplete", "explainSkipped", "graphRunMatch", "abstained",
+    "abstentionCorrect", "knownDefect", "predictedAbstain", "predictionHeld", "planOperationsExact", "planMetricMatch",
+    "planWindowMatch", "planExact", "identityCorrect", "graphItems", "semanticItems", "omittedItems", "evidenceRead",
+    "graphSetPrecision", "graphPrecisionCeiling", "graphSetPrecisionRelative", "graphServedConformance",
+    "graphUnexpectedServed", "graphSetRecall", "graphSetRecallWithOmitted", "graphServedOrderP@10",
+    "graphServedOrderNdcg@10", "semanticEmpty", "semanticP@5", "semanticP@10", "semanticRR", "semanticNdcg@10",
+    "semanticUnjudgedInTop10", "topNOverlap", "topNExactOrder", "pathCorrect", "claims", "claimSupport",
+    "identifierPrecision", "identifierRecall", "numericAccuracy"]
+
+
+def qs_flat(row):
+    g, s = row.get("graph") or {}, row.get("semantic") or {}
+    flat = dict(row)
+    flat.update({"graphSetPrecision": g.get("setPrecision"), "graphPrecisionCeiling": g.get("precisionCeiling"),
+                 "graphSetPrecisionRelative": g.get("setPrecisionRelative"),
+                 "graphServedConformance": g.get("servedConformance"), "graphUnexpectedServed": g.get("unexpectedServed"),
+                 "graphSetRecall": g.get("setRecall"), "graphSetRecallWithOmitted": g.get("setRecallWithOmitted"),
+                 "graphServedOrderP@10": g.get("p@10"), "graphServedOrderNdcg@10": g.get("ndcg@10"),
+                 "semanticP@5": s.get("p@5"), "semanticP@10": s.get("p@10"),
+                 "semanticRR": s.get("rr"), "semanticNdcg@10": s.get("ndcg@10"),
+                 "semanticUnjudgedInTop10": s.get("unjudgedInTop10")})
+    return flat
+
+
+# Aggregated over the non-probe questions that define each value (review-report-40). Graph @K values on the served
+# (not relevance-ranked) order are in questions.csv and retrieval_at_k.csv only, never aggregated (F7).
+QS_AGGREGATES = ["abstentionCorrect", "planOperationsExact", "planExact", "identityCorrect", "graphSetPrecision",
+                 "graphSetPrecisionRelative", "graphServedConformance", "graphSetRecall", "graphSetRecallWithOmitted",
+                 "semanticP@5", "semanticP@10", "semanticRR", "semanticNdcg@10", "topNExactOrder", "pathCorrect",
+                 "claimSupport", "identifierPrecision", "identifierRecall", "numericAccuracy"]
+
+
+def qs_value(v):
+    if isinstance(v, bool):
+        return 1.0 if v else 0.0
+    return float(v) if isinstance(v, (int, float)) else None
+
+
+def derive_query_set(out: Outputs, files, cw, summary, rec, labels_path, repo, rates):
+    exp_id = summary["experimentId"]
+    labels, binding = qs_load_labels(labels_path, rec, repo, exp_id)
+    # The runner copies questions.json into the raw directory (sha256-checked with the other raw files): it must be the
+    # question set the labels were built for.
+    if "questions.json" in files and not raw_problem(files, "questions.json"):
+        if files["questions.json"]["sha256"] != labels.get("questionsSha256"):
+            raise DeriveError("the raw copy of questions.json differs from labels.questionsSha256")
+        binding["rawQuestionsCopy"] = "the raw questions.json equals labels.questionsSha256"
+    summary["querySetInputs"] = binding
+    loaded, why = {}, {}
+    for name in QS_RAW:
+        loaded[name], why[name] = qs_lines(files, name)
+    resp = {qs_qid(r): r for r in loaded["responses.jsonl"] or [] if qs_qid(r)}
+    expl = {qs_qid(r): r for r in loaded["explain.jsonl"] or [] if qs_qid(r)}
+    evid = {}
+    skipped_reads = 0
+    for r in loaded["evidence.jsonl"] or []:
+        b = qs_body(r)  # only HTTP 200 JSON bodies; skipped, failed or non-JSON reads leave the item unjudged
+        if qs_qid(r) and b and isinstance(b.get("evidenceId"), str):
+            evid.setdefault(qs_qid(r), {})[b["evidenceId"]] = b
+        else:
+            skipped_reads += 1
+    questions = labels.get("questions") or []
+    lat, req_curl, lat_why = qs_requests(files)
+    rows = []
+    expect = ({"graphRunId": labels.get("graphRunId"), "metricVersion": labels.get("metricVersion")}
+              if labels.get("graphRunId") else None)
+    if why["responses.jsonl"] is None or why["explain.jsonl"] is None:
+        for lab in questions:
+            rows.append(qs_score_question(lab, resp.get(lab["questionId"]) if why["responses.jsonl"] is None else None,
+                                          expl.get(lab["questionId"]) if why["explain.jsonl"] is None else None,
+                                          evid.get(lab["questionId"], {}), req_curl.get(lab["questionId"]), expect))
+    # Probes (decision-21; review-report-40 risk) are reported on their own and kept out of every mean.
+    scored = [r for r in rows if not r.get("probe")]
+    # Completeness (agent-report-134, review-report-38 risk): the runner marks a run SUCCEEDED even when every explain
+    # call failed. Complete = HTTP 200 + curl exit 0 + bodyKind json. Questions without a complete explain reply have no
+    # retrieval lists, plan or identity values: they are missing (null), never 0.
+    runner = (rec.get("runIds") or {}).get("querySet")
+    sent = runner.get("questionsSent") if isinstance(runner, dict) and isinstance(runner.get("questionsSent"), int) \
+        else (len(resp) if why["responses.jsonl"] is None else None)
+    # review-report-40 F8: without a readable requests.csv the query replies' curl exits are unknown, so their
+    # completeness is unknown (null, banner REPLIES UNKNOWN), not 0.
+    query_complete = sum(1 for q, r in resp.items() if qs_complete(r, req_curl.get(q))) \
+        if why["responses.jsonl"] is None and (lat_why is None or any("curlExit" in r for r in resp.values())) \
+        else None
+    explain_complete = sum(1 for r in expl.values() if qs_complete(r)) if why["explain.jsonl"] is None else None
+    completeness = {
+        "questionsSent": sent,
+        "queryComplete": query_complete,
+        "explainComplete": explain_complete,
+        "runnerQueryHttp200": runner.get("queryHttp200") if isinstance(runner, dict) else None,
+        "runnerExplainHttp200": runner.get("explainHttp200") if isinstance(runner, dict) else None,
+        "definition": "complete = httpStatus 200 and curlExit 0 (requests.csv curl_exit for query replies) and bodyKind "
+                      "json, not skipped; exit 28 is a timeout, 63 an oversized reply",
+    }
+    missing_why = "; ".join(v for v in (why["responses.jsonl"], why["explain.jsonl"]) if v)
+    if not rows:
+        for name in ("questions.csv", "retrieval_at_k.csv", "metrics_by_category.csv"):
+            out.omit(name, missing_why)
+    else:
+        flats = [qs_flat(r) for r in rows]
+        out.csv("questions.csv", QS_QUESTION_COLUMNS,
+                [[rnd(f.get(c), 4) if isinstance(f.get(c), float) else f.get(c) for c in QS_QUESTION_COLUMNS]
+                 for f in flats])
+        at_k = []
+        for r in rows:
+            for section in ("graph", "semantic"):
+                m = r.get(section)
+                if not m:
+                    continue
+                for k in QS_KS:
+                    at_k.append([r["questionId"], r["category"], section, k, rnd(m[f"p@{k}"], 4),
+                                 rnd(m[f"r@{k}"], 4) if m[f"r@{k}"] is not None else None, m[f"hit@{k}"],
+                                 rnd(m[f"ndcg@{k}"], 4) if m[f"ndcg@{k}"] is not None else None, rnd(m["rr"], 4)])
+        out.csv("retrieval_at_k.csv", ["questionId", "category", "section", "k", "precision", "recall", "hit", "ndcg",
+                                       "reciprocal_rank"], at_k)
+        cats = sorted({r["category"] or "" for r in scored})
+        cat_rows = []
+        for c in cats:
+            rs = [qs_flat(r) for r in scored if (r["category"] or "") == c]
+            for metric in QS_AGGREGATES:
+                vs = [qs_value(x.get(metric)) for x in rs if qs_value(x.get(metric)) is not None]
+                cat_rows.append([c, metric, len(rs), len(vs), rnd(sum(vs) / len(vs), 4) if vs else None])
+        out.csv("metrics_by_category.csv", ["category", "metric", "questions", "defined", "mean"], cat_rows)
+    overall = {}
+    for metric in QS_AGGREGATES:
+        overall[metric] = qs_bootstrap([qs_value(qs_flat(r).get(metric)) for r in scored]) if scored else None
+    probes = [{"questionId": r["questionId"], "probe": r.get("probe"), "category": r["category"],
+               "expectedAbstain": bool(next((q.get("intended") or {} for q in questions
+                                             if q["questionId"] == r["questionId"]), {}).get("abstain")),
+               "abstained": r["abstained"], "abstentionCorrect": r["abstentionCorrect"],
+               "identityCorrect": r["identityCorrect"], "planExact": r["planExact"],
+               "knownDefect": r.get("knownDefect"), "predictedAbstain": r.get("predictedAbstain"),
+               "predictionHeld": r.get("predictionHeld")} for r in rows if r.get("probe")]
+    not_sent = [x for x in (runner.get("notSentQuestionIds") or []) if isinstance(x, str)] \
+        if isinstance(runner, dict) else []
+    cat_of = {q["questionId"]: q.get("category") for q in questions}
+    deadline = {"deadlineReached": runner.get("deadlineReached") if isinstance(runner, dict) else None,
+                "notSentQuestionIds": not_sent,
+                "notSentCategories": sorted({cat_of.get(x) or "unknown" for x in not_sent})}
+    by = cw_by_label(cw)
+
+    def total(metric):
+        pts = (by.get(f"bedrock synthesis {metric}") or {}).get("points", [])
+        return sum(v for _, v in pts) if pts else None
+    tin, tout = total("InputTokenCount"), total("OutputTokenCount")
+    inv = (by.get("bedrock synthesis Invocations") or {})
+    per_minute = bool(inv.get("points")) and inv.get("period") == 60
+    lab_cats = sorted({q.get("category") or "" for q in questions})
+    spec_cats = sorted({q.get("specCategory") or "" for q in questions})
+    summary["querySet"] = {
+        "questionsLabelled": len(questions),
+        "responsesRecorded": len(resp) if why["responses.jsonl"] is None else None,
+        "explainRecorded": len(expl) if why["explain.jsonl"] is None else None,
+        "completeness": completeness,
+        "notSent": deadline,
+        "graphRunMismatches": sum(1 for r in rows if r.get("graphRunMatch") is False) if rows else None,
+        "graphRunExpected": expect,
+        "semanticEmptyLists": sum(1 for r in rows if r.get("semanticEmpty")) if rows else None,
+        "probes": probes,
+        "aggregatedQuestions": len(scored),
+        "evidenceRecorded": sum(len(v) for v in evid.values()) if why["evidence.jsonl"] is None else None,
+        "evidenceLinesNotJudged": skipped_reads if why["evidence.jsonl"] is None else None,
+        "evidenceLinesNotJudgedMeaning": ("evidence.jsonl lines without an HTTP 200 JSON body (skipped, no reply, an "
+                                          "error status, or a text, empty or omitted body); their items are unjudged, "
+                                          "never counted as relevant or as 0 reads"),
+        "queryLatencyMs": ({"p50": percentile(lat, 50), "p95": percentile(lat, 95), "max": max(lat) if lat else None,
+                            "requests200": len(lat)} if lat is not None else None),
+        **({"queryLatencyUnavailable": lat_why} if lat_why else {}),
+        "runnerSummary": (rec.get("runIds") or {}).get("querySet"),
+        **({"unavailable": {k: v for k, v in why.items() if v}} if any(why.values()) else {}),
+        "categories": lab_cats, "specCategories": spec_cats,
+        "overall": overall,
+        "bootstrap": {"method": "percentile, resampling questions with replacement", "resamples": QS_BOOTSTRAP_RESAMPLES,
+                      "seed": QS_BOOTSTRAP_SEED},
+        "bedrockSynthesis": {
+            "invocations": total("Invocations"), "inputTokens": tin, "outputTokens": tout,
+            "throttles": total("InvocationThrottles"),
+            "maxInvocationsPerMinute": rnd(max(v for _, v in inv["points"])) if per_minute else None,
+            "firstAttemptBoundPerMinute": SYNTHESIS_FIRST_ATTEMPT_BOUNDS.get(exp_id),
+            "estimatedUsd": rnd(tin / 1e6 * rates[0] + tout / 1e6 * rates[1], 4) if tin is not None and tout is not None
+            else None,
+            "scope": "AWS/Bedrock per model ID for the whole account in the metric window; an estimate, not a bill"},
+        "definitions": {
+            "graph": ("deterministic list (explain graphEvidenceIds) restricted to the label's focus evidence types (types "
+                      "from scoreComponents), ordered by fact-type priority and reference ID, not by relevance: set "
+                      "precision and recall are the graph measures; @K values on that served order are reported per "
+                      "question but never aggregated; relevance by expected evidence IDs computed from the exports (core "
+                      "EvidenceId and MetricRecordId formulas); setRecallWithOmitted also counts omittedEvidenceIds. "
+                      "precisionCeiling is pre-registered per question (build_labels.py expected_served: what a "
+                      "plan-conformant workflow serves, for example the stored top-k of a ranking plan with a named "
+                      "researcher); setPrecisionRelative = setPrecision / precisionCeiling; servedConformance = share of "
+                      "the expected-served set that was served; unexpectedServed = served focus items outside it"),
+            "graphRun": ("a question whose explain graphRunId differs from labels.graphRunId, or whose metricVersions do "
+                         "not include labels.metricVersion, has no graph values (null) and is counted in "
+                         "graphRunMismatches"),
+            "semantic": ("semanticEvidenceIds ordered by recorded vector distance (lower first); grade 2 = the read "
+                         "evidence names a primary researcher (researcherIds) or contains a target name, grade 1 = a "
+                         "secondary researcher, 0 otherwise; an item whose evidence was not read is unjudged and counts "
+                         "as 0; Recall@K is not measured (no catalog of all relevant vectors, decision-20); nDCG@K is "
+                         "relative to the retrieved, judged items and is 0 when items were retrieved but none is "
+                         "relevant; a measured question with no semantic item retrieved has null values and is counted "
+                         "in semanticEmptyLists"),
+            "probes": ("questions with a probe label (the ID-form probes q11 and q33) are reported under probes, with the "
+                       "pre-registered known-defect prediction (decision-21) and whether it held, and are excluded from "
+                       "the overall and category means"),
+            "planExact": "operations set, ranking metric and (when labelled) window all equal the pre-registered plan",
+            "identityCorrect": "every labelled identity outcome (status, researcher ID or query) is in the explain record",
+            "topNExactOrder": "the read metric facts' ranks 1..N of the labelled metric and window equal the expected order",
+            "pathCorrect": ("no-path labels: no GRAPH_PATH item; otherwise every read GRAPH_PATH fact has the BFS "
+                            "distance as hops and only edges on some shortest path (dagEdgeIds)"),
+            "claimSupport": "VERIFIED claims / claims of the answer",
+            "identifierPrecision": "researcher IDs in the answer text that are in the label's allowed set / IDs cited",
+            "identifierRecall": "expected researcher IDs that appear in the answer text / expected IDs",
+            "numericAccuracy": "expected numbers found as number tokens in the answer text (rounding to the printed "
+                               "decimals allowed); not computed for abstentions",
+        },
+        "notMeasured": ["semantic Recall@K (no S3 Vectors catalog, decision-20)",
+                        "real-world truth: labels come from the same Spark run the services serve, so they measure "
+                        "serving and planning fidelity, not correctness against the world",
+                        "human relevance judgements (automatic labels only, decision-20)"],
+    }
+    summary["querySetQuestions"] = [
+        {**{c: (rnd(v, 4) if isinstance(v, float) else v) for c, v in ((c, qs_flat(r).get(c)) for c in QS_QUESTION_COLUMNS)},
+         "operations": r.get("operations"), "planRankingMetric": r.get("planRankingMetric"), "planWindow": r.get("planWindow"),
+         "graph": {k: (rnd(v, 4) if isinstance(v, float) else v) for k, v in (r.get("graph") or {}).items()} or None,
+         "semantic": {k: (rnd(v, 4) if isinstance(v, float) else v) for k, v in (r.get("semantic") or {}).items()} or None}
+        for r in rows] if rows else None
 
 
 # ---------------------------------------------------------------------------------------------
@@ -2829,7 +3548,8 @@ def summary_md(summary) -> str:
     if bd.get("minutesAboveFirstAttemptBound"):
         lines += [f"**SYNTHESIS CALLS ABOVE THE DESIGN BOUND: {bd['minutesAboveFirstAttemptBound']} minute(s) with more than "
                   f"{bd['firstAttemptBoundPerMinute']} synthesis Invocations (maximum {num(bd['maxInvocationsPerMinute'])}; "
-                  "the D design allows 8 first attempts per minute; retries, faster first attempts or other callers "
+                  f"the {bd.get('firstAttemptBoundExperiment')} design allows {bd['firstAttemptBoundPerMinute']} first "
+                  "attempts per minute; retries, faster first attempts or other callers "
                   "can add calls; this is a measured comparison, not a cause). "
                   "See bedrock_per_minute.csv.**", ""]
     if "bedrockQuotas" in ql:
@@ -2870,6 +3590,54 @@ def summary_md(summary) -> str:
     cap = (summary.get("emr") or {}).get("capacityUsed")
     if cap:
         lines += [f"**EMR CAPACITY USED: {cap['statement']} See emr.capacityUsed.**", ""]
+    qs = summary.get("querySet")
+    if qs is not None:
+        qi = summary.get("querySetInputs") or {}
+        lines += [f"**QUERY SET: {qs['questionsLabelled']} labelled question(s), {num(qs['responsesRecorded'])} response(s) "
+                  f"and {num(qs['explainRecorded'])} explain record(s) recorded; labels {qi.get('labelSetVersion')} "
+                  f"(sha256 {qi.get('labelsSha256')}); {qi.get('questionsBinding')}. Semantic Recall@K is not measured "
+                  "(no catalog). Labels come from the served Spark run: serving and planning fidelity, not "
+                  "real-world truth.**", ""]
+        if qs.get("unavailable"):
+            lines += [f"**QUERY SET RAW FILES UNAVAILABLE: {json.dumps(qs['unavailable'], sort_keys=True)}. The "
+                      "affected values are missing, not zero.**", ""]
+        if qs.get("graphRunMismatches"):
+            ge = qs.get("graphRunExpected") or {}
+            lines += [f"**GRAPH RUN MISMATCH: {qs['graphRunMismatches']} question(s) were served from a graph run or "
+                      f"metric version other than the labels' ({ge.get('graphRunId')}, {ge.get('metricVersion')}); "
+                      "their graph values are not scored (null), because served evidence IDs cannot match the labels.**",
+                      ""]
+        ns = qs.get("notSent") or {}
+        if ns.get("notSentQuestionIds") or ns.get("deadlineReached"):
+            lines += [f"**QUESTIONS NOT SENT: {len(ns.get('notSentQuestionIds') or [])} question(s) were not asked "
+                      f"(deadline reached: {num(ns.get('deadlineReached')) or 'not recorded'}): "
+                      f"{', '.join(ns.get('notSentQuestionIds') or []) or 'none listed'}; categories affected: "
+                      f"{', '.join(ns.get('notSentCategories') or []) or 'none'}. Their values are missing, not zero.**",
+                      ""]
+        cp = qs.get("completeness") or {}
+        sent = cp.get("questionsSent")
+        # Review-report-38 risk (agent-report-134): the runner keeps a run SUCCEEDED when explain calls fail, so derive
+        # states it first. Compared with the questions sent (the labelled count when the sent count is unknown).
+        base = sent if isinstance(sent, int) else qs.get("questionsLabelled")
+        for key, what in (("explainComplete", "EXPLAIN"), ("queryComplete", "QUERY")):
+            n = cp.get(key)
+            if n is None and base and what == "QUERY" and qs.get("responsesRecorded") is not None:
+                # review-report-41 finding 1: responses.jsonl is readable, only the curl exits are unknown.
+                lines += [f"**QUERY REPLY COMPLETENESS UNKNOWN: requests.csv curl exits unreadable "
+                          f"({qs['responsesRecorded']} responses recorded); query completeness and the values that "
+                          "depend on complete query replies are missing, not zero.**", ""]
+            elif n is None and base:
+                lines += [f"**{what} REPLIES UNKNOWN: no readable raw file gives the {what.lower()} replies of the "
+                          f"{base} question(s); the values that depend on them are missing, not zero.**", ""]
+            elif isinstance(n, int) and isinstance(base, int) and n < base:
+                lines += [f"**{what} INCOMPLETE: {n} of {base} question(s) got a complete {what.lower()} reply "
+                          "(HTTP 200, curl exit 0, JSON body; the runner's own count: "
+                          f"{num(cp.get('runner' + what.capitalize() + 'Http200')) or 'not recorded'}). "
+                          + ("Retrieval lists, plan and identity values of the others are missing, not zero; the "
+                             "overall means cover only the questions that define them. "
+                             if what == "EXPLAIN" else
+                             "Abstention and answer values of the others are missing, not zero. ")
+                          + "The runner still records such a run as SUCCEEDED.**", ""]
     lines += ["| Field | Value |", "|---|---|"]
 
     def cell(v):
@@ -2919,13 +3687,40 @@ def summary_md(summary) -> str:
                   f"{num(ji['finishedMaps'])} finished maps, {num(ji['finishedReduces'])} finished reduces, "
                   f"durations summed {num(ji['durationMsSubmitToFinishSum'])} ms submit to finish and "
                   f"{num(ji['durationMsStartToFinishSum'])} ms start to finish. Shuffle bytes and counter totals: "
-                  "not in the file name (null, not 0)."]
+                  "not in the file name (null, not 0).",
+                  "", f"Coverage: {ji['coverage']['note']}."]
+    if qs is not None:
+        lines += ["", "## Query set: overall (mean and seeded bootstrap 95% interval over questions)", "",
+                  "| Metric | Mean | 95% CI | Questions defined |", "|---|---|---|---|"]
+        for k, v in qs["overall"].items():
+            lines.append(f"| {k} | {num(v['mean']) if v else ''} | "
+                         f"{(num(v['ci95Lower']) + ' to ' + num(v['ci95Upper'])) if v else ''} | {v['n'] if v else 0} |")
+        lines += ["", f"Over the {qs.get('aggregatedQuestions')} non-probe question(s). Empty cells: no question defines "
+                      "the metric (missing, not zero). Graph @K values on the served order are not aggregated."]
+        if qs.get("probes"):
+            lines += ["", "## Query set: probes (not in any mean)", "",
+                      "| Question | Probe | Expected abstain | Abstained | Abstention correct | Identity | Known defect | "
+                      "Predicted abstain | Prediction held |", "|---|---|---|---|---|---|---|---|---|"]
+            for p in qs["probes"]:
+                lines.append(f"| {p['questionId']} | {p['probe']} | {num(p['expectedAbstain'])} | {num(p['abstained'])} | "
+                             f"{num(p['abstentionCorrect'])} | {num(p['identityCorrect'])} | {p.get('knownDefect') or ''} | "
+                             f"{num(p.get('predictedAbstain'))} | {num(p.get('predictionHeld'))} |")
+        if summary.get("querySetQuestions"):
+            lines += ["", "| Question | Category | Abstained | Plan exact | Identity | Graph set recall | Semantic P@5 | "
+                          "Top-N order | Path | Claim support |", "|---|---|---|---|---|---|---|---|---|---|"]
+            for r in summary["querySetQuestions"]:
+                lines.append(f"| {r['questionId']} | {r['category']} | {num(r['abstained'])} | {num(r['planExact'])} | "
+                             f"{num(r['identityCorrect'])} | {num(r.get('graphSetRecall'))} | "
+                             f"{num(r.get('semanticP@5'))} | {num(r['topNExactOrder'])} | {num(r['pathCorrect'])} | "
+                             f"{num(r['claimSupport'])} |")
     for section in ("execution", "emr", "jobCounters", "mapreduceJobIndex", "shuffle", "scaleInputs", "burstProjection",
-                    "embedding", "queryLoad", "failureRecovery", "neptune", "cloudwatch"):
+                    "embedding", "queryLoad", "querySetInputs", "querySet", "failureRecovery", "neptune", "cloudwatch"):
         if section in summary and summary[section]:
             lines += ["", f"## {section}", "", "| Field | Value |", "|---|---|"]
             for k, v in summary[section].items():
                 if section == "queryLoad" and k in ("levels", "scaling", "bedrockSynthesis"):
+                    continue
+                if section == "querySet" and k == "overall":
                     continue
                 add(k, v)
             if section == "queryLoad":
@@ -2948,7 +3743,7 @@ def summary_md(summary) -> str:
 
 def derive(raw_dir: str, out_dir: str | None = None, usd_rate: float = DEFAULT_USD_PER_INSTANCE_HOUR,
            generator_path: str | None = None, usd_per_m_input: float = DEFAULT_USD_PER_M_INPUT,
-           usd_per_m_output: float = DEFAULT_USD_PER_M_OUTPUT) -> str:
+           usd_per_m_output: float = DEFAULT_USD_PER_M_OUTPUT, labels_path: str | None = None) -> str:
     raw_dir = os.path.realpath(raw_dir)
     repo, exp_id, run_id = locate(raw_dir)
     if out_dir is None:
@@ -2993,6 +3788,9 @@ def derive(raw_dir: str, out_dir: str | None = None, usd_rate: float = DEFAULT_U
         derive_query_load(out, files, cw, summary, rec, (usd_per_m_input, usd_per_m_output))
     elif kind == "failure-recovery":
         derive_failure(out, files, cw, summary, rec.get("runIds") or {})
+    elif kind == "query-set":
+        lp = labels_path or os.path.join(repo, "experiments", exp_id, "labels.json")
+        derive_query_set(out, files, cw, summary, rec, lp, repo, (usd_per_m_input, usd_per_m_output))
     else:
         raise DeriveError(f"no derivation for kind {kind!r}")
     derive_neptune(out, cw, intervals, summary)
@@ -3009,6 +3807,8 @@ def derive(raw_dir: str, out_dir: str | None = None, usd_rate: float = DEFAULT_U
         "source": {"rawDirectory": f"experiments/{exp_id}/raw/{run_id}", "runRecordSha256": rec_sha,
                    "status": rec.get("status"), "kind": kind},
         "inputs": [{"path": v["path"], "sha256": v["sha256"]} for _k, v in sorted(files.items())],
+        **({"labels": {"path": summary["querySetInputs"]["labelsPath"],
+                       "sha256": summary["querySetInputs"]["labelsSha256"]}} if "querySetInputs" in summary else {}),
         "unlistedRawFiles": unlisted,
         "outputs": [{"path": n, "sha256": sha256_bytes(b)} for n, b in sorted(out.files.items())],
         "omittedOutputs": summary["omittedOutputs"],
@@ -3057,10 +3857,11 @@ def main(argv=None) -> int:
                     help="synthesis model input price for the Bedrock estimate (default 1.0: Haiku 4.5 list price, UNVERIFIED)")
     ap.add_argument("--usd-per-million-output-tokens", type=float, default=DEFAULT_USD_PER_M_OUTPUT,
                     help="synthesis model output price for the Bedrock estimate (default 5.0: Haiku 4.5 list price, UNVERIFIED)")
+    ap.add_argument("--labels", help="query-set label file (default experiments/<id>/labels.json)")
     a = ap.parse_args(argv)
     try:
         d = derive(a.raw_dir, a.out, a.usd_per_instance_hour, usd_per_m_input=a.usd_per_million_input_tokens,
-                   usd_per_m_output=a.usd_per_million_output_tokens)
+                   usd_per_m_output=a.usd_per_million_output_tokens, labels_path=a.labels)
     except DeriveError as e:
         print(f"REFUSED {e}", file=sys.stderr)
         return 3

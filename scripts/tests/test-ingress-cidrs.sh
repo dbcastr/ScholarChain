@@ -614,4 +614,44 @@ sc_t_eq "no script other than the library expands TF_VAR_ingress_allowed_cidrs" 
   "$(grep -nE '\$\{?TF_VAR_ingress_allowed_cidrs' "${R}"/scripts/*.sh "${R}"/scripts/lib/*.sh | grep -v '^[^:]*/scripts/lib/ingress\.sh:' |
     grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true)"
 
+echo "== sc_ingress_address_locations (run-experiment.sh query-set leak scan; Phase 15 WO117, agent-report-139)"
+loc_dir="$(mktemp -d "${TMPDIR:-/tmp}/scholarchain-ingress-loc.XXXXXX")"
+la="${loc_dir}/a.jsonl"
+lb="${loc_dir}/b.jsonl"
+printf '%s\n' '{"x":"from 198.51.100.23 today"}' '{"x":"198.51.100.230 is longer"}' '{"x":"1198.51.100.23 too"}' \
+  '{"x":"198.51.100.23"}' '{"x":"version 1.2.3.4"}' >"$la"
+printf '%s\n' '{"x":"none"}' '{"x":"net 203.0.113.0, mask 24"}' >"$lb"
+loc() { sc_ingress_address_locations "$@" | sed "s|^${loc_dir}/||" | tr '\n' ' ' | sed 's/ $//'; }
+# Each block runs in a subshell (its variable stays local); its counts do not reach this shell, so
+# the block's result is reported once more here by its exit code.
+if (
+  f0="$SC_T_FAILS"
+  # shellcheck disable=SC2030 # local to this subshell on purpose
+  export TF_VAR_ingress_allowed_cidrs='["198.51.100.23/32", "203.0.113.0/24"]'
+  sc_t_eq "every line with a whole address of either CIDR, as file:line; longer numbers do not match" "a.jsonl:1 a.jsonl:4 b.jsonl:2" "$(loc "$la" "$lb")"
+  out="$(sc_ingress_address_locations "$la" "$lb" 2>&1)"
+  if grep -qE '198\.51|203\.0' <<<"$out"; then sc_t_fail "no address is printed"; else sc_t_pass "no address is printed"; fi
+  sc_t_eq "no file: nothing" "" "$(loc)"
+  sc_t_eq "a missing file: nothing for it (the caller fails closed on unreadable files)" "a.jsonl:1 a.jsonl:4" "$(loc "$la" "${loc_dir}/absent")"
+  ((SC_T_FAILS == f0))
+); then
+  sc_t_pass "sc_ingress_address_locations with the variable set"
+else
+  sc_t_fail "sc_ingress_address_locations with the variable set (see above)"
+fi
+if (
+  f0="$SC_T_FAILS"
+  unset TF_VAR_ingress_allowed_cidrs
+  sc_t_eq "unset: nothing" "" "$(loc "$la" "$lb")"
+  # shellcheck disable=SC2031 # local to this subshell on purpose
+  export TF_VAR_ingress_allowed_cidrs='[]'
+  sc_t_eq "an empty list: nothing" "" "$(loc "$la" "$lb")"
+  ((SC_T_FAILS == f0))
+); then
+  sc_t_pass "sc_ingress_address_locations with the variable unset or empty"
+else
+  sc_t_fail "sc_ingress_address_locations with the variable unset or empty (see above)"
+fi
+rm -rf -- "$loc_dir"
+
 sc_t_done test-ingress-cidrs

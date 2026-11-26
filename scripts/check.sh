@@ -52,12 +52,16 @@
 #                                   first and only reads that cache (see G9), so on a clean
 #                                   checkout the provider is downloaded once by G9 (private
 #                                   cache) and once by G11
-#   G12 experiment derivation       python3 -I -W error::ResourceWarning
-#       self-tests                  experiments/tools/test_derive.py (owner experiment-engineer;
-#                                   check.sh only runs it): synthetic raw directories in a
-#                                   temporary directory, no AWS call, no network, no write under
-#                                   experiments/ (the test sets sys.dont_write_bytecode); fails on
-#                                   a non-zero exit (Phase 15 repair 02, review-report-02 risk)
+#   G12 experiment derivation       python3 -I -W error::ResourceWarning on
+#       and label self-tests        experiments/tools/test_derive.py (Phase 15 repair 02,
+#                                   review-report-02 risk) and experiments/tools/test_build_labels.py
+#                                   (Phase 15 work order 118 label builder, added after
+#                                   agent-report-139); owner experiment-engineer, check.sh only
+#                                   runs them, each with a 900 s timeout, both always: synthetic
+#                                   inputs in a temporary directory, no AWS call, no network, no
+#                                   write under experiments/ (the tests set
+#                                   sys.dont_write_bytecode); the gate fails when either exits
+#                                   non-zero (also when a file is missing)
 #
 # Prerequisites (install before a clean checkout): bash 4.4+, git, jq, coreutils (timeout,
 # sha256sum), a JDK 17+ and sbt (versions from project/build.properties and project/Versions.scala),
@@ -212,6 +216,22 @@ tf_validate() {
   return "$rc"
 }
 
+# experiment_selftests: G12, experiment-engineer's Python self-tests, each run even after the other
+# failed; non-zero when either fails (header G12).
+experiment_selftests() {
+  local t rc=0
+  for t in experiments/tools/test_derive.py experiments/tools/test_build_labels.py; do
+    echo "-- ${t}"
+    if timeout 900 python3 -I -W error::ResourceWarning "$t"; then
+      echo "PASS ${t}"
+    else
+      echo "FAIL ${t}"
+      rc=1
+    fi
+  done
+  return "$rc"
+}
+
 gate G1 "agent constitution (validate-agent-files.sh)" .claude/hooks/validate-agent-files.sh
 gate G2 "hook regression cases (test-hooks.sh)" .claude/hooks/test-hooks.sh
 gate G3 "JSON configuration parse" json_parse
@@ -223,8 +243,7 @@ gate G8 "shellcheck -x -P SCRIPTDIR -S style" shell_lint
 gate G9 "script self-tests (stub aws and curl; registry access only for an uncached pinned provider)" scripts/tests/run-script-tests.sh
 gate G10 "terraform fmt -recursive -check" terraform fmt -recursive -check -no-color infra/terraform
 gate G11 "terraform init -backend=false and validate" tf_validate
-gate G12 "experiment derivation self-tests (test_derive.py, python3 -I)" \
-  timeout 900 python3 -I -W error::ResourceWarning experiments/tools/test_derive.py
+gate G12 "experiment derivation and label self-tests (test_derive.py, test_build_labels.py, python3 -I)" experiment_selftests
 
 sc_step "summary"
 jq -n --arg sha "$git_sha" --argjson dirty "$dirty" --arg at "$(sc_utc_now)" --argjson r "$results" \

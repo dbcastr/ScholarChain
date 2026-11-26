@@ -8,14 +8,15 @@
 #   {
 #     "schemaVersion": "scholarchain-experiment-manifest-v1",
 #     "experimentId":  "<3-40 of [a-z0-9-]; equals the directory name>",
-#     "kind":          "<one of the six kinds below>",
+#     "kind":          "<one of the seven kinds below>",
 #     "environment":   "course",
 #     "region":        "us-east-1",
 #     "costBoundUsd":  <number, 0 < x <= 25: the most this run may spend>,
 #     "maxDurationMinutes": <integer 1..100: wall-clock bound of the run; it must fit, with the
 #                           gates and the final export, in one 2-hour experiment-operator session
 #                           (infra/terraform/iam.tf experiment_operator)>,
-#     "parameters":    { <exactly the kind's parameters, all bounded integers> },
+#     "parameters":    { <exactly the kind's parameters: bounded integers, plus the one
+#                        string questionsSha256 of kind query-set (64 lowercase hex)> },
 #     "notes":         "<optional text, at most 2000 characters, never executed>"
 #   }
 # Kinds (course specification, Phase 15 experiments A-F) and their parameters:
@@ -50,11 +51,23 @@
 #                           metricPeriodSeconds 60|300. The script only OBSERVES (queues, dead-letter
 #                           queues, ECS services and their events, CloudWatch); the safe failure is
 #                           triggered by the human through an approved path, never by the script.
+#   query-set               (Phase 15 work order 117; the fused-retrieval evaluation of decisions 19
+#                           and 20) questionCount 1..40, pauseBetweenQuestionsSeconds 6..120,
+#                           maxEvidenceReadsPerQuery 0..250, evidenceReadsPerSecond 1..5,
+#                           metricPeriodSeconds 60|300, and questionsSha256 (the only string
+#                           parameter: \A[0-9a-f]{64}\z, 64 lowercase hex with no line break,
+#                           the sha256 of the committed question set
+#                           experiments/<experimentId>/questions.json, see SC_EXPERIMENT_QUESTION_SET_SCHEMA
+#                           below). Estimated cost: questionCount x USD 0.10 must be <= costBoundUsd.
+#                           The pauses alone, (questionCount - 1) x pauseBetweenQuestionsSeconds,
+#                           must be shorter than maxDurationMinutes (otherwise the deadline would
+#                           always cut the run). The questions are asked strictly one at a time
+#                           (sc_qs_run below), never re-asked.
 # Every string except notes is checked against a fixed grammar, and no string may contain "://",
 # so a manifest can never supply a command, a path to execute, a URL or a shell fragment.
 
 SC_EXPERIMENT_SCHEMA="scholarchain-experiment-manifest-v1"
-SC_EXPERIMENT_KINDS='["pipeline-baseline","pipeline-burst","embedding-backlog","query-load","retrieval-modes","failure-recovery"]'
+SC_EXPERIMENT_KINDS='["pipeline-baseline","pipeline-burst","embedding-backlog","query-load","retrieval-modes","failure-recovery","query-set"]'
 SC_EXPERIMENT_MAX_COST_USD=25
 # Upper bound of one synchronous question at the configured token bounds (README "Cost").
 SC_EXPERIMENT_USD_PER_QUESTION=0.10
@@ -74,6 +87,14 @@ SC_EXPERIMENT_PARAMS='{
     "observeMinutes":      {"min": 1, "max": 120},
     "pollSeconds":         {"min": 15, "max": 300},
     "metricPeriodSeconds": {"oneOf": [60, 300]}
+  },
+  "query-set": {
+    "questionCount":                {"min": 1, "max": 40},
+    "pauseBetweenQuestionsSeconds": {"min": 6, "max": 120},
+    "maxEvidenceReadsPerQuery":     {"min": 0, "max": 250},
+    "evidenceReadsPerSecond":       {"min": 1, "max": 5},
+    "metricPeriodSeconds":          {"oneOf": [60, 300]},
+    "questionsSha256":              {"pattern": "\\A[0-9a-f]{64}\\z"}
   }
 }'
 
@@ -155,7 +176,10 @@ sc_experiment_manifest_errors() {
     --argjson spec "$SC_EXPERIMENT_PARAMS" '
     def isint: type == "number" and . == floor;
     def between($a; $b): isint and . >= $a and . <= $b;
-    def grammar($re): type == "string" and test($re);
+    # In jq regular expressions (Oniguruma, Perl syntax) $ also matches before a final newline, so
+    # "value\n" satisfies "^...$" (review-report-38 finding 1). No grammar value may hold a line
+    # break; new patterns use \A...\z as well.
+    def grammar($re): type == "string" and (test("[\\n\\r]") | not) and test($re);
     if type != "object" then "the manifest is not a JSON object" else
     ["schemaVersion","experimentId","kind","environment","region","costBoundUsd","maxDurationMinutes","parameters"] as $required
     | ($required + ["notes"]) as $allowed
@@ -189,6 +213,8 @@ sc_experiment_manifest_errors() {
                       else "parameters.\($n) must be 1-\($r.maxItems) strictly increasing integers in \($r.min)..\($r.max)" end)
                    elif $r.oneOf then
                      (if ($r.oneOf | index([$v])) != null then empty else "parameters.\($n) must be one of \($r.oneOf | map(tostring) | join(", "))" end)
+                   elif $r.pattern then
+                     (if ($v | grammar($r.pattern)) then empty else "parameters.\($n) must be a string matching \($r.pattern)" end)
                    else
                      (if ($v | between($r.min; $r.max)) then empty else "parameters.\($n) must be an integer \($r.min)..\($r.max)" end)
                    end),
@@ -203,7 +229,17 @@ sc_experiment_manifest_errors() {
                 then "parameters.scaleInTailMinutes must not exceed maxDurationMinutes" else empty end),
                (if $k == "failure-recovery" and ($p.observeMinutes | type) == "number" and ($m.maxDurationMinutes | type) == "number"
                    and $p.observeMinutes > $m.maxDurationMinutes
-                then "parameters.observeMinutes must not exceed maxDurationMinutes" else empty end)
+                then "parameters.observeMinutes must not exceed maxDurationMinutes" else empty end),
+               # query-set: cost and pauses. The 1e-9 tolerance keeps n x 0.10 == bound accepted
+               # whatever the floating-point rounding of the product.
+               (if $k == "query-set" and ($p.questionCount | isint) then
+                  ($p.questionCount * $usdq) as $est
+                  | (if ($m.costBoundUsd | type) == "number" and $est > $m.costBoundUsd + 1e-9
+                     then "estimated query cost USD \($est * 100 | round / 100) (\($p.questionCount) questions x USD \($usdq)) exceeds costBoundUsd \($m.costBoundUsd)" else empty end),
+                    (if ($p.pauseBetweenQuestionsSeconds | isint) and ($m.maxDurationMinutes | isint)
+                        and ($p.questionCount - 1) * $p.pauseBetweenQuestionsSeconds >= $m.maxDurationMinutes * 60
+                     then "the pauses alone ((questionCount - 1) x pauseBetweenQuestionsSeconds = \(($p.questionCount - 1) * $p.pauseBetweenQuestionsSeconds) s) do not fit in maxDurationMinutes \($m.maxDurationMinutes)" else empty end)
+                else empty end)
              end
          end)
       )
@@ -220,10 +256,12 @@ sc_experiment_require_manifest() {
   fi
 }
 
-# sc_experiment_query_cost <manifest>: estimated USD of a query-load manifest (2 decimals).
+# sc_experiment_query_cost <manifest>: estimated USD of a query-load or query-set manifest
+# (2 decimals): levels x requestsPerLevel x USD 0.10, or questionCount x USD 0.10.
 sc_experiment_query_cost() {
-  jq -r --argjson usdq "$SC_EXPERIMENT_USD_PER_QUESTION" \
-    '(.parameters.concurrencyLevels | length) * .parameters.requestsPerLevel * $usdq * 100 | round / 100' "$1"
+  jq -r --argjson usdq "$SC_EXPERIMENT_USD_PER_QUESTION" '
+    if .kind == "query-set" then .parameters.questionCount * $usdq * 100 | round / 100
+    else (.parameters.concurrencyLevels | length) * .parameters.requestsPerLevel * $usdq * 100 | round / 100 end' "$1"
 }
 
 # sc_experiment_failure_trigger_ok <kind> <value>: the optional approval-record key
@@ -416,6 +454,606 @@ sc_experiment_raw_leaks() {
   return 0
 }
 
+# sc_experiment_raw_hashes <raw dir>: the metricLocations.rawFiles array of run-record.json, one
+# compact JSON array of {path, sha256} for every regular file under the raw directory except
+# run-record.json and its partial file, in byte order of the path; each path is relative to
+# SC_REPO_ROOT. Fails when a file cannot be hashed. (Moved here from run-experiment.sh
+# write_run_record in Phase 15 work order 117, unchanged, so the self-test can check it.)
+sc_experiment_raw_hashes() {
+  local raw="$1" files='[]' f h partial="${1}/.run-record.json.partial"
+  while IFS= read -r -d '' f; do
+    [[ "$f" == "${raw}/run-record.json" || "$f" == "$partial" ]] && continue
+    h="$(sc_sha256 "$f")" || return 1
+    files="$(jq -c --arg p "${f#"$SC_REPO_ROOT"/}" --arg h "$h" '. + [{path:$p, sha256:$h}]' <<<"$files")" || return 1
+  done < <(find "$raw" -type f -print0 | LC_ALL=C sort -z)
+  printf '%s\n' "$files"
+}
+
+# ---------------------------------------------------------------------------------------------
+# Kind query-set (Phase 15 work order 117; decisions 19 and 20): a committed question set, asked
+# one question at a time through the deployed API, with the explain record and the evidence of
+# every answer read right after it. Exercised by scripts/tests/test-experiment-query-set.sh with
+# the stub curl; run-experiment.sh only wires these functions to its gates and its run record.
+#
+# Question set: experiments/<experimentId>/questions.json, committed by experiment-engineer,
+# byte-identical to its HEAD blob, sha256 equal to parameters.questionsSha256, at most 65536 bytes.
+# Exactly this shape (no other key at either level; JSON, any whitespace):
+#   {
+#     "schemaVersion": "scholarchain-question-set-v1",
+#     "questions": [
+#       {"questionId": "<1-64 of [a-z0-9_-], starting with [a-z0-9]; unique; no line break>",
+#        "question":   "<1-500 Unicode code points, not only spaces>"},
+#       ...                      (exactly parameters.questionCount entries, asked in this order)
+#     ]
+#   }
+# A question holds no control character (U+0000-U+001F, U+007F-U+009F), no line or paragraph
+# separator (U+2028, U+2029), no bidirectional control (U+202A-U+202E, U+2066-U+2069), and none of
+# "://", a backquote, "$(" or a backslash. The text goes into the request body only through
+# jq --arg (never through a shell word or a URL).
+#
+# Run loop (sc_qs_run), strictly sequential, no automatic re-ask of any question:
+#   1. POST /v1/query {question, mode: SYNC, constraints: {timeoutMs: defaultTimeoutMs}}, the key
+#      on curl's stdin (-H @-), never on the command line, curl --max-time maxTimeoutMs/1000 + 15;
+#   2. right after it, GET /v1/explain/{queryId} (only for HTTP 200 with a well-formed queryId;
+#      the explain record is principal-scoped and expires after 24 h);
+#   3. for each of the first maxEvidenceReadsPerQuery IDs of answer.evidenceIds, in order,
+#      GET /v1/evidence/{id}?bundleId={answer.evidenceBundleId}, started at most
+#      evidenceReadsPerSecond per second (start to start). The API's own link (links.explain,
+#      links.evidence[]) is used when, after host relativization, it is exactly the path built from
+#      the validated IDs; any other link is never followed (response data is untrusted), and the
+#      path is built from the IDs instead (linkUsed false). IDs are checked against the core
+#      grammars first (queryId qry-[0-9A-Za-z][0-9A-Za-z-]{0,63}, evidence ID ev-<64 hex>, bundle
+#      bundle-<64 hex>); a malformed one is recorded as skipped and never put into a URL;
+#   4. the pause (pauseBetweenQuestionsSeconds) before the next question.
+#   Read requests (explain, evidence) have curl --max-time SC_QS_READ_MAX_SECONDS (15 s, as the
+#   smoke test's E1 and X1). Every request has curl --max-filesize SC_QS_BODY_MAX_BYTES. No new question starts once the deadline (maxDurationMinutes from
+#   the run start) is reached or would be reached by the pause; no evidence read starts past the
+#   deadline either (each is recorded as skipped). An HTTP 401 or 403 from any call stops the
+#   loop at once (exit 3): the key is not accepted or lacks query:write, explain:read or
+#   evidence:read, so every further call would fail the same way. Every other HTTP failure
+#   (4xx, 5xx, 429, a curl timeout) is recorded and the loop goes on with the next step.
+#
+# Raw files written by sc_qs_run into the raw directory (run-experiment.sh adds run-record.json,
+# questions.json, bedrock-quotas.json and cloudwatch.json; every file's sha256 is in
+# run-record.json metricLocations.rawFiles):
+#   requests.csv      SC_EXPERIMENT_QUERY_SET_CSV_HEADER: query-load's eleven columns plus
+#                     question_id, one line per POST /v1/query; level and client are 1, seq is the
+#                     question's ordinal (1-based) in questions.json.
+#   responses.jsonl   one line per POST /v1/query: {questionId, httpStatus, bodyKind, body}
+#   explain.jsonl     one line per question sent: {questionId, queryId, httpStatus, curlExit,
+#                     startEpochMs, endEpochMs, latencyMs, linkUsed, skipped, bodyKind, body}
+#   evidence.jsonl    one line per evidence ID within maxEvidenceReadsPerQuery: {questionId,
+#                     queryId, bundleId, ordinal, evidenceId, httpStatus, curlExit, startEpochMs,
+#                     endEpochMs, latencyMs, linkUsed, skipped, bodyKind, body}; ordinal is the
+#                     1-based position in answer.evidenceIds; IDs beyond the cap get no line (they
+#                     are counted in the summary)
+#   httpStatus is the integer status, or null when curl got no HTTP reply (curlExit then says
+#   why) or the call was skipped (skipped then names the reason; otherwise skipped is null).
+#   httpStatus is the status curl reported, also when curl then ended the transfer (curlExit 28
+#   for --max-time, 63 for --max-filesize): a reply is complete only with httpStatus 200 AND
+#   curlExit 0 (sc_qs_ok), and only such a reply counts in the summary's *Http200 counters and is
+#   followed by explain and evidence reads. queryId is null in explain and evidence lines when the
+#   query response had no well-formed queryId.
+#   bodyKind: "json" (body is the parsed JSON reply), "text" (a non-JSON reply, body is its first
+#   SC_QS_TEXT_MAX_CHARS code points), "empty" (no body bytes), "omitted" (a reply above
+#   SC_QS_BODY_MAX_BYTES; body null, bodyBytes its size) or "none" (no request was made).
+#   Response bodies are kept (human decision-20). Host policy api-host-relativized-v1: in every
+#   string and object key of a body, each "http(s)://<API host>[:port]" prefix is removed (an
+#   absolute link becomes the relative path the API also serves) and each other occurrence of the
+#   API host is replaced by "<api-host>", case-insensitively, before anything is written (a
+#   non-JSON body is rewritten before it is cut to SC_QS_TEXT_MAX_CHARS); so the
+#   query-set leak scan (sc_qs_raw_leaks) never finds the operator's own host, which it refuses.
+# Summary (sc_qs_run's <summary file>, recorded as runIds.querySet): schema query-set-summary-v1,
+#   questionsPlanned, questionsSent, questionsNotSent, notSentQuestionIds, deadlineReached,
+#   stoppedOnAuthFailure, queryHttp200, explainRequested, explainHttp200, evidenceIdsListed,
+#   evidenceReadsRequested, evidenceHttp200, evidenceSkippedByCap, evidenceSkippedByDeadline,
+#   evidenceSkippedMalformed, bodiesWithApiHost (bodies in which the host was relativized or
+#   replaced), the loop parameters, and hostPolicy.
+# ---------------------------------------------------------------------------------------------
+# shellcheck disable=SC2034 # used by scripts/run-experiment.sh and the self-tests
+SC_EXPERIMENT_QUESTION_SET_SCHEMA="scholarchain-question-set-v1"
+SC_EXPERIMENT_QUESTION_SET_MAX_BYTES=65536
+# shellcheck disable=SC2034
+SC_EXPERIMENT_QUERY_SET_CSV_HEADER="${SC_EXPERIMENT_REQUESTS_CSV_HEADER},question_id"
+SC_QS_READ_MAX_SECONDS=15
+SC_QS_BODY_MAX_BYTES=$((4 * 1024 * 1024))
+SC_QS_TEXT_MAX_CHARS=4096
+SC_QS_HOST_POLICY="api-host-relativized-v1"
+# jq regular expressions (Oniguruma, Perl syntax): \A and \z anchor the whole string; $ would also
+# match before a final newline (review-report-38 findings 1 and 3).
+SC_EXPERIMENT_QUESTION_ID_RE='\A[a-z0-9][a-z0-9_-]{0,63}\z'
+SC_QS_QUERY_ID_RE='\Aqry-[0-9A-Za-z][0-9A-Za-z-]{0,63}\z'
+SC_QS_EVIDENCE_ID_RE='\Aev-[0-9a-f]{64}\z'
+SC_QS_BUNDLE_ID_RE='\Abundle-[0-9a-f]{64}\z'
+# State of one sc_qs_http call (read by sc_qs_run).
+QS_BASE=""
+QS_CODE="000"
+QS_RC=0
+QS_T0=0
+QS_T1=0
+
+# sc_experiment_questions_errors <file> <expected sha256> <expected count>: one reason per line;
+# nothing when the question set is valid. Purely local; prints no question text.
+sc_experiment_questions_errors() {
+  local file="$1" want_sum="$2" want_n="$3" size sum
+  if [[ -L "$file" || ! -f "$file" ]]; then
+    echo "the question set ${file##*/} is missing or a symbolic link"
+    return 0
+  fi
+  size="$(wc -c <"$file" | tr -d ' ')"
+  if ((size > SC_EXPERIMENT_QUESTION_SET_MAX_BYTES)); then
+    echo "the question set is ${size} bytes, above the bound of ${SC_EXPERIMENT_QUESTION_SET_MAX_BYTES}"
+    return 0
+  fi
+  sum="$(sc_sha256 "$file")"
+  [[ "$sum" == "$want_sum" ]] || echo "sha256 of the question set (${sum}) differs from parameters.questionsSha256 (${want_sum})"
+  if ! jq -e . "$file" >/dev/null 2>&1; then
+    echo "the question set is not valid JSON"
+    return 0
+  fi
+  jq -r --arg schema "$SC_EXPERIMENT_QUESTION_SET_SCHEMA" --arg n "$want_n" --arg idre "$SC_EXPERIMENT_QUESTION_ID_RE" '
+    def badcp: . < 32 or (. >= 127 and . <= 159) or . == 8232 or . == 8233
+      or (. >= 8234 and . <= 8238) or (. >= 8294 and . <= 8297);
+    if type != "object" then "the question set is not a JSON object" else
+      ((keys - ["schemaVersion", "questions"])[] | "unknown top-level key of the question set: \(.)"),
+      ((["schemaVersion", "questions"] - keys)[] | "missing key of the question set: \(.)"),
+      (if .schemaVersion == $schema then empty else "the question set schemaVersion must be \($schema)" end),
+      (if (.questions | type) != "array" then "questions must be an array"
+       else
+         (if (.questions | length) == ($n | tonumber? // -1) then empty
+          else "the question set has \(.questions | length) questions, parameters.questionCount is \($n)" end),
+         (if (.questions | length) >= 1 and (.questions | length) <= 40 then empty else "the question set must hold 1-40 questions" end),
+         (.questions | to_entries[] | .key as $i | .value as $q | "questions[\($i)]" as $at
+          | if ($q | type) != "object" then "\($at) is not an object" else
+              ((($q | keys) - ["questionId", "question"])[] | "\($at) has an unknown key: \(.)"),
+              ((["questionId", "question"] - ($q | keys))[] | "\($at) lacks \(.)"),
+              (if ($q.questionId | type) == "string" and ($q.questionId | test($idre)) then empty
+               else "\($at).questionId must be 1-64 characters of [a-z0-9_-] starting with [a-z0-9]" end),
+              (if ($q.question | type) != "string" then "\($at).question must be a string"
+               else
+                 ($q.question) as $t
+                 | (if ($t | length) >= 1 and ($t | length) <= 500 then empty else "\($at).question must be 1-500 code points" end),
+                   (if ($t | test("[^ ]")) then empty else "\($at).question must not be only spaces" end),
+                   (if any($t | explode[]; badcp) then "\($at).question holds a control, line-separator or bidirectional-control character" else empty end),
+                   (if ($t | test("://|`|\\$\\(|\\\\")) then "\($at).question must not contain \"://\", a backquote, $( or a backslash" else empty end)
+               end)
+            end),
+         ([.questions[] | objects | .questionId | strings] | group_by(.) | map(select(length > 1) | .[0])[]
+          | "questionId \(.) is not unique")
+       end)
+    end' "$file"
+}
+
+# sc_experiment_require_questions <file> <expected sha256> <expected count>: exit 25 with every
+# reason when the question set is invalid.
+sc_experiment_require_questions() {
+  local errors line
+  errors="$(sc_experiment_questions_errors "$1" "$2" "$3")"
+  if [[ -n "$errors" ]]; then
+    while IFS= read -r line; do printf '    question set error: %s\n' "$line" >&2; done <<<"$errors"
+    sc_die 25 "the question set ${1#"$SC_REPO_ROOT"/} is refused ($(wc -l <<<"$errors" | tr -d ' ') reason(s) above)"
+  fi
+}
+
+# sc_qs_now_ms, sc_qs_sleep_ms <ms>: the loop's clock and pause (the self-test replaces both with
+# a simulated clock, so pacing and the deadline are checked without waiting).
+sc_qs_now_ms() { date -u +%s%3N; }
+sc_qs_sleep_ms() {
+  (($1 > 0)) || return 0
+  sleep "$(printf '%d.%03d' $(($1 / 1000)) $(($1 % 1000)))"
+}
+
+# sc_qs_api_host <base url>: the lower-case host of an https://<host>[:port] base URL.
+sc_qs_api_host() {
+  local h="${1#https://}"
+  h="${h%%/*}"
+  h="${h%%:*}"
+  [[ "$h" =~ ^[A-Za-z0-9.-]{1,253}$ ]] || return 1
+  printf '%s\n' "${h,,}"
+}
+
+# sc_qs_http <method> <path> <body file or -> <max seconds> <out file>: one API call to
+# ${QS_BASE}<path>, the bearer key from SCHOLARCHAIN_EXPERIMENT_API_KEY on curl's stdin (never an
+# argument). Sets QS_CODE (3 digits, 000 without a reply), QS_RC (curl's exit) and QS_T0/QS_T1
+# (epoch ms). Never fails; the reply body is in <out file>.
+sc_qs_http() {
+  local method="$1" path="$2" body="$3" max="$4" out="$5"
+  # --max-filesize: curl refuses a reply above SC_QS_BODY_MAX_BYTES (exit 63) when its size is
+  # announced, and newer curl versions also stop a transfer that grows past it; sc_qs_line's
+  # "omitted" rule stays as the backstop for a curl that writes more.
+  local -a args=(-sS -o "$out" -w '%{http_code}' --connect-timeout 10 --max-time "$max"
+    --max-filesize "$SC_QS_BODY_MAX_BYTES" -X "$method")
+  [[ "$body" == "-" ]] || args+=(-H 'Content-Type: application/json' --data-binary "@${body}")
+  : >"$out"
+  QS_RC=0
+  QS_T0="$(sc_qs_now_ms)"
+  QS_CODE="$(printf 'Authorization: Bearer %s\n' "${SCHOLARCHAIN_EXPERIMENT_API_KEY:-}" |
+    curl "${args[@]}" -H @- "${QS_BASE}${path}" 2>/dev/null)" || QS_RC=$?
+  QS_T1="$(sc_qs_now_ms)"
+  [[ "$QS_CODE" =~ ^[0-9]{3}$ ]] || QS_CODE="000"
+}
+
+# sc_qs_status_json: QS_CODE as a JSON value (null for 000).
+sc_qs_status_json() {
+  if [[ "$QS_CODE" == "000" ]]; then echo null; else echo "$((10#$QS_CODE))"; fi
+}
+
+# sc_qs_timing_json: {httpStatus, curlExit, startEpochMs, endEpochMs, latencyMs} of the last call.
+sc_qs_timing_json() {
+  jq -nc --argjson s "$(sc_qs_status_json)" --argjson rc "$QS_RC" --argjson t0 "$QS_T0" --argjson t1 "$QS_T1" \
+    '{httpStatus:$s, curlExit:$rc, startEpochMs:$t0, endEpochMs:$t1, latencyMs:($t1 - $t0)}'
+}
+
+# sc_qs_line <meta JSON object> <reply file or -> <API host>: one compact JSONL line, meta plus
+# bodyKind and body, the body read from the file (never passed as an argument, so its size is not
+# bounded by the argument limit) with the host policy applied (see the section header).
+sc_qs_line() {
+  local meta="$1" resp="$2" host="$3" bytes hre
+  if [[ "$resp" == "-" ]]; then
+    jq -nc --argjson m "$meta" '$m + {bodyKind:"none", body:null}'
+    return
+  fi
+  bytes="$(wc -c <"$resp" | tr -d ' ')" || return 1
+  if ((bytes > SC_QS_BODY_MAX_BYTES)); then
+    jq -nc --argjson m "$meta" --argjson n "$bytes" '$m + {bodyKind:"omitted", bodyBytes:$n, body:null}'
+    return
+  fi
+  # The host holds only [a-z0-9.-]; its dots are escaped for the regular expression.
+  hre="${host//./\\.}"
+  jq -nc --argjson m "$meta" --rawfile raw "$resp" --arg hre "$hre" --argjson cap "$SC_QS_TEXT_MAX_CHARS" '
+    def scrub: if $hre == "" then . else gsub("https?://" + $hre + "(:[0-9]{1,5})?"; ""; "i") | gsub($hre; "<api-host>"; "i") end;
+    def clean: walk(if type == "string" then scrub elif type == "object" then with_entries(.key |= scrub) else . end);
+    # A non-JSON body is scrubbed BEFORE it is cut, so a host that straddles the cut can never
+    # leave a prefix the leak scan does not match (review-report-38 finding 4).
+    (if ($raw | test("\\A\\s*\\z")) then {k: "empty", b: null}
+     else (try {k: "json", b: ($raw | fromjson)} catch {k: "text", b: ($raw | scrub | .[0:$cap])}) end) as $x
+    | $m + {bodyKind: $x.k, body: ($x.b | clean)}'
+}
+
+# sc_qs_extract <response line file>: the IDs and links of one query response line (after the host
+# policy), unit-separator (0x1F) delimited: first "<queryId>␟<bundleId>␟<explain link>", then one
+# "<ordinal>␟<evidenceId>␟<evidence link>" per entry of answer.evidenceIds. A malformed ID, and a
+# link that is not exactly the path built from the validated IDs, is printed as an empty field.
+sc_qs_extract() {
+  jq -r --arg qre "$SC_QS_QUERY_ID_RE" --arg ere "$SC_QS_EVIDENCE_ID_RE" --arg bre "$SC_QS_BUNDLE_ID_RE" '
+    def ok($re): type == "string" and test($re);
+    (.body | if type == "object" then . else {} end) as $o
+    | ($o.queryId | if ok($qre) then . else "" end) as $q
+    | ($o.answer | if type == "object" then . else {} end) as $a
+    | ($a.evidenceBundleId | if ok($bre) then . else "" end) as $b
+    | ($o.links | if type == "object" then . else {} end) as $l
+    | ([$l.evidence | if type == "array" then .[] else empty end | strings]) as $evl
+    | (if $q != "" and $l.explain == "/v1/explain/\($q)" then $l.explain else "" end) as $xl
+    | ([$q, $b, $xl] | join("\u001f")),
+      (($a.evidenceIds | if type == "array" then . else [] end) | to_entries[]
+       | (.value | if ok($ere) then . else "" end) as $e
+       | (if $e != "" and $b != "" then "/v1/evidence/\($e)?bundleId=\($b)" else "" end) as $want
+       | [(.key + 1 | tostring), $e, (if $want != "" and any($evl[]; . == $want) then $want else "" end)] | join("\u001f"))' "$1"
+}
+
+# sc_qs_auth_failed: true when the last call got HTTP 401 or 403.
+sc_qs_auth_failed() { [[ "$QS_CODE" == "401" || "$QS_CODE" == "403" ]]; }
+
+# sc_qs_ok: true when the last call got HTTP 200 AND curl exited 0. curl reports the status of the
+# headers even when --max-time or --max-filesize ends the transfer mid-body (exit 28 or 63), so a
+# 200 alone can carry a truncated body (review-report-38 finding 5). Only a complete 200 counts in
+# the summary's *Http200 counters and the FAILED rule, and only it is followed by explain and
+# evidence reads; the raw lines keep httpStatus and curlExit as received.
+sc_qs_ok() { [[ "$QS_CODE" == "200" && "$QS_RC" == "0" ]]; }
+
+# sc_qs_run <questions.json> <raw dir> <work dir> <base url> <timeoutMs> <query curl max s>
+#           <pause s> <max evidence reads> <evidence reads per s> <deadline epoch s> <summary file>
+# The query-set loop (see the section header). Writes requests.csv, responses.jsonl,
+# explain.jsonl and evidence.jsonl into <raw dir> and the summary JSON into <summary file>.
+# Returns 0 when the loop ran to its end or to the deadline, 3 when it stopped on an HTTP 401 or
+# 403 (the summary and the raw files are still written), 1 on a local failure (jq, a write).
+# Every command checks its own result: callers run it as `sc_qs_run ... || rc=$?`, where set -e
+# is not in force.
+sc_qs_run() {
+  local qfile="$1" raw="$2" work="$3" base="$4" tmo="$5" qmax="$6" pause="$7" cap="$8" rate="$9"
+  local deadline="${10}" sumout="${11}"
+  local host n i k interval qid question resp line qapi bundle xlink ord ev elink path meta outcome qref
+  local sent=0 q200=0 x_req=0 x200=0 ev_listed=0 ev_req=0 ev200=0 cut_cap=0 cut_deadline=0 malformed=0 host_bodies=0
+  local deadline_hit=false auth_stop=false last_ev_start="" now wait listed skip link_used
+  local -a ids=() entries=()
+  QS_BASE="$base"
+  host="$(sc_qs_api_host "$base")" || return 1
+  # The IDs are read one by one by index, each checked against the grammar again (with \A...\z),
+  # so a value with a line break can never split into two IDs and shift the others
+  # (review-report-38 finding 1); their count must equal the number of questions.
+  n="$(jq -r '.questions | if type == "array" then length else -1 end' "$qfile")" || return 1
+  [[ "$n" =~ ^[0-9]+$ ]] && ((n > 0 && rate > 0)) || return 1
+  for ((i = 0; i < n; i++)); do
+    qid="$(jq -r --argjson i "$i" --arg re "$SC_EXPERIMENT_QUESTION_ID_RE" \
+      '.questions[$i].questionId | if type == "string" and test($re) then . else error("malformed questionId") end' "$qfile")" || return 1
+    ids+=("$qid")
+  done
+  ((${#ids[@]} == n)) || return 1
+  interval=$((1000 / rate))
+  resp="${work}/qs-reply"
+  line="${work}/qs-line.json"
+  printf '%s\n' "$SC_EXPERIMENT_QUERY_SET_CSV_HEADER" >"${raw}/requests.csv" || return 1
+  : >"${raw}/responses.jsonl" || return 1
+  : >"${raw}/explain.jsonl" || return 1
+  : >"${raw}/evidence.jsonl" || return 1
+
+  for ((i = 0; i < n; i++)); do
+    qid="${ids[i]}"
+    if ((i > 0)); then
+      now="$(sc_qs_now_ms)" || return 1
+      if (((now + pause * 1000) / 1000 >= deadline)); then
+        deadline_hit=true
+        sc_warn "maxDurationMinutes would be reached by the pause; question $((i + 1)) of ${n} and later not asked"
+        break
+      fi
+      sc_qs_sleep_ms $((pause * 1000))
+    fi
+    now="$(sc_qs_now_ms)" || return 1
+    if ((now / 1000 >= deadline)); then
+      deadline_hit=true
+      sc_warn "maxDurationMinutes reached; question $((i + 1)) of ${n} and later not asked"
+      break
+    fi
+    sc_run_step "query-set: question $((i + 1))/${n} ${qid}"
+
+    # 1. The query (the text only through jq --arg). The text of the same index as the ID; a
+    #    non-string or empty question is a local failure (the gate already refuses both).
+    question="$(jq -r --argjson i "$i" '.questions[$i].question | if type == "string" and length > 0 then . else error("malformed question") end' "$qfile")" || return 1
+    [[ -n "$question" ]] || return 1
+    jq -n --arg q "$question" --argjson t "$tmo" '{question:$q, mode:"SYNC", constraints:{timeoutMs:$t}}' >"${work}/qs-query.json" || return 1
+    sc_qs_http POST /v1/query "${work}/qs-query.json" "$qmax" "$resp"
+    sent=$((sent + 1))
+    ! sc_qs_ok || q200=$((q200 + 1))
+    if grep -qiF -- "$host" "$resp" 2>/dev/null; then host_bodies=$((host_bodies + 1)); fi
+    qref="$(jq -r '.queryId // .error.code // empty' "$resp" 2>/dev/null | tr -cd 'A-Za-z0-9_-' | cut -c1-128 || true)"
+    outcome="$(sc_experiment_answer_outcome "$resp")"
+    printf '1,1,%s,%s,%s,%s,%s,%s,%s,%s,%s\n' "$((i + 1))" "$QS_T0" "$QS_T1" "$((QS_T1 - QS_T0))" "$QS_CODE" "$QS_RC" \
+      "$qref" "$outcome" "$qid" >>"${raw}/requests.csv" || return 1
+    meta="$(jq -nc --arg q "$qid" --argjson s "$(sc_qs_status_json)" '{questionId:$q, httpStatus:$s}')" || return 1
+    sc_qs_line "$meta" "$resp" "$host" >"$line" || return 1
+    cat -- "$line" >>"${raw}/responses.jsonl" || return 1
+    if sc_qs_auth_failed; then
+      auth_stop=true
+      break
+    fi
+
+    # 2. The explain record, right after the query.
+    qapi=""
+    bundle=""
+    xlink=""
+    entries=()
+    if sc_qs_ok; then
+      mapfile -t entries < <(sc_qs_extract "$line") || return 1
+      IFS=$'\x1f' read -r qapi bundle xlink <<<"${entries[0]:-}" || true
+      entries=("${entries[@]:1}")
+      # Checked again in bash (POSIX ERE: $ is the end of the string) before any URL is built.
+      [[ "$qapi" =~ ^qry-[0-9A-Za-z][0-9A-Za-z-]{0,63}$ ]] || qapi=""
+      [[ "$bundle" =~ ^bundle-[0-9a-f]{64}$ ]] || bundle=""
+      [[ -n "$qapi" && "$xlink" == "/v1/explain/${qapi}" ]] || xlink=""
+    fi
+    if [[ -n "$qapi" ]]; then
+      path="${xlink:-/v1/explain/${qapi}}"
+      link_used=false
+      [[ -z "$xlink" ]] || link_used=true
+      sc_qs_http GET "$path" - "$SC_QS_READ_MAX_SECONDS" "$resp"
+      x_req=$((x_req + 1))
+      ! sc_qs_ok || x200=$((x200 + 1))
+      if grep -qiF -- "$host" "$resp" 2>/dev/null; then host_bodies=$((host_bodies + 1)); fi
+      meta="$(jq -nc --arg q "$qid" --arg id "$qapi" --argjson t "$(sc_qs_timing_json)" --argjson l "$link_used" \
+        '{questionId:$q, queryId:$id} + $t + {linkUsed:$l, skipped:null}')" || return 1
+      sc_qs_line "$meta" "$resp" "$host" >>"${raw}/explain.jsonl" || return 1
+      if sc_qs_auth_failed; then
+        auth_stop=true
+        break
+      fi
+    else
+      if sc_qs_ok; then
+        skip="no well-formed queryId in the query response"
+      elif [[ "$QS_CODE" == "200" ]]; then
+        skip="query HTTP 200 with curl exit ${QS_RC} (incomplete reply)"
+      else
+        skip="query HTTP ${QS_CODE}"
+      fi
+      meta="$(jq -nc --arg q "$qid" --arg s "$skip" '{questionId:$q, queryId:null, httpStatus:null, curlExit:null,
+        startEpochMs:null, endEpochMs:null, latencyMs:null, linkUsed:false, skipped:$s}')" || return 1
+      sc_qs_line "$meta" - "$host" >>"${raw}/explain.jsonl" || return 1
+    fi
+
+    # 3. The evidence of the answer, at most cap IDs, paced start to start.
+    listed="${#entries[@]}"
+    ev_listed=$((ev_listed + listed))
+    if ((listed > cap)); then
+      cut_cap=$((cut_cap + listed - cap))
+      entries=("${entries[@]:0:cap}")
+    fi
+    for ((k = 0; k < ${#entries[@]}; k++)); do
+      IFS=$'\x1f' read -r ord ev elink <<<"${entries[k]}" || true
+      [[ "$ord" =~ ^[0-9]{1,6}$ ]] || return 1
+      [[ "$ev" =~ ^ev-[0-9a-f]{64}$ ]] || ev=""
+      [[ -n "$ev" && -n "$bundle" && "$elink" == "/v1/evidence/${ev}?bundleId=${bundle}" ]] || elink=""
+      skip=""
+      if [[ -z "$ev" ]]; then
+        skip="malformed evidence ID"
+        malformed=$((malformed + 1))
+      elif [[ -z "$bundle" ]]; then
+        skip="no well-formed evidenceBundleId in the query response"
+        malformed=$((malformed + 1))
+      else
+        if [[ -n "$last_ev_start" ]]; then
+          now="$(sc_qs_now_ms)" || return 1
+          wait=$((last_ev_start + interval - now))
+          sc_qs_sleep_ms "$wait"
+        fi
+        now="$(sc_qs_now_ms)" || return 1
+        if ((now / 1000 >= deadline)); then
+          skip="maxDurationMinutes reached"
+          deadline_hit=true
+          cut_deadline=$((cut_deadline + 1))
+        fi
+      fi
+      if [[ -n "$skip" ]]; then
+        meta="$(jq -nc --arg q "$qid" --arg id "$qapi" --arg b "$bundle" --argjson o "$ord" --arg e "$ev" --arg s "$skip" \
+          '{questionId:$q, queryId:(if $id == "" then null else $id end), bundleId:(if $b == "" then null else $b end), ordinal:$o,
+            evidenceId:(if $e == "" then null else $e end), httpStatus:null, curlExit:null, startEpochMs:null,
+            endEpochMs:null, latencyMs:null, linkUsed:false, skipped:$s}')" || return 1
+        sc_qs_line "$meta" - "$host" >>"${raw}/evidence.jsonl" || return 1
+        continue
+      fi
+      path="${elink:-/v1/evidence/${ev}?bundleId=${bundle}}"
+      link_used=false
+      [[ -z "$elink" ]] || link_used=true
+      sc_qs_http GET "$path" - "$SC_QS_READ_MAX_SECONDS" "$resp"
+      last_ev_start="$QS_T0"
+      ev_req=$((ev_req + 1))
+      ! sc_qs_ok || ev200=$((ev200 + 1))
+      if grep -qiF -- "$host" "$resp" 2>/dev/null; then host_bodies=$((host_bodies + 1)); fi
+      meta="$(jq -nc --arg q "$qid" --arg id "$qapi" --arg b "$bundle" --argjson o "$ord" --arg e "$ev" \
+        --argjson t "$(sc_qs_timing_json)" --argjson l "$link_used" \
+        '{questionId:$q, queryId:(if $id == "" then null else $id end), bundleId:$b, ordinal:$o, evidenceId:$e} + $t + {linkUsed:$l, skipped:null}')" || return 1
+      sc_qs_line "$meta" "$resp" "$host" >>"${raw}/evidence.jsonl" || return 1
+      if sc_qs_auth_failed; then
+        auth_stop=true
+        break 2
+      fi
+    done
+  done
+
+  rm -f -- "$resp" "$line" "${work}/qs-query.json"
+  jq -n --argjson planned "$n" --argjson sent "$sent" --argjson dl "$deadline_hit" --argjson auth "$auth_stop" \
+    --argjson q200 "$q200" --argjson xr "$x_req" --argjson x200 "$x200" --argjson el "$ev_listed" --argjson er "$ev_req" \
+    --argjson e200 "$ev200" --argjson cc "$cut_cap" --argjson cd "$cut_deadline" --argjson mf "$malformed" \
+    --argjson hb "$host_bodies" --argjson pause "$pause" --argjson cap "$cap" --argjson rate "$rate" \
+    --argjson qmax "$qmax" --argjson rmax "$SC_QS_READ_MAX_SECONDS" --arg policy "$SC_QS_HOST_POLICY" \
+    '{schemaVersion:"query-set-summary-v1", questionsPlanned:$planned, questionsSent:$sent,
+      questionsNotSent:($planned - $sent), notSentQuestionIds:$ARGS.positional[$sent:],
+      deadlineReached:$dl, stoppedOnAuthFailure:$auth, queryHttp200:$q200,
+      explainRequested:$xr, explainHttp200:$x200, evidenceIdsListed:$el, evidenceReadsRequested:$er,
+      evidenceHttp200:$e200, evidenceSkippedByCap:$cc, evidenceSkippedByDeadline:$cd,
+      evidenceSkippedMalformed:$mf, bodiesWithApiHost:$hb, hostPolicy:$policy,
+      parameters:{pauseBetweenQuestionsSeconds:$pause, maxEvidenceReadsPerQuery:$cap,
+        evidenceReadsPerSecond:$rate, queryCurlMaxSeconds:$qmax, readCurlMaxSeconds:$rmax}}' \
+    --args "${ids[@]}" >"$sumout" || return 1
+  if $auth_stop; then return 3; fi
+  return 0
+}
+
+# sc_qs_failure_reason <sc_qs_run exit code> <summary file>: the reason a query-set run is FAILED,
+# or nothing when it is not. FAILED: a local failure of the loop (exit other than 0 and 3), an
+# HTTP 401 or 403 (exit 3), no question sent, or no POST /v1/query answered with a complete HTTP
+# 200 (sc_qs_ok: status 200 and curl exit 0; every
+# question failed: the run measures nothing). A run with some failed questions is not FAILED;
+# the failures are in requests.csv and the summary.
+sc_qs_failure_reason() {
+  local rc="$1" sum="$2"
+  case "$rc" in
+    0) ;;
+    3)
+      jq -r '"HTTP 401 or 403 from the API: the experiment key is not accepted or lacks query:write, explain:read or evidence:read; the loop stopped after \(.questionsSent) of \(.questionsPlanned) questions"' "$sum" 2>/dev/null ||
+        echo "HTTP 401 or 403 from the API; the loop stopped"
+      return 0
+      ;;
+    *)
+      echo "the query-set loop failed locally (exit ${rc})"
+      return 0
+      ;;
+  esac
+  jq -r 'if (.questionsSent | type) != "number" then "the query-set summary is unreadable"
+    elif .questionsSent == 0 then "no question was sent (maxDurationMinutes was reached before the first question)"
+    elif .queryHttp200 == 0 then "no question got a complete HTTP 200 reply (curl exit 0) from POST /v1/query (\(.questionsSent) sent); the run measures nothing"
+    else empty end' "$sum" 2>/dev/null || echo "the query-set summary is unreadable"
+}
+
+# sc_qs_leaks <base dir> <API host> <file...>: true (0) when any file holds the experiment API key
+# (SCHOLARCHAIN_EXPERIMENT_API_KEY, when set), the API host (case-insensitive), an IPv4 CIDR
+# (a.b.c.d/n), or an address of TF_VAR_ingress_allowed_cidrs (when set; found by
+# sc_ingress_address_locations of scripts/lib/ingress.sh, the only reader of that variable, which
+# the caller must have sourced: otherwise the location "ingress-address-scan:unavailable" is
+# reported, fail closed); prints the locations as
+# "<path relative to base dir>:<line>" separated by spaces, never the matching text. Fails closed:
+# a file that cannot be read is a location (":unreadable"). False (1) when every file is clean.
+# The key and the addresses reach grep through a process substitution, never as arguments.
+sc_qs_leaks() {
+  local base="$1" host="$2" f l
+  shift 2
+  local -a files=("$@") locs=()
+  ((${#files[@]} > 0)) || return 1
+  for f in "${files[@]}"; do
+    if [[ ! -f "$f" || ! -r "$f" ]]; then locs+=("${f#"$base"/}:unreadable"); fi
+  done
+  while IFS= read -r l; do
+    [[ -n "$l" ]] && locs+=("${l#"$base"/}")
+  done < <(
+    {
+      if [[ -n "${SCHOLARCHAIN_EXPERIMENT_API_KEY:-}" ]]; then
+        grep -FHna -f <(printf '%s\n' "$SCHOLARCHAIN_EXPERIMENT_API_KEY") -- "${files[@]}" 2>/dev/null | cut -d: -f1,2
+      fi
+      if [[ -n "$host" ]]; then
+        grep -iFHna -- "$host" "${files[@]}" 2>/dev/null | cut -d: -f1,2
+      fi
+      grep -EHna -- '(^|[^0-9.])[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}([^0-9]|$)' "${files[@]}" 2>/dev/null | cut -d: -f1,2
+      # The ingress addresses: only scripts/lib/ingress.sh reads that variable
+      # (test-ingress-cidrs.sh). run-experiment.sh sources it; without it the scan fails closed.
+      if declare -F sc_ingress_address_locations >/dev/null; then
+        sc_ingress_address_locations "${files[@]}"
+      else
+        printf '%s\n' "ingress-address-scan:unavailable"
+      fi
+    } | LC_ALL=C sort -u
+  )
+  ((${#locs[@]} > 0)) || return 1
+  for l in "${locs[@]}"; do printf '%s ' "$l"; done
+  return 0
+}
+
+# sc_qs_raw_leaks <raw dir> <API host>: sc_qs_leaks over every raw file except run-record.json
+# and its partial file (the record is checked on its own after it is written).
+sc_qs_raw_leaks() {
+  local raw="$1" host="$2" f
+  local -a scan_files=()
+  while IFS= read -r -d '' f; do scan_files+=("$f"); done < <(
+    find "$raw" -type f ! -name run-record.json ! -name .run-record.json.partial -print0 | LC_ALL=C sort -z
+  )
+  sc_qs_leaks "$raw" "$host" "${scan_files[@]}"
+}
+
+# ---------------------------------------------------------------------------------------------
+# Leak scans of a FAILED run (review-report-38 finding 2). run-experiment.sh's fail_run and its
+# run-guard writer record_failed run the success path's scans before every FAILED record, so a
+# failed run's raw files (a query-set run keeps response bodies) are never handed over for commit
+# unscanned. A hit's locations (never the text) go into the reason, and the final message then
+# says the human decides before committing, instead of "commit them".
+# ---------------------------------------------------------------------------------------------
+
+# sc_experiment_failed_leaks <raw dir> <kind> <API host or "">: the locations of
+# sc_experiment_raw_leaks, plus sc_qs_raw_leaks for kind query-set, space-separated, or nothing
+# when the raw files are clean or the directory does not exist. Never fails.
+sc_experiment_failed_leaks() {
+  local raw="$1" kind="$2" host="$3" out="" l
+  [[ -n "$raw" && -d "$raw" ]] || return 0
+  if l="$(sc_experiment_raw_leaks "$raw")"; then out+="$l"; fi
+  if [[ "$kind" == "query-set" ]] && l="$(sc_qs_raw_leaks "$raw" "$host")"; then out+="$l"; fi
+  printf '%s' "$out"
+}
+
+# sc_experiment_record_leaks <run-record.json> <kind> <API host or "">: prints "run-record.json "
+# when the written record holds secret-like text (SC_LEAK_PATTERNS) or, for query-set, a value
+# sc_qs_leaks refuses; nothing otherwise (also when the record does not exist). Never fails.
+sc_experiment_record_leaks() {
+  local rec="$1" kind="$2" host="$3"
+  [[ -f "$rec" ]] || return 0
+  if sc_leak_scan "$rec"; then
+    printf 'run-record.json '
+  elif [[ "$kind" == "query-set" ]] && sc_qs_leaks "$(dirname "$rec")" "$host" "$rec" >/dev/null; then
+    printf 'run-record.json '
+  fi
+  return 0
+}
+
+# sc_experiment_leak_note <locations>: the text appended to a FAILED reason for leak-scan hits.
+sc_experiment_leak_note() {
+  printf '; the leak scan of the raw results found secret-like text or a refused value at %s (the text is not printed): the human decides before committing' "${1% }"
+}
+
 # ---------------------------------------------------------------------------------------------
 # Run guard of the experiment runner (Phase 13 review F3). Once the raw directory of a run exists,
 # an unplanned exit (a set -e failure, an sc_die, a jq or date error) or a signal (INT, TERM, HUP)
@@ -438,6 +1076,9 @@ SC_RUN_STEP="start"
 SC_RUN_SIGNAL=""
 SC_RUN_PIDS=()
 SC_RUN_TMPDIRS=()
+# Set by the writer when its leak scans found something (locations only, never text); the guard's
+# final message then says the human decides before committing (review-report-38 finding 2).
+SC_RUN_LEAK_HITS=""
 
 sc_run_guard_install() {
   SC_RUN_WRITER="$1"
@@ -459,7 +1100,10 @@ _sc_run_on_signal() {
 }
 
 _sc_run_on_exit() {
-  local rc=$? pid dir reason
+  # The guard's own reason has a private name: a writer that assigns `reason` (run-experiment.sh
+  # record_failed appends the leak-scan note to it) must not change, through bash's dynamic
+  # scoping, the text printed below, which names the hits once on its own (review-report-39).
+  local rc=$? pid dir _sc_guard_reason
   trap - EXIT INT TERM HUP
   set +e
   for pid in "${SC_RUN_PIDS[@]}"; do kill "$pid" 2>/dev/null; done
@@ -469,16 +1113,20 @@ _sc_run_on_exit() {
   done
   if [[ "$SC_RUN_ACTIVE" == "true" && "$SC_RUN_RECORDED" != "true" ]]; then
     if [[ -n "$SC_RUN_SIGNAL" ]]; then
-      reason="interrupted by signal ${SC_RUN_SIGNAL} during step: ${SC_RUN_STEP}"
+      _sc_guard_reason="interrupted by signal ${SC_RUN_SIGNAL} during step: ${SC_RUN_STEP}"
     else
-      reason="unplanned exit (exit code ${rc}) during step: ${SC_RUN_STEP}"
+      _sc_guard_reason="unplanned exit (exit code ${rc}) during step: ${SC_RUN_STEP}"
     fi
-    if [[ -n "$SC_RUN_WRITER" ]] && "$SC_RUN_WRITER" "$reason"; then
-      printf 'ERROR [%s] %s; run-record.json written with status FAILED (commit it; failed runs are never discarded)\n' "$SC_NAME" "$reason" >&2
+    if [[ -n "$SC_RUN_WRITER" ]] && "$SC_RUN_WRITER" "$_sc_guard_reason"; then
+      if [[ -n "$SC_RUN_LEAK_HITS" ]]; then
+        printf 'ERROR [%s] %s; run-record.json written with status FAILED; the leak scan found secret-like text or a refused value at %s (the text is not printed): the human decides how to handle them before anything is committed\n' "$SC_NAME" "$_sc_guard_reason" "${SC_RUN_LEAK_HITS% }" >&2
+      else
+        printf 'ERROR [%s] %s; run-record.json written with status FAILED (commit it; failed runs are never discarded)\n' "$SC_NAME" "$_sc_guard_reason" >&2
+      fi
     else
-      printf 'ERROR [%s] %s; run-record.json could NOT be written: record the run by hand\n' "$SC_NAME" "$reason" >&2
+      printf 'ERROR [%s] %s; run-record.json could NOT be written: record the run by hand\n' "$SC_NAME" "$_sc_guard_reason" >&2
     fi
-    sc_result "FAIL exit=72 ${reason}" >&2
+    sc_result "FAIL exit=72 ${_sc_guard_reason}" >&2
     exit 72
   fi
   exit "$rc"

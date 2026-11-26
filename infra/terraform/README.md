@@ -2513,10 +2513,12 @@ Region or account disagree; or if any job jar fails the provenance checks.
 ### Human approval flow for an experiment run (exact order)
 
 `scripts/run-experiment.sh` mirrors the pipeline flow: one record authorizes **one** run of one
-committed manifest at one commit `E`, before an expiry. The manifest schema (JSON, six kinds for
-the specification's experiments A-F, bounded integer parameters only, no command, path, URL or
-shell fragment) is in the header of `scripts/lib/experiment.sh`; command lines, inputs and outputs
-are in `scripts/README.md`.
+committed manifest at one commit `E`, before an expiry. The manifest schema is in the header of
+`scripts/lib/experiment.sh`: JSON, with no command, path, URL or shell fragment. It has six kinds
+for the specification's experiments A-F, with bounded integer parameters only. A seventh kind,
+`query-set` (Phase 15 work order 117), runs the fused-retrieval evaluation of decisions 19 and 20,
+and its one string parameter is a sha256. Command lines, inputs and outputs are in
+`scripts/README.md`; query-set has its own section there.
 
 1. experiment-engineer commits `experiments/<id>/manifest.json`. For kinds A-C
    (`pipeline-baseline`, `pipeline-burst`, `embedding-backlog`) the measured pipeline run's
@@ -2524,6 +2526,10 @@ are in `scripts/README.md`.
    the pipeline run itself is started by deploy-engineer under its own record. Call that commit
    `E`; the tree is clean at `E`. `scripts/run-experiment.sh --validate-manifest <file>` checks
    the manifest offline.
+   For kind `query-set`, the same commit `E` also holds the question set
+   `experiments/<id>/questions.json` (schema `scholarchain-question-set-v1`). Its sha256 is the
+   manifest's `questionsSha256`, so the record binds it through `manifest_sha256`; the record has
+   no extra key. `--validate-manifest` also checks the question set's shape, sha256 and count.
 2. The human writes a new record, for example
    `docs/agent-runs/phase-NN/experiment-approval-<run_id>.md`, and commits **only** that file
    (commit `R`, a child of `E`):
@@ -2560,7 +2566,15 @@ are in `scripts/README.md`.
    `run-record.json` with status FAILED, the reason and the start and end times, also after an
    unplanned exit or a signal (INT, TERM, HUP), through the run guard in
    `scripts/lib/experiment.sh` (exit 72). Raw results with secret-like text are recorded FAILED
-   (locations only, never the text) before any SUCCEEDED record is written.
+   (locations only, never the text) before any SUCCEEDED record is written. A FAILED record is
+   written only after the same scans (review-report-38). When a scan finds something, the
+   locations are added to the reason, and the message says the human decides before anything is
+   committed. Without a hit, the message says to commit the files.
+   For query-set, which keeps response bodies (decision-20), the scans also refuse:
+   - the experiment API key;
+   - the API host (the runner relativizes it before writing);
+   - any IPv4 CIDR;
+   - the addresses of `TF_VAR_ingress_allowed_cidrs`, when it is set.
 
 The script refuses (exit 20, 21, 22, 25 or 26, before any experiment traffic) if the tree is
 dirty; if the manifest is not committed at `experiments/<id>/manifest.json` or is invalid; for
@@ -2572,6 +2586,24 @@ the outputs file or the pipeline run manifest is not committed with the recorded
 the caller's account differs from the record and the deployment. Query-load cost is bounded before
 the run: levels x requests x USD 0.10 (the per-question bound above) must not exceed the
 manifest's `costBoundUsd`.
+
+For kind `query-set`, the cost bound is `questionCount` x USD 0.10, which must not exceed
+`costBoundUsd`. For example, 30 questions need a bound of at least USD 3.00 (decision-20).
+`(questionCount - 1) x pauseBetweenQuestionsSeconds` must also fit in `maxDurationMinutes`. The
+script additionally refuses a query-set run in these cases:
+- the question set is not committed at `experiments/<id>/questions.json`, or differs from its
+  HEAD blob (exit 21);
+- the question set is invalid, its sha256 differs from `questionsSha256`, or its count differs
+  from `questionCount` (exit 25);
+- `SCHOLARCHAIN_EXPERIMENT_API_KEY` or `SCHOLARCHAIN_API_BASE_URL` is missing or malformed
+  (exit 11);
+- the outputs file shows no running `query-api` or `explain-api` task, or no `evidence-api` task
+  when `maxEvidenceReadsPerQuery` > 0 (exit 25).
+
+The key needs the scopes `query:write`, `explain:read` and `evidence:read`.
+
+query-set adds no AWS operation and no IAM action. The calls go over HTTPS to the API, plus
+query-load's Bedrock quota and CloudWatch reads, so the `experiment_operator` policy is unchanged.
 
 ### Rollback path
 

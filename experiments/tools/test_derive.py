@@ -310,7 +310,7 @@ class DeriveTests(unittest.TestCase):
         man = load_json(os.path.join(out, "derived-manifest.json"))
         self.assertEqual(len(man["inputs"]), 4)
         self.assertEqual(man["unlistedRawFiles"], [])
-        self.assertEqual(man["generator"]["version"], "scholarchain-experiment-derive-v12")
+        self.assertEqual(man["generator"]["version"], "scholarchain-experiment-derive-v13")
 
     def test_refuses_output_inside_raw(self):
         fx = self.query_load_fixture()
@@ -1659,8 +1659,9 @@ class DeriveTests(unittest.TestCase):
         self.assertIsNone(bd["throttles"], "an empty series is missing data, not zero")
         self.assertIsNone(bd["periodsWithThrottles"])
         self.assertEqual(bd["maxInvocationsPerPeriod"], 20)
-        self.assertEqual((bd["firstAttemptBoundPerMinute"], bd["maxInvocationsPerMinute"],
-                          bd["minutesAboveFirstAttemptBound"]), (8, 20, 6))
+        # v13: d-query-scaling's own design bound is 10 (work order 112), not d-query-load's 8.
+        self.assertEqual((bd["firstAttemptBoundPerMinute"], bd["firstAttemptBoundExperiment"], bd["maxInvocationsPerMinute"],
+                          bd["minutesAboveFirstAttemptBound"]), (10, "d-query-scaling", 20, 6))
         self.assertEqual(bd["latencyP95MaxMs"], 12000)
         self.assertEqual(bd["estimatedUsd"], round(0.6942 * 1.0 + 0.16068 * 5.0, 4))
         with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
@@ -1669,8 +1670,8 @@ class DeriveTests(unittest.TestCase):
         self.assertIn("None recorded.", md)
         self.assertNotIn("INCOMPLETE COLLECTION", md)
         self.assertNotIn("BEDROCK THROTTLED", md)
-        self.assertIn("**SYNTHESIS CALLS ABOVE THE DESIGN BOUND: 6 minute(s) with more than 8 synthesis Invocations "
-                      "(maximum 20;", md)
+        self.assertIn("**SYNTHESIS CALLS ABOVE THE DESIGN BOUND: 6 minute(s) with more than 10 synthesis Invocations "
+                      "(maximum 20; the d-query-scaling design allows 10 first attempts per minute;", md)
         self.assertTrue(any("abstained field" in n for n in ql["notMeasured"]))
         self.assertTrue(os.path.isfile(os.path.join(out, "scaling.svg")))
         # Other token prices change only the estimate, and are recorded in derived-manifest.json.
@@ -1741,7 +1742,7 @@ class DeriveTests(unittest.TestCase):
         self.assertIn("**SYNTHESIS CALLS ABOVE THE DESIGN BOUND: 1 minute(s) with more than 8 synthesis Invocations "
                       "(maximum 9;", md)
         # The line compares, it does not attribute a cause (review-report-06 finding 3).
-        self.assertIn("(maximum 9; the D design allows 8 first attempts per minute; retries, faster first attempts or "
+        self.assertIn("(maximum 9; the d-query-load design allows 8 first attempts per minute; retries, faster first attempts or "
                       "other callers can add calls; this is a measured comparison, not a cause). "
                       "See bedrock_per_minute.csv.**", md)
         self.assertNotIn("added calls", md)
@@ -2280,7 +2281,7 @@ class DeriveTests(unittest.TestCase):
         s2 = load_json(os.path.join(out2, "summary.json"))
         si2, bp2 = s2["scaleInputs"], s2["burstProjection"]
         self.assertTrue(si2["erPreflight"].startswith("refused: the ER memory preflight line names er-memory-preflight-v3, "
-                                                      "which scholarchain-experiment-derive-v12 does not know"))
+                                                      "which scholarchain-experiment-derive-v13 does not know"))
         self.assertEqual((si2["erPreflightLines"], si2["erPreflightUnknownVersions"], si2["erPreflightVersions"]),
                          (0, ["er-memory-preflight-v3"], []))
         self.assertIsNone(si2["erPreflightAgreesWithHadoopCounters"])
@@ -2291,7 +2292,7 @@ class DeriveTests(unittest.TestCase):
         with open(os.path.join(out2, "summary.md"), encoding="utf-8") as f:
             md2 = f.read()
         self.assertIn("**ER PREFLIGHT VERSION UNKNOWN: memory preflight line(s) naming er-memory-preflight-v3 were refused "
-                      "(not interpreted); scholarchain-experiment-derive-v12 knows er-memory-preflight-v1, "
+                      "(not interpreted); scholarchain-experiment-derive-v13 knows er-memory-preflight-v1, "
                       "er-memory-preflight-v2. See scaleInputs.**", md2)
         self.assertIn("ER projection refused (unknown preflight version, see projectionRefused); export records 5 x 480000 "
                       "= 2400000 against 2500000: fits; all conditions met: unknown", md2)
@@ -2373,7 +2374,7 @@ class DeriveTests(unittest.TestCase):
     ]
     NO_EVENT = " holds no job-level event (JOB_SUBMITTED, JOB_FINISHED, JOB_FAILED, JOB_KILLED, JOB_ERROR)"
 
-    def index_fixture(self, exp_id, run_id, kind, errors, limits=None, peak_instances=3, spark=True):
+    def index_fixture(self, exp_id, run_id, kind, errors, limits=None, peak_instances=3, spark=True, events=""):
         """An A or B run whose job histories all failed with the given collectionErrors texts (or no field when errors
         is None); emr-instances.json gives peak_instances concurrent CORE instances."""
         extra = {} if errors is None else {"collectionErrors": [{"file": "mapreduce-job-events.jsonl", "error": e}
@@ -2403,7 +2404,7 @@ class DeriveTests(unittest.TestCase):
             fx.write("spark-run-report.json", {"runId": "srun", "partitioning": {"shufflePartitions": 8, "graphPartitions": 8,
                                                                                  "outputPartitions": 2},
                                                "integrityViolations": {"total": 0}, "datasets": []})
-        fx.write("mapreduce-job-events.jsonl", "")
+        fx.write("mapreduce-job-events.jsonl", events)
         return fx.seal()
 
     def test_job_index_name_parser(self):
@@ -2540,7 +2541,7 @@ class DeriveTests(unittest.TestCase):
         self.assertIn("| shuffleBytes |  |", md)
         self.assertIn("| mapreduceShuffleBytes |  |", md)
         manifest = load_json(os.path.join(out, "derived-manifest.json"))
-        self.assertEqual(manifest["generator"]["version"], "scholarchain-experiment-derive-v12")
+        self.assertEqual(manifest["generator"]["version"], "scholarchain-experiment-derive-v13")
         self.assertIn("mapreduce_job_index.csv", {o["path"] for o in manifest["outputs"]})
         first = tree_hashes(out)
         derive.derive(fx.raw)
@@ -2606,6 +2607,515 @@ class DeriveTests(unittest.TestCase):
         self.assertEqual(cap["managedScalingUnavailable"], "emr-managed-scaling.json holds a collection error")
         self.assertIn("managed scaling bounds unknown (emr-managed-scaling.json holds a collection error)", cap["statement"])
         self.assertTrue(cap["statement"].endswith("Whether the run stayed at the minimum is unknown (an input is missing)."))
+
+    # ----------------------------------------------------------------------------------------
+    # v13 (work order 118): review-report-35 minor findings 1-5.
+    def test_v13_capacity_below_minimum_and_policy_without_limits(self):
+        # Finding 1: a peak below the minimum (0 against 1) is not "scaled above its minimum".
+        fx = self.index_fixture("a-pipeline-baseline", "selftest-a-cap-below", "pipeline-baseline", [], peak_instances=0)
+        s = load_json(os.path.join(derive.derive(fx.raw), "summary.json"))
+        cap = s["emr"]["capacityUsed"]
+        self.assertEqual((cap["measuredMaxConcurrentCoreTask"], cap["minimumDiffersFromMeasuredMaximum"],
+                          cap["measuredMaximumAboveMinimum"]), (0, True, False))
+        self.assertIn("The measured maximum (0) is below the configured minimum (1)", cap["statement"])
+        self.assertNotIn("scaled above", cap["statement"])
+        # The existing above-minimum case keeps its wording and now says so in a field.
+        fx = self.index_fixture("a-pipeline-baseline", "selftest-a-cap-above", "pipeline-baseline", [])
+        cap = load_json(os.path.join(derive.derive(fx.raw), "summary.json"))["emr"]["capacityUsed"]
+        self.assertIs(cap["measuredMaximumAboveMinimum"], True)
+        self.assertIn("scaled above its minimum", cap["statement"])
+        # Finding 2: a readable managed-scaling file without ManagedScalingPolicy is not a collection error.
+        fx = self.index_fixture("a-pipeline-baseline", "selftest-a-cap-nopolicy", "pipeline-baseline", [], limits={})
+        s = load_json(os.path.join(derive.derive(fx.raw), "summary.json"))
+        cap = s["emr"]["capacityUsed"]
+        self.assertTrue(cap["managedScalingUnavailable"].startswith(
+            "emr-managed-scaling.json is readable but has no ManagedScalingPolicy.ComputeLimits"), cap)
+        self.assertNotIn("collection error", cap["statement"])
+        self.assertEqual(s["collectionErrors"]["count"], 0)
+
+    def test_v13_shuffle_statements_and_job_index_checks(self):
+        # Finding 3: events kept (a completed job) without REDUCE_SHUFFLE_BYTES.
+        sub = "org.apache.hadoop.mapreduce.jobhistory."
+        ev = [{"type": "JOB_SUBMITTED", "event": {sub + "JobSubmitted": {"jobid": "job_k", "jobName": "k",
+                                                                       "submitTime": (T0 + 300) * 1000}}},
+              {"type": "JOB_FINISHED", "event": {sub + "JobFinished": {"jobid": "job_k", "finishTime": (T0 + 400) * 1000,
+                                                                     "finishedMaps": 1, "finishedReduces": 1,
+                                                                     "totalCounters": {"groups": [{"counts": [
+                                                                         {"name": "MAP_INPUT_RECORDS", "value": 5}]}]}}}}]
+        fx = self.index_fixture("b-pipeline-burst", "selftest-b-kept", "pipeline-burst", [],
+                                events="".join(json.dumps(e) + "\n" for e in ev))
+        s = load_json(os.path.join(derive.derive(fx.raw), "summary.json"))
+        self.assertEqual(s["jobCounters"]["mapreduce"], "available")
+        self.assertEqual(s["shuffle"]["mapreduce"], "MapReduce shuffle bytes were not collected: the job-history events "
+                         "were kept, but no completed job carries a REDUCE_SHUFFLE_BYTES counter (see mapreduce_jobs.csv).")
+        # Finding 4: the "files were not read" branch, and a finish time after submit but before start.
+        fx = self.index_fixture("b-pipeline-burst", "selftest-b-notread", "pipeline-burst",
+                                ["s3 get-object of job history job_1_0009-1-hadoop-x-2-0-0-SUCCEEDED-root.default-1.jhist failed"])
+        s = load_json(os.path.join(derive.derive(fx.raw), "summary.json"))
+        self.assertEqual(s["shuffle"]["mapreduce"], "MapReduce shuffle bytes were not collected: the job-history files "
+                         "were not read (see Collection errors).")
+        row, why = derive.parse_job_index_name("job_1_0001-1000-hadoop-n-5000-3-1-SUCCEEDED-root.default-6000.jhist")
+        self.assertIsNone(row)
+        self.assertTrue(why.startswith("finishTime is before submitTime or jobStartTime"), why)
+        # Finding 5: the index totals carry their coverage (names recorded against files read and kept).
+        fx = self.index_fixture("a-pipeline-baseline", "selftest-a-coverage", "pipeline-baseline",
+                                ["job history " + n + self.NO_EVENT for n in self.A07_NAMES])
+        out = derive.derive(fx.raw)
+        cov = load_json(os.path.join(out, "summary.json"))["mapreduceJobIndex"]["coverage"]
+        self.assertEqual((cov["namesRecorded"], cov["jobsIndexed"], cov["filesAttempted"], cov["filesKept"]), (5, 5, 5, 0))
+        self.assertIn("not the run", cov["note"])
+        self.assertIn("5 job(s) indexed from 5 recorded name(s), against 5 job-history file(s) read and 0 kept", cov["note"])
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            self.assertIn("Coverage: the index totals cover only the jobs named in job-history collection errors", f.read())
+
+    def test_v13_synthesis_bound_per_experiment(self):
+        m0 = (T0 // 60) * 60 + 60
+
+        def run(exp_id, run_id, inv):
+            fx = Fixture(self.base, exp_id, run_id, "query-load", record_extra={"collectionErrors": []})
+            fx.write("requests.csv", "level,client,seq,start_epoch_ms,end_epoch_ms,latency_ms,http_status,curl_exit,"
+                     f"query_id_or_error\n1,1,1,{m0 * 1000},{m0 * 1000 + 6000},6000,200,0,q\n")
+            fx.write("levels.json", [{"level": 1, "start": iso(m0), "end": iso(m0 + 6)}])
+            fx.write("request-body.json", {"question": "synthetic", "mode": "SYNC"})
+            fx.write("cloudwatch.json", cw_doc([("bedrock synthesis Invocations", "AWS/Bedrock", "Invocations", "Sum", inv)], 60))
+            fx.seal()
+            out = derive.derive(fx.raw)
+            with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+                return load_json(os.path.join(out, "summary.json"))["queryLoad"]["bedrockSynthesis"], f.read()
+        # d-query-scaling r1's shape: at most 10 per minute, within its own bound of 10 (no misleading first line).
+        bd, md = run("d-query-scaling", "selftest-dqs-10", [(m0, 10.0), (m0 + 60, 9.0)])
+        self.assertEqual((bd["firstAttemptBoundPerMinute"], bd["maxInvocationsPerMinute"], bd["minutesAboveFirstAttemptBound"]),
+                         (10, 10, 0))
+        self.assertNotIn("ABOVE THE DESIGN BOUND", md)
+        bd, md = run("d-query-load", "selftest-dql-10", [(m0, 10.0)])
+        self.assertEqual((bd["firstAttemptBoundPerMinute"], bd["minutesAboveFirstAttemptBound"]), (8, 1))
+        self.assertIn("the d-query-load design allows 8 first attempts per minute", md)
+        # An experiment without a registered bound: compared with nothing, null with the reason, never 0.
+        bd, md = run("d-query-other", "selftest-dqo", [(m0, 30.0)])
+        self.assertEqual((bd["firstAttemptBoundPerMinute"], bd["maxInvocationsPerMinute"], bd["minutesAboveFirstAttemptBound"],
+                          bd["minutesAboveFirstAttemptBoundUtc"]), (None, 30, None, None))
+        self.assertIn("no design bound is registered for d-query-other", bd["firstAttemptBoundNote"])
+        self.assertNotIn("ABOVE THE DESIGN BOUND", md)
+
+    # ----------------------------------------------------------------------------------------
+    # v13 kind query-set (e0-fused-retrieval): scoring against hand-made labels, values computed by hand.
+    R1, R2, R3, P1 = ("sc-researcher:r1-v1:" + "1" * 64, "sc-researcher:r2-v1:" + "2" * 64,
+                      "sc-researcher:r3-v1:" + "3" * 64, "sc-researcher:p1-v1:" + "4" * 64)
+
+    def qs_labels(self, qsha):
+        def ev(n):
+            return "ev-" + f"{n:064x}"
+        self.EV = ev
+        g_rank = {"measured": True, "reason": None, "focusTypes": ["METRIC_RECORD"],
+                  "relevant": {ev(1): 1, ev(2): 1, ev(3): 1},
+                  "topN": {"metric": "DISTINCT_COAUTHOR_COUNT", "window": "2015-2026", "n": 3,
+                           "researcherIds": [self.R1, self.R2, self.R3], "values": ["12", "9", "9"],
+                           "evidenceIds": [ev(1), ev(2), ev(3)]}, "path": None}
+        nog = {"measured": False, "reason": "x", "focusTypes": [], "relevant": {}, "topN": None, "path": None}
+        nos = {"measured": False, "reason": "x", "primaryResearcherIds": [], "secondaryResearcherIds": [], "names": []}
+        return {"schemaVersion": "scholarchain-query-set-labels-v1", "labelSetVersion": "e0-labels-v1",
+                "questionsSha256": qsha, "questions": [
+                    {"questionId": "q01", "category": "coauthor-breadth", "specCategory": "coauthor breadth",
+                     "question": "Who are the top 3?",
+                     "intended": {"operations": ["RESEARCHER_RANKING"], "rankingMetric": "DISTINCT_COAUTHOR_COUNT",
+                                  "window": "2015-2026", "abstain": False, "identity": []},
+                     "graph": g_rank, "semantic": nos,
+                     "answer": {"expectedIds": [self.R1, self.R2], "expectedNumbers": ["12"],
+                                "allowedIds": [self.R1, self.R2, self.R3]}},
+                    {"questionId": "q02", "category": "topics", "specCategory": "topics", "question": "Who works on graph mining?",
+                     "intended": {"operations": ["SEMANTIC_EXPLANATION", "TOPIC_FILTER"], "rankingMetric": None,
+                                  "window": "1936-2026", "abstain": False,
+                                  "identity": [{"researcherId": self.P1, "status": "RESOLVED"}]},
+                     "graph": nog, "semantic": {"measured": True, "reason": None, "primaryResearcherIds": [self.P1],
+                                                "secondaryResearcherIds": [self.R3], "names": ["Graph Mining"]},
+                     "answer": {"expectedIds": [], "expectedNumbers": [], "allowedIds": []}},
+                    {"questionId": "q03", "category": "evidence-identity", "specCategory": "evidence",
+                     "question": "Who are the coauthors of Zorvath Quillenbeck?",
+                     "intended": {"operations": ["DIRECT_COAUTHORS"], "rankingMetric": None, "window": "1936-2026",
+                                  "abstain": True, "identity": [{"query": "Zorvath Quillenbeck", "status": "NOT_FOUND"}]},
+                     "graph": nog, "semantic": nos, "answer": {"expectedIds": [], "expectedNumbers": [], "allowedIds": []}},
+                    {"questionId": "q04", "category": "shortest-path", "specCategory": "shortest paths", "question": "Path?",
+                     "intended": {"operations": ["SHORTEST_PATH"], "rankingMetric": None, "window": "2015-2026",
+                                  "abstain": False, "identity": []},
+                     "graph": {"measured": True, "reason": None, "focusTypes": ["COAUTHOR_EDGE"],
+                               "relevant": {ev(20): 2, ev(21): 2},
+                               "topN": None, "path": {"source": self.R1, "target": self.R3, "window": "2015-2026",
+                                                      "distance": 2, "dagEdgeIds": ["e-a", "e-b"], "maxDepth": 6}},
+                     "semantic": nos, "answer": {"expectedIds": [], "expectedNumbers": ["2"], "allowedIds": []}},
+                ]}
+
+    def qs_fixture(self, run_id, explain=True, qsha=None, write_questions=True, mutate=None, runner=None, relabel=None,
+                   requests_text=None, responses=True):
+        questions = {"schemaVersion": "scholarchain-question-set-v1", "questions": [
+            {"questionId": "q01", "question": "Who are the top 3?"},
+            {"questionId": "q02", "question": "Who works on graph mining?"},
+            {"questionId": "q03", "question": "Who are the coauthors of Zorvath Quillenbeck?"},
+            {"questionId": "q04", "question": "Path?"}]}
+        qtext = json.dumps(questions, indent=2, sort_keys=True) + "\n"
+        real = hashlib.sha256(qtext.encode()).hexdigest()
+        exp = os.path.join(self.base, "experiments", "e0-fused-retrieval")
+        os.makedirs(exp, exist_ok=True)
+        if write_questions:
+            with open(os.path.join(exp, "questions.json"), "w", encoding="utf-8") as f:
+                f.write(qtext)
+        with open(os.path.join(exp, "labels.json"), "w", encoding="utf-8") as f:
+            labels = self.qs_labels(real)
+            if relabel is not None:
+                relabel(labels)
+            json.dump(labels, f)
+        fx = Fixture(self.base, "e0-fused-retrieval", run_id, "query-set",
+                     run_ids={"experimentRunId": run_id, **({"querySet": runner} if runner else {})},
+                     record_extra={"collectionErrors": [], "manifest": {"content": {"parameters": {
+                         "questionsSha256": qsha or real}}}})
+        ev = self.EV
+        rank_fact = lambda r, rank: json.dumps({"fact": "metric-record-v2", "researcherId": r,
+                                                 "window": {"startYear": 2015, "endYear": 2026},
+                                                 "ranks": [{"metric": "DISTINCT_COAUTHOR_COUNT", "rank": rank,
+                                                            "rankingIncompleteValues": 0}]})
+        resp = [
+            {"questionId": "q01", "httpStatus": 200, "body": {"queryId": "qry-1", "answer": {
+                "abstained": False, "summary": f"{self.R1} has 12 distinct coauthors.",
+                "claims": [{"text": "c1", "verificationStatus": "VERIFIED"},
+                           {"text": "c2", "verificationStatus": "UNSUPPORTED"}]}}},
+            {"questionId": "q02", "httpStatus": 200, "body": {"answer": {"abstained": False, "summary": "s",
+                                                                         "claims": [{"text": "c", "verificationStatus": "VERIFIED"}]}}},
+            {"questionId": "q03", "httpStatus": 200, "body": json.dumps({"answer": {"abstained": True, "summary": "no",
+                                                                                    "claims": []}})},
+            {"questionId": "q04", "httpStatus": 200, "body": {"answer": {"abstained": False, "summary": "2 hops",
+                                                                         "claims": [{"text": "c", "verificationStatus": "VERIFIED"}]}}},
+        ]
+        win = {"startYear": 2015, "endYear": 2026}
+        expl = [
+            {"questionId": "q01", "httpStatus": 200, "body": {
+                "operations": ["RESEARCHER_RANKING"], "plan": {"rankingMetric": "DISTINCT_COAUTHOR_COUNT", "window": win},
+                "identityOutcomes": [],
+                "evidence": {"graphEvidenceIds": [ev(9), ev(1), ev(5), ev(2)], "semanticEvidenceIds": [],
+                             "omittedEvidenceIds": [ev(3)]},
+                "scoreComponents": [{"evidenceId": ev(9), "evidenceType": "IDENTITY_RESOLUTION", "section": "graph"},
+                                    {"evidenceId": ev(1), "evidenceType": "METRIC_RECORD", "section": "graph"},
+                                    {"evidenceId": ev(5), "evidenceType": "METRIC_RECORD", "section": "graph"},
+                                    {"evidenceId": ev(2), "evidenceType": "METRIC_RECORD", "section": "graph"}]}},
+            {"questionId": "q02", "httpStatus": 200, "body": {
+                "operations": ["TOPIC_FILTER", "SEMANTIC_EXPLANATION"], "plan": {"rankingMetric": None,
+                                                                                 "window": {"startYear": 1936, "endYear": 2026}},
+                "identityOutcomes": [{"query": "x", "status": "RESOLVED", "researcherId": self.P1}],
+                "evidence": {"graphEvidenceIds": [], "semanticEvidenceIds": [ev(11), ev(12), ev(13)], "omittedEvidenceIds": []},
+                "scoreComponents": [{"evidenceId": ev(11), "evidenceType": "TOPIC_INSTITUTION_SUMMARY", "section": "semantic", "score": 0.3},
+                                    {"evidenceId": ev(12), "evidenceType": "RESEARCHER_PROFILE", "section": "semantic", "score": 0.1},
+                                    {"evidenceId": ev(13), "evidenceType": "TEXT_CHUNK", "section": "semantic", "score": 0.2}]}},
+            {"questionId": "q03", "httpStatus": 200, "body": {
+                "operations": ["DIRECT_COAUTHORS"], "plan": {"rankingMetric": None, "window": {"startYear": 1936, "endYear": 2026}},
+                "identityOutcomes": [{"query": "zorvath quillenbeck", "status": "NOT_FOUND", "researcherId": None}],
+                "evidence": {"graphEvidenceIds": [], "semanticEvidenceIds": [], "omittedEvidenceIds": []}, "scoreComponents": []}},
+            {"questionId": "q04", "httpStatus": 200, "body": {
+                "operations": ["SHORTEST_PATH"], "plan": {"rankingMetric": None, "window": win}, "identityOutcomes": [],
+                "evidence": {"graphEvidenceIds": [ev(30), ev(20), ev(21)], "semanticEvidenceIds": [], "omittedEvidenceIds": []},
+                "scoreComponents": [{"evidenceId": ev(30), "evidenceType": "GRAPH_PATH", "section": "graph"},
+                                    {"evidenceId": ev(20), "evidenceType": "COAUTHOR_EDGE", "section": "graph"},
+                                    {"evidenceId": ev(21), "evidenceType": "COAUTHOR_EDGE", "section": "graph"}]}},
+        ]
+        evid = [
+            {"questionId": "q01", "httpStatus": 200, "body": {"evidenceId": ev(1), "evidenceType": "METRIC_RECORD",
+                                                              "researcherIds": [self.R1], "content": rank_fact(self.R1, 1)}},
+            {"questionId": "q01", "httpStatus": 200, "body": {"evidenceId": ev(2), "evidenceType": "METRIC_RECORD",
+                                                              "researcherIds": [self.R2], "content": rank_fact(self.R2, 2)}},
+            {"questionId": "q02", "httpStatus": 200, "body": {"evidenceId": ev(12), "evidenceType": "RESEARCHER_PROFILE",
+                                                              "researcherIds": [self.P1], "content": "profile"}},
+            {"questionId": "q02", "httpStatus": 200, "body": {"evidenceId": ev(11), "evidenceType": "TOPIC_INSTITUTION_SUMMARY",
+                                                              "researcherIds": [], "content": "Topic: graph mining, ..."}},
+            {"questionId": "q02", "httpStatus": 404, "body": {"evidenceId": ev(13)}},
+            {"questionId": "q04", "httpStatus": 200, "body": {"evidenceId": ev(30), "evidenceType": "GRAPH_PATH",
+                                                              "researcherIds": [self.R1, self.R2, self.R3],
+                                                              "content": json.dumps({"researcherPath": [self.R1, self.R2, self.R3],
+                                                                                     "edgeIds": ["e-a", "e-b"], "hops": 2})}},
+        ]
+        # The runner's line shapes (work order 117): bodyKind and skipped on every line, queryId on explain and evidence.
+        evid += [
+            {"questionId": "q02", "httpStatus": None, "skipped": "deadline reached", "bodyKind": "none", "body": None,
+             "evidenceId": ev(13)},
+            {"questionId": "q04", "httpStatus": 200, "curlExit": 0, "skipped": None, "bodyKind": "omitted", "body": None,
+             "evidenceId": ev(20)},
+            # agent-report-134: a 200 with curl exit 28 (timeout) or 63 (oversized, bodyKind empty) is incomplete.
+            {"questionId": "q01", "httpStatus": 200, "curlExit": 28, "skipped": None, "bodyKind": "json",
+             "body": {"evidenceId": ev(3), "evidenceType": "METRIC_RECORD", "researcherIds": [self.R3],
+                      "content": rank_fact(self.R3, 3)}, "evidenceId": ev(3)},
+            {"questionId": "q01", "httpStatus": 200, "curlExit": 63, "skipped": None, "bodyKind": "empty", "body": None,
+             "evidenceId": ev(5)},
+        ]
+        for r in resp:
+            r.setdefault("bodyKind", "json")
+        for r in expl + evid:
+            r.setdefault("bodyKind", "json")
+            r.setdefault("skipped", None)
+            r.setdefault("curlExit", 0)
+            r.setdefault("queryId", "qry-" + r["questionId"])
+        reqs = [[1, 6000, 200, 0], [2, 8000, 200, 0], [3, 1000, 200, 0], [4, 30000, 200, 0]]
+        if mutate is not None:
+            mutate(resp, expl, evid, reqs)
+        if responses:
+            fx.write("responses.jsonl", "".join(json.dumps(r) + "\n" for r in resp))
+        if explain:
+            fx.write("explain.jsonl", "".join(json.dumps(r) + "\n" for r in expl))
+        fx.write("evidence.jsonl", "".join(json.dumps(r) + "\n" for r in evid))
+        fx.write("questions.json", qtext)
+        header = ",".join(derive.REQUESTS_V2_COLUMNS + ["question_id"])
+        fx.write("requests.csv", requests_text if requests_text is not None else header + "\n" + "".join(
+            f"1,1,{n},{T0 * 1000},{T0 * 1000 + lat},{lat},{st},{ce},qry-q0{n},false,,q0{n}\n" for n, lat, st, ce in reqs))
+        return fx.seal()
+
+    def test_query_set_scoring(self):
+        fx = self.qs_fixture("selftest-e0-1")
+        before = tree_hashes(fx.raw)
+        out = derive.derive(fx.raw)
+        self.assertEqual(tree_hashes(fx.raw), before, "raw files must not change")
+        s = load_json(os.path.join(out, "summary.json"))
+        rows = {r["questionId"]: r for r in s["querySetQuestions"]}
+        # q01: focus list [ev1, ev5, ev2] (the identity item is not a focus type), grades [1, 0, 1], 3 relevant.
+        g = rows["q01"]["graph"]
+        self.assertEqual((g["focusItems"], g["relevant"], g["relevantRetrieved"]), (3, 3, 2))
+        self.assertEqual((g["p@1"], g["p@3"], g["r@3"], g["hit@1"], g["rr"]), (1, 0.6667, 0.6667, 1, 1))
+        # nDCG@3 = (1 + 1/log2 4) / (1 + 1/log2 3 + 1/log2 4) = 1.5 / 2.130930 = 0.703918.
+        self.assertEqual(g["ndcg@3"], 0.7039)
+        self.assertEqual((g["setPrecision"], g["setRecall"], g["setRecallWithOmitted"]), (0.6667, 0.6667, 1))
+        self.assertEqual((rows["q01"]["planExact"], rows["q01"]["abstentionCorrect"], rows["q01"]["identityCorrect"]),
+                         (True, True, None))
+        # Two ranks read of the 3 expected: order unknown (null); the ID-set overlap is 2.
+        self.assertEqual((rows["q01"]["topNOverlap"], rows["q01"]["topNExactOrder"]), (2, None))
+        self.assertEqual((rows["q01"]["claimSupport"], rows["q01"]["identifierPrecision"], rows["q01"]["identifierRecall"],
+                          rows["q01"]["numericAccuracy"]), (0.5, 1, 0.5, 1))
+        # q02: semantic list by distance [ev12 (0.1), ev13 (0.2, not read: unjudged), ev11 (0.3, names the topic)].
+        sm = rows["q02"]["semantic"]
+        self.assertEqual((sm["p@1"], sm["p@3"], sm["rr"], sm["unjudged"], sm["unjudgedInTop10"], sm["judged"]),
+                         (1, 0.6667, 1, 1, 1, 2))
+        self.assertIsNone(sm["r@3"], "semantic Recall is not measured")
+        # nDCG@3 relative to the retrieved: (3 + 0 + 3/log2 4) / (3 + 3/log2 3) = 4.5 / 4.892789 = 0.919721.
+        self.assertEqual(sm["ndcg@3"], 0.9197)
+        self.assertIsNone(rows["q02"]["graph"])
+        self.assertEqual((rows["q02"]["planOperationsExact"], rows["q02"]["planMetricMatch"], rows["q02"]["planWindowMatch"],
+                          rows["q02"]["identityCorrect"]), (True, True, True, True))
+        # q03: abstention control (body given as a JSON string), NOT_FOUND matched by query, case-insensitively.
+        self.assertEqual((rows["q03"]["abstained"], rows["q03"]["abstentionCorrect"], rows["q03"]["identityCorrect"],
+                          rows["q03"]["numericAccuracy"], rows["q03"]["claimSupport"]), (True, True, True, None, None))
+        # q04: the read path fact has the BFS distance and only shortest-path edges.
+        self.assertIs(rows["q04"]["pathCorrect"], True)
+        self.assertEqual(rows["q04"]["graph"]["setRecall"], 1)
+        ov = s["querySet"]["overall"]
+        self.assertEqual(ov["abstentionCorrect"]["mean"], 1)
+        self.assertEqual(ov["abstentionCorrect"]["n"], 4)
+        self.assertEqual(ov["graphSetRecall"]["n"], 2)
+        self.assertEqual(ov["graphSetRecall"]["mean"], round((2 / 3 + 1) / 2, 4))
+        self.assertLessEqual(ov["graphSetRecall"]["ci95Lower"], ov["graphSetRecall"]["mean"])
+        self.assertGreaterEqual(ov["graphSetRecall"]["ci95Upper"], ov["graphSetRecall"]["mean"])
+        self.assertEqual((ov["semanticNdcg@10"]["mean"], ov["semanticNdcg@10"]["n"]), (0.9197, 1))
+        self.assertEqual((ov["semanticNdcg@10"]["ci95Lower"], ov["semanticNdcg@10"]["ci95Upper"]), (0.9197, 0.9197))
+        self.assertEqual(s["querySet"]["evidenceRecorded"], 5, "a non-200 evidence read is not judged evidence")
+        # A 404, a skipped read (httpStatus null), an omitted body, and 200s with curl exit 28 or 63 are excluded, never
+        # counted as 0. Had the exit-28 read of ev3 been judged, the top-3 order would be complete (and True).
+        self.assertEqual(s["querySet"]["evidenceLinesNotJudged"], 5)
+        self.assertIsNone(rows["q01"]["topNExactOrder"])
+        self.assertEqual(s["querySet"]["queryLatencyMs"], {"p50": 6000, "p95": 30000, "max": 30000, "requests200": 4})
+        cp = s["querySet"]["completeness"]
+        self.assertEqual((cp["questionsSent"], cp["queryComplete"], cp["explainComplete"]), (4, 4, 4))
+        self.assertEqual(s["querySetInputs"]["rawQuestionsCopy"], "the raw questions.json equals labels.questionsSha256")
+        self.assertEqual(s["querySetInputs"]["questionsBinding"],
+                         "labels.questionsSha256 equals the run's manifest parameter questionsSha256")
+        man = load_json(os.path.join(out, "derived-manifest.json"))
+        self.assertEqual(man["labels"]["path"], "experiments/e0-fused-retrieval/labels.json")
+        self.assertEqual(man["generator"]["version"], "scholarchain-experiment-derive-v13")
+        cats = read_csv(os.path.join(out, "metrics_by_category.csv"))
+        self.assertIn({"category": "topics", "metric": "semanticP@5", "questions": "1", "defined": "1", "mean": "0.4"}, cats)
+        atk = read_csv(os.path.join(out, "retrieval_at_k.csv"))
+        self.assertEqual(len(atk), 4 * 3)  # q01 graph, q02 semantic, q04 graph, each at K = 1, 3, 5, 10
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertIn("**QUERY SET: 4 labelled question(s), 4 response(s) and 4 explain record(s) recorded", md)
+        self.assertIn("## Query set: overall", md)
+        self.assertNotIn("INCOMPLETE:", md)
+        first = tree_hashes(out)
+        derive.derive(fx.raw)
+        self.assertEqual(tree_hashes(out), first, "byte-identical re-derivation (seeded bootstrap)")
+
+    def test_query_set_review40_scoring_rules(self):
+        # review-report-40: F1 ceiling and conformance, F2 graph-run mismatch, F6 hallucinated ID with no allowed ID,
+        # F7 semantic 0 versus empty, probes outside the means, and the not-sent banner.
+        run = "run-" + "c" * 64
+
+        def relabel(lab):
+            lab["graphRunId"], lab["metricVersion"] = run, "graph-metrics-v1"
+            q = {x["questionId"]: x for x in lab["questions"]}
+            q["q01"]["graph"].update({"expectedServed": [self.EV(1), self.EV(2), self.EV(5), self.EV(7)],
+                                      "precisionCeiling": 0.5, "recallCeiling": 0.6667})
+            q["q03"]["probe"] = "id-form"
+            q["q03"]["knownDefect"] = {"decision": "decision-21", "predictedAbstain": True}
+            q["q04"]["semantic"] = {"measured": True, "reason": None, "primaryResearcherIds": [self.R1],
+                                    "secondaryResearcherIds": [], "names": []}
+
+        def mutate(resp, expl, evid, reqs):
+            for e in expl:
+                e["body"]["graphRunId"] = run
+                e["body"]["metricVersions"] = ["graph-metrics-v1"]
+            expl[3]["body"]["graphRunId"] = "run-" + "d" * 64  # q04: another deployment's graph
+            resp[2]["body"] = {"answer": {"abstained": True, "summary": "no answer for orcid:0000-0001-5004-8991",
+                                          "claims": []}}
+            for e in evid:
+                if e["questionId"] == "q02" and isinstance(e.get("body"), dict):
+                    e["body"].update({"researcherIds": [], "content": "unrelated"})
+        fx = self.qs_fixture("selftest-e0-r40", relabel=relabel, mutate=mutate,
+                             runner={"questionsSent": 3, "deadlineReached": True, "notSentQuestionIds": ["q04"]})
+        out = derive.derive(fx.raw)
+        s = load_json(os.path.join(out, "summary.json"))
+        rows = {r["questionId"]: r for r in s["querySetQuestions"]}
+        g = rows["q01"]["graph"]
+        # Served focus [ev1, ev5, ev2]; expected-served {ev1, ev2, ev5, ev7}: conformance 3/4, nothing unexpected.
+        self.assertEqual((g["setPrecision"], g["precisionCeiling"], g["setPrecisionRelative"], g["servedConformance"],
+                          g["unexpectedServed"]), (0.6667, 0.5, 1.3333, 0.75, 0))
+        self.assertIs(rows["q01"]["graphRunMatch"], True)
+        # F2: q04 was served from another graph run: no graph values (path included), counted, banner first.
+        self.assertIs(rows["q04"]["graphRunMatch"], False)
+        self.assertEqual((rows["q04"]["graph"], rows["q04"]["pathCorrect"]), (None, None))
+        self.assertEqual(s["querySet"]["graphRunMismatches"], 1)
+        # F7: q02's three items are all irrelevant: nDCG 0, not null; q04 retrieved nothing: null and counted.
+        self.assertEqual((rows["q02"]["semantic"]["ndcg@10"], rows["q02"]["semantic"]["p@5"]), (0, 0))
+        self.assertEqual((rows["q04"]["semantic"], rows["q04"]["semanticEmpty"]), (None, True))
+        self.assertEqual(s["querySet"]["semanticEmptyLists"], 1)
+        # F6: q03 has no allowed ID; citing one gives precision 0.
+        self.assertEqual(rows["q03"]["identifierPrecision"], 0)
+        # Probes: q03 is reported on its own and kept out of the means.
+        self.assertEqual(s["querySet"]["aggregatedQuestions"], 3)
+        self.assertEqual(s["querySet"]["overall"]["abstentionCorrect"]["n"], 3)
+        self.assertEqual(s["querySet"]["overall"]["identifierPrecision"]["n"], 1)  # q01 only; q03's 0 is a probe's
+        self.assertEqual(s["querySet"]["probes"], [{
+            "questionId": "q03", "probe": "id-form", "category": "evidence-identity", "expectedAbstain": True,
+            "abstained": True, "abstentionCorrect": True, "identityCorrect": True, "planExact": True,
+            "knownDefect": "decision-21", "predictedAbstain": True, "predictionHeld": True}])
+        self.assertNotIn("graphServedOrderP@10", s["querySet"]["overall"])
+        self.assertNotIn("evidence-identity", {r["category"] for r in read_csv(os.path.join(out, "metrics_by_category.csv"))})
+        self.assertEqual(s["querySet"]["notSent"], {"deadlineReached": True, "notSentQuestionIds": ["q04"],
+                                                    "notSentCategories": ["shortest-path"]})
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertIn("**GRAPH RUN MISMATCH: 1 question(s) were served from a graph run or metric version other than the "
+                      f"labels' ({run}, graph-metrics-v1)", md)
+        self.assertIn("**QUESTIONS NOT SENT: 1 question(s) were not asked (deadline reached: true): q04; categories "
+                      "affected: shortest-path.", md)
+        self.assertIn("## Query set: probes (not in any mean)", md)
+        self.assertIn("| q03 | id-form | true | true | true | true | decision-21 | true | true |", md)
+        self.assertLess(md.index("GRAPH RUN MISMATCH"), md.index("| Field | Value |"))
+
+    def test_query_set_unreadable_requests_csv(self):
+        # F8: requests.csv in another format: the query replies' curl exits are unknown, so completeness is null; no
+        # answer value is scored (fail closed), none is 0. review-report-41 finding 1: responses.jsonl is readable, so
+        # the banner names the unreadable curl exits, not a missing raw file.
+        fx = self.qs_fixture("selftest-e0-noreq", requests_text="questionId,status\nq01,200\n")
+        out = derive.derive(fx.raw)
+        s = load_json(os.path.join(out, "summary.json"))
+        rows = {r["questionId"]: r for r in s["querySetQuestions"]}
+        self.assertIsNone(s["querySet"]["completeness"]["queryComplete"])
+        self.assertTrue(all(rows[q]["queryComplete"] is None and rows[q]["abstained"] is None for q in rows))
+        self.assertIsNone(s["querySet"]["queryLatencyMs"])
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertIn("**QUERY REPLY COMPLETENESS UNKNOWN: requests.csv curl exits unreadable (4 responses recorded); "
+                      "query completeness and the values that depend on complete query replies are missing, not zero.**",
+                      md)
+        self.assertNotIn("QUERY REPLIES UNKNOWN", md)
+        self.assertNotIn("QUERY INCOMPLETE", md)
+        # With responses.jsonl unreadable too, the "no readable raw file" wording is kept.
+        shutil.rmtree(os.path.join(self.base, "experiments"))
+        fx = self.qs_fixture("selftest-e0-noresp", requests_text="questionId,status\nq01,200\n", responses=False)
+        with open(os.path.join(derive.derive(fx.raw), "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertIn("**QUERY REPLIES UNKNOWN: no readable raw file gives the query replies of the 4 question(s)", md)
+        self.assertNotIn("QUERY REPLY COMPLETENESS UNKNOWN", md)
+
+    def test_query_set_number_tokens(self):
+        # F3: a thousands separator is part of one number; lists and other numbers are unchanged.
+        self.assertEqual(derive.qs_numbers("component of 19,225 members, 3 hops, 4.67 avg, 1,2 and 1,2345; 1,234,567."),
+                         ["19225", "3", "4.67", "1", "2", "1", "2345", "1234567"])
+        self.assertTrue(derive.qs_number_found("19225", derive.qs_numbers("The component has 19,225 researchers.")))
+        self.assertFalse(derive.qs_number_found("225", derive.qs_numbers("The component has 19,225 researchers.")))
+
+    def test_query_set_identifier_shapes(self):
+        # Both core ResearcherId shapes are identifiers (the e0 dry-score found orcid: subjects missed by v13's first
+        # pattern); a truncated hash or a bare ORCID number is not.
+        text = ("orcid:0000-0001-5004-8991 and sc-researcher:er-policy-v2:" + "a" * 64 + " but not 0000-0002-1825-0097, "
+                "orcid:0000-0002-1825-009 or sc-researcher:er-policy-v2:" + "b" * 63 + ".")
+        self.assertEqual(derive.QS_ID_RE.findall(text),
+                         ["orcid:0000-0001-5004-8991", "sc-researcher:er-policy-v2:" + "a" * 64])
+        self.assertEqual(derive.QS_ID_RE.findall("orcid:0000-0002-1825-009X"), ["orcid:0000-0002-1825-009X"])
+
+    def test_query_set_incomplete_replies(self):
+        # agent-report-134 / review-report-38: every explain call fails (404, a null-status skip with the new reason,
+        # a 200 with curl exit 28), and one query reply is a 200 with curl exit 28 in requests.csv. The runner keeps
+        # such a run SUCCEEDED; derive must flag it first and score nothing that is missing as 0.
+        def mutate(resp, expl, evid, reqs):
+            expl[0].update({"httpStatus": 404, "curlExit": 0})
+            expl[1].update({"httpStatus": None, "curlExit": None, "bodyKind": "none", "body": None, "queryId": None,
+                            "skipped": "query HTTP 200 with curl exit 28 (incomplete reply)"})
+            expl[2].update({"httpStatus": 200, "curlExit": 28})
+            expl[3].update({"httpStatus": 200, "curlExit": 63, "bodyKind": "empty", "body": None})
+            reqs[1][3] = 28
+        fx = self.qs_fixture("selftest-e0-incomplete", mutate=mutate,
+                             runner={"schemaVersion": "query-set-summary-v1", "questionsSent": 4, "queryHttp200": 3,
+                                     "explainHttp200": 0})
+        out = derive.derive(fx.raw)
+        s = load_json(os.path.join(out, "summary.json"))
+        rows = {r["questionId"]: r for r in s["querySetQuestions"]}
+        cp = s["querySet"]["completeness"]
+        self.assertEqual((cp["questionsSent"], cp["queryComplete"], cp["explainComplete"], cp["runnerExplainHttp200"]),
+                         (4, 3, 0, 0))
+        for q in ("q01", "q02", "q03", "q04"):
+            r = rows[q]
+            self.assertIs(r["explainComplete"], False)
+            for k in ("planExact", "planOperationsExact", "identityCorrect", "graph", "semantic", "topNOverlap",
+                      "pathCorrect", "graphSetRecall", "semanticP@5"):
+                self.assertIsNone(r[k], f"{q} {k} must be missing, not 0")
+        self.assertEqual((rows["q02"]["queryHttpStatus"], rows["q02"]["queryCurlExit"], rows["q02"]["queryComplete"],
+                          rows["q02"]["abstained"], rows["q02"]["claimSupport"]), (200, 28, False, None, None))
+        self.assertEqual(rows["q02"]["explainSkipped"], "query HTTP 200 with curl exit 28 (incomplete reply)")
+        self.assertIs(rows["q01"]["abstentionCorrect"], True)
+        ov = s["querySet"]["overall"]
+        for k in ("graphSetRecall", "semanticP@5", "planExact", "identityCorrect", "pathCorrect"):
+            self.assertIsNone(ov[k], k)
+        self.assertEqual(ov["abstentionCorrect"]["n"], 3)
+        self.assertEqual(s["querySet"]["queryLatencyMs"]["requests200"], 3, "a 200 with curl exit 28 has no latency")
+        qrows = read_csv(os.path.join(out, "questions.csv"))
+        self.assertEqual((qrows[1]["queryCurlExit"], qrows[1]["queryComplete"], qrows[1]["graphSetRecall"]), ("28", "false", ""))
+        self.assertEqual(read_csv(os.path.join(out, "retrieval_at_k.csv")), [])
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertIn("**EXPLAIN INCOMPLETE: 0 of 4 question(s) got a complete explain reply (HTTP 200, curl exit 0, "
+                      "JSON body; the runner's own count: 0). Retrieval lists, plan and identity values of the others are "
+                      "missing, not zero;", md)
+        self.assertIn("**QUERY INCOMPLETE: 3 of 4 question(s) got a complete query reply", md)
+        self.assertIn("The runner still records such a run as SUCCEEDED.**", md)
+        self.assertLess(md.index("EXPLAIN INCOMPLETE"), md.index("| Field | Value |"))
+
+    def test_query_set_refusals_and_missing_explain(self):
+        fx = self.qs_fixture("selftest-e0-bad", qsha="f" * 64)
+        with self.assertRaises(derive.DeriveError) as cm:
+            derive.derive(fx.raw)
+        self.assertIn("differs from the run's", str(cm.exception))
+        shutil.rmtree(os.path.join(self.base, "experiments"))
+        fx = self.qs_fixture("selftest-e0-noexplain", explain=False)
+        out = derive.derive(fx.raw)
+        s = load_json(os.path.join(out, "summary.json"))
+        rows = {r["questionId"]: r for r in s["querySetQuestions"]}
+        self.assertIsNone(s["querySet"]["explainRecorded"])
+        self.assertEqual(s["querySet"]["unavailable"], {"explain.jsonl": "explain.jsonl not collected"})
+        self.assertEqual((rows["q01"]["planExact"], rows["q01"]["graph"], rows["q01"]["abstentionCorrect"]), (None, None, True))
+        self.assertIsNone(s["querySet"]["overall"]["graphSetRecall"])
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertIn("**QUERY SET RAW FILES UNAVAILABLE", md)
+        self.assertIn("**EXPLAIN REPLIES UNKNOWN: no readable raw file gives the explain replies of the 4 question(s)", md)
+        self.assertIsNone(s["querySet"]["completeness"]["explainComplete"])
+        # A questions.json that differs from the labels' questions is refused.
+        qp = os.path.join(self.base, "experiments", "e0-fused-retrieval", "questions.json")
+        with open(qp, "a", encoding="utf-8") as f:
+            f.write(" ")
+        with self.assertRaises(derive.DeriveError):
+            derive.derive(fx.raw)
 
 
 if __name__ == "__main__":

@@ -22,6 +22,8 @@
 #   sc_ingress_scrub_file <file>          backstop for written evidence: replaces every IPv4
 #                                         literal of a file in which the scan finds a trace
 #   sc_ingress_state_match <state list>   cleanup.sh: the variable equals the deployed rule's CIDRs
+#   sc_ingress_address_locations <file>...  run-experiment.sh query-set leak scan: <file>:<line> of
+#                                         every line holding an address of the variable
 #
 # No function prints a CIDR. Messages name the variable only. Exit codes (scripts/lib/common.sh):
 # 2 malformed value or a variable file that assigns it; 11 required value missing, empty or
@@ -306,4 +308,21 @@ sc_ingress_state_match() {
   [[ "$env_cidrs" == "$state_cidrs" ]] ||
     sc_die 11 "TF_VAR_ingress_allowed_cidrs differs from the CIDRs of the ALB client rule in the state (values not printed); export the deployed value, or the cleanup-mode plan (X2) would destroy and re-create the rule"
   sc_info "TF_VAR_ingress_allowed_cidrs equals the ALB client rule's CIDRs in the state (values not printed)"
+}
+
+# sc_ingress_address_locations <file>...: for the query-set leak scan of run-experiment.sh
+# (scripts/lib/experiment.sh sc_qs_leaks; Phase 15 work order 117, agent-report-139), one
+# "<file>:<line>" per line of the files that holds an address of TF_VAR_ingress_allowed_cidrs
+# (the a.b.c.d of each CIDR) as a whole dotted quad, never as part of a longer number or address
+# (198.51.100.23 does not match 198.51.100.230 or 1198.51.100.23). Nothing when the variable is
+# unset or empty, or no line matches. Never prints an address: the patterns reach grep through a
+# process substitution, never as an argument, and only the file and line number are kept. An
+# unreadable file is not reported here (the caller fails closed on it).
+sc_ingress_address_locations() {
+  local addrs
+  (($# > 0)) || return 0
+  addrs="$(sc_ingress_cidr_list | sed 's|/.*$||' | LC_ALL=C sort -u)"
+  [[ -n "$addrs" ]] || return 0
+  grep -EHna -f <(sed -e 's/\./\\./g' -e 's/^/(^|[^0-9.])/' -e 's/$/([^0-9]|$)/' <<<"$addrs") -- "$@" 2>/dev/null |
+    cut -d: -f1,2 || true
 }

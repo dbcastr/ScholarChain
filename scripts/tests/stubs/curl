@@ -33,6 +33,27 @@
 #                        ones and an INVALID_OUTPUT model attempt of 2048 output tokens (Phase 14
 #                        repair 31; the deploy 2 failure)
 #   abstained-explain-404 the same abstained answer, but the explain route answers 404
+# Scenarios of the query-set self-test (scripts/tests/test-experiment-query-set.sh, Phase 15 work
+# order 117):
+#   query-set-absolute-links  the query's links are absolute (https://<request host>/v1/...), and
+#                        its summary and the explain record name the request host (upper case, with
+#                        a port, and bare), so the runner's host policy can be checked
+#   query-set-malformed-evidence  answer.evidenceIds holds a malformed ID ("ev-../../v1/query")
+#                        between the two well-formed ones
+#   query-set-foreign-links  the query's links point elsewhere: links.explain is /v1/jobs/x and
+#                        links.evidence holds the first evidence path with an extra parameter and
+#                        an absolute URL of another host (none of them may be followed)
+#   query-503            POST /v1/query answers 503 SERVICE_UNAVAILABLE
+#   evidence-403         the evidence route answers 403 FORBIDDEN
+#   query-set-newline-evidence  answer.evidenceIds[0] is the first well-formed ID followed by a
+#                        trailing newline (which a jq "$" anchor accepts), and links.evidence[0] is
+#                        the path built from it (review-report-38 findings 1 and 3)
+#   query-set-bad-query-id  the query response's queryId is "qry-bad id" (not well formed)
+#   query-200-exit-28    POST /v1/query reports 200 but writes only the first 40 bytes of the body
+#                        and exits 28, as curl does when --max-time ends the transfer mid-body
+#   evidence-oversize    the evidence body is padded to more than 5000 bytes
+# --max-filesize <n>: like curl when the reply announces its size, a body above n bytes is not
+# written (the output file is left empty), the status is still reported, and the exit code is 63.
 set -euo pipefail
 
 log="${STUB_LOG:-/dev/null}"
@@ -49,6 +70,7 @@ hdr_out=""
 fmt=""
 method=GET
 max=""
+maxfs=""
 body_file=""
 url=""
 headers=()
@@ -61,6 +83,7 @@ while [[ $# -gt 0 ]]; do
     -w) fmt="$2"; shift 2 ;;
     --connect-timeout) shift 2 ;;
     --max-time) max="$2"; shift 2 ;;
+    --max-filesize) maxfs="$2"; shift 2 ;;
     -X) method="$2"; shift 2 ;;
     -H)
       if [[ "$2" == "@-" ]]; then stdin_headers=true; else headers+=("$2"); fi
@@ -97,6 +120,8 @@ done
 
 path="${url#https://*/}"
 path="/${path}"
+req_host="${url#https://}"
+req_host="${req_host%%/*}"
 EV1="ev-$(printf '1%.0s' {1..64})"
 EV2="ev-$(printf '2%.0s' {1..64})"
 EV3="ev-$(printf '3%.0s' {1..64})"
@@ -135,6 +160,27 @@ answer() { # answer <queryId> [answerHash]
         " - Claim verification failed closed (lower_case): x - Other failed closed (" + $long + "): y"))' "$out" >"${out}.tmp"
     mv "${out}.tmp" "$out"
   fi
+  if [[ "$scenario" == "query-set-absolute-links" ]]; then
+    jq --arg h "$req_host" '.links.explain = ("https://" + $h + .links.explain)
+      | .links.evidence |= map("https://" + $h + .)
+      | .answer.summary = ("Docs at HTTPS://" + ($h | ascii_upcase) + ":443/v1/docs and at " + $h + ".")' "$out" >"${out}.tmp"
+    mv "${out}.tmp" "$out"
+  elif [[ "$scenario" == "query-set-malformed-evidence" ]]; then
+    jq '.answer.evidenceIds = [.answer.evidenceIds[0], "ev-../../v1/query", .answer.evidenceIds[1]]' "$out" >"${out}.tmp"
+    mv "${out}.tmp" "$out"
+  elif [[ "$scenario" == "query-set-bad-query-id" ]]; then
+    jq '.queryId = "qry-bad id"' "$out" >"${out}.tmp"
+    mv "${out}.tmp" "$out"
+  elif [[ "$scenario" == "query-set-newline-evidence" ]]; then
+    jq '(.answer.evidenceIds[0] + "\n") as $bad
+      | .answer.evidenceIds[0] = $bad
+      | .links.evidence[0] = ("/v1/evidence/" + $bad + "?bundleId=" + .answer.evidenceBundleId)' "$out" >"${out}.tmp"
+    mv "${out}.tmp" "$out"
+  elif [[ "$scenario" == "query-set-foreign-links" ]]; then
+    jq '.links = {explain: "/v1/jobs/x", evidence: [(.links.evidence[0] + "&queryId=qry-x"),
+      ("https://foreign.example.org/v1/evidence/" + .answer.evidenceIds[1] + "?bundleId=" + .answer.evidenceBundleId)]}' "$out" >"${out}.tmp"
+    mv "${out}.tmp" "$out"
+  fi
   code=200
 }
 
@@ -144,6 +190,8 @@ case "${method} ${path}" in
   "POST /v1/query")
     if ! $authed; then
       err 401 UNAUTHENTICATED
+    elif [[ "$scenario" == "query-503" ]]; then
+      err 503 SERVICE_UNAVAILABLE
     else
       question="$(jq -r '.question // ""' "$body_file")"
       if [[ -z "${question// /}" ]]; then
@@ -185,11 +233,17 @@ case "${method} ${path}" in
       err 401 UNAUTHENTICATED
     elif [[ "$scenario" == "evidence-404" ]]; then
       err 404 NOT_FOUND
+    elif [[ "$scenario" == "evidence-403" ]]; then
+      err 403 FORBIDDEN
     else
       jq -n --arg e "$ev" --arg b "$b" '{schemaVersion:"evidence-response-v1", evidenceId:$e, bundleId:$b,
         evidenceType:"COLLABORATION_METRIC", deterministic:true, referenceId:"metric-1", researcherIds:[],
         workId:null, window:null, sourceUri:"s3://stub/x", sourceRecordIds:[], provenance:{runId:"run-x"},
         graphPath:null, textPointer:null, score:null, content:null, contentTruncated:false}' >"$out"
+      if [[ "$scenario" == "evidence-oversize" ]]; then
+        jq --arg pad "$(printf 'p%.0s' {1..5000})" '.content = $pad' "$out" >"${out}.tmp"
+        mv "${out}.tmp" "$out"
+      fi
       code=200
     fi
     ;;
@@ -220,9 +274,10 @@ case "${method} ${path}" in
       [[ "$scenario" != "explain-over-depth" ]] || depth=7
       [[ "$scenario" != "explain-other-query" ]] || q="qry-stub-other"
       [[ "$scenario" != "explain-wrong-schema" ]] || schema=explain-response-v0
-      jq -n --arg q "$q" --arg sv "$schema" --argjson g "$g" --argjson v "$vec" --argjson d "$depth" --arg s "$scenario" '{schemaVersion:$sv, queryId:$q,
+      jq -n --arg q "$q" --arg sv "$schema" --argjson g "$g" --argjson v "$vec" --argjson d "$depth" --arg s "$scenario" --arg h "$req_host" '{schemaVersion:$sv, queryId:$q,
         plan:{graphLimit:$g, vectorLimit:$v, maxPathDepth:$d, window:{startYear:2015, endYear:2024}}}
-        | if $s == "explain-no-plan" then del(.plan) else . end' >"$out"
+        | if $s == "explain-no-plan" then del(.plan) else . end
+        | if $s == "query-set-absolute-links" then .self = ("https://" + $h + "/v1/explain/" + $q) else . end' >"$out"
       code=200
       [[ "$scenario" != "explain-wrong-status" ]] || code=202
     fi
@@ -238,4 +293,14 @@ if [[ -n "$hdr_out" ]]; then
     printf '\r\n'
   } >"$hdr_out"
 fi
+exit_code=0
+if [[ -n "$maxfs" && "$out" != /dev/null && -f "$out" && "$(wc -c <"$out")" -gt "$maxfs" ]]; then
+  : >"$out"
+  exit_code=63
+elif [[ "$scenario" == "query-200-exit-28" && "${method} ${path}" == "POST /v1/query" && "$code" == "200" ]]; then
+  head -c 40 "$out" >"${out}.tmp"
+  mv "${out}.tmp" "$out"
+  exit_code=28
+fi
 [[ "$fmt" != '%{http_code}' ]] || printf '%s' "$code"
+exit "$exit_code"

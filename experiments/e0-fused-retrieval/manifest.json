@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "scholarchain-experiment-manifest-v1",
+  "experimentId": "e0-fused-retrieval",
+  "kind": "query-set",
+  "environment": "course",
+  "region": "us-east-1",
+  "costBoundUsd": 3.3,
+  "maxDurationMinutes": 75,
+  "parameters": {
+    "questionCount": 33,
+    "pauseBetweenQuestionsSeconds": 20,
+    "maxEvidenceReadsPerQuery": 250,
+    "evidenceReadsPerSecond": 5,
+    "metricPeriodSeconds": 60,
+    "questionsSha256": "1aa548d99d3b307215fdd2834ce157acc207cd0d9e049fc69eeb98b6a9d0cc60"
+  },
+  "notes": "Experiment E supplement, fused retrieval only (decisions 19 and 20, work order 118). DRAFT by experiment-engineer; not approved. 33 pre-registered questions (experiments/e0-fused-retrieval/questions.json, e0-questions-v1) covering the 11 categories of the spec minimum, asked one at a time on the services bound to p15-10k-07 (deploy 13). Labels: experiments/e0-fused-retrieval/labels.json (e0-labels-v1, bound by questionsSha256), built by experiments/tools/build_labels.py from the human-exported p15-10k-07 load exports (inputs/provenance.json, decision-17 deviation approved in decision-20) through experiments/tools/extract_inputs.py; automatic labels only, semantic Recall not measured. Bound 33 x USD 0.10 = USD 3.30 (runner formula); expected about USD 0.5. Pause 20 s keeps query starts near 2 per minute under the Haiku quota of 10. maxEvidenceReadsPerQuery 250 reads every graph and semantic item of answer.evidenceIds (at most 200 graph plus 45 semantic). Expected duration about 25 min, worst case about 61 min; 32 x 20 s = 640 s is below 4,500 s. Known planner defect (agent-report-133, decision-21: documented, not fixed); probe q11 is predicted to abstain because of it, against an expected answer; q33 is the no-cue control. Probes are reported apart from the means. Derive with python3 -I experiments/tools/derive.py experiments/e0-fused-retrieval/raw/RUN_ID (derive v13, kind query-set)."
+}

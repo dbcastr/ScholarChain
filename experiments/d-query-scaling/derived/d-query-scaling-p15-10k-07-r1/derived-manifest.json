@@ -1,11 +1,11 @@
 {
   "generator": {
     "path": "experiments/tools/derive.py",
-    "sha256": "3f69a1a1b6e457ba0e1cf5016b8a7a1c3e5c8749c045252ade1d78951473cb6d",
+    "sha256": "4092c7b380dd97b8a83caf188d642a09edde8bfbfca01907171c17daa6df2fde",
     "usdPerInstanceHour": 0.24,
     "usdPerMillionInputTokens": 1.0,
     "usdPerMillionOutputTokens": 5.0,
-    "version": "scholarchain-experiment-derive-v12"
+    "version": "scholarchain-experiment-derive-v13"
   },
   "inputs": [
     {
@@ -101,11 +101,11 @@
     },
     {
       "path": "summary.json",
-      "sha256": "5029d6f062c63d09c30b4437c38541664cd0c424d97a648fad83ef803cf384ab"
+      "sha256": "88ca99d0459258eaa94011d491b5d05f47b6aa6d61c2bff48f09fd792644561b"
     },
     {
       "path": "summary.md",
-      "sha256": "fe8362cf087f8446c1c02a898ee4786764c77278273873e7fedf9dd0c5d671fa"
+      "sha256": "ba9e8977974f64288568b89cb7e5031d494ec002f962bfa8a1c9674a72b2b023"
     },
     {
       "path": "throughput_by_level.svg",

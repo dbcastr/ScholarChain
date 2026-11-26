@@ -22,6 +22,10 @@
 # rollback.sh) in a subshell against fixture files; the gate makes no AWS call.
 # test-plan-summary.sh (Phase 15 work order 79) reads plan.sh's jq print filter as text and runs it
 # with `jq -r -f` on a synthetic summary; jq only, never the shell, and plan.sh is not executed.
+# test-experiment-query-set.sh (Phase 15 work order 117) sources scripts/lib/experiment.sh and runs
+# its query-set loop against the stub curl; for the HEAD-blob gate it makes a `git clone --shared
+# --no-checkout` of this repository under its private temporary directory and checks out one file
+# from that clone's HEAD (this repository is only read; nothing is committed anywhere).
 
 SC_T_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Used by the test files that source this harness.

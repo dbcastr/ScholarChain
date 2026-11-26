@@ -1,6 +1,18 @@
 # ScholarChain experiments (Phase 15)
 
-Owner: experiment-engineer. Status: **work order 86 draft, README corrected by work order 89** (review-report-30's
+Owner: experiment-engineer.
+
+**Current status (work order 118, 2026-11-26).** Committed runs: A `a-p15-10k-07-r1` SUCCEEDED (d2eaf76); C
+`c-p15-10k-05-r1` FAILED (558745d) and `c-p15-10k-05-r2` SUCCEEDED (a0a1ea7); F `f-p15-10k-07-r1` SUCCEEDED (dd278e8);
+`d-query-load-p15-10k-07-r1` SUCCEEDED (5e75148); `d-query-scaling-p15-10k-07-r1` SUCCEEDED (8cd84c0). New in work
+order 118: experiment **`e0-fused-retrieval`** (kind `query-set`, decision-20; see "e0-fused-retrieval (work order 118)"),
+its tools (`build_labels.py`, `extract_inputs.py`, `inputs_provenance.py`) and **derive.py v13** (see "derive.py v13").
+The human's ground-truth export is committed (d21424e); the e0 extract, questions, labels and manifest are drafted
+and reviewed (review-reports 40 and 41), not yet approved or run. B and b0 have not run; E stays blocked
+(G9). Each run still needs its own approval record. The status paragraph below is the work order 86 history, kept
+as written; its sentence "no experiment has run" was true then and is superseded by this paragraph.
+
+History: **work order 86 draft, README corrected by work order 89** (review-report-30's
 four minor findings; no manifest changed) (A, C, D and F refreshed for the current 10K system:
 Voyage voyage-4-lite embeddings, Neptune scholarchain-course-graph-g2 loaded by p15-10k-07, deploy 12; derive.py v10;
 see "Current system and readiness (work order 86)", which supersedes the work order 14 text wherever they differ), on
@@ -19,26 +31,33 @@ with an experiment approval record (`scripts/run-experiment.sh`).
 | `<id>/manifest.json` | Experiment manifest (`scholarchain-experiment-manifest-v1`, schema in `scripts/lib/experiment.sh`). The enforced rule (`scripts/lib/experiment.sh` lines 113-116): `notes` is text of at most 2,000 characters with no backquote, `$(` or backslash, and no string anywhere in the manifest contains a URL (`://`). Notes may name repository paths and the derive command as documentation. The runner never executes notes text; only the bounded parameters drive a run |
 | `<id>/raw/<run_id>/` | Raw results written by `scripts/run-experiment.sh`. Immutable: never edited, deleted or re-derived in place. A FAILED run is kept |
 | `<id>/derived/<run_id>/` | Tables (CSV, JSON), plots (SVG) and `summary.md`, regenerated from `raw/` only by `tools/derive.py` |
-| `tools/derive.py` | Derivation, standard library only (generator `scholarchain-experiment-derive-v12`). Checks every raw file against the sha256 in `run-record.json` before reading it. Refuses an output directory that resolves (realpath) inside any `experiments/<id>/raw/` tree, of this or any other experiment. Output is byte-identical on a re-run. See "derive.py v4" to "derive.py v12" below |
+| `tools/derive.py` | Derivation, standard library only (generator `scholarchain-experiment-derive-v13`). Checks every raw file against the sha256 in `run-record.json` before reading it. Refuses an output directory that resolves (realpath) inside any `experiments/<id>/raw/` tree, of this or any other experiment. Output is byte-identical on a re-run. See "derive.py v4" to "derive.py v13" below. Kind `query-set` also reads `experiments/<id>/labels.json` (`--labels`) |
 | `tools/test_derive.py` | Self-test on synthetic raw directories built in a temporary directory |
+| `tools/extract_inputs.py` | (work order 118) Deterministic extract of the human-exported ground truth for e0: verifies every part file against `inputs/SHA256SUMS` and the export's `_manifest.json`, keeps the fields `build_labels.py` reads with researcher IDs interned (`researchers.jsonl.gz`), drops coauthor edge IDs after checking every one against the core CoauthorEdgeId formula, writes `inputs/extract/` (`e0-extract-v2`) with record counts, compressed and uncompressed sha256s |
+| `tools/build_labels.py` | (work order 118) Builds e0's `questions.json` and `labels.json` from the extract (seeded, pre-registered rules; `--check` rebuilds and compares byte for byte) |
+| `tools/inputs_provenance.py` | (work order 118) Writes `inputs/provenance.json` for the human after the read-only download (no AWS call) |
+| `tools/test_build_labels.py` | Self-test of the three e0 tools on a synthetic world in a temporary directory |
+| `<id>/inputs/` | (e0 only) The human's ground-truth export: `_manifest.json`, `SHA256SUMS`, `s3-head-objects.tsv`, `provenance.json`, the datasets (in-repo case) and `extract/` |
 
 ```text
-python3 -I -W error::ResourceWarning experiments/tools/test_derive.py   # self-test (no AWS)
-python3 -I experiments/tools/derive.py experiments/<id>/raw/<run_id>   # after a run
+python3 -I -W error::ResourceWarning experiments/tools/test_derive.py         # self-test (no AWS)
+python3 -I -W error::ResourceWarning experiments/tools/test_build_labels.py   # self-test of the e0 tools (no AWS)
+python3 -I experiments/tools/derive.py experiments/<id>/raw/<run_id>         # after a run
 ```
 
 ## Manifests
 
 | ID | Kind | Spec | Measures | costBoundUsd | Expected cost | Gate role |
 |---|---|---|---|---|---|---|
-| `d-query-scaling` | query-load | D (part 2) | on the services bound to p15-10k-07 (deploy 13): 1 client x 120 requests (work order 112; about 9.4 per minute at the measured 6.4 s; at most 10 first attempts in any 60 s, equal to the quota of 10, but only while 10 successive latencies average at least 6.0 s, and r1 had a 6,009 ms sample), then a 25 min tail: query-api scale-out and scale-in | 12.00 (runner formula) | about USD 1.42 Bedrock + under USD 0.05 Fargate | **Essential**: the ECS scale-out and scale-in. Request target 4 is deployed (deploy 13). Its go window is met by d-query-load r1 (level-1 answered p50 6,394 ms, no throttle). Not approved |
+| `d-query-scaling` | query-load | D (part 2) | on the services bound to p15-10k-07 (deploy 13): 1 client x 120 requests (work order 112; about 9.4 per minute at the measured 6.4 s; at most 10 first attempts in any 60 s, equal to the quota of 10, but only while 10 successive latencies average at least 6.0 s, and r1 had a 6,009 ms sample), then a 25 min tail: query-api scale-out and scale-in | 12.00 (runner formula) | about USD 1.42 Bedrock + under USD 0.05 Fargate | **Essential**: the ECS scale-out and scale-in. Request target 4 is deployed (deploy 13). Its go window is met by d-query-load r1 (level-1 answered p50 6,394 ms, no throttle). **Ran:** `d-query-scaling-p15-10k-07-r1` SUCCEEDED (1 to 2 to 1 tasks, 120 of 120 answered, 0 throttles), committed in 8cd84c0; derived again with v13 in work order 118 (synthesis bound 10, see "derive.py v13") |
 | `b0-emr-scaling-sample-07` | pipeline-burst | B supplement | committed run p14-sample-07, which reported a core-node addition | 0.25 (collection) | under USD 0.01 | Backup scale evidence (EMR). Unchanged since work order 14 |
-| `a-pipeline-baseline` | pipeline-baseline | A | committed run **p15-10k-07** (SUCCEEDED, `neptune_load: true`, partitions 6/3/6/6/6, ER heap 6 GiB, 10,250 Voyage vectors reused) | 0.25 (collection) | under USD 0.01 (the pipeline run itself about USD 1.0-1.8, agent-report-109) | Spec coverage; its derived `burstProjection` is B's go/no-go. Runnable once the p15-10k-07 evidence is committed |
-| `c-embedding-backlog` | embedding-backlog | C | committed run **p15-10k-05** (FAILED at NeptuneLoad after the embedding stages): 10,250 messages, drained by 2 sessions; 60 s data expire about 2026-12-10 | 0.10 (collection) | under USD 0.01 | Spec coverage. Runnable now; collect by 2026-12-09 |
+| `a-pipeline-baseline` | pipeline-baseline | A | committed run **p15-10k-07** (SUCCEEDED, `neptune_load: true`, partitions 6/3/6/6/6, ER heap 6 GiB, 10,250 Voyage vectors reused) | 0.25 (collection) | under USD 0.01 (the pipeline run itself about USD 1.0-1.8, agent-report-109) | Spec coverage; its derived `burstProjection` is B's go/no-go. **Ran:** `a-p15-10k-07-r1` SUCCEEDED, committed in d2eaf76 (agent-report-124; derived with v12) |
+| `c-embedding-backlog` | embedding-backlog | C | committed run **p15-10k-05** (FAILED at NeptuneLoad after the embedding stages): 10,250 messages, drained by 2 sessions; 60 s data expire about 2026-12-10 | 0.10 (collection) | under USD 0.01 | Spec coverage. **Ran:** `c-p15-10k-05-r1` FAILED (runner list-instance-groups; kept and reported, 558745d) and `c-p15-10k-05-r2` SUCCEEDED (a0a1ea7) |
 | `d-query-load` | query-load | D (part 1) | on the services bound to p15-10k-07: levels 1, 2, 4, 8 x 8 requests at fixed capacity, at most 8 first-attempt Haiku calls in any minute (retries can add more) | 3.20 (runner formula) | about USD 0.40 Bedrock | Spec coverage; run it before `d-query-scaling`. **Ran:** `d-query-load-p15-10k-07-r1` SUCCEEDED on deploy 13 (32 of 32 answered, 0 throttles, Bedrock estimate USD 0.378), committed in 5e75148 (agent-report-127) |
-| `f-failure-recovery` | failure-recovery | F | on the deployed services (deploy 12 or the rebound deployment): 20 min observation, 15 s polls; poison message, then a query-worker stop | 0.10 | under USD 0.01 | Spec coverage. Runnable now (does not depend on the served graph run) |
+| `f-failure-recovery` | failure-recovery | F | on the deployed services (deploy 12 or the rebound deployment): 20 min observation, 15 s polls; poison message, then a query-worker stop | 0.10 | under USD 0.01 | Spec coverage. **Ran:** `f-p15-10k-07-r1` SUCCEEDED (dead-letter queue drained, query-worker recovered in 29 s, upper bound 58 s), committed in dd278e8 |
 | `b-pipeline-burst` | pipeline-burst | B | the 50K run (`neptune_load: false`; the same configuration as A except the input globs, the export limit and the ER heap): a 5x input step from A | 0.25 (collection) | under USD 0.01 (the 50K run about USD 3.00-6.60, agent-report-18 section 1; its own approval record, proposed bound USD 6.60) | Scale step A against B. **Unblocked, gated** by the option (a) go/no-go read from A |
 | `e-retrieval-modes` | retrieval-modes | E | graph-only, vector-only, fused | 3.00 | none (not runnable) | Blocked (G9) |
+| `e0-fused-retrieval` | query-set | E supplement (fused only) | on the services bound to p15-10k-07 (deploy 13): 33 pre-registered questions covering the spec's 11 categories (docs/assignment/scholarchain-spec.md:465), one at a time; retrieval, plan, identity and abstention accuracy against automatic labels from the p15-10k-07 exports (decision-20) | 3.30 (33 x 0.10, runner formula) | about USD 0.5 Bedrock | Spec coverage (benchmark questions, fused retrieval). **Drafted (work order 118):** manifest, questions.json (sha256 1aa548d9...0cc60) and labels.json; offline schema check clean; reviewed (review-reports 40 and 41), not yet approved or run (see "e0-fused-retrieval (work order 118)") |
 
 The collection bounds of A, B and b0 rose from USD 0.10 to USD 0.25 in step 1b. The runner now
 downloads MapReduce job history files, at most 50 files of at most 50 MB each
@@ -96,6 +115,9 @@ the work order 14 sections below wherever they differ. No run is approved, and n
 comment), plan, approve and deploy. That changes the task definitions' environment, not the image. The graph run's
 manifest is in the RunLedger (p15-10k-07 RecordRunManifest CREATED, contentHash sha256:e63c89bb...), so
 `Composition.binding` can find it. This is not worked around here.
+
+> **Resolved (work order 118 note).** The rebind above was applied in deploy 13 (aa15999), and A, C and F have since
+> run (A r1 d2eaf76, C r2 a0a1ea7, F r1 dd278e8). The analysis below is kept as the work order 86 record.
 
 Not blocked:
 - **A** and **C** are collections of committed pipeline runs. They are bound to the outputs file each run used (the
@@ -202,6 +224,11 @@ when the human approves. A record pinned to E after another run's evidence is co
 | `d-query-scaling` | `cost_bound_usd: 12`; `outputs_sha256: 22a4ef3e9666a17eb0ff8474dcddd124d6fb9d1bb2f0f725a1869ca00ce2c0ab` (deploy 13, the outputs file d-query-load r1 used; work order 112); run with `--outputs-file reports/deployments/20261126T075813Z-b4ac4421c8a4/outputs.json` |
 
 ### Proposed order (work order 86)
+
+> **Done (work order 118 note).** Steps 1-4 happened: the evidence and manifests were committed (b4ac442), the
+> services were rebound to p15-10k-07 in deploy 13 (aa15999), and C r1/r2, A r1, F r1, d-query-load r1 and
+> d-query-scaling r1 ran and are committed (see "Current status" at the top). Step 5 still holds. The list is kept as
+> written.
 
 1. The human commits the p15-10k-07 evidence and these manifests and tools (commit E).
 2. C first (its 60 s data expire about 2026-12-10), then A, each under its own record (each naming the HEAD at its
@@ -446,8 +473,11 @@ about 33 s.
 ### Part 2, the scale-out and scale-in
 
 > **Current design: work order 112, 1 client.** The design is in "`d-query-scaling` (work order 112, current)" below.
-> The options table, the choice of request target 4 and the infrastructure change still apply unchanged. "Why 4"
-> assumed 2 clients at 15.8 s. Its load arithmetic is kept as step 1e history and is superseded wherever it differs.
+> Still current: the choice of request target 4 and the infrastructure change. **Step 1e history, superseded:** the
+> options table's Load, Haiku calls per minute and Expected real cost columns for row (ii) (2 clients, 6-8 calls per
+> minute, USD 1.50) and the 2-client wording of the recommendation below; the current run is 1 client x 120 requests,
+> at most 10 first attempts in any 60 s, about USD 1.42 (work order 112). "Why 4" assumed 2 clients at 15.8 s; its load
+> arithmetic is kept as step 1e history and is superseded wherever it differs. (Work order 118, review-report-37.)
 
 **At the current request target of 10 no unthrottled load can scale out.** The policy needs more than 10
 requests per task in 3 consecutive minutes, which is at least 33 requests. Unthrottled, each request is one Haiku
@@ -1435,6 +1465,202 @@ Limits:
 - Hadoop may truncate the job name in the file name (`jobNameNote`).
 - Only names in `collectionErrors` are indexed. In a run where some files are read, the read jobs are only in
   `mapreduce_jobs.csv`, and the two sources are not merged.
+
+## derive.py v13 (Phase 15 work order 118, decision-20)
+
+Generator `scholarchain-experiment-derive-v13`. Self-test: 61 cases (51 before), all synthetic. Identifiers in answer
+text are both core ResearcherId shapes (`orcid:` and `sc-researcher:`); the e0 dry-score found that many p15-10k-07
+subjects have `orcid:` IDs, which the first v13 pattern missed.
+
+Review-report-40 fixes in derive (query-set):
+- **F2:** explain `graphRunId` and `metricVersions` are compared with the labels. On a mismatch the question has no graph
+  values, it is counted (`graphRunMismatches`), and summary.md opens with GRAPH RUN MISMATCH.
+- **F3:** number tokens accept comma thousands separators ("19,225" is 19225); "1,2" stays two numbers.
+- **F6:** with no allowed ID, any cited researcher ID gives identifier precision 0.
+- **F7:** graph @K values (served order, not relevance-ranked) are per question only and never aggregated. The headline
+  graph measures are set precision, its ratio to the pre-registered ceiling (`setPrecisionRelative`), served conformance
+  and set recall. Semantic: a list with items but no relevant one scores 0 (nDCG included); a measured question with no
+  semantic item retrieved has null values and is counted (`semanticEmptyLists`).
+- **F8:** when requests.csv is unreadable, query completeness is null and the banner is QUERY REPLIES UNKNOWN.
+- **Probes:** the ID probes are excluded from the overall and category means and listed under "probes", with the
+  decision-21 prediction for q11 and whether it held.
+- **Deadline:** summary.md opens with QUESTIONS NOT SENT (and the affected categories) when runIds.querySet lists
+  notSentQuestionIds or deadlineReached.
+
+| Change | What derive does now |
+|---|---|
+| Per-experiment synthesis bound (decision-20 item 4) | `SYNTHESIS_FIRST_ATTEMPT_BOUNDS = {"d-query-load": 8, "d-query-scaling": 10}`. Each 60 s Invocations Sum is compared with the bound of the run's own experiment (`bedrockSynthesis.firstAttemptBoundExperiment`). An experiment without an entry is compared with nothing: `minutesAboveFirstAttemptBound` is null with the reason, never 0. d-query-scaling r1 (maximum 10 per minute, its design bound 10) no longer opens with SYNTHESIS CALLS ABOVE THE DESIGN BOUND; d-query-load keeps 8 |
+| review-report-35 finding 1 | `emr.capacityUsed.measuredMaximumAboveMinimum`; "scaled above its minimum" only when the peak is above the minimum. A peak below it (for example 0 against 1) gets its own sentence |
+| finding 2 | A readable `emr-managed-scaling.json` without `ManagedScalingPolicy.ComputeLimits` says so; it is not called a collection error |
+| finding 3 | When job-history events were kept but carry no REDUCE_SHUFFLE_BYTES, the shuffle statement says that, instead of "no events" |
+| finding 4 | Tests for a finish time after submit but before start, and for the "files were not read" branch |
+| finding 5 | `mapreduceJobIndex.coverage` (names recorded, jobs indexed, files read and kept, event jobs, a note); summary.md prints it under the index totals |
+| Kind `query-set` | See "e0-fused-retrieval (work order 118)". Reads the runner's raw files of work order 117 (agent-report-132, repaired in agent-report-134). Only **complete replies** are data: HTTP 200 **and** curl exit 0 **and** `bodyKind` json, not skipped. The query reply's curl exit comes from requests.csv `curl_exit` (column 8; `runIds.requestOutcomes.http200` keeps its status-only meaning). Exit 28 (timeout) and 63 (oversized reply, usually `bodyKind` empty) are incomplete. A null status, a skipped call (for example `query HTTP 200 with curl exit <n> (incomplete reply)`), an error status or a text, empty or omitted body is excluded and counted (`evidenceLinesNotJudged`), never scored as 0. `queryId` may be null. `querySet.completeness` sets complete query and explain replies against the questions sent and the runner's `queryHttp200`/`explainHttp200`; summary.md opens with **EXPLAIN INCOMPLETE** or **QUERY INCOMPLETE** when fewer questions than were sent got one, because the runner keeps such a run SUCCEEDED (review-report-38 risk). The questions without a complete explain reply have no retrieval, plan or identity values (null), and the overall means cover only the questions that define them |
+
+**Re-derivation.** Only d-query-scaling r1 was derived again (work order 118); raw is unchanged (its six sha256s
+before and after are identical) and a second v13 derivation into a scratch directory is identical under `diff -r`. Three
+files changed: `summary.md` (the misleading first line is gone; bound 10, 0 minutes above), `summary.json` and
+`derived-manifest.json`. A, C, D-load and F keep their earlier generator's derived directories, as this README states
+for every version: a derived directory is evidence of the generator that wrote it.
+
+## e0-fused-retrieval (work order 118)
+
+**What it measures.** The fused retrieval of the deployed workflow (deploy 13, bound to p15-10k-07) on a versioned,
+pre-registered set of 33 questions that covers the 11 categories of the spec minimum (docs/assignment/scholarchain-spec.md:465):
+retrieval quality per section, plan accuracy, identity accuracy, abstention accuracy, exact top-N, path validity, and
+answer-quality by-products. Kind `query-set` (infra-engineer, work order 117). Category names follow the offline suite
+`benchmark-queries-v1` (rag-engineer); the live set is separate. Spec :2136-2137: questions and labels are versioned
+(`e0-questions-v1`, `e0-labels-v1`) and get independent review (code-reviewer) before the run.
+
+**Ground truth (decision-20 item 3).** The human exports the p15-10k-07 Spark load exports with the broader role
+(read-only; see `docs/agent-runs/phase-15/e0-ground-truth-export-commands.md`), plus **graph-nodes and graph-edges**:
+researcher display names, Topic and Institution names, and the AFFILIATED_WITH, HAS_TOPIC and AUTHORED edges exist only
+there, so the topic and institution questions (required, decision-20 item 6) and the name-form questions need them.
+semantic-summaries is not used (the vector units are rag-rendered, with other chunk IDs). Then:
+
+```text
+python3 -I experiments/tools/inputs_provenance.py --exp-dir experiments/e0-fused-retrieval ...   # human, after the download
+python3 -I experiments/tools/extract_inputs.py --exp-dir experiments/e0-fused-retrieval --source "$HOME/scholarchain-scratch/e0-fused-retrieval/inputs"
+python3 -I experiments/tools/build_labels.py --exp-dir experiments/e0-fused-retrieval            # questions.json, labels.json
+python3 -I experiments/tools/build_labels.py --exp-dir experiments/e0-fused-retrieval --check    # reviewer: byte-identical rebuild
+```
+
+**Question set (`build_labels.py` TEMPLATES; subjects chosen by seeded rules, seed 20261126).**
+
+| # | Category (spec) | Template | Intended operations | Metric | Window |
+|---|---|---|---|---|---|
+| q01 | coauthor-breadth (coauthor breadth) | top 10 by distinct coauthors | RESEARCHER_RANKING | DISTINCT_COAUTHOR_COUNT | 2015-2026 |
+| q02 | coauthor-breadth | top 5 by number of coauthors | RESEARCHER_RANKING | DISTINCT_COAUTHOR_COUNT | 1936-2026 |
+| q03 | coauthor-breadth | how many distinct coauthors does NAME have | RESEARCHER_RANKING | DISTINCT_COAUTHOR_COUNT | 2015-2026 |
+| q04 | collaboration-intensity (coauthor breadth) | highest weighted degree | RESEARCHER_RANKING | WEIGHTED_DEGREE | 2003-2014 |
+| q05 | maximum-team-size | who worked on the largest team | MAXIMUM_TEAM_SIZE | MAXIMUM_COAUTHORS_ON_ONE_PAPER | 2015-2026 |
+| q06 | maximum-team-size | largest team size of NAME | MAXIMUM_TEAM_SIZE | MAXIMUM_COAUTHORS_ON_ONE_PAPER | 2015-2026 |
+| q07 | maximum-team-size | average team size of NAME | MAXIMUM_TEAM_SIZE | AVERAGE_COAUTHORS_PER_PAPER | 2015-2026 |
+| q08 | direct-collaboration | coauthors of NAME (5-20 edges) | DIRECT_COAUTHORS | - | 2015-2026 |
+| q09 | direct-collaboration | coauthors of NAME (more than 100 edges: the graph limit) | DIRECT_COAUTHORS | - | 2015-2026 |
+| q10 | direct-collaboration | has NAME coauthored with NAME | DIRECT_COAUTHORS | - | 2015-2026 |
+| q11 | direct-collaboration | coauthors of ID (probe, see below) | DIRECT_COAUTHORS | - | 2015-2026 |
+| q12 | shortest-path | shortest path, BFS distance 2 | SHORTEST_PATH | - | 2015-2026 |
+| q13 | shortest-path | shortest path, BFS distance 3 | SHORTEST_PATH | - | 2015-2026 |
+| q14 | shortest-path | path within 6 hops, different components (no-path control) | SHORTEST_PATH | - | 2015-2026 |
+| q15 | components | which connected component is NAME in | COMPONENT_LOOKUP | - | 2015-2026 |
+| q16 | components | are NAME and NAME in the same component (different) | COMPONENT_LOOKUP | - | 2015-2026 |
+| q17 | communities | compare the communities (same community, coauthors) | COMMUNITY_COMPARISON | - | 2015-2026 |
+| q18 | communities | compare the communities (different communities, coauthors) | COMMUNITY_COMPARISON | - | 2015-2026 |
+| q19 | communities | how large is the community of NAME | COMMUNITY_COMPARISON | - | 2015-2026 |
+| q20 | bridge-researchers | top bridge researchers | BRIDGE_RANKING | BRIDGE_SCORE | 2015-2026 |
+| q21 | bridge-researchers | is NAME a bridge researcher (no top-10 bridge researcher was eligible, so the top-50 fallback applied; the subject ranks 33rd, labels `subjectRank`) | BRIDGE_RANKING | BRIDGE_SCORE | 2015-2026 |
+| q22 | coreness (components) | highest coreness | RESEARCHER_RANKING | CORENESS | 2015-2026 |
+| q23 | temporal-change | how did the collaborations of NAME change between 2003-2014 and 2015-2026 | TEMPORAL_COMPARISON | - | 2003-2014 |
+| q24 | temporal-change | compare the coauthor counts of NAME in 2003-2014 and 2015-2026 | TEMPORAL_COMPARISON | - | 2003-2014 |
+| q25 | topics | who works on TOPIC | SEMANTIC_EXPLANATION, TOPIC_FILTER | - | 1936-2026 |
+| q26 | topics | most coauthors among researchers working on TOPIC | RESEARCHER_RANKING, TOPIC_FILTER | DISTINCT_COAUTHOR_COUNT | 2015-2026 |
+| q27 | institutions | researchers at INSTITUTION with the most publications | INSTITUTION_FILTER, RESEARCHER_RANKING | PUBLICATION_COUNT | 2015-2026 |
+| q28 | institutions | describe the research of INSTITUTION | INSTITUTION_FILTER, SEMANTIC_EXPLANATION | - | 1936-2026 |
+| q29 | evidence-semantic (evidence) | explain what NAME researches | SEMANTIC_EXPLANATION | - | 1936-2026 |
+| q30 | evidence-semantic | what does NAME work on | SEMANTIC_EXPLANATION | - | 1936-2026 |
+| q31 | evidence-identity | coauthors of an unknown name (abstain, NOT_FOUND) | DIRECT_COAUTHORS | - | 1936-2026 |
+| q32 | evidence-window | most publications between 2010 and 2014 (abstain: no stored ranking) | RESEARCHER_RANKING | PUBLICATION_COUNT | 2010-2014 |
+| q33 | evidence-identity | how many distinct coauthors does ID have (ID form, no cue) | RESEARCHER_RANKING | DISTINCT_COAUTHOR_COUNT | 2015-2026 |
+
+The intended operations, metric and window are what query-planner-v1's documented keyword rules give for each wording
+(QueryPlanner.scala `classify`, the window and cue rules; the default window is graph.windows.head = 1936-2026). Names
+are display names that the planner reads as one person (2-4 title-case ASCII words, no planner stop, connector or
+institution word) and whose name key is unique among all researchers; topic and institution names avoid every planner
+cue word.
+
+**Known planner defect (agent-report-133, decision-21: documented, not fixed); probe q11 is predicted to abstain because
+of it, against an expected answer; q33 is the no-cue control.** q11's label states the correct behaviour (resolve the
+ID, answer); its `knownDefect` field pre-registers the prediction, and derive reports in a separate probe section
+whether it held. Both ID probes (q11, q33) are excluded from the overall and category means. A researcher ID right after a person
+cue ("coauthors of sc-researcher:...", "research of ...", "communities of ...", "coauthored with ...") is read as an
+unparsed name, so the workflow abstains: the cue's reference pattern stops at the `:` and captures only
+`sc-researcher` (QueryPlanner.scala `Ref` and `PersonCues`, about lines 396-411); `coveredBy` tests
+`ids.exists(text.contains)`, which is false for that fragment (about lines 270-275); a single word becomes an unparsed
+name (about line 285), and CollaborationWorkflow.scala:292 abstains on any unparsed name. Checked with the same Java
+regexes in jshell; the planner code was only read. The design's ID-form questions would therefore mostly measure this
+defect, so subjects are named by display name, and two probes keep the defect measured: q11 (ID after "coauthors of",
+expected to answer) and q33 (ID with no cue, expected to answer).
+
+**Labels (`e0-labels-v1`).** Graph relevance is the evidence IDs the workflow would cite, from the frozen core formulas
+(EvidenceId, MetricRecordId; known answers pinned in test_build_labels.py): expected top-N metric records (value
+descending, ID ascending, as MetricsLoader.rank), the subject's metric records, every direct edge graded by joint
+publications, the asked pair's edge, the edges on some shortest path (BFS over the window's coauthor edges), largest-team
+works. Semantic relevance is judged by derive from the evidence read: grade 2 names a primary researcher or contains the
+target topic or institution name, grade 1 names a secondary researcher (coauthors, path nodes). Topic and institution
+questions are measured against topic researchers and institution members from graph-edges; q26 and q27 label the
+filtered ranking the question asks for, which the workflow does not compute (the filters select only semantic summaries,
+Evidence.scala SemanticContextAgent), so their graph scores measure that gap. q25 and q28 have no graph operation (graph
+not measured, reason recorded). q14, q31, q32 are controls scored by pathCorrect or abstention only.
+
+**Review-report-40 fixes (labels).**
+- **Ceilings (F1).** Each measured question pre-registers `expectedServed` (the focus-type items a plan-conformant
+  workflow serves under its documented stages: a ranking, team-size or bridge plan always fetches the stored top-k, bridge
+  plans also the distinct-coauthor top 10, named researchers' records, largest-team works, direct edges by joint
+  publications then coauthor ID up to the graph limit) with `precisionCeiling` and `recallCeiling`. Examples: q03, q07
+  and q33 1/11; q06 2/13; q10 1/45; q20 10/17; q21 11/18; q26 0 and q27 0.1 (the filters do not restrict the ranking);
+  q09 recall ceiling 0.93 (107 edges, limit 100); paths 1. derive reports raw set precision, the ceiling, their ratio,
+  and the served conformance.
+- **Ties (F4).** expectedIds is the whole tied group at the cutoff (the top 3 for list questions, the top 1 for
+  "highest" questions) in ranking order. When more than 10 tie (q05 and q22: 62 researchers at 61), any of them is
+  correct, so expectedIds is empty and `answer.identifierRecall` says identifier recall is not applicable; allowedIds
+  holds the expected top N and the whole tied group.
+- **ID probes (F5).** q11 and q33 expect a RESOLVED identity outcome for their ID.
+- **Grades (F11).** `gradeScale` states the exact rule the builder applies (graph grades 0-3).
+
+**Built (work order 118, 2026-11-26).** Inputs: the human's export, committed in d21424e (`inputs/_manifest.json`,
+`SHA256SUMS`, `s3-head-objects.tsv`, `provenance.json`; storage scratch-outside-repo, 125,574,836 bytes over 5 datasets,
+read only from the scratch directory, never copied). Extract `e0-extract-v2` (`inputs/extract/`, 4,033,174 bytes in
+total; every one of the 242,251 coauthor edge IDs matches the core formula; a second run is byte-identical):
+
+| File | Records | Bytes |
+|---|---|---|
+| researchers.jsonl.gz | 42,633 | 1,607,773 |
+| researcher-metrics.jsonl.gz | 58,077 | 916,395 |
+| coauthor-edges.jsonl.gz | 242,251 | 847,320 |
+| graph-edges.jsonl.gz | 99,226 | 629,215 |
+| graph-nodes.jsonl.gz | 1,816 | 32,471 |
+
+`questions.json` sha256 1aa548d99d3b307215fdd2834ce157acc207cd0d9e049fc69eeb98b6a9d0cc60 and `labels.json` (graph run
+run-ae9b974a..., metric version graph-metrics-v1); `build_labels.py --check` reproduces both byte for byte. Topics:
+"embedded systems design techniques" (q25) and "technology's impact on media" (q26, 6 topic researchers with a 2015-2026
+record); institutions: Peking University (q27) and Technical University of Munich (q28). The manifest passes the
+runner library's offline manifest and question-set checks (sourced in a scratch script; the gated runner was not run;
+the HEAD-blob check needs the commit). **Dry-score** (scratchpad only, three synthetic runs built from these questions
+and labels):
+- A "relevant-only" run serves exactly the relevant items. It gives 1 for every defined accuracy, set precision, set
+  recall, top-N order, path, identity, plan, abstention, numeric and identifier value. This is a synthetic upper bound,
+  **not** what a plan-conformant workflow can reach: its served conformance is about 0.74 and its precision relative to
+  the ceilings is above 1. Semantic P@K stays below 1 where fewer than K items are relevant.
+- A "plan-conformant" run serves exactly `expectedServed`. Its set precision equals the pre-registered ceiling in every
+  question (ratio 1, conformance 1; mean raw set precision 0.756). q26 is the exception: ceiling 0, so the ratio is
+  undefined.
+- A "null" run (every query abstains, every list empty) gives 0 or null and no error.
+In each run the probes appear only in the probe section; for example the relevant-only run answers q11, so its
+prediction "abstain" does not hold.
+
+**Manifest (`manifest.json`; the values fit the runner schema of work order 117).**
+
+| Parameter | Value | Why |
+|---|---|---|
+| questionCount | 33 | the question set |
+| costBoundUsd | 3.30 | 33 x 0.10 (runner formula); expected about USD 0.5 |
+| pauseBetweenQuestionsSeconds | 20 | with about 7-20 s per query, at most about 2.2 query starts per minute against the Haiku quota of 10 calls per minute (up to 4 calls per query with retries) |
+| maxEvidenceReadsPerQuery | 250 | the runner reads answer.evidenceIds in order, graph IDs first; at most 200 graph items plus at most 9 semantic queries x 5 hits = 245, so every semantic item is read and judged |
+| evidenceReadsPerSecond | 5 | at most 50 s of reads per question |
+| metricPeriodSeconds | 60 | per-minute Bedrock invocations |
+| maxDurationMinutes | 75 | expected about 25 min (33 x about 45 s); worst case about 33 x 110 s = 60.5 min; (33 - 1) x 20 = 640 s < 4,500 s |
+| questionsSha256 | 1aa548d99d3b307215fdd2834ce157acc207cd0d9e049fc69eeb98b6a9d0cc60 | from build_labels.py |
+
+**Order.** (1) Done: the human's export is committed (d21424e). (2) Done: extract, questions, labels and manifest. (3)
+code-reviewer reviews the questions, labels, extract and builder (`build_labels.py --check`) and derive v13. (4) The human
+commits `inputs/extract/`, `questions.json`, `labels.json` and `manifest.json` (before the approval record) and approves;
+the run goes only through `scripts/run-experiment.sh`. (5) derive v13.
+
+**Limitations.** Fused only; labels from the same Spark run (serving and planning fidelity, not real-world truth);
+the graph list is not relevance-ranked (set metrics are primary); semantic Recall is not measured (no catalog), and
+nDCG is relative to the retrieved items; 10,250 of about 78K units are embedded; n = 33, one run, bootstrap intervals
+over questions; name keys approximate core NameKey (ASCII names only), and the ER name index may still find a homonym.
 
 ## Budget and which runs are essential
 

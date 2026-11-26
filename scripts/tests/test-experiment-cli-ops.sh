@@ -55,7 +55,7 @@ allow_file="${SC_T_DIR}/fixtures/experiment-cli-operations.txt"
 echo "== the libraries the runner sources"
 # Lines of the form: source "$(dirname "${BASH_SOURCE[0]}")/lib/<name>.sh"
 mapfile -t libs < <(sed -n -E 's|^source "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)/lib/([a-z-]+\.sh)"$|\1|p' "$runner")
-sc_t_eq "the runner sources common, provenance, experiment and metrics" "common.sh provenance.sh experiment.sh metrics.sh" "$(IFS=' '; echo "${libs[*]}")"
+sc_t_eq "the runner sources common, provenance, experiment, metrics and ingress (query-set leak scan; WO117)" "common.sh provenance.sh experiment.sh metrics.sh ingress.sh" "$(IFS=' '; echo "${libs[*]}")"
 sc_t_eq "the runner has no other source or dot command" "${#libs[@]}" "$(grep -cE '^[[:space:]]*(source|\.)[[:space:]]' "$runner" || true)"
 scan_files=("$runner")
 for l in "${libs[@]}"; do

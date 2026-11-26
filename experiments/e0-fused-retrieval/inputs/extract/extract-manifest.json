@@ -1,0 +1,67 @@
+{
+  "constants": {
+    "coauthorEdgeIdsVerified": 242251,
+    "coauthorEdgePolicyVersion": "coauthor-graph-v2",
+    "graphPolicyVersion": "coauthor-graph-v2",
+    "metricVersion": "graph-metrics-v1",
+    "runId": "run-ae9b974a679e96a4e4afe09036355e6c83d30df9c1bc19969ce1e15769559576"
+  },
+  "extractVersion": "e0-extract-v2",
+  "files": {
+    "coauthor-edges": {
+      "bytes": 847320,
+      "file": "coauthor-edges.jsonl.gz",
+      "projection": "[researcherA index, researcherB index, windowStartYear, windowEndYear, jointPublicationCount]; the edge ID is the core CoauthorEdgeId formula (checked for every edge), policyVersion and runId in the manifest",
+      "records": 242251,
+      "sha256": "7e6dff25e01eb974c8b43b56cb0e20e093e4cbeb88f08be4970506a5f4a96b4e",
+      "uncompressedSha256": "09591a48d8f057b9927fb5b79b84e3e5a27b23ea6d3fc79efaa9d63af4dc9017"
+    },
+    "graph-edges": {
+      "bytes": 629215,
+      "file": "graph-edges.jsonl.gz",
+      "projection": "{\"t\": AFFILIATED_WITH or AUTHORED, \"r\": researcher index, \"to\"} for edges from a researcher ID; {\"t\": HAS_TOPIC, \"from\", \"to\"} for every HAS_TOPIC edge (\"r\" instead of \"from\" when the source is a researcher)",
+      "records": 99226,
+      "sha256": "fdac999494035adb63755b616b34447e98363e85c5fcf5dd674d32892671807b",
+      "uncompressedSha256": "0a56633e2f7ac71887e4bcc337738a8e9d1ba0b463120d6c8b65f2b713cc4a08"
+    },
+    "graph-nodes": {
+      "bytes": 32471,
+      "file": "graph-nodes.jsonl.gz",
+      "projection": "Topic and Institution nodes: {\"nodeId\", \"nodeType\", \"name\"}",
+      "records": 1816,
+      "sha256": "c3a23c47cea2c11a6c912e6a9a322d8ac3a23505f526a235333b8afc019f6d61",
+      "uncompressedSha256": "953660cc289c5b84fae418b6f567327d71280b71893b8b674028144624fda872"
+    },
+    "researcher-metrics": {
+      "bytes": 916395,
+      "file": "researcher-metrics.jsonl.gz",
+      "projection": "{\"r\": researcher index, windowStartYear, windowEndYear, publicationCount, distinctCoauthorCount, totalCoauthorOccurrences, averageCoauthorsPerPaper, maximumCoauthorsOnOnePaper, weightedDegree, componentId, componentSize, communityId, communitySize, bridgeScore, coreness, degreeMeasuresComplete, structuralMeasuresComplete, \"maximumTeamWorkIds\": the first 5}; metricVersion, graphPolicyVersion and runId are single values in the manifest",
+      "records": 58077,
+      "sha256": "d45f4bd7e7fd4c56051b44228064a26f87b963a844c7ad314566d2dce6a1e3f7",
+      "uncompressedSha256": "e97208d8b7531f32786725ced5519da1c1889c786d6e7575c10ca3901078a733"
+    },
+    "researchers": {
+      "bytes": 1607773,
+      "file": "researchers.jsonl.gz",
+      "projection": "every researcher ID of the four datasets, sorted (code point order), one line each: {\"id\", \"name\"} (Researcher node properties.displayName, null when absent); the line number (from 0) is the index the other files use",
+      "records": 42633,
+      "sha256": "dd7e6acfdde4b337f5b3d5f1a37728c68d31df6ece65207bf2801f4ad0302dfb",
+      "uncompressedSha256": "f1d9c0950b819ebea6bafe3da0eb96ada26ed9e2034ae165d2ec5face4d20eef"
+    }
+  },
+  "schemaVersion": "scholarchain-e0-extract-manifest-v2",
+  "source": {
+    "datasets": [
+      "researcher-metrics",
+      "coauthor-edges",
+      "graph-nodes",
+      "graph-edges"
+    ],
+    "exportManifestSha256": "464cf71fda780aba5cd6b9f71a6c014eff5f77e6844d3369936059437cf0630c",
+    "sha256sumsSha256": "55f31252a1b5fde553bf8184217d1c0eb4187bbb42a4b00d8b8390f8a8551aa0"
+  },
+  "tool": {
+    "path": "experiments/tools/extract_inputs.py",
+    "sha256": "ba59bea7a25273b50f89ef606244d4f04a0a940b470fc5d3cff6a4b01a60191f"
+  }
+}
