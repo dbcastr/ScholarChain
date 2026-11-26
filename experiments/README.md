@@ -31,11 +31,11 @@ python3 -I experiments/tools/derive.py experiments/<id>/raw/<run_id>   # after a
 
 | ID | Kind | Spec | Measures | costBoundUsd | Expected cost | Gate role |
 |---|---|---|---|---|---|---|
-| `d-query-scaling` | query-load | D (part 2) | on the services bound to p15-10k-07: 2 clients x 120 requests (about 7.6 per minute, unthrottled at the quota of 10), then a 25 min tail: query-api scale-out and scale-in | 12.00 (runner formula) | about USD 1.50 Bedrock + under USD 0.05 Fargate | **Essential**: the ECS scale-out and scale-in. Request target 4 is deployed (deploy 12). **Blocked** until the services are rebound to p15-10k-07 (work order 86 readiness) |
+| `d-query-scaling` | query-load | D (part 2) | on the services bound to p15-10k-07 (deploy 13): 1 client x 120 requests (work order 112; about 9.4 per minute at the measured 6.4 s; at most 10 first attempts in any 60 s, equal to the quota of 10, but only while 10 successive latencies average at least 6.0 s, and r1 had a 6,009 ms sample), then a 25 min tail: query-api scale-out and scale-in | 12.00 (runner formula) | about USD 1.42 Bedrock + under USD 0.05 Fargate | **Essential**: the ECS scale-out and scale-in. Request target 4 is deployed (deploy 13). Its go window is met by d-query-load r1 (level-1 answered p50 6,394 ms, no throttle). Not approved |
 | `b0-emr-scaling-sample-07` | pipeline-burst | B supplement | committed run p14-sample-07, which reported a core-node addition | 0.25 (collection) | under USD 0.01 | Backup scale evidence (EMR). Unchanged since work order 14 |
 | `a-pipeline-baseline` | pipeline-baseline | A | committed run **p15-10k-07** (SUCCEEDED, `neptune_load: true`, partitions 6/3/6/6/6, ER heap 6 GiB, 10,250 Voyage vectors reused) | 0.25 (collection) | under USD 0.01 (the pipeline run itself about USD 1.0-1.8, agent-report-109) | Spec coverage; its derived `burstProjection` is B's go/no-go. Runnable once the p15-10k-07 evidence is committed |
 | `c-embedding-backlog` | embedding-backlog | C | committed run **p15-10k-05** (FAILED at NeptuneLoad after the embedding stages): 10,250 messages, drained by 2 sessions; 60 s data expire about 2026-12-10 | 0.10 (collection) | under USD 0.01 | Spec coverage. Runnable now; collect by 2026-12-09 |
-| `d-query-load` | query-load | D (part 1) | on the services bound to p15-10k-07: levels 1, 2, 4, 8 x 8 requests at fixed capacity, at most 8 first-attempt Haiku calls in any minute (retries can add more) | 3.20 (runner formula) | about USD 0.40 Bedrock | Spec coverage; run it before `d-query-scaling`. **Blocked** until the services are rebound to p15-10k-07 |
+| `d-query-load` | query-load | D (part 1) | on the services bound to p15-10k-07: levels 1, 2, 4, 8 x 8 requests at fixed capacity, at most 8 first-attempt Haiku calls in any minute (retries can add more) | 3.20 (runner formula) | about USD 0.40 Bedrock | Spec coverage; run it before `d-query-scaling`. **Ran:** `d-query-load-p15-10k-07-r1` SUCCEEDED on deploy 13 (32 of 32 answered, 0 throttles, Bedrock estimate USD 0.378), committed in 5e75148 (agent-report-127) |
 | `f-failure-recovery` | failure-recovery | F | on the deployed services (deploy 12 or the rebound deployment): 20 min observation, 15 s polls; poison message, then a query-worker stop | 0.10 | under USD 0.01 | Spec coverage. Runnable now (does not depend on the served graph run) |
 | `b-pipeline-burst` | pipeline-burst | B | the 50K run (`neptune_load: false`; the same configuration as A except the input globs, the export limit and the ER heap): a 5x input step from A | 0.25 (collection) | under USD 0.01 (the 50K run about USD 3.00-6.60, agent-report-18 section 1; its own approval record, proposed bound USD 6.60) | Scale step A against B. **Unblocked, gated** by the option (a) go/no-go read from A |
 | `e-retrieval-modes` | retrieval-modes | E | graph-only, vector-only, fused | 3.00 | none (not runnable) | Blocked (G9) |
@@ -162,7 +162,9 @@ Not blocked:
   which removes a limit but adds no Bedrock call. So an answered query still makes exactly 1 Haiku call, and the call
   arithmetic of step 1e holds.
 - The 15.8 s design latency (Phase 14, sample corpus, Titan) is not re-measured on 10K data with Voyage. `d-query-load`
-  measures it; `d-query-scaling`'s go window (level-2 answered p50 15 to about 20 s) is read from it, as before.
+  measures it; `d-query-scaling`'s go window is read from it, as before. (Work order 112: d-query-load r1 measured
+  about 6.4 s, so the 2-client go window of 15 to about 20 s was not met. The 1-client version's window is a level-1
+  answered p50 of about 6.0 to about 12 s, which r1 meets; see "`d-query-scaling` (work order 112, current)".)
 - D preconditions now: the services bound to p15-10k-07 (above; the outputs file of the approval record must show
   SCHOLARCHAIN_SERVICES_GRAPH_RUN_ID run-ae9b974a... and SCHOLARCHAIN_SERVICES_ER_RUN_ID run-5ca9b969...); query-api at 1
   task after 5 quiet minutes; embed-work idle; no async jobs; no other Haiku use; the read-only `describe-alarms` check
@@ -196,8 +198,8 @@ when the human approves. A record pinned to E after another run's evidence is co
 | `a-pipeline-baseline` | `cost_bound_usd: 0.25`; `outputs_sha256: 1a5c22d173bc2832434eef3f0b578a1b907887e48aca93c07e2cbaab107feca1` (deploy 12); `pipeline_run_manifest_sha256: 6f7674d2b786d0f6dd75f641194bfb1e7133601cfe2725c9ba54dadcf6ad522f` (p15-10k-07, which must be committed first); run with `--outputs-file reports/deployments/20261126T035850Z-7a29e243067c/outputs.json --pipeline-run-manifest reports/deployments/pipeline-runs/20261126T055103Z-0825c30b1f1f-p15-10k-07/run-manifest.json` |
 | `c-embedding-backlog` | `cost_bound_usd: 0.1`; `outputs_sha256: 1f106c8deaf9f8bc240e8e796629d334afd56942c72bebadaebb8f9b7cd03c63` (deploy 8, the outputs file p15-10k-05 used); `pipeline_run_manifest_sha256: 0886a49cc9d23479168a1ca0708538bf81d8825641297c5a98d6aa1268fb60aa`; run with `--outputs-file reports/deployments/20261125T042437Z-7042af6c08c7/outputs.json --pipeline-run-manifest reports/deployments/pipeline-runs/20261125T064433Z-1948e70bdbdb-p15-10k-05/run-manifest.json` |
 | `f-failure-recovery` | `cost_bound_usd: 0.1`; `outputs_sha256: 1a5c22d1...` (deploy 12) or the rebound deployment's; `failure_trigger: poison-message-then-stop-query-worker` |
-| `d-query-load` | `cost_bound_usd: 3.2`; `outputs_sha256: <the rebound deployment's outputs file>` (blocked until it exists) |
-| `d-query-scaling` | `cost_bound_usd: 12`; `outputs_sha256:` the same rebound outputs file as `d-query-load` (blocked) |
+| `d-query-load` | `cost_bound_usd: 3.2`; `outputs_sha256: 22a4ef3e9666a17eb0ff8474dcddd124d6fb9d1bb2f0f725a1869ca00ce2c0ab` (deploy 13). Used by r1 (`docs/agent-runs/phase-15/experiment-approval-d-query-load-p15-10k-07-r1.md`; SUCCEEDED, committed in 5e75148, agent-report-127). A replicate needs a new record and run ID |
+| `d-query-scaling` | `cost_bound_usd: 12`; `outputs_sha256: 22a4ef3e9666a17eb0ff8474dcddd124d6fb9d1bb2f0f725a1869ca00ce2c0ab` (deploy 13, the outputs file d-query-load r1 used; work order 112); run with `--outputs-file reports/deployments/20261126T075813Z-b4ac4421c8a4/outputs.json` |
 
 ### Proposed order (work order 86)
 
@@ -323,8 +325,9 @@ scholarchain-course-graph-g2 loaded by p15-10k-07, and the 10,250 voyage-4-lite 
 depend on the served graph run and can run on deploy 12. The D design, its bounds, the Haiku quota of 10 and the
 request target 4 (deployed) are unchanged. The 15.8 s design latency was measured in Phase 14 on the sample corpus with
 Titan. A longer latency on the larger corpus only lowers the closed-loop call rate (level 8 stays one burst of 8).
-`d-query-scaling`'s go window (a level-2 answered p50 of 15 to about 20 s) is measured by `d-query-load` on the rebound
-services. **D and F must finish before any 50K deploy**: the 50K deploy changes the deployed configuration
+`d-query-scaling`'s go window is measured by `d-query-load` on the rebound services (since work order 112: a level-1
+answered p50 of about 6.0 to about 12 s, met by r1 at 6,394 ms; it was a level-2 p50 of 15 to about 20 s for the
+2-client version). **D and F must finish before any 50K deploy**: the 50K deploy changes the deployed configuration
 (`pipeline_input = "50k"`), and the 50K run would write up to 10,250 more Voyage vectors into the same -v2 indexes,
 which every query searches (no run filter).
 
@@ -442,6 +445,10 @@ about 33 s.
 
 ### Part 2, the scale-out and scale-in
 
+> **Current design: work order 112, 1 client.** The design is in "`d-query-scaling` (work order 112, current)" below.
+> The options table, the choice of request target 4 and the infrastructure change still apply unchanged. "Why 4"
+> assumed 2 clients at 15.8 s. Its load arithmetic is kept as step 1e history and is superseded wherever it differs.
+
 **At the current request target of 10 no unthrottled load can scale out.** The policy needs more than 10
 requests per task in 3 consecutive minutes, which is at least 33 requests. Unthrottled, each request is one Haiku
 call, and the quota allows 30 calls in 3 minutes. The options:
@@ -484,7 +491,7 @@ target from there (`queryLoad.scaling.requestTargetPerTaskPerMinute`), so it nee
   about 10 queries per minute in total, so a target of 10 per task could never act on answered load. A target of 4
   scales within the range that the quota can serve.
 
-**Why 4.** Load: 2 clients at 15.8 s make 2 x 60 / 15.8 = **7.6 requests per minute**. Waves of 2 come every
+**Why 4** (step 1e: 2 clients at the assumed 15.8 s; for the current load see work order 112 below). Load: 2 clients at 15.8 s make 2 x 60 / 15.8 = **7.6 requests per minute**. Waves of 2 come every
 15.8 s, and a calendar minute holds 3 or 4 of them (60 / 15.8 = 3.8), so **6 or 8 requests**:
 
 | Minute after the first request (start aligned to a minute) | Wave starts (s) | Requests (= Haiku calls) |
@@ -500,7 +507,8 @@ target from there (`queryLoad.scaling.requestTargetPerTaskPerMinute`), so it nee
 - **No flapping at 2 tasks:** each task gets 6/2 to 8/2 = 3-4 per minute, at or below 4, so no further scale-out
   is asked for (and 2 is the maximum anyway). Removing one task would give 6-8 > 4, so the policy will not scale in
   ("won't scale-in if ... removing a minimum unit of capacity would likely bring the metric back above the target
-  value"). That holds even if the low alarm fired, whose threshold is assumed to be below the target (UNVERIFIED).
+  value"). That holds even if the low alarm fired, whose threshold was assumed to be below the target (observed on
+  2026-11-26: 3.6, see work order 112 below).
   The CPU policy cannot scale in alone, because a scale-in needs both policies.
 - **Idle traffic stays at 0, below 4.** ALB health checks are not client requests. `RequestCount` and
   `RequestCountPerTarget` count the requests that clients send through the load balancer. The target-group health
@@ -526,42 +534,222 @@ target from there (`queryLoad.scaling.requestTargetPerTaskPerMinute`), so it nee
   9 requests, and it would scale the service on almost any use. Target 5 leaves 6 against 5 at the calendar minutes
   with 3 waves. **4 is the value.**
 
-**`d-query-scaling` (redesigned): 2 clients x 120 requests, `scaleInTailMinutes` 25, `maxDurationMinutes` 45.**
-The load lasts 60 x 15.8 = **948 s (15.8 min)**. Expected timing, with t = 0 at the first request. It rests on the
-UNVERIFIED alarm shape (3 of 3 high, 15 of 15 low) and infra-engineer's estimates in agent-report-04:
+**`d-query-scaling` (work order 112, current): 1 client x 120 requests, `scaleInTailMinutes` 25, `maxDurationMinutes` 45.**
+
+The human chose option 1 after d-query-load r1 (agent-report-127, work order 112). The previous version (manifest
+sha256 83e4ec0c...38a4: 2 clients x 120) was sized on 15.8 s, and its go condition (a level-2 answered p50 of 15 s
+to about 20 s) was not met. At the measured latency, 2 closed-loop clients would make about 2 x 60 / 6.4 = 18.75
+calls per minute, above the quota. The new version changes only `concurrencyLevels` from [2] to [1]. The arithmetic
+below requires no other change, so `requestsPerLevel` 120, `pauseBetweenLevelsSeconds` 0, `metricPeriodSeconds` 60,
+`scaleInTailMinutes` 25, `maxDurationMinutes` 45 and `costBoundUsd` 12 stay as they were. As before, a changed
+manifest is a new reviewed version under the same experiment ID, and git keeps the previous one.
+
+**Latency source (measured).** d-query-load run `d-query-load-p15-10k-07-r1`, derived `summary.md` sha256
+50241329f6278c4345a9647a60c0cc90ddc12cd5b1403bd644d629433a6bc72b. Its level 1 ran 1 client x 8 requests on 1 task at
+request target 4:
+- answered p50 6,394 ms, minimum 6,099 ms, maximum 6,978 ms, mean 6,485.1 ms;
+- 0 throttles and 0 abstentions;
+- at most 8 synthesis Invocations per minute, with an InvocationLatency average of at most 5,686 ms.
+
+Level 2 gave a p50 of 6,369 ms. The client sends its next request about 40-50 ms after a response (r1
+`requests.csv`), so the request period is L plus about 0.05 s. The bounds below use L alone, which errs towards more
+calls. There are only 8 samples per level, so the run's own minimum and maximum can lie outside r1's.
+
+Two more r1 facts lower the margin below what the level-1 p50 suggests (r1 raw `requests.csv`):
+- **A sample just above the bound.** Level 4, client 3, seq 2 took **6,009 ms**, 9 ms above 6.0 s. It ran at 4
+  concurrent clients, not 1, but it shows that single answers close to 6.0 s occur.
+- **A downward warm-up trend.** Level 1 fell from 6,859 to 6,099 ms over its first 7 requests (6,859, 6,631, 6,400,
+  6,394, 6,255, 6,265, 6,099), then took 6,978 ms. Requests 5-7 average 6,206 ms. Level 2 fell the same way: client
+  1 went 6,700, 6,552, 6,362, 6,369 and client 2 went 6,590, 6,578, 6,200, 6,291.
+
+  A continuous load of 120 requests may therefore settle below r1's p50, for example near 6.2 s, which would leave
+  about 200 ms instead of 394 ms. The throttle risk is higher than the p50 margin suggests. This is an inference from
+  8 + 8 samples, not a measurement.
+
+| Quantity | r1 minimum 6,099 ms | r1 p50 6,394 ms | r1 maximum 6,978 ms | 6.0 s (quota bound) | 12 s (scale-out bound) |
+|---|---|---|---|---|---|
+| Haiku first attempts (= requests) per minute, 60 / L | 9.8 | 9.4 | 8.6 | 10.0 | 5.0 |
+| Most first attempts in any 60 s | 10 | 10 | 9 | 10 | 5 |
+| ALB requests in a calendar minute at 1 task | 9-10 | 9-10 | 8-9 | 10 | 5 |
+| Requests per task per minute at 2 tasks | 4.5-5 | 4.5-5 | 4-4.5 | 5 | 2.5 |
+| Load duration, 120 x L | 12.2 min | 12.8 min | 14.0 min | 12.0 min | 24.0 min |
+
+**Quota side.**
+- **Rate.** One closed-loop client makes about 60 / L first attempts per minute: 9.8 at r1's minimum, 9.4 at r1's
+  p50 and 10.0 at 6.0 s. At 6.0 s the rate equals the quota but does not exceed it. Below 6.0 s it does.
+- **Any 60 s window.** k + 1 first attempts fit into one 60 s window only when k successive periods sum to less than
+  60 s. So 11 attempts, above the quota, need 10 successive latencies that average under 6.0 s. Ten attempts, equal to
+  the quota, need only 9 successive latencies that average under 6.67 s. r1's level-1 latencies all lie between 6,099
+  and 6,978 ms (mean 6,485 ms), so the busiest windows will hold 10. The bound of 10 is therefore conditional: it holds
+  only while 10 successive latencies average at least 6.0 s. That is certain while every latency stays at or above
+  r1's level-1 minimum (10 x 6.099 = 61.0 s), but not guaranteed: r1 also had a 6,009 ms sample, and the warm-up
+  trend above. If Bedrock enforces the quota per calendar minute (UNVERIFIED, see the
+  inputs), the same counts apply.
+- **The margin, stated honestly.** There is no spare call. The expected peak is 10 in 60 s, exactly the quota. In
+  latency the margin is:
+  - 394 ms (6.6 % of 6.0 s) at r1's p50;
+  - about 200 ms if the load settles near r1's late level-1 values (6,206 ms average for requests 5-7);
+  - 99 ms (1.7 %) at r1's level-1 minimum;
+  - 9 ms at r1's overall minimum (6,009 ms, level 4).
+
+  r1 never made 10 calls in one minute, because its level 1 had only 8 requests, so the quota's behaviour at exactly
+  10 has not been observed. If the run's 120 requests are faster than r1's 8, a window can reach 11. The throttle risk
+  is real, not remote.
+- **Retries.** `StructuredCaller` retries a rejected reply or a transient failure up to 2 times at once, when the time
+  left is at least the failed attempt's latency. That holds for any attempt under about 9.6 s, which includes every r1
+  attempt. A retry is made s seconds after the first call (s = the failed attempt's latency) and delays the loop by
+  about s. Eleven calls then fit into 60 s when 9 x L + s < 60 s:
+  - at r1's p50, only if s < 2.5 s, so a rejected Haiku reply (about 4.5-5.8 s per call in r1) keeps the window at 10;
+  - at r1's minimum, if s < 5.1 s;
+  - a fast failure (a throttle or a server error, which returns in milliseconds, so s is about 0) adds up to 2 calls
+    almost at once and puts a full window above the quota.
+
+  In r1, invocations equalled answers (32 and 32), so no retry was inferred. Retries are not counted directly.
+- **How a throttle shows.** A throttled attempt fails in milliseconds and is retried twice at once. If the retries are
+  throttled too, the query abstains with HTTP 200 `MODEL_TRANSIENT`. The abstention returns early, so the client's
+  next request starts sooner, and throttles can cluster. derive.py then opens `summary.md` with **BEDROCK THROTTLED**
+  (AWS/Bedrock InvocationThrottles, account-wide for the model ID) and **ABSTENTIONS**. Both are reported as measured
+  and never re-tuned. The `answered_*` columns of `levels.csv` exclude the abstentions.
+- **derive v12's per-minute line.** derive.py compares each calendar-minute synthesis Invocations Sum with
+  `SYNTHESIS_FIRST_ATTEMPT_BOUND_PER_MINUTE` = 8, the d-query-load design bound. At 1 client and 6.4 s most load
+  minutes hold 9 or 10 calls, so `summary.md` will show **SYNTHESIS CALLS ABOVE THE DESIGN BOUND** for most of them.
+  For this design that line is expected and is not a throttle. The checks for this run are `maxInvocationsPerMinute`
+  at most 10 and no BEDROCK THROTTLED. derive.py is unchanged, because work order 112 allows a change only when one is
+  strictly required. A per-experiment bound would be a derive v13 and needs a human decision.
+- **Other limits.** The question embedding gets about 9.4 calls per minute (voyage-4-lite, Tier 1 limit 2,000 per
+  minute). There is one concurrent model call, far below the limiter's 8. r1 averaged 5,716 input and 1,219 output
+  tokens per query, so the run uses about 65,000 tokens per minute at 9.4 calls. If the model has a tokens-per-minute
+  quota, the runner does not read it (UNVERIFIED).
+
+**Scale-out side.**
+- **1 -> 2.** At 1 task, the per-target value is the ALB request count: 8-10 per calendar minute across r1's latency
+  range. That is above 4 in every full minute, so the high request alarm (observed read-only on 2026-11-26: 3 of 3
+  above 4) fires after 3 full minutes.
+  Target tracking asks for min(2, ceil(1 x rate / 4)). At 9.4 per minute that is min(2, 3) = 2.
+- **Latency bound.** A calendar minute holds at least floor(60 / L) requests. So every full minute stays above 4 (at
+  least 5 requests) while L is 12 s or less. Above 12 s, minutes with 4 requests break the 3-minute run. The workflow
+  deadline is 21 s.
+- **No scale-in during the load.** At 2 tasks each task gets 4-5 requests per minute: 4.5-5 at r1's p50 and minimum,
+  4-4.5 at its maximum. Target tracking keeps asking for ceil(2 x 4.7 / 4) = 3, which is capped at 2. Removing a task
+  would give 8-10 > 4, so the policy will not scale in. The CPU policy cannot scale in alone.
+- **The low request alarm** (observed read-only on 2026-11-26: 15 of 15 below 3.6).
+  - **At r1's latency it cannot fire during the load.** 4-5 per task is above 3.6.
+  - **This holds only while L is about 8.3 s or less.** At 2 tasks the per-task rate is 30 / L per minute, which
+    stays at or above 3.6 only while L <= 8.33 s. Counted per calendar minute, every one of 15 minutes falls below 3.6
+    only when each holds 7 requests or fewer, which needs L of about 8.6 s or more.
+  - **For L of about 8.3-12 s, desired 1 can come earlier than the table's load end + 16-18 min.** The low alarm's 15
+    minutes can be made of late-load minutes plus the empty minutes after the load. From about 10-11 s, it can already
+    be in ALARM at load end, because the 2-task part of the load (from t = 5-7 min) then lasts 15 min or more.
+  - **Target tracking still holds desired at 2 during the load.** Removing a task would give at least floor(60 / L)
+    = 5 > 4 per minute at 1 task while L <= 12 s.
+  - **Decision: the claim is scoped, and the go window is not narrowed.** A low alarm in that range moves only the
+    scale-in timing, and moves it earlier, so it stays inside the observation window and gains margin against the
+    tail cut from 9.5 s. It does not cause a scale-in during the load, and it does not affect the scale-out or the
+    quota, which the go window protects. Read `scaleInAfterLoadEndS` together with the measured latency. A scale-in
+    sooner than 16 min after the load end, at L above 8.3 s, is this effect, not a defect.
+- **The request AlarmLow is in ALARM before the run.** It was re-read at 2026-11-26T18:49:43Z and had been in ALARM
+  since 18:40:16Z (`docs/agent-runs/phase-15/precondition-check-d-query-scaling.md`, updated). That is the expected idle
+  state with FILL(..., 0). query-api is already at its minimum of 1, and the first load minute (8-10 per task) returns
+  the alarm to OK.
+- **Cold start of the second task.** Its first requests may be slower (JVM and connection warm-up), and one could
+  abstain at the 21 s deadline. Slower requests only lower the call rate. They show in the per-minute latency of
+  `bedrock_per_minute.csv` and in the 2-task latency, and are reported, not removed.
+- Idle traffic and health checks stay at 0 requests per target ("Why 4", "Idle traffic").
+
+**Load duration and timing.** The load lasts 120 x L: 12.2 min at r1's minimum, 12.8 min at its p50 and 14.0 min at
+its maximum, plus about 0.1 min of gaps between requests. The table gives the expected timing at the p50, with t = 0 at
+the first request; brackets give r1's minimum to maximum. It rests on the alarm shape observed read-only on
+2026-11-26 (high 3 of 3 above 4, low 15 of 15 below 3.6; `docs/agent-runs/phase-15/precondition-check-d-query-scaling.md`)
+and on infra-engineer's estimates of the scale delays in agent-report-04, which are not observed:
 
 | Event | Expected time |
 |---|---|
 | 3 full minutes above 4 per task | t = 3-4 min |
 | desired count 2 | t = 3-5 min |
 | second task running and healthy | t = 5-7 min |
-| both tasks serve | t = 5-7 min to 15.8 min, about 9-11 min |
-| during the load | no scale-in: 3-4 per task; removing one would give 6-8 > 4 |
-| load ends | t = 15.8 min |
-| desired count 1 | t = 32-34 min (load end + 16-18 min) |
-| running count 1 | t = 34-36 min |
-| end of the tail | t = 40.8 min, plus one metric period, about 5-7 min after running 1 |
+| both tasks serve | t = 5-7 min to 12.8 min, about 6-8 min (5-7 min at 12.2, 7-9 min at 14.0) |
+| during the load | no scale-in: 4-5 per task; removing one would give 8-10 > 4 |
+| load ends | t = 12.8 min (12.2-14.0) |
+| desired count 1 | t = 28.8-30.8 min, load end + 16-18 min (28.2-32.0); earlier only if L > about 8.3 s (see the low request alarm) |
+| running count 1 | t = 30.8-32.8 min (30.2-34.0) |
+| end of the tail | t = 37.8 min (37.2-39.0), plus one metric period: the window ends at about 38.8 min, about 6-8 min after running 1 |
 
-- The runner cuts the tail only if the load takes more than 19 minutes (45 - 25 - 1), which means a latency above
-  about 19 s. A cut of up to a minute leaves 4-6 minutes of margin.
-- **The second task adds no answer capacity.** The clients are a closed loop of 2 and the quota is account-wide,
-  so the rate stays 7.6 per minute. The run measures the scaling mechanism, its timing, the request split between
-  the tasks and the latency at 1 and at 2 tasks. It is not a capacity gain, and the write-up must say so.
-- **Bound:** 1 x 120 x USD 0.10 = **USD 12.00**, as accepted. **Expected:** 120 x USD 0.0125 = about **USD 1.50**
-  Bedrock, plus the second task for about 30 minutes (under USD 0.05).
-- **D total:** USD 3.20 + USD 12.00 = **USD 15.20**, within the accepted USD 18.40. Expected about USD 1.90.
+- **Fit.** The run deadline is the run start plus 45 min (`deadline` in `scripts/run-experiment.sh`). In r1, the first
+  request came less than 1 s after the start. The runner cuts the tail only when load end + 25 min + one 60 s period
+  would pass the deadline. That happens only when the load takes more than 19 min (45 - 25 - 1), which needs a latency
+  above 9.5 s. At r1's latency the window ends at about 38-40 min, which leaves 5-7 min.
+- Between 9.5 s and 12 s, the tail is cut to 44 min minus the load end. At 12 s the latest expected running count 1
+  (load end + 20 min = 24 + 20 = 44 min) lands on the window edge. So the scale-in observation has no margin at the top
+  of the go window by the table's timing. The low-alarm effect above can bring the scale-in earlier in that range,
+  which helps, but it is not relied on.
+
+**Go window.**
+- Go when d-query-load's level-1 answered p50 lies between the quota bound (about 6.0 s) and the scale-out bound
+  (about 12 s), and the run showed no BEDROCK THROTTLED. Level 1 has this run's load shape: 1 closed-loop client on 1
+  task.
+- r1 measured 6,394 ms with no throttle, so the condition is **met**. It is 394 ms (6.6 %) above the quota bound, 5.6 s
+  below the scale-out bound and 3.1 s below the 9.5 s at which the tail is cut.
+- A p50 inside the window does not guarantee that every 10 successive latencies average at least 6.0 s. That is why
+  the run states r1's level-1 minimum (6,099 ms), its overall minimum (6,009 ms at level 4) and the warm-up trend
+  (about 6.2 s late in level 1), and why any throttle in the run is reported, not re-tuned. The window is kept at
+  6.0-12 s; the scoping of the low-alarm claim above explains why its top is not narrowed.
+- Outside the window, stop and report. Any change is a new manifest version and a human decision, never an adjustment
+  during a run.
+
+**Cost.**
+- **Bound** (runner formula): 1 level x 120 requests x USD 0.10 = **USD 12.00**, unchanged.
+- **Expected Bedrock, from r1's measured tokens:**
+  - 182,912 input and 39,008 output tokens over 32 queries is 5,716 and 1,219 per query;
+  - at USD 1 and USD 5 per million, that is USD 0.00572 + USD 0.00610 = USD 0.0118 per query;
+  - 120 x USD 0.0118 = about **USD 1.42**. r1's own 32 queries cost USD 0.378 (an estimate).
+- Retries add billed calls, and whether throttled calls are billed is UNVERIFIED. Voyage query embeddings are not
+  metered.
+- **Fargate:** the second task runs for about 26 min (t = 5-7 to 31-33 min), under USD 0.05.
+- **D total:** bounds USD 3.20 + USD 12.00 = **USD 15.20**, within the accepted USD 18.40. Spent and expected: USD
+  0.378 (r1) + about USD 1.42 = about **USD 1.80** of Bedrock.
+
+**The write-up caveat: the second task adds no answer capacity.** The loop is closed with 1 client, so the rate stays
+about 60 / L (9.4 per minute) whatever the task count. The Haiku quota is account-wide (10 per minute), so a second task
+could not answer more even with more clients. The run measures the scaling mechanism: the scale-out and scale-in
+timing, the request split between the tasks, and the latency at 1 and at 2 tasks. It is not a capacity gain, and the
+write-up must say so.
 
 **Preconditions for `d-query-scaling`:**
-1. `service_autoscaling_request_target = 4` is applied, and the run record shows `request_target` 4. At 10 the run
-   is option (iii-b) and shows no scale-out.
-2. After the apply, read `describe-alarms` (read-only) and compare `DatapointsToAlarm` and `Threshold` with 3 of 3 at
-   4 (high) and 15 of 15 (low).
-3. `d-query-load` has run first (its level 2 has the same load shape). Go only if it showed no **BEDROCK
-   THROTTLED** and a level-2 answered p50 of at least 15 s (the quota side) and at most about 20 s (above it,
-   expect no scale-out: minutes with 2 waves break the 3-minute high-alarm run). Otherwise stop and report: any change of clients is a new
-   manifest version, never an adjustment during a run.
-4. query-api at 1 task after 5 quiet minutes, embed-work idle, no async query jobs, no other Haiku use in the
-   account.
+1. The services are bound to p15-10k-07, on the deployment that d-query-load r1 measured. The approval record's
+   outputs file is `reports/deployments/20261126T075813Z-b4ac4421c8a4/outputs.json` (deploy 13), which has
+   `SCHOLARCHAIN_SERVICES_GRAPH_RUN_ID` run-ae9b974a... and `SCHOLARCHAIN_SERVICES_ER_RUN_ID` run-5ca9b969.... On
+   another deployment, r1's latency is not evidence for the go window: re-measure with d-query-load first.
+2. **Done (2026-11-26, read-only).** `service_autoscaling_request_target = 4` is deployed.
+   `docs/agent-runs/phase-15/precondition-check-d-query-scaling.md` (the orchestrator, aws-mcp `DescribeScalingPolicies`)
+   shows the request policy at target 4, scale-out cooldown 60 s and scale-in cooldown 300 s, and the CPU policy at
+   target 60. agent-report-127 also shows autoscaling at 1-2 tasks. The run record must still show `request_target` 4.
+   At a target of 10 the run would be option (iii-b) and show no scale-out.
+3. **Done (2026-11-26, read-only).** The same file (aws-mcp `DescribeAlarms`) shows the managed alarms:
+   - request high: GreaterThanThreshold 4, 3 evaluation periods;
+   - request low: LessThanThreshold 3.6, 15 evaluation periods;
+   - CPU high 60 (3 periods) and CPU low 54 (15 periods).
+
+   DatapointsToAlarm was not returned, so it defaults to the evaluation periods: 3 of 3 high and 15 of 15 low. This
+   matches the design. A change to the alarms or policies before the run needs a new read.
+4. The go window is met (d-query-load r1: level-1 answered p50 6,394 ms, no BEDROCK THROTTLED).
+5. query-api is at 1 task (desired and running) after 5 quiet minutes. embed-work is idle, there are no async query
+   jobs, and there is no other Haiku use in the account during the run, because the design has no spare call in the
+   busiest 60 s.
+6. Assume the experiment-operator role just before the run, or use the decision-17 fallback, which the run record
+   shows (r1 used it).
+
+**Checks in the derived summary (after the run).**
+- `requestTargetPerTaskPerMinute` 4, from the run record's `resourceLimits.serviceAutoscaling`.
+- `scaleOutObserved` true and `scaleInObserved` true. `scaleInDuringLoad` false.
+- `scaleInAfterLoadEndS`, read with the measured latency: about 16-18 min is expected. Sooner is the low-alarm
+  effect when L is above about 8.3 s.
+- The BEDROCK QUOTAS line shows L-CCA5DF70 = 10.
+- `maxInvocationsPerMinute` is at most 10.
+- `summary.md` opens with neither **BEDROCK THROTTLED** nor **ABSTENTIONS**. If either appears, it is reported as
+  measured and never re-tuned.
+- The line **SYNTHESIS CALLS ABOVE THE DESIGN BOUND** is expected for this design. derive v12 compares with
+  d-query-load's bound of 8 (see "derive v12's per-minute line" above), so it is not a finding by itself.
+- The answered latency at 1 and at 2 tasks, with the cold start of the second task in mind.
 
 ### Gate plan (which run shows what)
 
@@ -1387,6 +1575,11 @@ This order supersedes the step 1f order below, which is kept as history.
    least 15 s and at most about 20 s. Start with query-api at 1 task after 5 quiet minutes. In the derived summary, check
    `requestTargetPerTaskPerMinute` 4, `scaleOutObserved`, `scaleInObserved`, `scaleInDuringLoad` false, the BEDROCK
    QUOTAS line (expected value 10), and that it opens with neither BEDROCK THROTTLED nor ABSTENTIONS.
+
+   > **Work order 112 annotation (not part of the step 1f text):** steps 5 and 6 above are history. They describe the
+   > 2-client design, whose level-2 go condition d-query-load r1 did not meet (agent-report-127). The current
+   > d-query-scaling design is in "`d-query-scaling` (work order 112, current)" in the experiment D section: 1 client,
+   > a level-1 go window of 6.0-12 s, its preconditions, and its derived-summary checks.
 7. F with `failure_trigger: poison-message-then-stop-query-worker`. The human sends the malformed
    message at about minute 2 and stops the query-worker task at about minute 8. The DLQ should
    empty within seconds, so expect it in `dlq_cloudwatch.csv` rather than in the 15 s samples.
