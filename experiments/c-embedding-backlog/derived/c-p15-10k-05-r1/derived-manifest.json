@@ -1,0 +1,74 @@
+{
+  "generator": {
+    "path": "experiments/tools/derive.py",
+    "sha256": "344d01182a923d6bf69e601436195db234cf27a563596abfd271889219b5d702",
+    "usdPerInstanceHour": 0.24,
+    "usdPerMillionInputTokens": 1.0,
+    "usdPerMillionOutputTokens": 5.0,
+    "version": "scholarchain-experiment-derive-v10"
+  },
+  "inputs": [
+    {
+      "path": "experiments/c-embedding-backlog/raw/c-p15-10k-05-r1/emr-cluster.json",
+      "sha256": "fcf6151db0c5b5fa3f9b630e481e70b353e84e1e2049e4e33625f6c085a84b9b"
+    },
+    {
+      "path": "experiments/c-embedding-backlog/raw/c-p15-10k-05-r1/emr-instance-groups.json",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "experiments/c-embedding-backlog/raw/c-p15-10k-05-r1/emr-steps.json",
+      "sha256": "77263708ef71dedc93444c0cb9c23a96fbaea0710de8c95d1fef4473cf340c0f"
+    },
+    {
+      "path": "experiments/c-embedding-backlog/raw/c-p15-10k-05-r1/execution-history.json",
+      "sha256": "462dc75cd3d0bd1d9610c89ac12f5ed3aaf35664a2244ca86d2f95c8e3c70ed8"
+    },
+    {
+      "path": "experiments/c-embedding-backlog/raw/c-p15-10k-05-r1/execution.json",
+      "sha256": "9f6d5922f7c75cdb789929ccd0cf51fa5a4e4257d8e903809732c579f65d5534"
+    }
+  ],
+  "outputs": [
+    {
+      "path": "collection_errors.csv",
+      "sha256": "211fce9c6994f7014ede1a730251f2dc2be80a5ae86e5273d6fe573272a7a316"
+    },
+    {
+      "path": "embed_sessions.csv",
+      "sha256": "fe04617087b8e0a16c870c648557cf523a078c02e93781916fb01d4420f3f638"
+    },
+    {
+      "path": "failures.csv",
+      "sha256": "fa781c44acb4542a1f65e749d173488f9d343192a21aeccc03e6e4a0c0570751"
+    },
+    {
+      "path": "queue.svg",
+      "sha256": "e9e3aace83fab3c1db4cb4db1e752934a5ed94542dd7287229918edeeb0a549f"
+    },
+    {
+      "path": "queue_timeline.csv",
+      "sha256": "0af65caf839ba6f97ea24b4a9851ad6d453c73bf2a41352946eed740b0c2080a"
+    },
+    {
+      "path": "stages.csv",
+      "sha256": "e0f513f77da52bf11adace174a45452b654bbd631d6cf6258449f141e35f2f61"
+    },
+    {
+      "path": "summary.json",
+      "sha256": "690a80c1a746c0a46a52eac3306f2ee8968124f7ec7bb05b877dbb17ecef985a"
+    },
+    {
+      "path": "summary.md",
+      "sha256": "132e81f392ad7f91e0a856e9764eb671ea4535a9bee680627bcf6b2da6649941"
+    }
+  ],
+  "schemaVersion": "scholarchain-experiment-derived-v1",
+  "source": {
+    "kind": "embedding-backlog",
+    "rawDirectory": "experiments/c-embedding-backlog/raw/c-p15-10k-05-r1",
+    "runRecordSha256": "586c70cac0ca59b9540ce79ceaa06eaae98449925a864b4b6329c90bdab971c7",
+    "status": "FAILED"
+  },
+  "unlistedRawFiles": []
+}

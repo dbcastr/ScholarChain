@@ -2099,8 +2099,12 @@ C..P rule, G7).
 DescribeExecution and GetExecutionHistory on pipeline executions; `kms:Decrypt` through Step
 Functions with the documented encryption context `aws:states:stateMachineArn` = the pipeline
 state machine; EMR ListClusters (no resource-level permission exists), DescribeCluster,
-ListSteps, ListInstanceGroups, ListInstances and GetManagedScalingPolicy on clusters tagged
-`Project`; S3 GetObject of the Hadoop `pipeline-report.json`, the Spark `spark-run-report.json`
+ListBootstrapActions, ListSteps, ListInstanceGroups, ListInstances and GetManagedScalingPolicy on
+clusters tagged `Project` (DescribeCluster, ListInstanceGroups and ListBootstrapActions are the
+three actions of the AWS CLI's composite `emr describe-cluster`, which fails when any of them is
+denied; ListBootstrapActions was added by Phase 15 work order 99, review-report-32 finding 2;
+ListInstanceFleets, which that command calls instead of ListInstanceGroups for a fleet cluster,
+is not granted because the pipeline creates instance-group clusters only); S3 GetObject of the Hadoop `pipeline-report.json`, the Spark `spark-run-report.json`
 and `logs/emr/*`, ListBucket on `logs/emr/`, and `kms:Decrypt` through S3; SQS GetQueueAttributes
 on the four queues; ECS DescribeServices on this cluster; CloudWatch GetMetricData (resource `*`
 only); and, since repair 01, Service Quotas GetServiceQuota on the Bedrock quotas listed in

@@ -14,6 +14,16 @@
 # on the next line is still seen. An operation that is not a plain [a-z0-9-] word (a variable, a
 # quoted word, or nothing because the line ends) prints as "?", so it never passes as a read.
 # Comment lines are scanned too (fail closed: a comment that shows a write call is flagged).
+# A service word that is not a plain [a-z0-9-] word after quote and backslash removal (a variable
+# such as `sc_aws "$svc" op`, a command substitution, an empty word) prints as "? ?" whatever the
+# service regex, so a dynamic call never passes silently (review-report-32 finding 4). The one
+# exception is the forwarder that defines the wrapper itself: a line that starts with
+# `sc_aws() {` and whose service word is exactly `"$@"`. Its calls are the literal sc_aws call
+# sites, which are scanned in their own right.
+# Residual (not closed; covered by code review): a call whose command word is not a literal `aws`
+# or `sc_aws` in the scanned text is not seen at all, for example a command word held in a
+# variable (`c=aws; $c ...`), eval, or a function defined outside the scanned files that forwards
+# its arguments to the CLI (inside the scanned files such a forwarder prints "? ?").
 sc_t_aws_service_ops() {
   local services="$1"
   shift
@@ -33,6 +43,11 @@ sc_t_aws_service_ops() {
         if (j > n) continue
         s = w[j]
         gsub(/["\047\\]/, "", s)
+        if (s !~ /^[a-z0-9][a-z0-9-]*$/) {
+          if (line ~ /^sc_aws\(\) [{]/ && w[j] ~ /^"[$]@";?$/) continue
+          print "?", "?"
+          continue
+        }
         if (s !~ svc) continue
         op = (j + 1 <= n) ? w[j + 1] : ""
         if (op !~ /^[a-z0-9-]+$/) op = "?"

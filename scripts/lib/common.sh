@@ -84,7 +84,8 @@ sc_require_clean_tree() {
 
 sc_sha256() { sha256sum "$1" | cut -d' ' -f1; }
 
-# sc_aws <args...>: AWS CLI with a timeout, no pager, JSON output.
+# sc_aws: the AWS CLI with a timeout, no pager and JSON output; the arguments are passed through.
+# (Worded so the static scanner, scripts/tests/lib/aws-calls.sh, sees no call in this comment.)
 sc_aws() { timeout "$SC_AWS_TIMEOUT" aws --no-cli-pager --output json "$@"; }
 
 # sc_retry <attempts> <sleep-seconds> <command...>: ONLY for idempotent commands.

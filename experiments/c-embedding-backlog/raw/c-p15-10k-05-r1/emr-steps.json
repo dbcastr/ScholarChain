@@ -1,0 +1,103 @@
+{
+    "Steps": [
+        {
+            "Id": "s-03786532W3GYL4HO7KZL",
+            "Name": "spark-graph-analytics",
+            "Config": {
+                "Jar": "command-runner.jar",
+                "Properties": {},
+                "Args": [
+                    "bash",
+                    "/opt/scholarchain/bin/scholarchain-stage.sh",
+                    "spark",
+                    "--code-version",
+                    "1948e70bdbdbbadb46c545a14a2d37462cbae194",
+                    "--attempt",
+                    "1",
+                    "--execution",
+                    "run-1948e70bdbdb-p15-10k-05"
+                ]
+            },
+            "ActionOnFailure": "CONTINUE",
+            "Status": {
+                "State": "COMPLETED",
+                "FailureDetails": {},
+                "Timeline": {
+                    "CreationDateTime": "2026-11-24T23:14:22.188000-06:00",
+                    "StartDateTime": "2026-11-24T23:14:22.566000-06:00",
+                    "EndDateTime": "2026-11-24T23:25:34.688000-06:00"
+                }
+            },
+            "AdditionalInfo": {
+                "ResourceManagerApplicationIds": [
+                    "application_1795581936703_0006"
+                ],
+                "ResourceManager": "YARN"
+            }
+        },
+        {
+            "Id": "s-05596182OJS6WNUHAEQL",
+            "Name": "entity-resolution",
+            "Config": {
+                "Jar": "command-runner.jar",
+                "Properties": {},
+                "Args": [
+                    "bash",
+                    "/opt/scholarchain/bin/scholarchain-stage.sh",
+                    "entity-resolution",
+                    "--code-version",
+                    "1948e70bdbdbbadb46c545a14a2d37462cbae194",
+                    "--attempt",
+                    "1",
+                    "--execution",
+                    "run-1948e70bdbdb-p15-10k-05",
+                    "--adjudicator",
+                    "none",
+                    "--jvm-max-heap",
+                    "6g"
+                ]
+            },
+            "ActionOnFailure": "CONTINUE",
+            "Status": {
+                "State": "COMPLETED",
+                "FailureDetails": {},
+                "Timeline": {
+                    "CreationDateTime": "2026-11-24T23:05:30.999000-06:00",
+                    "StartDateTime": "2026-11-24T23:05:31.382000-06:00",
+                    "EndDateTime": "2026-11-24T23:13:39.490000-06:00"
+                }
+            }
+        },
+        {
+            "Id": "s-0281239P4V6SH2NZ558",
+            "Name": "hadoop-normalize",
+            "Config": {
+                "Jar": "command-runner.jar",
+                "Properties": {},
+                "Args": [
+                    "bash",
+                    "/opt/scholarchain/bin/scholarchain-stage.sh",
+                    "hadoop",
+                    "--code-version",
+                    "1948e70bdbdbbadb46c545a14a2d37462cbae194",
+                    "--attempt",
+                    "1",
+                    "--execution",
+                    "run-1948e70bdbdb-p15-10k-05",
+                    "--split-max-bytes",
+                    "33554432"
+                ]
+            },
+            "ActionOnFailure": "CONTINUE",
+            "Status": {
+                "State": "COMPLETED",
+                "FailureDetails": {},
+                "Timeline": {
+                    "CreationDateTime": "2026-11-24T22:46:34.594000-06:00",
+                    "StartDateTime": "2026-11-24T22:46:34.841000-06:00",
+                    "EndDateTime": "2026-11-24T23:02:27.082000-06:00"
+                }
+            }
+        }
+    ]
+}

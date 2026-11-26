@@ -1,0 +1,16 @@
+{
+  "executionArn": "arn:aws:states:us-east-1:577638354140:execution:scholarchain-course-pipeline:run-1948e70bdbdb-p15-10k-05",
+  "stateMachineArn": "arn:aws:states:us-east-1:577638354140:stateMachine:scholarchain-course-pipeline",
+  "name": "run-1948e70bdbdb-p15-10k-05",
+  "status": "FAILED",
+  "startDate": "2026-11-24T22:41:26.003000-06:00",
+  "stopDate": "2026-11-25T00:44:17.816000-06:00",
+  "inputDetails": {
+    "included": true
+  },
+  "traceHeader": "Root=1-6b0666f5-0a12bfc2fcbe4367eefb664c;Sampled=1",
+  "error": "ScholarChain.LoadStageFailed",
+  "cause": "A loader or embedding task failed (non-zero exit, timeout or start failure). The EMR cluster was already terminated. See the task's log group under /scholarchain/<env>/ecs/pipeline-* and the execution history; every loader is idempotent, so a new approved run resumes. record-run-manifest exit 4: the Spark run is uncommitted or lacks provenance (nothing written); exit 8: the run ledger already holds a different manifest for the run (operator action; never overwritten).",
+  "redriveCount": 0,
+  "redriveStatus": "REDRIVABLE"
+}

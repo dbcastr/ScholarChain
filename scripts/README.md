@@ -341,6 +341,68 @@ resolve. The tests cover:
   error, a non-JSON or empty body; never any summary text), the `requests.csv` header (the nine
   Phase 13 columns first, then `abstained,abstention_code`), `runIds.requestOutcomes` counts, and
   that the raw secret scan still covers `requests.csv`.
+- The experiment runner's AWS CLI operations and EMR soft reads (`test-experiment-cli-ops.sh`,
+  Phase 15 work order 95). Run c-p15-10k-05-r1 failed (exit 72) because the installed CLI,
+  aws-cli/2.39.6, has no EMR `list-instance-groups` command. The runner now copies
+  `emr-instance-groups.json` from the describe-cluster output (`Cluster.InstanceGroups`, same
+  `{"InstanceGroups": [...]}` shape that `experiments/tools/derive.py` reads, plus a `Source`
+  object) with `sc_experiment_emr_instance_groups`, as a soft read for every kind; for C
+  (embedding-backlog) every EMR read, including the cluster lookup, is soft
+  (`sc_experiment_emr_read_soft`), so the CloudWatch export is never lost to an EMR read; for A and
+  B the cluster lookup, describe-cluster and list-steps stay fatal. The test scans
+  `run-experiment.sh` and every library it sources (and checks that none sources another) and
+  requires the set of `<service> <operation>` pairs to equal the recorded allowlist
+  `scripts/tests/fixtures/experiment-cli-operations.txt` (14 read operations, each checked in the
+  installed CLI's `help` on 2026-11-26), with `emr list-instance-groups` recorded as absent; a
+  synthetic copy of the r1 line must be caught. It also tests the instance-group copy (the fields
+  derive.py and `resourceLimits.emrInstanceGroups` use; a fleet cluster, a failure placeholder,
+  invalid JSON, an empty file, no group or a group without `InstanceType` refused), the per-kind
+  policy, and the runner's wiring (static).
+  Phase 15 work order 99 (review-report-32 findings 2, 3, 4 and 8) extends it:
+  - **IAM actions per CLI command.** The allowlist is CLI-level, so each operation line is now
+    followed by an `iam` record of the IAM actions that command calls. `emr describe-cluster` is a
+    composite command of the CLI's EMR customization (`describecluster.py`): it calls
+    `DescribeCluster`, then `ListInstanceGroups` (`ListInstanceFleets` instead for a fleet
+    cluster), then `ListBootstrapActions`, and fails when any of them fails. The test requires one
+    `iam` record per operation, the three describe-cluster actions exactly, and every recorded
+    action in an Allow statement of the `experiment_operator` policy document in
+    `infra/terraform/iam.tf`. It checks action names only, not resources or conditions; those are
+    reviewed in the plan. A copy of `iam.tf` without `ListBootstrapActions` must fail the check.
+    `ListInstanceFleets` is neither recorded nor granted, because the pipeline creates
+    instance-group clusters only.
+  - **Dynamic service words.** The scanner (`scripts/tests/lib/aws-calls.sh`) prints `? ?` for a
+    service word that is not a plain `[a-z0-9-]` word (`sc_aws "$svc" op`, a command
+    substitution), whatever the service filter, so the allowlist check fails on it. The only
+    exception is the `sc_aws() {` definition forwarding `"$@"`. Residual, covered by code review:
+    a call whose command word is not a literal `aws` or `sc_aws` in the scanned text (a variable
+    command word, `eval`, or a forwarding function outside the scanned files) is not seen.
+  - **History read and raw writes.** For C, `GetExecutionHistory` is now a soft read
+    (`sc_experiment_history_read_soft`), so the CloudWatch export, whose window comes from
+    `DescribeExecution` alone, always runs; A and B keep it fatal. Every raw read, fatal or soft,
+    writes through `sc_experiment_write_through`: the output goes to a partial file that is
+    renamed into place only when the command succeeds with non-empty output, and is removed
+    otherwise. A failed fatal read therefore leaves no 0-byte or truncated raw file, and the
+    FAILED record's reason names the read and says that no file was kept. Removing the partial
+    file was chosen over keeping it, because a truncated file cannot be told apart from data,
+    while an absent file with a reason is unambiguous. The test covers success, failure with
+    partial output, empty output and failure with no output, the per-kind history policy, and the
+    runner's wiring (static: no AWS call redirects straight into a raw file).
+  - **Retried raw reads (review-report-33 finding 4).** When the write-through command is
+    `sc_retry <attempts> <pause> <read...>`, `sc_experiment_write_through` unwraps the retry and
+    each attempt truncates the partial file (`sc_experiment_attempt_into`), so a kept raw file
+    holds only the successful attempt's output, never a failed attempt's partial output followed
+    by the next attempt's. The test covers a first attempt that prints partial output and fails
+    followed by a successful one (the kept file is exactly the second output and valid JSON),
+    every attempt failing, a control in which a retry hidden behind another command word does
+    concatenate, and a static check that each of the runner's six retried raw reads passes
+    `sc_retry` directly after the description.
+  - **Comments in the policy document (review-report-33 finding 5).** The `experiment_operator`
+    action scan strips HCL comments (`#`, `//`, and `/* */`, also across lines) outside quoted
+    strings and `${...}` template sequences before matching actions and `effect`. Mutated copies
+    of `iam.tf` prove that an action commented out in any of the three styles is not granted, that
+    a commented `effect = "Deny"` is not read, that a Deny whose trailing comment says `"Allow"`
+    is still refused, and that `#` and `//` inside a template with nested quotes are not comments.
+    Heredoc strings are not modelled; the policy document uses none.
 - `scripts/lib/evidence.sh` and the shared secret scan (`test-evidence-lib.sh`): source
   confinement per option (outside the repository, wrong root, `..`, a symbolic link as the last
   or an intermediate component, with or without a trailing slash), links among listed files

@@ -1047,6 +1047,143 @@ EXECUTION FAILED line before the field table). Four mutants in scratch copies we
 EXECUTION line dropped, a missing model series reported as 0, the v8 rule wording restored, and the model series
 ignored.
 
+## derive.py v11 (Phase 15 work orders 96, 98 and 101)
+
+v11 has not been used for any committed derivation. Work orders 98 (review-report-32 findings 1, 5 and 6) and 101
+(review-report-33 findings 1-3) changed it again before first use, so the generator string stays
+`scholarchain-experiment-derive-v11`; the section below describes the final v11.
+
+Run `c-p15-10k-05-r1` FAILED at the runner's removed `emr list-instance-groups` call (agent-report-115). It left a
+0-byte `emr-instance-groups.json`: the runner had opened the file for the output, then the CLI call failed. Its
+`collectionErrors` was empty, and derive v10 did not list the file. infra-engineer's fix (work order 95,
+agent-report-116) writes the file from `emr-cluster.json` `Cluster.InstanceGroups` and adds a `Source` key. The
+generator is now `scholarchain-experiment-derive-v11`.
+
+The r1 derived directory stays the v10 output and is evidence of that version, so it is **not** re-derived. Final v11
+on the r1 raw directory, derived into a scratch directory, differs from it as follows (two v11 runs give
+byte-identical output):
+- `collection_errors.csv`, `summary.json`, `summary.md` and `derived-manifest.json` differ: the 0-byte
+  `emr-instance-groups.json` row, the generator and output checksums, and the work order 98 fields below.
+- r1 has no `cloudwatch.json`, so v11 omits `queue_timeline.csv` and `queue.svg` (v10 wrote a header-only table and an
+  empty chart) and lists them under `omittedOutputs`. `embedding.backlogPairedTimestamps` and
+  `backlogTimestampsSkippedOneSeriesMissing` are null, not 0, and `cloudwatch.unavailable` says "cloudwatch.json not
+  collected". From work order 101, `omittedOutputs` also lists `metrics_long.csv`, `series_summary.csv` and
+  `metrics_timeline.csv` with that reason. Neither v10 nor v11 writes them for r1 (the r1 derived directory has none of
+  them), but v10 did not list them. This r1 consequence follows from the code and from the r1-shaped self-test case.
+  The scratch v11 derivation of r1 was not repeated in work order 101, because the guard refused the combined shell
+  command.
+- `stages.csv`, `failures.csv` and `embed_sessions.csv` are byte-identical. r1's execution history is readable, so
+  its session counts are unchanged.
+
+| Item | v11 behaviour |
+|---|---|
+| Unreadable raw file | derive checks every file listed in `run-record.json` (after the sha256 check). A file is unreadable when it has 0 bytes, or is not UTF-8 text (every listed file, `.csv` included; work order 98), or is a `.json` file that is not one JSON document, or is a `.jsonl` file with a non-blank line that is not JSON, or is a `.csv` file with a NUL byte. Each such file is a "Collection errors" row (source `unreadable raw file`, with the reason) in `summary.md` and `collection_errors.csv`. It also counts in **INCOMPLETE COLLECTION** and is listed in `summary.json` `collectionErrors.unreadableRawFiles` and in its own line under "Collection errors". Shape and schema checks stay with each kind's reader, which still refuses a wrong format |
+| Values derived from it | Each reader treats the file as giving no data: `load_data` and the new `raw_json` return null, so values are empty or null, never 0. v10 refused the whole derivation on a 0-byte or truncated file that a reader opened (for example A/B `emr-instance-groups.json`, D `requests.csv`). C never reads the instance-groups file, so r1's measured values are unchanged |
+| A/B without instance groups | The requested-count cost fallback (used when no timestamp has both CoreNodesRunning and TaskNodesRunning) is **not computable**: `estimatedUsd` and `instanceHours` are null. v10 gave a primary-only estimate, as if there were 0 workers. The CORE/TASK instance counts of `emr.instances` (`coreTaskInstances`, `maxConcurrentCoreTask`, `addedAfterClusterReady`, `removedBeforeTermination`) are null, with `rolesUnknown`. This also applies to a failure placeholder, the same "missing, never 0" rule |
+| `Source` key | `{"InstanceGroups": [...], "Source": {"file": "emr-cluster.json", "field": "Cluster.InstanceGroups"}}` is an ordinary document, not a failure placeholder: the groups are read as before. `summary.json` `emr.instanceGroupsSource` shows the source object. A file without the key (the ListInstanceGroups response of an older runner) gets a note, a Source of another shape is "not interpreted", and an unavailable file gets the reason |
+| Empty `.jsonl` | Not flagged. The runner creates `mapreduce-job-events.jsonl` and `observations.jsonl` empty and appends records, so 0 bytes is a valid stream with no records. Job-history gaps keep their own runner `collectionErrors` entries |
+
+### Work order 98: missing is null, also for counts and tables (review-report-32)
+
+| Item | Final v11 behaviour |
+|---|---|
+| Counts from an unavailable file (finding 1) | A file "gives no data" when it is absent, unreadable (above) or a failure placeholder. Then every count derived from it is null, never 0: execution `failureEvents` and `states` (`execution-history.json`, reason in `execution.historyUnavailable`); C `embedWorkSessions`, `sessionReruns`, `embedWorkActiveSeconds` and the `embed_work_sessions_active_history` column (empty cells; reason in `embedding.embedWorkSessionsUnavailable`); A/B `emr.steps` and `failedSteps` (`emr-steps.json`, reason in `emr.stepsUnavailable`); D `queryLoad` `requests`, `ok`, `errors`, `outcomeUnknown`, `levels` and `requestOutcomes.recomputed` and `agree` (`requests.csv`, absent or unreadable; a **REQUESTS.CSV UNAVAILABLE** line in `summary.md`). `history_events`, the step list and `load_requests` return None for "unavailable", never an empty collection. A readable file that holds an empty list (an events list with no events, `{"Steps": []}`, a header-only `requests.csv`, a 0-byte `.jsonl`) is still a measured 0 |
+| Same pattern, found by the audit | ER preflight `erPreflightLines`, `erPreflightVersions`, `erPreflightUnknownVersions` and `erPreflightMalformedVersions` (history), and `burstProjection.runPreflightVersions` with `runPreflightVersionCheck` "not done"; `jobCounters` `mapreduceDuplicateEventsSkipped`, `hadoopStages`, `hadoopStagesWithoutOutputCounter` and `sparkDatasets`; A/B scale-event counts when the capacity series has no datapoint; C `backlogPairedTimestamps` and `backlogTimestampsSkippedOneSeriesMissing` without an export (and, from work order 101, the A/B and D equivalents: see below); D `periodsAboveRequestTarget` and `longestConsecutivePeriodsAboveTarget` when no minute had both a rate and a target, `scaleOutObserved`/`scaleInObserved` without DesiredTaskCount datapoints, and `bedrock_per_minute.csv` `client_completed` (empty) and the `ecs_scale_events.csv` phase ("unknown") without `requests.csv`; F `samples`, `sampleErrors`, `episodes`, `deadLetterChanges`, `deadLetterCloudWatch` and `serviceEventsInWindow`; Neptune `stateWindows` without a history |
+| Placeholders no longer crash or refuse | `cloudwatch.json`, `levels.json`, `service-events.json`, `execution.json` and `emr-cluster.json` are read through `load_data`, so a failure placeholder gives no data. v10 refused a placeholder `cloudwatch.json` (schemaVersion) and crashed on a placeholder `levels.json` or `service-events.json`. A `levels.json`, `service-events.json` or `observations.jsonl` record of the wrong shape is a refusal, not a traceback |
+| Omitted tables | A table or chart built only from a file that gives no data is not written. It is listed with the reason in `summary.json` `omittedOutputs`, `derived-manifest.json` `omittedOutputs` and the `summary.md` section "Omitted outputs", because an empty table reads as "none" (no stages, no workers, no requests). Examples: `stages.csv`, `failures.csv`, `embed_sessions.csv`, `emr_steps.csv`, `emr_instance_groups.csv`, `emr_instances.csv`, `mapreduce_jobs.csv`, `hadoop_stage_counters.csv`, `spark_datasets.csv`, `er_scale_counters.csv`, D's request tables and charts, `level_metrics.csv`, F's sample tables, `service_events.csv`, and every CloudWatch-only output (`metrics_long.csv`, `series_summary.csv`, `metrics_timeline.csv` (work order 101), `capacity.csv`, `scale_events.csv`, `capacity.svg`, `queue_timeline.csv`, `queue.svg`, `ecs_scale_events.csv`, `requests_per_target.csv`, `scaling.svg`, `ecs_tasks.svg`, `dlq_cloudwatch.csv`) without an export. `neptune.svg` is not listed: it exists only when the export has Neptune series, and without the export that is unknown |
+| Instance roles unknown (finding 5) | Without a readable `emr-instance-groups.json`, `emr_instances.csv` leaves `role`, `added_after_cluster_ready` and `removed_before_termination` empty (v11 before work order 98 wrote "" and `false`), `emr.instances.removalReasonCodes` is null, and `emr_instance_events.csv` is omitted with the `rolesUnknown` reason |
+| Decoding (finding 6) | Every listed raw file is decoded as UTF-8 under the unreadable-file check before a reader opens it, `.csv` included ("not valid UTF-8 text: ..."). A `.csv` line with a NUL byte is unreadable too, because Python's csv module refuses it. A remaining `csv.Error` in `requests.csv` is a refusal. `main` reports any `UnicodeDecodeError`, `csv.Error` or `OSError` that still reaches it as `FAILED unexpected <type> while reading or writing: ...` with exit code 4, not a traceback |
+
+### Work order 101: review-report-33 minor findings 1-3
+
+| Item | Final v11 behaviour |
+|---|---|
+| Paired-series diagnostics without an export (finding 1) | Without a usable `cloudwatch.json` (absent, unreadable or a failure placeholder) no timestamp can be paired or skipped, so the counts are null with a reason, never 0. The same rule already applied to C's `backlogPairedTimestamps`. A/B: `cost_estimate.json` `pairedTimestamps` and `timestampsSkippedOneSeriesMissing` (reason `pairedTimestampsUnavailable`), and `summary.json` `emr.provisionedTimestampsSkippedOneSeriesMissing` and `emr.costIntegralTimestampsSkippedOneSeriesMissing` (reason `emr.pairedSeriesUnavailable`). D: `queryLoad.scaling.perTargetPeriodsComputed` and `perTargetPeriodsSkipped` (reason `perTargetPeriodsUnavailable`). With an export whose series have no datapoint, these counts are measured zeros and stay 0 |
+| Re-deriving into an existing directory (finding 2) | Before writing, derive **removes** every file in the output directory whose name is in this run's `omittedOutputs`, and prints `REMOVED <path>: a previous derivation wrote it; this run omits it (<reason>)` on stderr. It removes nothing else. The candidates are the literal output names in derive.py, never a path, a glob or a name read from raw data, and a name that is not a plain file name is an internal error. A directory or other non-file under an omitted name is refused (exit 3) before anything is written or removed. The output directory is never inside a raw tree (`check_out_dir`). **Why removal and not refusal:** a derived directory is regenerable from raw data by a committed script (experiment-engineer law 5), and re-deriving should be one idempotent command. Refusal would need a manual delete step, and that step would not be limited to derive's own names. A second derivation into the same directory removes nothing and is byte-identical. The committed r1 directory is **not** re-derived: it stays the v10 output, including its `queue_timeline.csv` and `queue.svg` |
+| CloudWatch tables (finding 3) | `metrics_long.csv`, `series_summary.csv` and `metrics_timeline.csv` are listed in `omittedOutputs` with the `cloudwatch.unavailable` reason when there is no usable export. Before work order 101 they were silently not written. `summary.json` `cloudwatch` keeps its shape (`{"present": false, "unavailable": ...}`) |
+
+The self-test has **47 cases** (45 after work order 98). New in work order 101:
+- `test_query_load_without_export_gives_null_per_target_counts`: D with an absent and a placeholder export (counts
+  null, reason given, the three tables listed) and an export with empty series (measured zeros, tables written).
+- `test_rederive_removes_only_omitted_outputs`: a C run with r1's shape (no export) derived through `main` into a
+  synthetic directory that already holds `queue_timeline.csv`, `queue.svg` and `metrics_long.csv` (removed and
+  reported), `stages.csv` (overwritten), and `notes.txt` and `queue_timeline.csv.bak` (kept unchanged). It also checks
+  that the raw files are unchanged, that a second derivation removes nothing and is byte-identical, and that a
+  directory named `queue.svg` is refused with nothing written or removed.
+
+Extended in work order 101: the A no-export case (the cost and EMR paired-series nulls with reasons, and the three
+tables listed) and the F placeholder case (the three tables listed). Nine mutants in scratch copies were each caught:
+- the cost paired counts 0 without an export;
+- the provisioned skip count 0;
+- the EMR reason dropped;
+- the D per-target computed count 0;
+- the D per-target skipped counts 0;
+- the three tables not listed;
+- a stale omitted file kept;
+- every unwritten file in the directory removed;
+- a directory under an omitted name not refused.
+
+The self-test had **45 cases** after work order 98 (35 in v10, 39 after work order 96). New in work order 98:
+- `test_unavailable_history_and_steps_give_null_counts`: A with a 0-byte and a placeholder execution history and step
+  list and no export.
+- `test_embedding_unavailable_history_gives_null_sessions`: C with a truncated and a placeholder history.
+- `test_query_load_unavailable_requests_give_null_counts`: D with a 0-byte and an absent `requests.csv` and a runner
+  `requestOutcomes`.
+- `test_undecodable_requests_csv_is_a_collection_error`: Latin-1 and NUL bytes in `requests.csv`, run through `main`.
+- `test_main_reports_unexpected_decode_error`.
+- `test_failure_recovery_unavailable_files_give_null_counts`: F with an unreadable `observations.jsonl` and placeholder
+  `service-events.json` and `cloudwatch.json`.
+
+Updated for work order 98: the B all-placeholders case (omitted tables), the B unreadable case (finding 5 cells, omitted
+tables, the UTF-8 reason), the D unreadable case, and the C 0-byte case (the reworded `summary.md` line, "empty or do
+not parse as JSON, JSON Lines or UTF-8 text"). Against v11 as reviewed (diff `29c6b461...6050`) these ten methods
+fail: the nine above on a count, a cell, a missing omission, a refusal or an uncaught exception, and the C case only on
+the reworded line. Twelve mutants in scratch copies were
+each caught: the history reader returning an empty list, steps counted as 0, unreadable `requests.csv` read as no
+requests, sessions counted as 0, the active-session column 0, roles "" and `false`, an empty instance-event table,
+`.csv` not decoded, `main` not catching decode errors, outcomes recomputed from no requests, samples counted as 0,
+and a placeholder export refused.
+
+Work order 96 cases (39 at that point; new then):
+- `test_empty_raw_file_listed_as_collection_error`: C with r1's shape, a 0-byte instance-groups file and an empty
+  `collectionErrors`.
+- `test_empty_and_unparseable_raw_files_leave_values_empty`: B with a 0-byte instance-groups file, truncated JSON,
+  non-UTF-8 text and a job-history line that is not JSON. It checks that the cost fallback and the CORE/TASK counts
+  are null, and that output is byte-identical.
+- `test_unreadable_query_load_files`: D with a 0-byte `requests.csv`, an unparseable `levels.json` and a 0-byte
+  `bedrock-quotas.json` (quota status "read failed").
+- `test_instance_groups_with_source_key`: the work order 95 shape.
+
+Extended: the B capacity test (the no-Source note).
+
+Against derive v10 (version string patched), the four new cases and the extended one fail. Nine mutants in scratch
+copies were each caught:
+- unreadable rows dropped;
+- the 0-byte check removed;
+- `.jsonl` lines not checked;
+- readers still parsing an unreadable file;
+- the 0-worker fallback restored;
+- the role counts left at 0;
+- `Source` ignored;
+- a `Source` document treated as a placeholder;
+- the `summary.md` line dropped.
+
+Limits:
+- A file that parses but has the wrong top-level type (for example a list where an object is expected) is not an
+  "unreadable raw file". The kind's reader handles it: an execution history without an events list or a step file
+  without a `Steps` list gives null counts with a "not interpreted" reason; a malformed `levels.json`,
+  `service-events.json` or `observations.jsonl` record is a refusal; the other readers behave as before.
+- An empty `.jsonl` is accepted (see the table), so a job history that was listed but empty is visible only through
+  the runner's `collectionErrors` and `jobCounters.mapreduce`.
+- A CloudWatch series that is present with no datapoints is still an empty series (kept in `series_summary.csv` with 0
+  datapoints). Only the counts listed above become null for it; sums and maxima were already null.
+- An output name that is omitted in one run and written in another changes the output set between runs; the reason
+  is always in `omittedOutputs`.
+- Re-deriving removes only the names this run omits (work order 101). A file in the output directory that this run
+  neither writes nor omits is left in place. Examples are an output of another kind, when one `--out` is reused across
+  runs, or a name that a future generator no longer produces. Use the default output directory or a fresh `--out` for
+  each run. `derived-manifest.json` `outputs` is the authoritative list of a derivation's files.
+
 ## Budget and which runs are essential
 
 - Work order 14: the 10K pipeline run costs about USD 2.40-4.40 and the 50K run about USD 3.00-6.60, each including

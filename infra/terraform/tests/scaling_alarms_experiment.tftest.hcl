@@ -264,10 +264,11 @@ run "course_cycle1" {
       "states:DescribeExecution", "states:GetExecutionHistory", "kms:Decrypt",
       "elasticmapreduce:ListClusters", "elasticmapreduce:DescribeCluster", "elasticmapreduce:ListSteps",
       "elasticmapreduce:ListInstanceGroups", "elasticmapreduce:ListInstances", "elasticmapreduce:GetManagedScalingPolicy",
+      "elasticmapreduce:ListBootstrapActions",
       "s3:GetObject", "s3:ListBucket", "sqs:GetQueueAttributes", "ecs:DescribeServices", "cloudwatch:GetMetricData",
       "servicequotas:GetServiceQuota",
     ])
-    error_message = "experiment actions: the experiment-operator role must grant exactly the runner's read actions"
+    error_message = "experiment actions: the experiment-operator role must grant exactly the runner's read actions (describe-cluster of the AWS CLI is composite: DescribeCluster, ListInstanceGroups, ListBootstrapActions; review-report-32 finding 2)"
   }
 
   assert {

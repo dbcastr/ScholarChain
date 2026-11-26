@@ -24,8 +24,8 @@
 #   embedding-backlog  (C)  metricPeriodSeconds 60|300
 #       A, B and C collect the metrics of ONE committed cloud pipeline run (run-manifest.json of
 #       scripts/run-bounded-pipeline.sh, run by deploy-engineer under its own approval): the
-#       execution and its history, the transient EMR cluster (steps, instance groups, managed
-#       scaling policy) and CloudWatch series (EMR capacity and YARN for A and B; the embedding
+#       execution and its history, the transient EMR cluster (steps, instance groups from the
+#       describe-cluster output, managed scaling policy) and CloudWatch series (EMR capacity and YARN for A and B; the embedding
 #       queues, embed task metrics and embedding-model calls for C). The scale knob of B (a larger
 #       input or capacity) is a reviewed Terraform or configuration change, not a manifest value.
 #   query-load         (D)  concurrencyLevels [1-6 strictly increasing integers 1..100],
@@ -80,6 +80,67 @@ SC_EXPERIMENT_PARAMS='{
 # sc_experiment_is_pipeline_kind <kind>: A, B and C collect a committed pipeline run.
 sc_experiment_is_pipeline_kind() {
   [[ "$1" == "pipeline-baseline" || "$1" == "pipeline-burst" || "$1" == "embedding-backlog" ]]
+}
+
+# sc_experiment_emr_read_soft <kind>: true when a failed EMR read of run-experiment.sh is a recorded
+# soft read (collectionErrors) rather than a failed run (Phase 15 work order 95). Only C
+# (embedding-backlog): its derivation reads no emr-* file, and its CloudWatch export must not be
+# lost to an EMR read. A and B measure the EMR cluster, so a failed cluster lookup,
+# DescribeCluster or ListSteps ends their run.
+sc_experiment_emr_read_soft() {
+  [[ "$1" == "embedding-backlog" ]]
+}
+
+# sc_experiment_history_read_soft <kind>: true when a failed GetExecutionHistory of
+# run-experiment.sh is a recorded soft read rather than a failed run (Phase 15 review-report-32
+# finding 8). Only C (embedding-backlog): its CloudWatch export needs only the window from
+# DescribeExecution, so it must not be lost to the history read; derive.py treats the history
+# placeholder as unavailable. A and B keep it fatal (their step and failure tables are built from
+# the history).
+sc_experiment_history_read_soft() {
+  [[ "$1" == "embedding-backlog" ]]
+}
+
+# sc_experiment_write_through <destination> <command...>: runs the command with stdout to
+# <destination>.partial and renames that file to <destination> only when the command succeeds
+# and its output is not empty. Otherwise the partial file is removed, <destination> is not
+# created, and the command's exit code (1 for an empty output) is returned. stderr is left to the
+# caller. Used for every raw read of run-experiment.sh (fatal and soft), so a failed read never
+# leaves a 0-byte or truncated raw file that could later be read as data (review-report-32
+# finding 8).
+# Retried reads (review-report-33 finding 4): when the command is
+# `sc_retry <attempts> <pause> <read...>` (how run-experiment.sh writes every retried read), the
+# retry is unwrapped here and each attempt writes to a freshly truncated <destination>.partial
+# (sc_experiment_attempt_into). The kept file then holds only the output of the attempt that
+# succeeded, never a failed attempt's partial output followed by a later attempt's. The attempts,
+# pause, warnings and exit code are sc_retry's (scripts/lib/common.sh). A retry hidden inside
+# another command (a function that calls sc_retry itself) is not unwrapped; the runner passes
+# sc_retry directly (scripts/tests/test-experiment-cli-ops.sh checks the call sites).
+sc_experiment_write_through() {
+  local dest="$1" rc=0
+  shift
+  if [[ "${1:-}" == "sc_retry" ]] && (($# >= 4)); then
+    local attempts="$2" pause="$3"
+    shift 3
+    sc_retry "$attempts" "$pause" sc_experiment_attempt_into "${dest}.partial" "$@" || rc=$?
+  else
+    "$@" >"${dest}.partial" || rc=$?
+  fi
+  if ((rc == 0)) && [[ -s "${dest}.partial" ]]; then
+    mv -f -- "${dest}.partial" "$dest" && return 0
+    rc=$?
+  fi
+  rm -f -- "${dest}.partial"
+  ((rc != 0)) || rc=1
+  return "$rc"
+}
+
+# sc_experiment_attempt_into <file> <command...>: one attempt of a retried raw read; the command's
+# stdout replaces <file> (truncated first, so nothing of an earlier attempt remains).
+sc_experiment_attempt_into() {
+  local out="$1"
+  shift
+  "$@" >"$out"
 }
 
 # sc_experiment_manifest_errors <file> <expected-id>: one reason per line; nothing when valid.
@@ -316,6 +377,27 @@ sc_experiment_job_counters() {
                    counters: (.counters // {})}]} end),
      spark: {available: ($sr != null), report: $sr, taskCounts: null, shuffleBytes: null,
              reason: "Spark task counts and shuffle bytes are not kept by any source that outlives the transient EMR cluster (no event log in S3; the Spark run report holds no task metrics)"}}'
+}
+
+# sc_experiment_emr_instance_groups <emr-cluster.json>: the content of emr-instance-groups.json
+# for the pipeline kinds (Phase 15 work order 95). The installed AWS CLI (aws-cli/2.39.6) has no
+# EMR ListInstanceGroups command (`emr help` lists only the instance-fleet and instance listings),
+# and run c-p15-10k-05-r1 failed on it client-side. The CLI's describe-cluster output, already
+# collected as emr-cluster.json, carries Cluster.InstanceGroups for an INSTANCE_GROUP cluster (the
+# collection type the Terraform pipeline creates), with the same instance-group fields. This
+# function copies them into the ListInstanceGroups response shape that
+# experiments/tools/derive.py reads ({"InstanceGroups": [...]}: Id, Name, InstanceGroupType,
+# Market, InstanceType, RequestedInstanceCount, RunningInstanceCount, Status, ...), plus a "Source"
+# object naming the raw file and field it came from. Purely local (no AWS call). Fails (prints
+# nothing) when the file is not JSON, holds a failure placeholder, is an INSTANCE_FLEET cluster, or
+# has no instance group with a string Id, InstanceGroupType and InstanceType.
+sc_experiment_emr_instance_groups() {
+  jq -e '.Cluster? // empty
+    | select(type == "object" and .InstanceCollectionType == "INSTANCE_GROUP")
+    | select((.InstanceGroups | type) == "array" and (.InstanceGroups | length) > 0)
+    | select(all(.InstanceGroups[]; type == "object" and (.Id | type) == "string"
+        and (.InstanceGroupType | type) == "string" and (.InstanceType | type) == "string"))
+    | {InstanceGroups, Source: {file: "emr-cluster.json", field: "Cluster.InstanceGroups"}}' "$1" 2>/dev/null
 }
 
 # sc_experiment_raw_leaks <raw dir>: true (0) when any raw result file (run-record.json and its

@@ -51,6 +51,27 @@ Phase 15 work order 86 (derive v10): a PIPELINE EXECUTION FAILED line at the top
 pipeline execution did not succeed (C on p15-10k-05; also B's all-soft-reads-failed case), the embedding model's
 AWS/Bedrock series summed when present and empty/null with a note when absent (the voyage provider publishes none),
 and A's projection on p15-10k-07's counts with its 6 GiB-heap v2 line (INSUFFICIENT at 12 GiB; the export does not fit).
+
+Phase 15 work order 96 (derive v11): an empty (0-byte) or unparseable raw file is listed under "Collection errors"
+(source "unreadable raw file") and every value derived from it stays empty: C with r1's 0-byte emr-instance-groups.json;
+B with a 0-byte instance-groups file, a truncated JSON file, non-UTF-8 text and a job-history line that is not JSON (the
+cost fallback and the CORE/TASK instance counts null, not 0); D with a 0-byte requests.csv, an unparseable
+levels.json and a 0-byte bedrock-quotas.json; and the work order 95 instance-groups shape with its "Source" key read as an ordinary document.
+
+Phase 15 work order 98 (derive v11, review-report-32 findings 1, 5 and 6): a 0-byte or placeholder execution-history.json
+and emr-steps.json give null execution failureEvents and states, A/B steps and failedSteps and ER preflight line
+counts; C's embed-work sessions, reruns, active seconds and active-session column are null with an unreadable or
+placeholder history; D's request counts and recomputed outcomes are null with a 0-byte or absent requests.csv; F's
+sample counts are null with an unreadable observations.jsonl, and placeholder service-events.json and cloudwatch.json
+are listed, not crashed on or refused. Tables built only from such a file are omitted (omittedOutputs). With instance
+groups unavailable, emr_instances.csv leaves role and both flags empty and emr_instance_events.csv is omitted. A
+non-UTF-8 or NUL-carrying requests.csv is a Collection errors row, and main reports any other decode error plainly.
+
+Phase 15 work order 101 (derive v11, review-report-33 findings 1-3): without a usable cloudwatch.json the A/B cost and
+provisioned paired-series counts and D's per-target period counts are null with a reason (an export with empty series
+still gives measured zeros); metrics_long.csv, series_summary.csv and metrics_timeline.csv are listed in
+omittedOutputs; re-deriving into a directory that holds an output this run omits removes exactly that file, keeps
+every other file, and refuses a directory under an omitted name. All in temporary directories, never the committed r1.
 """
 
 from __future__ import annotations
@@ -283,7 +304,7 @@ class DeriveTests(unittest.TestCase):
         man = load_json(os.path.join(out, "derived-manifest.json"))
         self.assertEqual(len(man["inputs"]), 4)
         self.assertEqual(man["unlistedRawFiles"], [])
-        self.assertEqual(man["generator"]["version"], "scholarchain-experiment-derive-v10")
+        self.assertEqual(man["generator"]["version"], "scholarchain-experiment-derive-v11")
 
     def test_refuses_output_inside_raw(self):
         fx = self.query_load_fixture()
@@ -388,6 +409,9 @@ class DeriveTests(unittest.TestCase):
         self.assertEqual((s["emr"]["scaleOutEventsRequested"], s["emr"]["scaleInEventsRequested"]), (1, 1))
         self.assertEqual(s["emr"]["firstScaleOutUtc"], iso(T0 + 300))
         self.assertEqual(s["emr"]["maxContainerPending"], 12)
+        # v11: a file without a Source key is a ListInstanceGroups response of an older runner.
+        self.assertEqual(s["emr"]["instanceGroupsSource"],
+                         "no Source key (the ListInstanceGroups response of a runner before Phase 15 work order 95)")
         cost = load_json(os.path.join(out, "cost_estimate.json"))
         # TaskNodesRunning has no datapoint at all, so no timestamp has both series (Phase 15 repair 02, M3): the
         # empty series is not read as 0 task nodes, and the integral falls back to the requested CORE count (1) x
@@ -965,7 +989,16 @@ class DeriveTests(unittest.TestCase):
         self.assertEqual((jh["filesKept"], jh["filesAttempted"], jh["filesNotKept"], jh["totalsComplete"]),
                          (None, None, None, None))
         self.assertIn("older than Phase 15 repair 01", jh["meaning"])
-        self.assertEqual(read_csv(os.path.join(out, "hadoop_stage_counters.csv")), [])
+        # v11: tables whose only source holds a failure placeholder are omitted with the reason, not written empty.
+        omitted = {o["file"]: o["reason"] for o in s["omittedOutputs"]}
+        for name, src in (("hadoop_stage_counters.csv", "hadoop-pipeline-report.json"),
+                          ("spark_datasets.csv", "spark-run-report.json"), ("er_scale_counters.csv", "hadoop-pipeline-report.json"),
+                          ("emr_instances.csv", "emr-instances.json"), ("emr_instance_events.csv", "emr-instances.json")):
+            self.assertFalse(os.path.exists(os.path.join(out, name)), name)
+            self.assertEqual(omitted[name], f"{src} holds a collection error")
+        self.assertIsNone(s["jobCounters"]["hadoopStages"])
+        self.assertIsNone(s["jobCounters"]["sparkDatasets"])
+        self.assertEqual(read_csv(os.path.join(out, "mapreduce_jobs.csv")), [])  # a 0-byte .jsonl: no jobs, measured
         self.assertEqual(s["emr"]["managedScalingComputeLimits"]["MaximumCapacityUnits"], 3)
         self.assertEqual(s["emr"]["notCollected"], ["MapReduce task counts and shuffle bytes", "Hadoop sub-stage record counts",
                                                     "Spark task counts and shuffle bytes"])
@@ -981,6 +1014,578 @@ class DeriveTests(unittest.TestCase):
         self.assertLess(md.index("PIPELINE EXECUTION FAILED"), md.index("| Field | Value |"))
 
     # ----------------------------------------------------------------------------------------
+    # v11 (work order 96, agent-report-115): run c-p15-10k-05-r1 left a 0-byte emr-instance-groups.json (the runner
+    # redirected into it, then the CLI call failed) and run-record.json collectionErrors was empty. v10 did not list
+    # it. v11 lists every empty or unparseable raw file under "Collection errors".
+    def test_empty_raw_file_listed_as_collection_error(self):
+        fx = Fixture(self.base, "c-embedding-backlog", "selftest-c-empty", "embedding-backlog", status="FAILED",
+                     record_extra={"collectionErrors": []})
+        fx.write("execution.json", {"name": "run-c5", "status": "FAILED", "startDate": iso(T0), "stopDate": iso(T0 + 3000)})
+        fx.write("execution-history.json", history([("EmbedEnqueue", 0, 600, 1, False), ("EmbedWork", 660, 2580, 1, False)]))
+        fx.write("emr-cluster.json", {"Cluster": {"Id": "j-C", "InstanceCollectionType": "INSTANCE_GROUP"}})
+        fx.write("emr-steps.json", {"Steps": []})
+        fx.write("emr-instance-groups.json", "")
+        fx.seal()
+        before = tree_hashes(fx.raw)
+        out = derive.derive(fx.raw)
+        self.assertEqual(tree_hashes(fx.raw), before, "raw files are never modified")
+        s = load_json(os.path.join(out, "summary.json"))
+        ce = s["collectionErrors"]
+        self.assertTrue(ce["recordedByRunner"])
+        self.assertEqual(ce["count"], 1)
+        self.assertEqual(ce["entries"], [{"source": "unreadable raw file", "file": "emr-instance-groups.json",
+                                          "error": "empty file (0 bytes); not parsed"}])
+        self.assertEqual(ce["unreadableRawFiles"], ["emr-instance-groups.json"])
+        self.assertEqual(ce["placeholderFilesNotInRunRecord"], [])
+        self.assertEqual(read_csv(os.path.join(out, "collection_errors.csv")),
+                         [{"source": "unreadable raw file", "raw_file": "emr-instance-groups.json",
+                           "error": "empty file (0 bytes); not parsed"}])
+        # The embedding measures do not depend on the file and are still derived.
+        self.assertEqual(s["embedding"]["embedWorkSessions"], 1)
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertIn("**INCOMPLETE COLLECTION: 1 read(s) failed. The affected values are missing, not zero.", md)
+        self.assertIn("| unreadable raw file | emr-instance-groups.json | empty file (0 bytes); not parsed |", md)
+        self.assertIn("Raw files that are empty or do not parse as JSON, JSON Lines or UTF-8 text (listed in "
+                      "run-record.json, sha256-checked, not parsed; "
+                      "every value derived from them is missing, not zero): emr-instance-groups.json", md)
+        self.assertIn("| collectionErrors | 1 |", md)
+
+    def test_empty_and_unparseable_raw_files_leave_values_empty(self):
+        # B with a 0-byte emr-instance-groups.json, a truncated emr-managed-scaling.json, a non-UTF-8
+        # spark-run-report.json and a job-history line that is not JSON. v10 refused the whole derivation on the first
+        # ("unreadable JSON"). v11 lists all four and leaves every value derived from them empty: the requested-count
+        # cost fallback and the CORE/TASK instance counts need the instance groups, so they are missing, not 0.
+        fx = Fixture(self.base, "b-pipeline-burst", "selftest-b-unreadable", "pipeline-burst",
+                     record_extra={"collectionErrors": []})
+        fx.write("execution.json", {"name": "run-b", "status": "SUCCEEDED", "startDate": iso(T0), "stopDate": iso(T0 + 1600)})
+        fx.write("execution-history.json", history([("HadoopStage", 300, 900, 1, False)]))
+        fx.write("emr-cluster.json", {"Cluster": {"Id": "j-U", "Status": {"State": "TERMINATED", "Timeline": {
+            "CreationDateTime": iso(T0), "ReadyDateTime": iso(T0 + 240), "EndDateTime": iso(T0 + 1500)}}}})
+        fx.write("emr-steps.json", {"Steps": []})
+        fx.write("emr-instance-groups.json", "")
+        fx.write("emr-managed-scaling.json", '{"ManagedScalingPolicy": {"ComputeLimits": ')
+        with open(os.path.join(fx.raw, "spark-run-report.json"), "wb") as f:
+            f.write(b'{"runId": "\xff\xfe"}')
+        fx.write("mapreduce-job-events.jsonl", '{"type": "JOB_SUBMITTED", "event": {}}\nnot json\n')
+        fx.write("emr-instances.json", {"Instances": [
+            {"Id": "ci-1", "InstanceGroupId": "ig-C", "InstanceType": "m5.xlarge", "Market": "ON_DEMAND",
+             "Status": {"State": "TERMINATED", "StateChangeReason": {"Code": "CLUSTER_TERMINATED"},
+                        "Timeline": {"CreationDateTime": iso(T0), "ReadyDateTime": iso(T0 + 240), "EndDateTime": iso(T0 + 1500)}}}]})
+        # Only CoreNodesRunning: no timestamp with both node series, so the cost would fall back to the requested count.
+        fx.write("cloudwatch.json", cw_doc([
+            ("emr CoreNodesRunning", "AWS/ElasticMapReduce", "CoreNodesRunning", "Maximum", [(T0 + 300, 1.0)])], 300))
+        fx.seal()
+        before = tree_hashes(fx.raw)
+        out = derive.derive(fx.raw)
+        self.assertEqual(tree_hashes(fx.raw), before, "raw files are never modified")
+        s = load_json(os.path.join(out, "summary.json"))
+        ce = s["collectionErrors"]
+        self.assertEqual(ce["unreadableRawFiles"], ["emr-instance-groups.json", "emr-managed-scaling.json",
+                                                    "mapreduce-job-events.jsonl", "spark-run-report.json"])
+        self.assertEqual(ce["count"], 4)
+        errs = {e["file"]: e["error"] for e in ce["entries"]}
+        self.assertEqual(errs["emr-instance-groups.json"], "empty file (0 bytes); not parsed")
+        self.assertTrue(errs["emr-managed-scaling.json"].startswith("not valid JSON: Expecting value: line 1"),
+                        errs["emr-managed-scaling.json"])
+        self.assertTrue(errs["spark-run-report.json"].startswith("not valid UTF-8 text: 'utf-8' codec can't decode"),
+                        errs["spark-run-report.json"])
+        self.assertTrue(errs["mapreduce-job-events.jsonl"].startswith("not valid JSON Lines: line 2: "),
+                        errs["mapreduce-job-events.jsonl"])
+        self.assertEqual({e["source"] for e in ce["entries"]}, {"unreadable raw file"})
+        emr = s["emr"]
+        self.assertIsNone(emr["managedScalingComputeLimits"])
+        self.assertIsNone(emr["estimatedUsd"])
+        self.assertTrue(emr["instanceGroupsSource"].startswith("emr-instance-groups.json is unreadable (empty file"),
+                        emr["instanceGroupsSource"])
+        cost = load_json(os.path.join(out, "cost_estimate.json"))
+        self.assertIsNone(cost["estimatedUsd"])
+        self.assertIsNone(cost["instanceHours"])
+        self.assertTrue(cost["method"].startswith("not computable: no timestamp at which both CoreNodesRunning and "
+                                                  "TaskNodesRunning have a datapoint, and the requested CORE/TASK count "
+                                                  "fallback has no data (emr-instance-groups.json is unreadable"), cost["method"])
+        inst = emr["instances"]
+        self.assertEqual(inst["instances"], 1)
+        for k in ("coreTaskInstances", "maxConcurrentCoreTask", "addedAfterClusterReady", "removedBeforeTermination",
+                  "removalReasonCodes"):
+            self.assertIsNone(inst[k], k)
+        self.assertIn("instance roles unknown", inst["rolesUnknown"])
+        # Review-report-32 finding 5: emr_instances.csv leaves the role and both flags empty (unknown), never "" and
+        # false; emr_instance_events.csv (CORE/TASK concurrency) is omitted with the reason, never an empty table.
+        rows = read_csv(os.path.join(out, "emr_instances.csv"))
+        self.assertEqual([(r["instance_id"], r["role"], r["added_after_cluster_ready"], r["removed_before_termination"],
+                           r["lifetime_s"]) for r in rows], [("ci-1", "", "", "", "1500")])
+        omitted = {o["file"]: o["reason"] for o in s["omittedOutputs"]}
+        self.assertFalse(os.path.exists(os.path.join(out, "emr_instance_events.csv")))
+        self.assertEqual(omitted["emr_instance_events.csv"], inst["rolesUnknown"])
+        self.assertFalse(os.path.exists(os.path.join(out, "emr_instance_groups.csv")))
+        self.assertTrue(omitted["emr_instance_groups.csv"].startswith("emr-instance-groups.json is unreadable (empty file"))
+        jc = s["jobCounters"]
+        self.assertEqual(jc["mapreduce"], "raw file is unreadable (empty or not valid JSON); see Collection errors")
+        self.assertEqual(jc["spark"], "raw file is unreadable (empty or not valid JSON); see Collection errors")
+        self.assertIsNone(jc["mapreduceTotals"])
+        self.assertIsNone(jc["sparkRecordsTotal"])
+        self.assertIsNone(jc["mapreduceDuplicateEventsSkipped"])
+        self.assertIsNone(jc["sparkDatasets"])
+        for name in ("mapreduce_jobs.csv", "spark_datasets.csv"):
+            self.assertFalse(os.path.exists(os.path.join(out, name)), name)
+            self.assertIn("is unreadable", omitted[name])
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertIn("INCOMPLETE COLLECTION: 4 read(s) failed", md)
+        self.assertIn("not parsed; every value derived from them is missing, not zero): emr-instance-groups.json, "
+                      "emr-managed-scaling.json, mapreduce-job-events.jsonl, spark-run-report.json", md)
+        # A second derivation is byte-identical.
+        first = tree_hashes(out)
+        derive.derive(fx.raw)
+        self.assertEqual(tree_hashes(out), first)
+
+    def test_unreadable_query_load_files(self):
+        # D: a 0-byte requests.csv (the runner always writes its header), an unparseable levels.json and a 0-byte
+        # bedrock-quotas.json are listed; the request counts and quotas are empty, the derivation is not refused.
+        fx = Fixture(self.base, "d-query-load", "selftest-d-unreadable", "query-load", record_extra={"collectionErrors": []})
+        fx.write("requests.csv", "")
+        fx.write("levels.json", "[{")
+        fx.write("bedrock-quotas.json", "")
+        fx.write("request-body.json", {"question": "synthetic", "mode": "SYNC"})
+        fx.write("cloudwatch.json", cw_doc([], 60))
+        fx.seal()
+        out = derive.derive(fx.raw)
+        s = load_json(os.path.join(out, "summary.json"))
+        self.assertEqual(s["collectionErrors"]["unreadableRawFiles"], ["bedrock-quotas.json", "levels.json", "requests.csv"])
+        self.assertEqual(s["queryLoad"]["bedrockQuotas"]["status"],
+                         "read failed: bedrock-quotas.json is unreadable (empty file (0 bytes); not parsed)")
+        self.assertEqual(s["queryLoad"]["bedrockQuotas"]["quotas"], [])
+        self.assertEqual(s["queryLoad"]["requestsCsv"]["format"], "unreadable")
+        self.assertIn("requests.csv is unreadable (empty file (0 bytes); not parsed)", s["queryLoad"]["requestsCsv"]["description"])
+        self.assertIsNone(s["queryLoad"]["levels"])
+        self.assertFalse(os.path.exists(os.path.join(out, "levels.csv")))
+        omitted = {o["file"]: o["reason"] for o in s["omittedOutputs"]}
+        self.assertTrue(omitted["level_metrics.csv"].startswith("levels.json is unreadable (not valid JSON"),
+                        omitted["level_metrics.csv"])
+
+    # v11 (work order 95, agent-report-116): the runner now writes emr-instance-groups.json from emr-cluster.json
+    # Cluster.InstanceGroups and adds a "Source" object. It is an ordinary document (not a failure placeholder): the
+    # groups are read, no collection error is listed, and the source is shown in the emr summary.
+    def test_instance_groups_with_source_key(self):
+        fx = Fixture(self.base, "a-pipeline-baseline", "selftest-a-source", "pipeline-baseline",
+                     record_extra={"collectionErrors": []})
+        fx.write("execution.json", {"name": "run-a", "status": "SUCCEEDED", "startDate": iso(T0), "stopDate": iso(T0 + 1600)})
+        fx.write("execution-history.json", history([("HadoopStage", 300, 900, 1, False)]))
+        fx.write("emr-cluster.json", {"Cluster": {"Id": "j-S", "InstanceCollectionType": "INSTANCE_GROUP",
+                                                  "Status": {"State": "TERMINATED", "Timeline": {
+                                                      "CreationDateTime": iso(T0), "ReadyDateTime": iso(T0 + 240),
+                                                      "EndDateTime": iso(T0 + 1500)}}}})
+        fx.write("emr-steps.json", {"Steps": []})
+        # The shape sc_experiment_emr_instance_groups writes (scripts/lib/experiment.sh).
+        fx.write("emr-instance-groups.json", {
+            "InstanceGroups": [
+                {"Id": "ig-C", "Name": "core", "InstanceGroupType": "CORE", "Market": "ON_DEMAND", "InstanceType": "m5.xlarge",
+                 "RequestedInstanceCount": 1, "RunningInstanceCount": 0, "Status": {"State": "TERMINATED"}},
+                {"Id": "ig-M", "Name": "primary", "InstanceGroupType": "MASTER", "Market": "ON_DEMAND",
+                 "InstanceType": "m5.xlarge", "RequestedInstanceCount": 1, "RunningInstanceCount": 0,
+                 "Status": {"State": "TERMINATED"}}],
+            "Source": {"file": "emr-cluster.json", "field": "Cluster.InstanceGroups"}})
+        fx.write("emr-instances.json", {"Instances": [
+            {"Id": "ci-c", "InstanceGroupId": "ig-C", "InstanceType": "m5.xlarge", "Market": "ON_DEMAND",
+             "Status": {"State": "TERMINATED", "StateChangeReason": {"Code": "CLUSTER_TERMINATED"},
+                        "Timeline": {"CreationDateTime": iso(T0), "ReadyDateTime": iso(T0 + 240), "EndDateTime": iso(T0 + 1500)}}}]})
+        fx.write("cloudwatch.json", cw_doc([
+            ("emr CoreNodesRunning", "AWS/ElasticMapReduce", "CoreNodesRunning", "Maximum", [(T0 + 300, 1.0)])], 300))
+        fx.seal()
+        out = derive.derive(fx.raw)
+        s = load_json(os.path.join(out, "summary.json"))
+        ce = s["collectionErrors"]
+        self.assertEqual((ce["count"], ce["unreadableRawFiles"], ce["placeholderFilesNotInRunRecord"]), (0, [], []))
+        self.assertEqual(s["emr"]["instanceGroupsSource"], {"file": "emr-cluster.json", "field": "Cluster.InstanceGroups"})
+        rows = read_csv(os.path.join(out, "emr_instance_groups.csv"))
+        self.assertEqual([(r["name"], r["role"], r["instance_type"], r["requested_at_collection"]) for r in rows],
+                         [("core", "CORE", "m5.xlarge", "1"), ("primary", "MASTER", "m5.xlarge", "1")])
+        # The groups feed the requested-count fallback: primary 1500 s + core 1 x 1500 s.
+        cost = load_json(os.path.join(out, "cost_estimate.json"))
+        self.assertTrue(cost["method"].startswith("fallback"), cost["method"])
+        self.assertAlmostEqual(cost["instanceHours"], round(3000 / 3600, 4))
+        # And the instance roles: the one instance is CORE.
+        self.assertEqual((s["emr"]["instances"]["coreTaskInstances"], s["emr"]["instances"]["maxConcurrentCoreTask"]), (1, 1))
+        self.assertNotIn("rolesUnknown", s["emr"]["instances"])
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertIn('| instanceGroupsSource | {"field": "Cluster.InstanceGroups", "file": "emr-cluster.json"} |', md)
+        self.assertNotIn("INCOMPLETE COLLECTION", md)
+        # A Source key of another shape is shown as not interpreted; the groups are still read.
+        self.assertEqual(derive.instance_groups_source({}, {"InstanceGroups": [], "Source": "emr-cluster.json"}),
+                         "Source key present but not {file, field} strings; not interpreted")
+
+    # ----------------------------------------------------------------------------------------
+    # v11, review-report-32 finding 1: a raw file that a count is derived from gives no data (0 bytes, as a fatal direct
+    # redirect leaves it; not valid JSON; or a failure placeholder). Every count derived from it is null, never 0, and
+    # every table built only from it is omitted with the reason (summary.json omittedOutputs, summary.md).
+    def test_unavailable_history_and_steps_give_null_counts(self):
+        variants = [
+            ("selftest-a-hist-empty", "", "", [], "is unreadable (empty file (0 bytes); not parsed); see Collection errors"),
+            ("selftest-a-hist-placeholder", {"error": "states get-execution-history failed"},
+             {"error": "emr list-steps failed"},
+             [{"file": "execution-history.json", "error": "states get-execution-history failed"},
+              {"file": "emr-steps.json", "error": "emr list-steps failed"}], "holds a collection error"),
+        ]
+        for run_id, hist, steps, cerr, why in variants:
+            with self.subTest(run_id):
+                fx = Fixture(self.base, "a-pipeline-baseline", run_id, "pipeline-baseline", record_extra={"collectionErrors": cerr})
+                fx.write("execution.json", {"name": "run-a", "status": "SUCCEEDED", "startDate": iso(T0), "stopDate": iso(T0 + 1600)})
+                fx.write("execution-history.json", hist)
+                fx.write("emr-steps.json", steps)
+                fx.write("emr-cluster.json", {"Cluster": {"Id": "j-H", "Status": {"State": "TERMINATED", "Timeline": {
+                    "CreationDateTime": iso(T0), "ReadyDateTime": iso(T0 + 240), "EndDateTime": iso(T0 + 1500)}}}})
+                fx.write("emr-instance-groups.json", {"InstanceGroups": [
+                    {"Id": "ig-C", "Name": "core", "InstanceGroupType": "CORE", "RequestedInstanceCount": 1}]})
+                # No cloudwatch.json: the run stopped before the export.
+                fx.seal()
+                out = derive.derive(fx.raw)
+                s = load_json(os.path.join(out, "summary.json"))
+                ex = s["execution"]
+                self.assertEqual(ex["status"], "SUCCEEDED")
+                self.assertIsNone(ex["failureEvents"])
+                self.assertIsNone(ex["states"])
+                emr = s["emr"]
+                self.assertIsNone(emr["steps"])
+                self.assertIsNone(emr["failedSteps"])
+                self.assertEqual(ex["historyUnavailable"], f"execution-history.json {why}")
+                self.assertEqual(emr["stepsUnavailable"], f"emr-steps.json {why}")
+                omitted = {o["file"]: o["reason"] for o in s["omittedOutputs"]}
+                for name, src in (("stages.csv", "execution-history.json"), ("failures.csv", "execution-history.json"),
+                                  ("emr_steps.csv", "emr-steps.json")):
+                    self.assertFalse(os.path.exists(os.path.join(out, name)), name)
+                    self.assertEqual(omitted[name], f"{src} {why}")
+                # No export: the scale-event counts are unknown and the CloudWatch tables are omitted.
+                self.assertEqual(s["cloudwatch"], {"present": False, "unavailable": "cloudwatch.json not collected"})
+                for k in ("scaleOutEventsProvisioned", "scaleInEventsProvisioned", "scaleOutEventsRequested",
+                          "scaleInEventsRequested"):
+                    self.assertIsNone(emr[k], k)
+                # review-report-33 finding 3: the kind-independent CloudWatch tables are listed too.
+                for name in ("capacity.csv", "scale_events.csv", "capacity.svg", "metrics_long.csv",
+                             "series_summary.csv", "metrics_timeline.csv"):
+                    self.assertFalse(os.path.exists(os.path.join(out, name)), name)
+                    self.assertEqual(omitted[name], "cloudwatch.json not collected")
+                # review-report-33 finding 1: no export, so the paired-series diagnostics are unknown, not 0.
+                cost = load_json(os.path.join(out, "cost_estimate.json"))
+                self.assertIsNone(cost["pairedTimestamps"])
+                self.assertIsNone(cost["timestampsSkippedOneSeriesMissing"])
+                self.assertEqual(cost["pairedTimestampsUnavailable"], "cloudwatch.json not collected")
+                self.assertTrue(cost["method"].startswith("fallback: "), cost["method"])
+                self.assertIsNone(emr["provisionedTimestampsSkippedOneSeriesMissing"])
+                self.assertIsNone(emr["costIntegralTimestampsSkippedOneSeriesMissing"])
+                self.assertEqual(emr["pairedSeriesUnavailable"], "cloudwatch.json not collected")
+                si = s["scaleInputs"]
+                self.assertIsNone(si["erPreflightLines"])
+                self.assertIsNone(si["erPreflightVersions"])
+                self.assertIsNone(si["erPreflightUnknownVersions"])
+                self.assertIsNone(si["erStepDurationS"])
+                self.assertEqual(si["erPreflight"], f"not collected: execution-history.json {why}")
+                self.assertEqual(si["erResources"], f"not collected: execution-history.json {why}")
+                bp = s["burstProjection"]
+                self.assertIsNone(bp["runPreflightVersions"])
+                self.assertTrue(bp["runPreflightVersionCheck"].startswith("not done (v11): execution-history.json"))
+                with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+                    md = f.read()
+                self.assertIn("## Omitted outputs", md)
+                self.assertIn(f"| stages.csv | execution-history.json {why} |", md)
+                self.assertIn("| failureEvents |  |", md)
+                self.assertIn("| steps |  |", md)
+                manifest = load_json(os.path.join(out, "derived-manifest.json"))
+                self.assertEqual(manifest["omittedOutputs"], s["omittedOutputs"])
+                self.assertFalse({o["file"] for o in s["omittedOutputs"]} & {o["path"] for o in manifest["outputs"]})
+                first = tree_hashes(out)
+                derive.derive(fx.raw)
+                self.assertEqual(tree_hashes(out), first)
+
+    def test_embedding_unavailable_history_gives_null_sessions(self):
+        q = "scholarchain-course-embedding"
+        ts = [T0 + 60 * k for k in range(4)]
+        variants = [("selftest-c-hist-trunc", '{"events": [', [], "is unreadable (not valid JSON: "),
+                    ("selftest-c-hist-placeholder", {"error": "states get-execution-history failed"},
+                     [{"file": "execution-history.json", "error": "states get-execution-history failed"}],
+                     "holds a collection error")]
+        for run_id, hist, cerr, why in variants:
+            with self.subTest(run_id):
+                fx = Fixture(self.base, "c-embedding-backlog", run_id, "embedding-backlog", record_extra={"collectionErrors": cerr})
+                fx.write("execution.json", {"name": "run-c", "status": "SUCCEEDED", "startDate": iso(T0), "stopDate": iso(T0 + 600)})
+                fx.write("execution-history.json", hist)
+                fx.write("cloudwatch.json", cw_doc([
+                    (f"sqs {q} ApproximateNumberOfMessagesVisible", "AWS/SQS", "ApproximateNumberOfMessagesVisible", "Maximum",
+                     [(ts[0], 0.0), (ts[1], 50.0), (ts[2], 10.0), (ts[3], 0.0)]),
+                    (f"sqs {q} ApproximateNumberOfMessagesNotVisible", "AWS/SQS", "ApproximateNumberOfMessagesNotVisible",
+                     "Maximum", [(ts[0], 0.0), (ts[1], 0.0), (ts[2], 5.0), (ts[3], 0.0)]),
+                    (f"sqs {q} NumberOfMessagesSent", "AWS/SQS", "NumberOfMessagesSent", "Sum", [(ts[1], 50.0)]),
+                    (f"sqs {q} NumberOfMessagesDeleted", "AWS/SQS", "NumberOfMessagesDeleted", "Sum", [(ts[2], 40.0), (ts[3], 10.0)]),
+                ], 60))
+                fx.seal()
+                out = derive.derive(fx.raw)
+                s = load_json(os.path.join(out, "summary.json"))
+                e = s["embedding"]
+                for k in ("embedWorkSessions", "sessionReruns", "embedWorkActiveSeconds",
+                          "throughputMessagesPerActiveSecond", "drainTimeS_history_enqueueExit_to_lastSessionExit"):
+                    self.assertIsNone(e[k], k)
+                self.assertTrue(e["embedWorkSessionsUnavailable"].startswith(f"execution-history.json {why}"),
+                                e["embedWorkSessionsUnavailable"])
+                # The CloudWatch measures do not depend on the history and are still derived.
+                self.assertEqual((e["messagesSent"], e["messagesDeleted"], e["peakBacklog"]), (50, 50, 50))
+                self.assertIsNone(s["execution"]["failureEvents"])
+                self.assertIsNone(s["execution"]["states"])
+                rows = read_csv(os.path.join(out, "queue_timeline.csv"))
+                self.assertEqual(len(rows), 4)
+                self.assertEqual({r["embed_work_sessions_active_history"] for r in rows}, {""})
+                omitted = {o["file"]: o["reason"] for o in s["omittedOutputs"]}
+                for name in ("embed_sessions.csv", "stages.csv", "failures.csv"):
+                    self.assertFalse(os.path.exists(os.path.join(out, name)), name)
+                    self.assertTrue(omitted[name].startswith(f"execution-history.json {why}"), omitted[name])
+                self.assertTrue(os.path.isfile(os.path.join(out, "queue.svg")))
+
+    def query_load_rows(self):
+        header = ("level,client,seq,start_epoch_ms,end_epoch_ms,latency_ms,http_status,curl_exit,query_id_or_error,"
+                  "abstained,abstention_code")
+        t = T0 * 1000
+        return [header] + [f"1,1,{i + 1},{t + 1000 * i},{t + 1000 * i + 500},500,200,0,q-{i},false," for i in range(3)]
+
+    def test_query_load_unavailable_requests_give_null_counts(self):
+        m0 = (T0 // 60) * 60
+        outcomes = {"abstained": 0, "abstentionCodes": {}, "answered": 3, "http200": 3, "requests": 3}
+        variants = [("selftest-d-req-empty", "", "unreadable", "requests.csv is unreadable (empty file (0 bytes); not parsed)"),
+                    ("selftest-d-req-absent", None, "absent", "requests.csv is not in the raw results")]
+        for run_id, content, fmt, desc in variants:
+            with self.subTest(run_id):
+                fx = Fixture(self.base, "d-query-load", run_id, "query-load", record_extra={"collectionErrors": []},
+                             run_ids={"experimentRunId": run_id, "requestOutcomes": outcomes})
+                if content is not None:
+                    fx.write("requests.csv", content)
+                fx.write("levels.json", [{"level": 1, "start": iso(m0), "end": iso(m0 + 120)}])
+                fx.write("cloudwatch.json", cw_doc([
+                    ("alb query-api RequestCount", "AWS/ApplicationELB", "RequestCount", "Sum", [(m0, 3.0), (m0 + 60, 0.0)]),
+                    ("ecs query-api RunningTaskCount", "ECS/ContainerInsights", "RunningTaskCount", "Average",
+                     [(m0, 1.0), (m0 + 60, 2.0)]),
+                    ("ecs query-api DesiredTaskCount", "ECS/ContainerInsights", "DesiredTaskCount", "Average",
+                     [(m0, 1.0), (m0 + 60, 2.0)]),
+                ], 60))
+                fx.seal()
+                out = derive.derive(fx.raw)
+                s = load_json(os.path.join(out, "summary.json"))
+                ql = s["queryLoad"]
+                self.assertEqual(ql["requestsCsv"]["format"], fmt)
+                self.assertTrue(ql["requestsCsv"]["description"].startswith(desc), ql["requestsCsv"]["description"])
+                for k in ("requests", "ok", "errors", "answered", "abstained", "outcomeUnknown", "abstentionCodes", "levels"):
+                    self.assertIsNone(ql[k], k)
+                ro = ql["requestOutcomes"]
+                self.assertEqual(ro["runner"], outcomes)
+                self.assertIsNone(ro["recomputed"])
+                self.assertIsNone(ro["agree"])
+                omitted = {o["file"]: o["reason"] for o in s["omittedOutputs"]}
+                for name in ("levels.csv", "status_counts.csv", "abstention_codes.csv", "requests_per_minute.csv",
+                             "latency_by_level.svg", "throughput_by_level.svg", "requests_timeline.svg"):
+                    self.assertFalse(os.path.exists(os.path.join(out, name)), name)
+                    self.assertEqual(omitted[name], ql["requestsCsv"]["description"])
+                # levels.json and the export are readable: their tables stay.
+                self.assertEqual({r["concurrency"] for r in read_csv(os.path.join(out, "level_metrics.csv"))}, {"1"})
+                bpm = read_csv(os.path.join(out, "bedrock_per_minute.csv"))
+                self.assertEqual([(r["alb_request_count"], r["client_completed"]) for r in bpm], [("3", ""), ("0", "")])
+                ev = read_csv(os.path.join(out, "ecs_scale_events.csv"))
+                self.assertEqual({r["phase"] for r in ev}, {"unknown (requests.csv gives no data)"})
+                sc = ql["scaling"]
+                self.assertEqual((sc["loadStartUtc"], sc["scaleOutAfterLoadStartS"], sc["scaleOutObserved"]), ("", None, True))
+                with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+                    md = f.read()
+                self.assertIn(f"**REQUESTS.CSV UNAVAILABLE: {ql['requestsCsv']['description']}.", md)
+                self.assertIn("| requests |  |", md)
+
+    # v11, review-report-32 finding 6: every listed text raw file is decoded before a reader opens it, so a non-UTF-8 or
+    # NUL-carrying requests.csv is a Collection errors row, not a traceback; main reports any other decode or I/O failure
+    # plainly.
+    def test_undecodable_requests_csv_is_a_collection_error(self):
+        good = "\n".join(self.query_load_rows()).encode("utf-8")
+        variants = [("selftest-d-latin1", good + b"\n1,1,4,0,1,1,200,0,caf\xe9,false,\n", "not valid UTF-8 text: 'utf-8' codec"),
+                    ("selftest-d-nul", good + b"\n1,1,4,0,1,1,200,0,q\x00,false,\n", "not valid text: line 5 contains a NUL byte")]
+        for run_id, data, err in variants:
+            with self.subTest(run_id):
+                fx = Fixture(self.base, "d-query-load", run_id, "query-load", record_extra={"collectionErrors": []})
+                with open(os.path.join(fx.raw, "requests.csv"), "wb") as f:
+                    f.write(data)
+                fx.write("levels.json", [])
+                fx.write("cloudwatch.json", cw_doc([], 60))
+                fx.seal()
+                out_dir = os.path.join(self.base, "out-" + run_id)
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+                    rc = derive.main([fx.raw, "--out", out_dir])
+                self.assertEqual(rc, 0)
+                s = load_json(os.path.join(out_dir, "summary.json"))
+                ce = s["collectionErrors"]
+                self.assertEqual(ce["unreadableRawFiles"], ["requests.csv"])
+                self.assertTrue(ce["entries"][0]["error"].startswith(err), ce["entries"][0]["error"])
+                self.assertEqual(s["queryLoad"]["requestsCsv"]["format"], "unreadable")
+                self.assertIsNone(s["queryLoad"]["requests"])
+
+    def test_main_reports_unexpected_decode_error(self):
+        def boom(*_a, **_k):
+            raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+        real = derive.derive
+        derive.derive = boom
+        try:
+            err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                rc = derive.main([os.path.join(self.base, "experiments", "x", "raw", "r")])
+        finally:
+            derive.derive = real
+        self.assertEqual(rc, 4)
+        self.assertTrue(err.getvalue().startswith("FAILED unexpected UnicodeDecodeError while reading or writing: "),
+                        err.getvalue())
+
+    def test_failure_recovery_unavailable_files_give_null_counts(self):
+        # F: observations.jsonl with a line that is not JSON, a failure placeholder in service-events.json and in
+        # cloudwatch.json. v10 refused on the export placeholder (schemaVersion) and crashed on the service-events one.
+        cerr = [{"file": "service-events.json", "error": "ecs describe-services failed"},
+                {"file": "cloudwatch.json", "error": "cloudwatch get-metric-data failed"}]
+        fx = Fixture(self.base, "f-failure-recovery", "selftest-f-unavailable", "failure-recovery",
+                     run_ids={"experimentRunId": "selftest-f-unavailable", "failureTrigger": "stop-one-query-api-task"},
+                     record_extra={"collectionErrors": cerr})
+        fx.write("observations.jsonl", json.dumps({"at": iso(T0), "services": {}, "queues": {}}) + "\nnot json\n")
+        fx.write("service-events.json", {"error": "ecs describe-services failed"})
+        fx.write("cloudwatch.json", {"error": "cloudwatch get-metric-data failed"})
+        fx.seal()
+        out = derive.derive(fx.raw)
+        s = load_json(os.path.join(out, "summary.json"))
+        fr = s["failureRecovery"]
+        for k in ("samples", "sampleErrors", "episodes", "deadLetterChanges", "deadLetterCloudWatch", "serviceEventsInWindow"):
+            self.assertIsNone(fr[k], k)
+        self.assertTrue(fr["samplesUnavailable"].startswith("observations.jsonl is unreadable (not valid JSON Lines: line 2"))
+        self.assertEqual(fr["serviceEventsUnavailable"], "service-events.json holds a collection error")
+        self.assertEqual(s["cloudwatch"], {"present": False, "unavailable": "cloudwatch.json holds a collection error"})
+        omitted = {o["file"]: o["reason"] for o in s["omittedOutputs"]}
+        for name in ("service_timeline.csv", "queue_samples.csv", "recovery.csv", "dlq_events.csv", "recovery.svg",
+                     "service_events.csv", "dlq_cloudwatch.csv", "metrics_long.csv", "series_summary.csv",
+                     "metrics_timeline.csv"):
+            self.assertFalse(os.path.exists(os.path.join(out, name)), name)
+            self.assertIn(name, omitted)
+        for name in ("dlq_cloudwatch.csv", "metrics_long.csv", "series_summary.csv", "metrics_timeline.csv"):
+            self.assertEqual(omitted[name], "cloudwatch.json holds a collection error")
+        self.assertEqual(s["collectionErrors"]["count"], 3)
+
+    # v11, review-report-33 finding 1: D without a usable export (absent, or a failure placeholder). No minute could be
+    # paired or skipped, so perTargetPeriodsComputed and perTargetPeriodsSkipped are null with the reason, as C's
+    # backlog counts are; v11 before work order 101 reported 0 and three 0 skip counts. With an export whose series have
+    # no datapoint, the counts are measured zeros and stay 0.
+    def test_query_load_without_export_gives_null_per_target_counts(self):
+        m0 = (T0 // 60) * 60
+        limits = {"serviceAutoscaling": {"query-api": {"min_tasks": 1, "max_tasks": 2, "request_target": 10}}}
+        variants = [("selftest-d-cw-absent", None, [], "cloudwatch.json not collected"),
+                    ("selftest-d-cw-placeholder", {"error": "cloudwatch get-metric-data failed"},
+                     [{"file": "cloudwatch.json", "error": "cloudwatch get-metric-data failed"}],
+                     "cloudwatch.json holds a collection error"),
+                    ("selftest-d-cw-empty-series", cw_doc([
+                        ("alb query-api RequestCount", "AWS/ApplicationELB", "RequestCount", "Sum", []),
+                        ("ecs query-api RunningTaskCount", "ECS/ContainerInsights", "RunningTaskCount", "Average", []),
+                    ], 60), [], None)]
+        for run_id, cw, cerr, why in variants:
+            with self.subTest(run_id):
+                fx = Fixture(self.base, "d-query-load", run_id, "query-load",
+                             record_extra={"collectionErrors": cerr, "resourceLimits": limits})
+                fx.write("requests.csv", "\n".join(self.query_load_rows()) + "\n")
+                fx.write("levels.json", [{"level": 1, "start": iso(m0), "end": iso(m0 + 120)}])
+                if cw is not None:
+                    fx.write("cloudwatch.json", cw)
+                fx.seal()
+                out = derive.derive(fx.raw)
+                s = load_json(os.path.join(out, "summary.json"))
+                sc = s["queryLoad"]["scaling"]
+                omitted = {o["file"]: o["reason"] for o in s["omittedOutputs"]}
+                if why is None:
+                    self.assertEqual(sc["perTargetPeriodsComputed"], 0)
+                    self.assertEqual(sc["perTargetPeriodsSkipped"], {"albWithoutRunningTaskCount": 0,
+                                                                     "runningTaskCountWithoutAlb": 0,
+                                                                     "runningTaskLevelZero": 0})
+                    self.assertNotIn("perTargetPeriodsUnavailable", sc)
+                    for name in ("metrics_long.csv", "series_summary.csv", "metrics_timeline.csv"):
+                        self.assertNotIn(name, omitted)
+                        self.assertTrue(os.path.isfile(os.path.join(out, name)), name)
+                    continue
+                self.assertIsNone(sc["perTargetPeriodsComputed"])
+                self.assertIsNone(sc["perTargetPeriodsSkipped"])
+                self.assertEqual(sc["perTargetPeriodsUnavailable"],
+                                 "cloudwatch.json gives no data (see summary.json cloudwatch.unavailable)")
+                self.assertEqual(s["cloudwatch"], {"present": False, "unavailable": why})
+                self.assertIsNone(sc["periodsAboveRequestTarget"])
+                for name in ("metrics_long.csv", "series_summary.csv", "metrics_timeline.csv"):
+                    self.assertFalse(os.path.exists(os.path.join(out, name)), name)
+                    self.assertEqual(omitted[name], why)
+                for name in ("requests_per_target.csv", "ecs_scale_events.csv", "scaling.svg"):
+                    self.assertIn(name, omitted)
+                # requests.csv is readable: the request counts are measured.
+                self.assertEqual(s["queryLoad"]["requests"], 3)
+                manifest = load_json(os.path.join(out, "derived-manifest.json"))
+                self.assertEqual(manifest["omittedOutputs"], s["omittedOutputs"])
+                self.assertFalse({o["file"] for o in s["omittedOutputs"]} & {o["path"] for o in manifest["outputs"]})
+
+    # v11, review-report-33 finding 2: re-deriving into a directory that already holds an output this run omits (r1's
+    # v10 queue_timeline.csv and queue.svg next to a v11 manifest listing them as omitted). derive removes exactly the
+    # names in this run's omittedOutputs and nothing else; a non-file under such a name is refused before any write.
+    # The committed r1 directory is never used: the run and the output directory are synthetic, in a temp directory.
+    def test_rederive_removes_only_omitted_outputs(self):
+        fx = Fixture(self.base, "c-embedding-backlog", "selftest-c-rederive", "embedding-backlog", status="FAILED",
+                     record_extra={"collectionErrors": []})
+        fx.write("execution.json", {"name": "run-c5", "status": "FAILED", "startDate": iso(T0), "stopDate": iso(T0 + 3000)})
+        fx.write("execution-history.json", history([("EmbedEnqueue", 0, 600, 1, False), ("EmbedWork", 660, 2580, 1, False)]))
+        fx.seal()  # no cloudwatch.json, as in r1
+        raw_before = tree_hashes(fx.raw)
+        out_dir = os.path.join(self.base, "derived-old")
+        os.makedirs(out_dir)
+        old = {
+            # Written by an earlier generator, omitted now: removed.
+            "queue_timeline.csv": "timestamp_utc,visible\n", "queue.svg": "<svg/>\n", "metrics_long.csv": "label\n",
+            # Not an output name, or an output name this run writes: left alone (the second is overwritten).
+            "notes.txt": "kept\n", "queue_timeline.csv.bak": "kept\n", "stages.csv": "old\n",
+        }
+        for name, content in old.items():
+            with open(os.path.join(out_dir, name), "w", encoding="utf-8") as f:
+                f.write(content)
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            rc = derive.main([fx.raw, "--out", out_dir])
+        self.assertEqual(rc, 0)
+        s = load_json(os.path.join(out_dir, "summary.json"))
+        omitted = {o["file"] for o in s["omittedOutputs"]}
+        self.assertTrue({"queue_timeline.csv", "queue.svg", "metrics_long.csv"} <= omitted, omitted)
+        for name in ("queue_timeline.csv", "queue.svg", "metrics_long.csv"):
+            self.assertFalse(os.path.lexists(os.path.join(out_dir, name)), name)
+            self.assertIn(f"REMOVED {os.path.join(out_dir, name)}: a previous derivation wrote it; this run omits it "
+                          f"(cloudwatch.json not collected)", err.getvalue())
+        self.assertEqual(err.getvalue().count("REMOVED "), 3)
+        for name in ("notes.txt", "queue_timeline.csv.bak"):
+            with open(os.path.join(out_dir, name), encoding="utf-8") as f:
+                self.assertEqual(f.read(), "kept\n", name)
+        self.assertNotEqual(read_csv(os.path.join(out_dir, "stages.csv")), [])
+        # Every file in out_dir is now an output of this run or a file derive does not name.
+        manifest = load_json(os.path.join(out_dir, "derived-manifest.json"))
+        self.assertEqual(set(os.listdir(out_dir)),
+                         {o["path"] for o in manifest["outputs"]}
+                         | {"derived-manifest.json", "notes.txt", "queue_timeline.csv.bak"})
+        self.assertEqual(tree_hashes(fx.raw), raw_before, "raw files are never modified")
+        # A second derivation removes nothing and is byte-identical.
+        first = tree_hashes(out_dir)
+        err2 = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err2):
+            self.assertEqual(derive.main([fx.raw, "--out", out_dir]), 0)
+        self.assertEqual(err2.getvalue(), "")
+        self.assertEqual(tree_hashes(out_dir), first)
+        # A directory under an omitted name is refused before anything is written or removed.
+        out2 = os.path.join(self.base, "derived-dir-conflict")
+        os.makedirs(os.path.join(out2, "queue.svg"))
+        with open(os.path.join(out2, "queue_timeline.csv"), "w", encoding="utf-8") as f:
+            f.write("timestamp_utc\n")
+        err3 = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err3):
+            rc = derive.main([fx.raw, "--out", out2])
+        self.assertEqual(rc, 3)
+        self.assertIn("exists and is not a regular file, but this run omits queue.svg", err3.getvalue())
+        self.assertEqual(sorted(os.listdir(out2)), ["queue.svg", "queue_timeline.csv"])
+        self.assertEqual(os.listdir(os.path.join(out2, "queue.svg")), [])
+
     def test_query_load_scaling_tail_and_bedrock(self):
         m0 = (T0 // 60) * 60 + 60
         limits = {"serviceAutoscaling": {"query-api": {"min_tasks": 1, "max_tasks": 2, "request_target": 10, "cpu_target": 60,
@@ -1669,7 +2274,7 @@ class DeriveTests(unittest.TestCase):
         s2 = load_json(os.path.join(out2, "summary.json"))
         si2, bp2 = s2["scaleInputs"], s2["burstProjection"]
         self.assertTrue(si2["erPreflight"].startswith("refused: the ER memory preflight line names er-memory-preflight-v3, "
-                                                      "which scholarchain-experiment-derive-v10 does not know"))
+                                                      "which scholarchain-experiment-derive-v11 does not know"))
         self.assertEqual((si2["erPreflightLines"], si2["erPreflightUnknownVersions"], si2["erPreflightVersions"]),
                          (0, ["er-memory-preflight-v3"], []))
         self.assertIsNone(si2["erPreflightAgreesWithHadoopCounters"])
@@ -1680,7 +2285,7 @@ class DeriveTests(unittest.TestCase):
         with open(os.path.join(out2, "summary.md"), encoding="utf-8") as f:
             md2 = f.read()
         self.assertIn("**ER PREFLIGHT VERSION UNKNOWN: memory preflight line(s) naming er-memory-preflight-v3 were refused "
-                      "(not interpreted); scholarchain-experiment-derive-v10 knows er-memory-preflight-v1, "
+                      "(not interpreted); scholarchain-experiment-derive-v11 knows er-memory-preflight-v1, "
                       "er-memory-preflight-v2. See scaleInputs.**", md2)
         self.assertIn("ER projection refused (unknown preflight version, see projectionRefused); export records 5 x 480000 "
                       "= 2400000 against 2500000: fits; all conditions met: unknown", md2)

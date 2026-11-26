@@ -1,0 +1,62 @@
+# Recorded allowlist of the AWS CLI operations that scripts/run-experiment.sh and the libraries it
+# sources (scripts/lib/common.sh, provenance.sh, experiment.sh, metrics.sh) call, and the IAM
+# actions each of them needs. Owner: infra-engineer. Read by
+# scripts/tests/test-experiment-cli-ops.sh, which fails when the scripts call any operation not
+# listed here, when a listed operation is no longer called, when an operation has no "iam" line,
+# or when the experiment_operator policy in infra/terraform/iam.tf does not grant an action
+# recorded here.
+#
+# Every operation below was checked present in the installed CLI on 2026-11-26 (Phase 15 work
+# order 95), read-only, with "<service> help" (the AVAILABLE COMMANDS list) and the options the
+# runner passes with "<service> <operation> help", for aws-cli/2.39.6 Python/3.14.8. That CLI has
+# no EMR list-instance-groups command, which failed run c-p15-10k-05-r1 (exit 72); see the
+# "absent" lines at the end. Before adding an operation here, check it the same way against the
+# CLI the experiment operator runs, and record the version.
+#
+# Format, one record per line, in this order per operation:
+#   "<service> <operation>"   the CLI's service word, then the operation; the operation lines are
+#                             sorted
+#   "iam <service> <operation> <action>..."  directly after it: every IAM action the CLI command
+#                             calls ("-" for none). Most commands are one API call. The exception is
+#                             emr describe-cluster, a composite command of the CLI's EMR
+#                             customization (awscli/customizations/emr/describecluster.py): it
+#                             calls DescribeCluster, then ListInstanceGroups (ListInstanceFleets
+#                             instead for an INSTANCE_FLEET cluster), then ListBootstrapActions,
+#                             and fails when any of them fails (review-report-32 findings 2 and 3).
+#                             The pipeline creates instance-group clusters only (workflow.tf
+#                             Instances.InstanceGroups), so ListInstanceFleets is not recorded or
+#                             granted; for a fleet cluster the call would be denied, the run of A
+#                             or B would fail and C would record a collectionErrors entry.
+#                             Paginated commands repeat the same action.
+#   "absent <service> <operation>"  an operation known to be missing from that CLI (the test
+#                             refuses it in the scripts and in the allowlist)
+# Lines starting with # are comments.
+cloudwatch get-metric-data
+iam cloudwatch get-metric-data cloudwatch:GetMetricData
+ecs describe-services
+iam ecs describe-services ecs:DescribeServices
+emr describe-cluster
+iam emr describe-cluster elasticmapreduce:DescribeCluster elasticmapreduce:ListInstanceGroups elasticmapreduce:ListBootstrapActions
+emr get-managed-scaling-policy
+iam emr get-managed-scaling-policy elasticmapreduce:GetManagedScalingPolicy
+emr list-clusters
+iam emr list-clusters elasticmapreduce:ListClusters
+emr list-instances
+iam emr list-instances elasticmapreduce:ListInstances
+emr list-steps
+iam emr list-steps elasticmapreduce:ListSteps
+s3api get-object
+iam s3api get-object s3:GetObject
+s3api list-objects-v2
+iam s3api list-objects-v2 s3:ListBucket
+service-quotas get-service-quota
+iam service-quotas get-service-quota servicequotas:GetServiceQuota
+sqs get-queue-attributes
+iam sqs get-queue-attributes sqs:GetQueueAttributes
+stepfunctions describe-execution
+iam stepfunctions describe-execution states:DescribeExecution
+stepfunctions get-execution-history
+iam stepfunctions get-execution-history states:GetExecutionHistory
+sts get-caller-identity
+iam sts get-caller-identity -
+absent emr list-instance-groups

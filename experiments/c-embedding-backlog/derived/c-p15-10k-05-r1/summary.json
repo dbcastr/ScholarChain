@@ -1,0 +1,130 @@
+{
+  "cloudwatch": {
+    "present": false
+  },
+  "collectionErrors": {
+    "count": 0,
+    "entries": [],
+    "placeholderFilesNotInRunRecord": [],
+    "recordedByRunner": true
+  },
+  "commitSha": "aa1599965919cb58dea7386ca40d2276bf999292",
+  "costBoundUsd": 0.1,
+  "datasetSnapshots": {
+    "crossref": "2026-11-23",
+    "dblp": "2026-10-03",
+    "openalex": "2026-11-23",
+    "orcid": "2026-10-22"
+  },
+  "embedding": {
+    "backlogPairedTimestamps": 0,
+    "backlogTimestampsSkippedOneSeriesMissing": 0,
+    "deadLetterQueue": null,
+    "drainTimeS_cloudwatch": null,
+    "drainTimeS_history_enqueueExit_to_lastSessionExit": 3236.936,
+    "drainedUtc": "",
+    "embedWorkActiveSeconds": 2036.823,
+    "embedWorkSessions": 2,
+    "embeddingModelCallsNote": "no AWS/Bedrock embedding series in the export: the runner requests them only for the bedrock provider, and a non-Bedrock provider (voyage, decision-14) publishes none, so the model calls, throttles and tokens are not measured here (they are in the embed-work session summaries of the pipeline-run evidence, which are not raw files of this experiment)",
+    "embeddingModelInvocations": null,
+    "embeddingModelSeries": [],
+    "embeddingModelThrottles": null,
+    "firstSentUtc": "",
+    "maxDeadLetterVisible": null,
+    "maxEmbedWorkTaskCountCi": null,
+    "messagesDeleted": null,
+    "messagesReceived": null,
+    "messagesSent": null,
+    "peakBacklog": null,
+    "peakBacklogUtc": "",
+    "queue": null,
+    "redeliveriesReceivedMinusDeleted": null,
+    "scalingPolicy": "none deployed: embed-work runs as sequential Step Functions RunTask sessions (task count 0 or 1)",
+    "sessionReruns": 1,
+    "throughputMessagesPerActiveSecond": null
+  },
+  "endedAt": "2026-11-26T08:14:55Z",
+  "execution": {
+    "durationS": 7371.813,
+    "failureEvents": 3,
+    "name": "run-1948e70bdbdb-p15-10k-05",
+    "startUtc": "2026-11-25T04:41:26.003Z",
+    "states": 29,
+    "status": "FAILED",
+    "stopUtc": "2026-11-25T06:44:17.816Z"
+  },
+  "experimentId": "c-embedding-backlog",
+  "kind": "embedding-backlog",
+  "reason": "list-instance-groups failed",
+  "region": "us-east-1",
+  "resourceLimits": {
+    "deploymentToggles": {
+      "cleanup_mode": false,
+      "emr": false,
+      "ingress": true,
+      "interface_endpoints": false,
+      "nat": true,
+      "neptune": true,
+      "services": true
+    },
+    "manifest": {
+      "costBoundUsd": 0.1,
+      "maxDurationMinutes": 30,
+      "parameters": {
+        "metricPeriodSeconds": 60
+      }
+    },
+    "serviceAutoscaling": {
+      "graph-api": {
+        "cpu_target": null,
+        "follows_load": false,
+        "max_tasks": 0,
+        "min_tasks": 0,
+        "policies": [],
+        "request_metric": null,
+        "request_target": null,
+        "scale_in_cooldown_sec": null,
+        "scale_out_cooldown_sec": null
+      },
+      "query-api": {
+        "cpu_target": 60,
+        "follows_load": true,
+        "max_tasks": 2,
+        "min_tasks": 1,
+        "policies": [
+          "scholarchain-course-query-api-requests",
+          "scholarchain-course-query-api-cpu"
+        ],
+        "request_metric": "FILL(AWS/ApplicationELB RequestCountPerTarget Sum per minute, 0)",
+        "request_target": 4,
+        "scale_in_cooldown_sec": 300,
+        "scale_out_cooldown_sec": 60
+      }
+    },
+    "serviceDesiredCounts": {
+      "evidence-api": 1,
+      "explain-api": 1,
+      "graph-api": 0,
+      "jobs-api": 1,
+      "query-api": 1,
+      "query-worker": 1
+    }
+  },
+  "runId": "c-p15-10k-05-r1",
+  "runIds": {
+    "experimentRunId": "c-p15-10k-05-r1",
+    "pipelineExecutionArn": "arn:aws:states:us-east-1:577638354140:execution:scholarchain-course-pipeline:run-1948e70bdbdb-p15-10k-05",
+    "pipelineExecutionStatus": "FAILED",
+    "pipelineRun": {
+      "codeVersion": "1948e70bdbdbbadb46c545a14a2d37462cbae194",
+      "runId": "p15-10k-05",
+      "stageRunIds": {
+        "entity-resolution": "run-6fae4c23aeb21ddcb76f2c943dc82c7e3ebeea861bb3138d5e58d6a137bfcc8a",
+        "hadoop": "run-cdd0303dd8d7699bd24d9a3d5bcf85e3443e85ca1414b8484eb449f6be175f8b",
+        "spark": "run-6b5e41451f77ef66b4bcd4c4bc18139f5a1531cc0a87ff1b57f5337f7bc4af5a"
+      }
+    }
+  },
+  "startedAt": "2026-11-26T08:14:30Z",
+  "status": "FAILED"
+}

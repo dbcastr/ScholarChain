@@ -1404,8 +1404,15 @@ resource "aws_iam_role_policy" "pipeline_operator" {
 #            machine is encrypted with the data key, so kms:Decrypt through Step Functions with
 #            the documented encryption context aws:states:stateMachineArn = the pipeline state
 #            machine, https://docs.aws.amazon.com/step-functions/latest/dg/encryption-at-rest.html);
-#            emr ListClusters, DescribeCluster, ListSteps, ListInstanceGroups, ListInstances,
-#            GetManagedScalingPolicy (clusters tagged Project = this project); s3 GetObject of the
+#            emr ListClusters, ListSteps, ListInstances, GetManagedScalingPolicy, and the three
+#            actions of the AWS CLI's composite describe-cluster command: DescribeCluster,
+#            ListInstanceGroups and ListBootstrapActions (awscli customizations/emr
+#            describecluster.py calls all three and fails when any is denied; a fleet cluster
+#            would call ListInstanceFleets instead of ListInstanceGroups, but the pipeline creates
+#            instance-group clusters only, workflow.tf Instances.InstanceGroups, so it is not
+#            granted; Phase 15 review-report-32 finding 2; clusters tagged Project = this
+#            project; the recorded CLI-to-action map is
+#            scripts/tests/fixtures/experiment-cli-operations.txt); s3 GetObject of the
 #            Hadoop pipeline report (curated/hadoop/run=*/.../reports/pipeline-report.json; the
 #            run directories come from the committed run manifest's stage records), the Spark run report
 #            (graph/spark-graph-analytics/run=*/reports/spark-run-report.json) and the EMR logs
@@ -1474,6 +1481,7 @@ data "aws_iam_policy_document" "experiment_operator" {
     sid = "ReadProjectEmrClusters"
     actions = [
       "elasticmapreduce:DescribeCluster",
+      "elasticmapreduce:ListBootstrapActions",
       "elasticmapreduce:ListSteps",
       "elasticmapreduce:ListInstanceGroups",
       "elasticmapreduce:ListInstances",

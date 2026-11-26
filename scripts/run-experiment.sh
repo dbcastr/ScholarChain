@@ -72,17 +72,35 @@
 # What each kind does (all AWS calls are reads with timeouts; reads are retried):
 #   pipeline-baseline, pipeline-burst (A, B): stepfunctions DescribeExecution and
 #     GetExecutionHistory of the pipeline run; emr ListClusters (the transient cluster
-#     <prefix>-pipeline-<execution name>), DescribeCluster, ListSteps, ListInstanceGroups,
-#     GetManagedScalingPolicy and ListInstances; s3 GetObject of the Hadoop driver's
+#     <prefix>-pipeline-<execution name>), the AWS CLI's describe-cluster (a composite command:
+#     it calls DescribeCluster, then ListInstanceGroups, or ListInstanceFleets for a fleet
+#     cluster, then ListBootstrapActions, and fails when any of them fails; its output carries the
+#     instance groups, and emr-instance-groups.json is copied from it, because the installed CLI,
+#     aws-cli/2.39.6, has no list-instance-groups command: Phase 15 work order 95 and
+#     review-report-32 finding 2), ListSteps, GetManagedScalingPolicy and ListInstances; s3
+#     GetObject of the Hadoop driver's
 #     pipeline-report.json and the Spark run report (run directories from the committed run
 #     manifest), s3 ListObjectsV2 and GetObject of the MapReduce job history files (*.jhist) under
 #     the cluster's EMR log prefix (Phase 15 work order 02, G5: record counts, task counts, shuffle
 #     bytes and failures, summarized in job-counters.json); cloudwatch GetMetricData for the EMR
-#     capacity and YARN set, plus AWS/Neptune when the deployment has enable_neptune. The reads
-#     after DescribeCluster/ListSteps/ListInstanceGroups are soft: a failure is recorded in the
-#     raw file and in run-record.json collectionErrors, and the run continues.
-#   embedding-backlog (C): the same execution reads, plus GetMetricData for the embedding queues,
-#     the embed task families and the embedding model.
+#     capacity and YARN set, plus AWS/Neptune when the deployment has enable_neptune.
+#     DescribeExecution, GetExecutionHistory, ListClusters, describe-cluster and ListSteps are
+#     fatal for A and B; every later read, and the instance-group copy, is soft: a failure is
+#     recorded in the raw file and in run-record.json collectionErrors, and the run continues.
+#   embedding-backlog (C): the same execution and EMR reads (no job counters), plus GetMetricData
+#     for the embedding queues, the embed task families and the embedding model. For C every EMR
+#     read is soft (emr_read), including the cluster lookup, and so is GetExecutionHistory
+#     (history_read; review-report-32 finding 8), so the CloudWatch export, whose window comes
+#     from DescribeExecution alone, is never lost to them; only DescribeExecution stays fatal.
+#   A fatal read writes through a partial file that is renamed into place only when the command
+#     succeeds with non-empty output (sc_experiment_write_through, scripts/lib/experiment.sh); on
+#     failure the partial file is removed, so no 0-byte or truncated raw file is left, and the
+#     FAILED record's reason names the read (review-report-32 finding 8). A retried read passes
+#     sc_retry directly, and each attempt truncates the partial file, so a kept raw file holds only
+#     the successful attempt's output (review-report-33 finding 4). Soft reads use the same path.
+#   The complete list of AWS CLI operations of this script and its libraries, checked against the
+#   installed CLI's help, is scripts/tests/fixtures/experiment-cli-operations.txt
+#   (scripts/tests/test-experiment-cli-ops.sh fails on any other operation).
 #   query-load (D): for each concurrency level, that many concurrent clients send
 #     requestsPerLevel synchronous POST /v1/query requests in total (the question is the top-5
 #     distinct-coauthor ranking in the latest graph.windows entry of the committed configuration,
@@ -127,8 +145,13 @@
 # 72, so SUCCEEDED is never left behind for a run whose results must first be reviewed.
 #
 # Principal: the Terraform-managed experiment-operator role (infra/terraform/iam.tf
-# experiment_operator, output experiment_operator_role_arn; Phase 15 work order 02, G1), which
-# grants exactly the reads above, assumed with MFA through an AWS CLI profile the human sets up.
+# experiment_operator, output experiment_operator_role_arn; Phase 15 work order 02, G1), assumed
+# with MFA through an AWS CLI profile the human sets up. It grants the IAM actions of the reads
+# above, including the three of describe-cluster (DescribeCluster, ListInstanceGroups and, since
+# work order 99, ListBootstrapActions; not ListInstanceFleets: the pipeline creates instance-group
+# clusters only). The CLI-command-to-IAM-action map is recorded in
+# scripts/tests/fixtures/experiment-cli-operations.txt, and test-experiment-cli-ops.sh checks that
+# the role's policy in iam.tf grants every recorded action.
 # Inputs (names only): AWS_PROFILE (that profile), SCHOLARCHAIN_EXPERIMENT_API_KEY and
 # SCHOLARCHAIN_API_BASE_URL (query-load only; the key goes to curl on stdin and is never printed).
 # Exit codes: 0 done (or dry run, or valid manifest); 2 usage; 10 tool missing; 11 input missing;
@@ -429,15 +452,60 @@ base_limits() {
 soft_read() {
   local name="$1" what="$2"
   shift 2
-  if "$@" >"${raw}/${name}.partial" 2>/dev/null && [[ -s "${raw}/${name}.partial" ]]; then
-    mv -f -- "${raw}/${name}.partial" "${raw}/${name}"
+  if sc_experiment_write_through "${raw}/${name}" "$@" 2>/dev/null; then
     return 0
   fi
-  rm -f -- "${raw}/${name}.partial"
   jq -n --arg e "${what} failed" '{error:$e}' >"${raw}/${name}"
   collection_errors="$(jq -c --arg f "$name" --arg e "${what} failed" '. + [{file:$f, error:$e}]' <<<"$collection_errors")"
   sc_warn "${what} failed; recorded in collectionErrors (raw file ${name})"
   return 1
+}
+
+# emr_read <raw file name> <description> <command...>: one EMR read of the pipeline kinds, with
+# stdout to experiments/<id>/raw/<run>/<raw file name>; the failure policy depends on the kind
+# (Phase 15 work order 95):
+#   pipeline-baseline, pipeline-burst (A, B): fatal (fail_run "<description> failed"): the EMR
+#     cluster, its steps and capacity are what these experiments measure;
+#   embedding-backlog (C): soft_read (a collectionErrors entry and an {"error": ...} raw file):
+#     derive.py's embedding derivation reads no emr-* file, and the CloudWatch export of the
+#     embedding queues and task families must not be lost to an EMR read.
+emr_read() {
+  local name="$1" what="$2"
+  shift 2
+  if sc_experiment_emr_read_soft "$kind"; then
+    soft_read "$name" "$what" "$@"
+    return
+  fi
+  fatal_read "$name" "$what" "$@"
+}
+
+# fatal_read <raw file name> <description> <command...>: one read whose failure ends the run.
+# stdout goes through sc_experiment_write_through (a partial file renamed into place only on
+# success with non-empty output), so a failed read leaves no 0-byte or truncated raw file; the
+# FAILED record's reason names the read and says that no raw file was kept (review-report-32
+# finding 8). Pass a retry as `sc_retry <attempts> <pause> <read...>` directly: write-through then
+# truncates the partial file per attempt (review-report-33 finding 4). Chosen over keeping the partial output: a truncated file cannot be told apart from
+# data by its name, while an absent file with a reason in run-record.json is unambiguous, and
+# derive.py then reports the file as absent, never as measured zeros.
+fatal_read() {
+  local name="$1" what="$2"
+  shift 2
+  sc_experiment_write_through "${raw}/${name}" "$@" ||
+    fail_run "${what} failed (no ${name} was kept: the partial output was removed)"
+}
+
+# history_read: stepfunctions GetExecutionHistory into execution-history.json. Fatal for A and B
+# (fatal_read); soft for C (soft_read; sc_experiment_history_read_soft), so the CloudWatch export,
+# whose window comes from DescribeExecution alone, still runs (review-report-32 finding 8). The
+# 300 s timeout applies to each attempt (SC_AWS_TIMEOUT is read by sc_aws).
+history_read() {
+  if sc_experiment_history_read_soft "$kind"; then
+    SC_AWS_TIMEOUT=300 soft_read execution-history.json "stepfunctions get-execution-history" \
+      sc_retry 3 10 sc_aws stepfunctions get-execution-history --execution-arn "$execution_arn" --max-items 5000 || true
+    return 0
+  fi
+  SC_AWS_TIMEOUT=300 fatal_read execution-history.json "get-execution-history" \
+    sc_retry 3 10 sc_aws stepfunctions get-execution-history --execution-arn "$execution_arn" --max-items 5000
 }
 
 # jhist_error <message>: one collectionErrors entry for mapreduce-job-events.jsonl, and a warning.
@@ -581,19 +649,36 @@ run_pipeline_kind() {
     '. + {pipelineExecutionArn:$e, pipelineExecutionStatus:$s, pipelineRun:$p}' <<<"$run_ids")"
 
   sc_run_step "${kind}: execution history"
-  SC_AWS_TIMEOUT=300 sc_retry 3 10 sc_aws stepfunctions get-execution-history --execution-arn "$execution_arn" --max-items 5000 \
-    >"${raw}/execution-history.json" || fail_run "get-execution-history failed"
+  history_read
 
   sc_run_step "${kind}: transient EMR cluster"
   exec_name="${execution_arn##*:}"
   prefix="$(o '.ecs_cluster_name.value')"
   prefix="${prefix%-cluster}"
-  cluster_id="$(sc_retry 3 10 sc_aws emr list-clusters --created-after "$window_start" --created-before "$window_end" \
-    --query "Clusters[?Name=='${prefix}-pipeline-${exec_name}'].Id | [0]" --output text)" || fail_run "emr list-clusters failed"
-  if [[ "$cluster_id" =~ ^j-[A-Z0-9]+$ ]]; then
-    sc_retry 3 10 sc_aws emr describe-cluster --cluster-id "$cluster_id" >"${raw}/emr-cluster.json" || fail_run "describe-cluster failed"
-    sc_retry 3 10 sc_aws emr list-steps --cluster-id "$cluster_id" >"${raw}/emr-steps.json" || fail_run "list-steps failed"
-    sc_retry 3 10 sc_aws emr list-instance-groups --cluster-id "$cluster_id" >"${raw}/emr-instance-groups.json" || fail_run "list-instance-groups failed"
+  local cluster_name="${prefix}-pipeline-${exec_name}" cluster_gap=""
+  if ! cluster_id="$(sc_retry 3 10 sc_aws emr list-clusters --created-after "$window_start" --created-before "$window_end" \
+    --query "Clusters[?Name=='${cluster_name}'].Id | [0]" --output text)"; then
+    cluster_gap="emr list-clusters"
+  elif [[ ! "$cluster_id" =~ ^j-[A-Z0-9]+$ ]]; then
+    cluster_gap="the lookup of an EMR cluster named ${cluster_name} created in the execution window"
+  fi
+  if [[ -n "$cluster_gap" ]]; then
+    # A and B: fatal (their CloudWatch set and job counters need the cluster). C: recorded in
+    # collectionErrors and in emr-cluster.json, the other EMR reads are skipped, and the
+    # CloudWatch export below (which does not use the cluster) still runs (work order 95).
+    sc_experiment_emr_read_soft "$kind" || fail_run "${cluster_gap} failed"
+    soft_read emr-cluster.json "${cluster_gap} (EMR reads skipped)" false || true
+    limits="$(jq -c '. + {emrInstanceGroups:null, emrManagedScaling:null}' <<<"$limits")"
+  else
+    emr_read emr-cluster.json "emr describe-cluster" sc_retry 3 10 sc_aws emr describe-cluster --cluster-id "$cluster_id" || true
+    emr_read emr-steps.json "emr list-steps" sc_retry 3 10 sc_aws emr list-steps --cluster-id "$cluster_id" || true
+    # Instance groups (work order 95): copied from the describe-cluster output, because the
+    # installed AWS CLI has no ListInstanceGroups command (sc_experiment_emr_instance_groups,
+    # scripts/lib/experiment.sh). No AWS call, so no retry. Soft for every kind: emr-cluster.json
+    # keeps the same data in the raw results, so a failure here loses nothing and never discards a
+    # run; it is a collectionErrors entry and resourceLimits.emrInstanceGroups is null.
+    soft_read emr-instance-groups.json "instance groups from the emr describe-cluster output (emr-cluster.json Cluster.InstanceGroups)" \
+      sc_experiment_emr_instance_groups "${raw}/emr-cluster.json" || true
     # Not fatal (Phase 15 work order 02, G1): the experiment-operator role grants it, but a denial
     # (for example under another principal) is recorded in collectionErrors and in the raw file,
     # and the scaling limits are then null in resourceLimits, instead of discarding the run.
@@ -601,10 +686,8 @@ run_pipeline_kind() {
       sc_retry 3 10 sc_aws emr get-managed-scaling-policy --cluster-id "$cluster_id" || true
     run_ids="$(jq -c --arg c "$cluster_id" '. + {emrClusterId:$c}' <<<"$run_ids")"
     limits="$(jq -c --slurpfile g "${raw}/emr-instance-groups.json" --slurpfile s "${raw}/emr-managed-scaling.json" \
-      '. + {emrInstanceGroups:[$g[0].InstanceGroups[]? | {name:.Name, role:.InstanceGroupType, market:.Market, type:.InstanceType, requested:.RequestedInstanceCount, running:.RunningInstanceCount}],
+      '. + {emrInstanceGroups:(if ($g[0] | has("InstanceGroups")) then [$g[0].InstanceGroups[] | {name:.Name, role:.InstanceGroupType, market:.Market, type:.InstanceType, requested:.RequestedInstanceCount, running:.RunningInstanceCount}] else null end),
             emrManagedScaling:($s[0].ManagedScalingPolicy.ComputeLimits // null)}' <<<"$limits")"
-  else
-    fail_run "no EMR cluster named ${prefix}-pipeline-${exec_name} was created in the execution window"
   fi
 
   if [[ "$kind" != "embedding-backlog" ]]; then
