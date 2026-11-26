@@ -1,0 +1,14 @@
+experiment_id: f-failure-recovery
+manifest_path: experiments/f-failure-recovery/manifest.json
+manifest_sha256: 575ded2a1d4759b41b93cfc4bcb57aa4fff3e5bdab62d515eff573d7ba134df3
+run_id: f-p15-10k-07-r1
+environment: course
+region: us-east-1
+account_id: 577638354140
+git_sha: d2eaf760f82344c026194ce9d1893a5527105a16
+expires_utc: 2026-11-29T00:00:00Z
+cost_bound_usd: 0.1
+outputs_sha256: 22a4ef3e9666a17eb0ff8474dcddd124d6fb9d1bb2f0f725a1869ca00ce2c0ab
+failure_trigger: poison-message-then-stop-query-worker
+approved_by: Daniel
+experiment_run_approved: true
