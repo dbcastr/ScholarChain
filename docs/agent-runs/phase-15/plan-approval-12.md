@@ -1,0 +1,12 @@
+environment: course
+region: us-east-1
+account_id: 577638354140
+git_sha: 7a29e243067c3bcaf2b01af8a97f14fd0f2e3464
+plan_sha256: 118bb675e1ebd87cddea403ac36979332003e3e8733cfb4d6ef52aa2e6061781
+cost_bound_usd: 20
+approved_by: Daniel
+stateful_deletions_approved: 4
+# aws_cloudwatch_log_group.neptune["audit"]
+# aws_cloudwatch_log_group.neptune["slowquery"]
+# aws_neptune_cluster.graph[0]
+# aws_neptune_cluster_instance.graph[0]
