@@ -1,0 +1,14 @@
+experiment_id: a-pipeline-baseline
+manifest_path: experiments/a-pipeline-baseline/manifest.json
+manifest_sha256: e868084ce5e61de466611de545d213378aa9ae7457b56d88979a61bfeac8a8a0
+run_id: a-p15-10k-07-r1
+environment: course
+region: us-east-1
+account_id: 577638354140
+git_sha: a0a1ea7feae7c58a4ab183d6391c0fdaac364dba
+expires_utc: 2026-11-29T00:00:00Z
+cost_bound_usd: 0.25
+outputs_sha256: 1a5c22d173bc2832434eef3f0b578a1b907887e48aca93c07e2cbaab107feca1
+pipeline_run_manifest_sha256: 6f7674d2b786d0f6dd75f641194bfb1e7133601cfe2725c9ba54dadcf6ad522f
+approved_by: Daniel
+experiment_run_approved: true
