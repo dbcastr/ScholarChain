@@ -1,0 +1,13 @@
+experiment_id: d-query-load
+manifest_path: experiments/d-query-load/manifest.json
+manifest_sha256: e3132b9cc51a648d69ec3a4789905f6ade5173f1f755907cd19173f7ae23e5cc
+run_id: d-query-load-p15-10k-07-r1
+environment: course
+region: us-east-1
+account_id: 577638354140
+git_sha: dd278e89afde1c972f1ca10b8fc3b8d64a6ce095
+expires_utc: 2026-11-29T00:00:00Z
+cost_bound_usd: 3.2
+outputs_sha256: 22a4ef3e9666a17eb0ff8474dcddd124d6fb9d1bb2f0f725a1869ca00ce2c0ab
+approved_by: Daniel
+experiment_run_approved: true
