@@ -227,9 +227,10 @@ pipeline_timeout_minutes = 750
 #
 # PLAN B (README step 2; not set yet): replace this block with exactly these three lines, so the
 # new cluster is created protected, on the larger class, with a new identifier and a free lock:
-#   neptune_cluster_generation  = 2
-#   neptune_instance_class      = "db.r8g.large"
-#   neptune_deletion_protection = true
-neptune_deletion_protection = false
+
+neptune_cluster_generation  = 2
+neptune_instance_class      = "db.r8g.large"
+neptune_deletion_protection = true
+
 
 cleanup_mode = false

@@ -1,0 +1,695 @@
+{
+  "account_id": {
+    "sensitive": false,
+    "type": "string",
+    "value": "577638354140"
+  },
+  "alb_dns_name": {
+    "sensitive": false,
+    "type": "string",
+    "value": "scholarchain-course-api-1207813234.us-east-1.elb.amazonaws.com"
+  },
+  "api_base_url": {
+    "sensitive": false,
+    "type": "string",
+    "value": "https://api.scholarchaindcast24.click"
+  },
+  "api_certificate": {
+    "sensitive": false,
+    "type": [
+      "object",
+      {
+        "alias_record": "string",
+        "certificate_arn": "string",
+        "domain_name": "string",
+        "hosted_zone_id": "string",
+        "hosted_zone_name": "string"
+      }
+    ],
+    "value": {
+      "alias_record": "api.scholarchaindcast24.click",
+      "certificate_arn": "arn:aws:acm:us-east-1:577638354140:certificate/465e0d60-fce6-4a5b-9acb-dd46e1de3176",
+      "domain_name": "api.scholarchaindcast24.click",
+      "hosted_zone_id": "Z0575830390C9CIRGE45K",
+      "hosted_zone_name": "scholarchaindcast24.click"
+    }
+  },
+  "api_keys_secret_arn": {
+    "sensitive": false,
+    "type": "string",
+    "value": "arn:aws:secretsmanager:us-east-1:577638354140:secret:scholarchain/course/api-keys-document-j75ks8"
+  },
+  "api_metric_dimensions": {
+    "sensitive": false,
+    "type": [
+      "object",
+      {
+        "evidence-api": [
+          "object",
+          {
+            "LoadBalancer": "string",
+            "TargetGroup": "string"
+          }
+        ],
+        "explain-api": [
+          "object",
+          {
+            "LoadBalancer": "string",
+            "TargetGroup": "string"
+          }
+        ],
+        "graph-api": [
+          "object",
+          {
+            "LoadBalancer": "string",
+            "TargetGroup": "string"
+          }
+        ],
+        "jobs-api": [
+          "object",
+          {
+            "LoadBalancer": "string",
+            "TargetGroup": "string"
+          }
+        ],
+        "query-api": [
+          "object",
+          {
+            "LoadBalancer": "string",
+            "TargetGroup": "string"
+          }
+        ]
+      }
+    ],
+    "value": {
+      "evidence-api": {
+        "LoadBalancer": "app/scholarchain-course-api/9fa59c46c13b7399",
+        "TargetGroup": "targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5"
+      },
+      "explain-api": {
+        "LoadBalancer": "app/scholarchain-course-api/9fa59c46c13b7399",
+        "TargetGroup": "targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500"
+      },
+      "graph-api": {
+        "LoadBalancer": "app/scholarchain-course-api/9fa59c46c13b7399",
+        "TargetGroup": "targetgroup/scholarchain-course-graph-api/299c747512b4cc5e"
+      },
+      "jobs-api": {
+        "LoadBalancer": "app/scholarchain-course-api/9fa59c46c13b7399",
+        "TargetGroup": "targetgroup/scholarchain-course-jobs-api/d178787f711b56b0"
+      },
+      "query-api": {
+        "LoadBalancer": "app/scholarchain-course-api/9fa59c46c13b7399",
+        "TargetGroup": "targetgroup/scholarchain-course-query-api/edcc419fa245e895"
+      }
+    }
+  },
+  "api_target_groups": {
+    "sensitive": false,
+    "type": [
+      "object",
+      {
+        "evidence-api": "string",
+        "explain-api": "string",
+        "graph-api": "string",
+        "jobs-api": "string",
+        "query-api": "string"
+      }
+    ],
+    "value": {
+      "evidence-api": "arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5",
+      "explain-api": "arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500",
+      "graph-api": "arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-graph-api/299c747512b4cc5e",
+      "jobs-api": "arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0",
+      "query-api": "arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895"
+    }
+  },
+  "artifacts_bucket": {
+    "sensitive": false,
+    "type": "string",
+    "value": "scholarchain-course-artifacts-577638354140"
+  },
+  "buckets": {
+    "sensitive": false,
+    "type": [
+      "object",
+      {
+        "access_logs": "string",
+        "artifacts": "string",
+        "curated": "string",
+        "graph": "string",
+        "logs": "string",
+        "rag": "string",
+        "raw": "string",
+        "reports": "string"
+      }
+    ],
+    "value": {
+      "access_logs": "scholarchain-course-access-logs-577638354140",
+      "artifacts": "scholarchain-course-artifacts-577638354140",
+      "curated": "scholarchain-course-curated-577638354140",
+      "graph": "scholarchain-course-graph-577638354140",
+      "logs": "scholarchain-course-logs-577638354140",
+      "rag": "scholarchain-course-rag-577638354140",
+      "raw": "scholarchain-course-raw-577638354140",
+      "reports": "scholarchain-course-reports-577638354140"
+    }
+  },
+  "dashboard_name": {
+    "sensitive": false,
+    "type": "string",
+    "value": "scholarchain-course-overview"
+  },
+  "data_kms_key_arn": {
+    "sensitive": false,
+    "type": "string",
+    "value": "arn:aws:kms:us-east-1:577638354140:key/d1e38f78-5340-4ce6-8d89-8f409c292bf8"
+  },
+  "deployment_roles": {
+    "sensitive": false,
+    "type": [
+      "object",
+      {
+        "pipeline_operator": "string",
+        "release_deployer": "string"
+      }
+    ],
+    "value": {
+      "pipeline_operator": "arn:aws:iam::577638354140:role/scholarchain-course-pipeline-operator",
+      "release_deployer": "arn:aws:iam::577638354140:role/scholarchain-course-release-deployer"
+    }
+  },
+  "dynamodb_tables": {
+    "sensitive": false,
+    "type": [
+      "object",
+      {
+        "artifact-registry": "string",
+        "entity-link-cache": "string",
+        "evidence-bundle": "string",
+        "idempotency": "string",
+        "query-job": "string",
+        "query-session": "string",
+        "researcher-metric-cache": "string",
+        "run-ledger": "string"
+      }
+    ],
+    "value": {
+      "artifact-registry": "scholarchain-course-artifact-registry",
+      "entity-link-cache": "scholarchain-course-entity-link-cache",
+      "evidence-bundle": "scholarchain-course-evidence-bundle",
+      "idempotency": "scholarchain-course-idempotency",
+      "query-job": "scholarchain-course-query-job",
+      "query-session": "scholarchain-course-query-session",
+      "researcher-metric-cache": "scholarchain-course-researcher-metric-cache",
+      "run-ledger": "scholarchain-course-run-ledger"
+    }
+  },
+  "ecr_repository_url": {
+    "sensitive": false,
+    "type": "string",
+    "value": "577638354140.dkr.ecr.us-east-1.amazonaws.com/scholarchain/course/services"
+  },
+  "ecs_cluster_name": {
+    "sensitive": false,
+    "type": "string",
+    "value": "scholarchain-course-cluster"
+  },
+  "ecs_services": {
+    "sensitive": false,
+    "type": [
+      "object",
+      {
+        "evidence-api": "number",
+        "explain-api": "number",
+        "graph-api": "number",
+        "jobs-api": "number",
+        "query-api": "number",
+        "query-worker": "number"
+      }
+    ],
+    "value": {
+      "evidence-api": 1,
+      "explain-api": 1,
+      "graph-api": 0,
+      "jobs-api": 1,
+      "query-api": 1,
+      "query-worker": 1
+    }
+  },
+  "embedding": {
+    "sensitive": false,
+    "type": [
+      "object",
+      {
+        "active_vector_indexes": [
+          "map",
+          "string"
+        ],
+        "embedding_pipeline": [
+          "tuple",
+          [
+            "string"
+          ]
+        ],
+        "embedding_services": [
+          "list",
+          "string"
+        ],
+        "model_id": "string",
+        "provider": "string",
+        "voyage_key_injected": "bool",
+        "voyage_secret_arn": "string"
+      }
+    ],
+    "value": {
+      "active_vector_indexes": {
+        "abstracts": "paper-abstract-v2",
+        "communities": "collaboration-community-v2",
+        "paths": "collaboration-path-v2",
+        "researchers": "researcher-profile-v2",
+        "topicInstitutions": "topic-institution-summary-v2"
+      },
+      "embedding_pipeline": [
+        "embed-work"
+      ],
+      "embedding_services": [
+        "query-api",
+        "query-worker"
+      ],
+      "model_id": "voyage-4-lite",
+      "provider": "voyage",
+      "voyage_key_injected": true,
+      "voyage_secret_arn": "arn:aws:secretsmanager:us-east-1:577638354140:secret:scholarchain/course/voyage-api-key-XCjqvi"
+    }
+  },
+  "environment": {
+    "sensitive": false,
+    "type": "string",
+    "value": "course"
+  },
+  "experiment_bedrock_quota_codes": {
+    "sensitive": false,
+    "type": [
+      "list",
+      "string"
+    ],
+    "value": [
+      "L-CCA5DF70"
+    ]
+  },
+  "experiment_operator_role_arn": {
+    "sensitive": false,
+    "type": "string",
+    "value": "arn:aws:iam::577638354140:role/scholarchain-course-experiment-operator"
+  },
+  "image_tag": {
+    "sensitive": false,
+    "type": "string",
+    "value": "5b8bf8ea3101c1364b1b9be054960e49052e111d"
+  },
+  "neptune_endpoints": {
+    "sensitive": false,
+    "type": [
+      "object",
+      {
+        "reader": "string",
+        "writer": "string"
+      }
+    ],
+    "value": {
+      "reader": "scholarchain-course-graph.cluster-ro-c83iaa6uaj8n.us-east-1.neptune.amazonaws.com",
+      "writer": "scholarchain-course-graph.cluster-c83iaa6uaj8n.us-east-1.neptune.amazonaws.com"
+    }
+  },
+  "neptune_load_only": {
+    "sensitive": false,
+    "type": [
+      "object",
+      {
+        "cluster_generation": "number",
+        "cluster_key": "string",
+        "lock_artifact": "string",
+        "log_group": "string",
+        "log_stream_prefix": "string",
+        "mode": "string",
+        "schema": "string",
+        "start_retry_wait_seconds": "number",
+        "state_timeout_seconds": "number",
+        "supported": "bool"
+      }
+    ],
+    "value": {
+      "cluster_generation": 1,
+      "cluster_key": "scholarchain-course-graph",
+      "lock_artifact": "neptune-graph/scholarchain-course-graph",
+      "log_group": "/scholarchain/course/ecs/pipeline-storage-loader",
+      "log_stream_prefix": "pipeline/storage-loader/",
+      "mode": "neptune-load-only",
+      "schema": "neptune-load-only-v1",
+      "start_retry_wait_seconds": 180,
+      "state_timeout_seconds": 4800,
+      "supported": true
+    }
+  },
+  "pipeline_config": {
+    "sensitive": false,
+    "type": [
+      "object",
+      {
+        "file": "string",
+        "input": "string",
+        "input_file": "string",
+        "key": "string",
+        "services_image_path": "string",
+        "sha256": "string"
+      }
+    ],
+    "value": {
+      "file": "infra/config/scholarchain-config-course.yaml",
+      "input": "10k",
+      "input_file": "infra/config/inputs/scholarchain-config-course-10k.yaml",
+      "key": "config/course/b5803b330fd18eaa153043d7d89180d26958a50ad8f92518068deec893d63ddd/scholarchain-config.yaml",
+      "services_image_path": "/opt/scholarchain/config/scholarchain-config.yaml",
+      "sha256": "b5803b330fd18eaa153043d7d89180d26958a50ad8f92518068deec893d63ddd"
+    }
+  },
+  "pipeline_state_machine_arn": {
+    "sensitive": false,
+    "type": "string",
+    "value": "arn:aws:states:us-east-1:577638354140:stateMachine:scholarchain-course-pipeline"
+  },
+  "pipeline_task_definition_arns": {
+    "sensitive": false,
+    "type": [
+      "object",
+      {
+        "embed-enqueue": "string",
+        "embed-work": "string",
+        "storage-loader": "string"
+      }
+    ],
+    "value": {
+      "embed-enqueue": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:24",
+      "embed-work": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:24",
+      "storage-loader": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:24"
+    }
+  },
+  "queues": {
+    "sensitive": false,
+    "type": [
+      "object",
+      {
+        "embedding": "string",
+        "embedding-dlq": "string",
+        "query-job": "string",
+        "query-job-dlq": "string"
+      }
+    ],
+    "value": {
+      "embedding": "https://sqs.us-east-1.amazonaws.com/577638354140/scholarchain-course-embedding",
+      "embedding-dlq": "https://sqs.us-east-1.amazonaws.com/577638354140/scholarchain-course-embedding-dlq",
+      "query-job": "https://sqs.us-east-1.amazonaws.com/577638354140/scholarchain-course-query-job",
+      "query-job-dlq": "https://sqs.us-east-1.amazonaws.com/577638354140/scholarchain-course-query-job-dlq"
+    }
+  },
+  "region": {
+    "sensitive": false,
+    "type": "string",
+    "value": "us-east-1"
+  },
+  "runtime_environment": {
+    "sensitive": false,
+    "type": [
+      "object",
+      {
+        "SCHOLARCHAIN_AWS_ACCOUNT_ID": "string",
+        "SCHOLARCHAIN_AWS_REGION": "string",
+        "SCHOLARCHAIN_CURATED_BUCKET": "string",
+        "SCHOLARCHAIN_DBLP_DTD_DIR": "string",
+        "SCHOLARCHAIN_DDB_ARTIFACT_REGISTRY_TABLE": "string",
+        "SCHOLARCHAIN_DDB_ENTITY_LINK_CACHE_TABLE": "string",
+        "SCHOLARCHAIN_DDB_EVIDENCE_BUNDLE_TABLE": "string",
+        "SCHOLARCHAIN_DDB_IDEMPOTENCY_TABLE": "string",
+        "SCHOLARCHAIN_DDB_QUERY_JOB_TABLE": "string",
+        "SCHOLARCHAIN_DDB_QUERY_SESSION_TABLE": "string",
+        "SCHOLARCHAIN_DDB_RESEARCHER_METRIC_CACHE_TABLE": "string",
+        "SCHOLARCHAIN_DDB_RUN_LEDGER_TABLE": "string",
+        "SCHOLARCHAIN_EMBEDDING_DLQ_URL": "string",
+        "SCHOLARCHAIN_EMBEDDING_MODEL_ID": "string",
+        "SCHOLARCHAIN_EMBEDDING_PROVIDER": "string",
+        "SCHOLARCHAIN_EMBEDDING_QUEUE_URL": "string",
+        "SCHOLARCHAIN_ENVIRONMENT": "string",
+        "SCHOLARCHAIN_GRAPH_BUCKET": "string",
+        "SCHOLARCHAIN_HADOOP_INPUT_ROOT": "string",
+        "SCHOLARCHAIN_HADOOP_OUTPUT_ROOT": "string",
+        "SCHOLARCHAIN_LOGS_BUCKET": "string",
+        "SCHOLARCHAIN_NEPTUNE_BULK_LOAD_ROLE_ARN": "string",
+        "SCHOLARCHAIN_NEPTUNE_ENDPOINT": "string",
+        "SCHOLARCHAIN_NEPTUNE_READER_ENDPOINT": "string",
+        "SCHOLARCHAIN_QUERY_JOB_DLQ_URL": "string",
+        "SCHOLARCHAIN_QUERY_JOB_QUEUE_URL": "string",
+        "SCHOLARCHAIN_RAG_BUCKET": "string",
+        "SCHOLARCHAIN_RAW_BUCKET": "string",
+        "SCHOLARCHAIN_REPORTS_BUCKET": "string",
+        "SCHOLARCHAIN_SERVICES_ER_RUN_ID": "string",
+        "SCHOLARCHAIN_SERVICES_GRAPH_RUN_ID": "string",
+        "SCHOLARCHAIN_SYNTHESIS_MODEL_ID": "string",
+        "SCHOLARCHAIN_VECTOR_BUCKET": "string",
+        "SCHOLARCHAIN_VERIFICATION_MODEL_ID": "string",
+        "SCHOLARCHAIN_VOYAGE_API_KEY_SECRET_ARN": "string"
+      }
+    ],
+    "value": {
+      "SCHOLARCHAIN_AWS_ACCOUNT_ID": "577638354140",
+      "SCHOLARCHAIN_AWS_REGION": "us-east-1",
+      "SCHOLARCHAIN_CURATED_BUCKET": "scholarchain-course-curated-577638354140",
+      "SCHOLARCHAIN_DBLP_DTD_DIR": "s3://scholarchain-course-raw-577638354140/dblp/snapshot_date=2026-10-03/",
+      "SCHOLARCHAIN_DDB_ARTIFACT_REGISTRY_TABLE": "scholarchain-course-artifact-registry",
+      "SCHOLARCHAIN_DDB_ENTITY_LINK_CACHE_TABLE": "scholarchain-course-entity-link-cache",
+      "SCHOLARCHAIN_DDB_EVIDENCE_BUNDLE_TABLE": "scholarchain-course-evidence-bundle",
+      "SCHOLARCHAIN_DDB_IDEMPOTENCY_TABLE": "scholarchain-course-idempotency",
+      "SCHOLARCHAIN_DDB_QUERY_JOB_TABLE": "scholarchain-course-query-job",
+      "SCHOLARCHAIN_DDB_QUERY_SESSION_TABLE": "scholarchain-course-query-session",
+      "SCHOLARCHAIN_DDB_RESEARCHER_METRIC_CACHE_TABLE": "scholarchain-course-researcher-metric-cache",
+      "SCHOLARCHAIN_DDB_RUN_LEDGER_TABLE": "scholarchain-course-run-ledger",
+      "SCHOLARCHAIN_EMBEDDING_DLQ_URL": "https://sqs.us-east-1.amazonaws.com/577638354140/scholarchain-course-embedding-dlq",
+      "SCHOLARCHAIN_EMBEDDING_MODEL_ID": "voyage-4-lite",
+      "SCHOLARCHAIN_EMBEDDING_PROVIDER": "voyage",
+      "SCHOLARCHAIN_EMBEDDING_QUEUE_URL": "https://sqs.us-east-1.amazonaws.com/577638354140/scholarchain-course-embedding",
+      "SCHOLARCHAIN_ENVIRONMENT": "course",
+      "SCHOLARCHAIN_GRAPH_BUCKET": "scholarchain-course-graph-577638354140",
+      "SCHOLARCHAIN_HADOOP_INPUT_ROOT": "s3://scholarchain-course-raw-577638354140/",
+      "SCHOLARCHAIN_HADOOP_OUTPUT_ROOT": "s3://scholarchain-course-curated-577638354140/curated/hadoop/",
+      "SCHOLARCHAIN_LOGS_BUCKET": "scholarchain-course-logs-577638354140",
+      "SCHOLARCHAIN_NEPTUNE_BULK_LOAD_ROLE_ARN": "arn:aws:iam::577638354140:role/scholarchain-course-neptune-bulk-load",
+      "SCHOLARCHAIN_NEPTUNE_ENDPOINT": "scholarchain-course-graph.cluster-c83iaa6uaj8n.us-east-1.neptune.amazonaws.com",
+      "SCHOLARCHAIN_NEPTUNE_READER_ENDPOINT": "scholarchain-course-graph.cluster-ro-c83iaa6uaj8n.us-east-1.neptune.amazonaws.com",
+      "SCHOLARCHAIN_QUERY_JOB_DLQ_URL": "https://sqs.us-east-1.amazonaws.com/577638354140/scholarchain-course-query-job-dlq",
+      "SCHOLARCHAIN_QUERY_JOB_QUEUE_URL": "https://sqs.us-east-1.amazonaws.com/577638354140/scholarchain-course-query-job",
+      "SCHOLARCHAIN_RAG_BUCKET": "scholarchain-course-rag-577638354140",
+      "SCHOLARCHAIN_RAW_BUCKET": "scholarchain-course-raw-577638354140",
+      "SCHOLARCHAIN_REPORTS_BUCKET": "scholarchain-course-reports-577638354140",
+      "SCHOLARCHAIN_SERVICES_ER_RUN_ID": "run-19fac4e6bd8f7f78cba4208025ac8dcb8d27a11f6ef09f0a3a4c7c4534519adf",
+      "SCHOLARCHAIN_SERVICES_GRAPH_RUN_ID": "run-ca9c3d303757ff3416c05498816b76591c6e63c00ff110cd29e5382812a3e765",
+      "SCHOLARCHAIN_SYNTHESIS_MODEL_ID": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+      "SCHOLARCHAIN_VECTOR_BUCKET": "scholarchain-course-vectors-577638354140",
+      "SCHOLARCHAIN_VERIFICATION_MODEL_ID": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+      "SCHOLARCHAIN_VOYAGE_API_KEY_SECRET_ARN": "arn:aws:secretsmanager:us-east-1:577638354140:secret:scholarchain/course/voyage-api-key-XCjqvi"
+    }
+  },
+  "service_autoscaling": {
+    "sensitive": false,
+    "type": [
+      "object",
+      {
+        "graph-api": [
+          "object",
+          {
+            "cpu_target": "number",
+            "follows_load": "bool",
+            "max_tasks": "number",
+            "min_tasks": "number",
+            "policies": [
+              "list",
+              "string"
+            ],
+            "request_metric": "string",
+            "request_target": "number",
+            "scale_in_cooldown_sec": "number",
+            "scale_out_cooldown_sec": "number"
+          }
+        ],
+        "query-api": [
+          "object",
+          {
+            "cpu_target": "number",
+            "follows_load": "bool",
+            "max_tasks": "number",
+            "min_tasks": "number",
+            "policies": [
+              "list",
+              "string"
+            ],
+            "request_metric": "string",
+            "request_target": "number",
+            "scale_in_cooldown_sec": "number",
+            "scale_out_cooldown_sec": "number"
+          }
+        ]
+      }
+    ],
+    "value": {
+      "graph-api": {
+        "cpu_target": null,
+        "follows_load": false,
+        "max_tasks": 0,
+        "min_tasks": 0,
+        "policies": [],
+        "request_metric": null,
+        "request_target": null,
+        "scale_in_cooldown_sec": null,
+        "scale_out_cooldown_sec": null
+      },
+      "query-api": {
+        "cpu_target": 60,
+        "follows_load": true,
+        "max_tasks": 2,
+        "min_tasks": 1,
+        "policies": [
+          "scholarchain-course-query-api-requests",
+          "scholarchain-course-query-api-cpu"
+        ],
+        "request_metric": "FILL(AWS/ApplicationELB RequestCountPerTarget Sum per minute, 0)",
+        "request_target": 4,
+        "scale_in_cooldown_sec": 300,
+        "scale_out_cooldown_sec": 60
+      }
+    }
+  },
+  "service_discovery_namespace": {
+    "sensitive": false,
+    "type": "string",
+    "value": "course.scholarchain.internal"
+  },
+  "service_rollback_state_machine_arn": {
+    "sensitive": false,
+    "type": "string",
+    "value": "arn:aws:states:us-east-1:577638354140:stateMachine:scholarchain-course-service-rollback"
+  },
+  "task_definition_arns": {
+    "sensitive": false,
+    "type": [
+      "object",
+      {
+        "evidence-api": "string",
+        "explain-api": "string",
+        "graph-api": "string",
+        "jobs-api": "string",
+        "query-api": "string",
+        "query-worker": "string"
+      }
+    ],
+    "value": {
+      "evidence-api": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:24",
+      "explain-api": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:24",
+      "graph-api": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:24",
+      "jobs-api": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:24",
+      "query-api": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:24",
+      "query-worker": "arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:24"
+    }
+  },
+  "toggles": {
+    "sensitive": false,
+    "type": [
+      "object",
+      {
+        "cleanup_mode": "bool",
+        "emr": "bool",
+        "ingress": "bool",
+        "interface_endpoints": "bool",
+        "nat": "bool",
+        "neptune": "bool",
+        "services": "bool"
+      }
+    ],
+    "value": {
+      "cleanup_mode": false,
+      "emr": false,
+      "ingress": true,
+      "interface_endpoints": false,
+      "nat": true,
+      "neptune": true,
+      "services": true
+    }
+  },
+  "vector_bucket": {
+    "sensitive": false,
+    "type": "string",
+    "value": "scholarchain-course-vectors-577638354140"
+  },
+  "vector_index_sets": {
+    "sensitive": false,
+    "type": [
+      "object",
+      {
+        "bedrock": [
+          "object",
+          {
+            "abstracts": "string",
+            "communities": "string",
+            "paths": "string",
+            "researchers": "string",
+            "topicInstitutions": "string"
+          }
+        ],
+        "voyage": [
+          "object",
+          {
+            "abstracts": "string",
+            "communities": "string",
+            "paths": "string",
+            "researchers": "string",
+            "topicInstitutions": "string"
+          }
+        ]
+      }
+    ],
+    "value": {
+      "bedrock": {
+        "abstracts": "paper-abstract-v1",
+        "communities": "collaboration-community-v1",
+        "paths": "collaboration-path-v1",
+        "researchers": "researcher-profile-v1",
+        "topicInstitutions": "topic-institution-summary-v1"
+      },
+      "voyage": {
+        "abstracts": "paper-abstract-v2",
+        "communities": "collaboration-community-v2",
+        "paths": "collaboration-path-v2",
+        "researchers": "researcher-profile-v2",
+        "topicInstitutions": "topic-institution-summary-v2"
+      }
+    }
+  },
+  "vector_indexes": {
+    "sensitive": false,
+    "type": [
+      "object",
+      {
+        "abstracts": "string",
+        "communities": "string",
+        "paths": "string",
+        "researchers": "string",
+        "topicInstitutions": "string"
+      }
+    ],
+    "value": {
+      "abstracts": "paper-abstract-v2",
+      "communities": "collaboration-community-v2",
+      "paths": "collaboration-path-v2",
+      "researchers": "researcher-profile-v2",
+      "topicInstitutions": "topic-institution-summary-v2"
+    }
+  }
+}
