@@ -1,0 +1,164 @@
+{
+  "awsCli": "aws-cli/2.39.6 Python/3.14.8 Linux/6.18.58.1-microsoft-standard-WSL2 script-exe/x86_64.ubuntu.26",
+  "datasetRecordCounts": {
+    "coauthor-edges": 242251,
+    "graph-edges": 491875,
+    "graph-nodes": 195491,
+    "researcher-metrics": 58077,
+    "semantic-summaries": 77388
+  },
+  "datasets": [
+    "researcher-metrics",
+    "coauthor-edges",
+    "semantic-summaries",
+    "graph-nodes",
+    "graph-edges"
+  ],
+  "deviation": "decision-17 deviation, approved in decision-20 item 3: exported by the human architect with a broader role; no agent principal can read these objects",
+  "downloadEndedUtc": "2026-11-26T21:40:25Z",
+  "downloadStartedUtc": "2026-11-26T21:40:16Z",
+  "experimentId": "e0-fused-retrieval",
+  "exportManifest": {
+    "runId": "run-ae9b974a679e96a4e4afe09036355e6c83d30df9c1bc19969ce1e15769559576",
+    "schemaVersion": "graph-load-export-v1"
+  },
+  "graphRunId": "run-ae9b974a679e96a4e4afe09036355e6c83d30df9c1bc19969ce1e15769559576",
+  "objects": [
+    {
+      "dataset": "_manifest",
+      "localPath": "_manifest.json",
+      "s3Uri": "s3://scholarchain-course-graph-577638354140/graph/spark-graph-analytics/run=run-ae9b974a679e96a4e4afe09036355e6c83d30df9c1bc19969ce1e15769559576/load-exports/_manifest.json",
+      "sha256": "464cf71fda780aba5cd6b9f71a6c014eff5f77e6844d3369936059437cf0630c"
+    },
+    {
+      "bytes": 1824014,
+      "contentLength": 1824014,
+      "dataset": "researcher-metrics",
+      "etag": "ee5781b02e5b3281546c53ef6b48ae1b",
+      "lastModified": "2026-11-26T05:09:59+00:00",
+      "localPath": "researcher-metrics/part-00000.jsonl.gz",
+      "recordCount": 29187,
+      "s3Uri": "s3://scholarchain-course-graph-577638354140/graph/spark-graph-analytics/run=run-ae9b974a679e96a4e4afe09036355e6c83d30df9c1bc19969ce1e15769559576/load-exports/researcher-metrics/part-00000.jsonl.gz",
+      "sha256": "787aab48b8dd2fbc1e286fac2e4473952c4fd76e4472d88c11ca300a024a16f8",
+      "versionId": "t7xX.kI1wYTNpXkDMScy5a3uaVTFdbzV"
+    },
+    {
+      "bytes": 1810538,
+      "contentLength": 1810538,
+      "dataset": "researcher-metrics",
+      "etag": "daa63ec9dca4d8f2b93560f540b36922",
+      "lastModified": "2026-11-26T05:10:00+00:00",
+      "localPath": "researcher-metrics/part-00001.jsonl.gz",
+      "recordCount": 28890,
+      "s3Uri": "s3://scholarchain-course-graph-577638354140/graph/spark-graph-analytics/run=run-ae9b974a679e96a4e4afe09036355e6c83d30df9c1bc19969ce1e15769559576/load-exports/researcher-metrics/part-00001.jsonl.gz",
+      "sha256": "f33157d70d6759b944f1c7b422bd37a253f2993e77bf2136589d76f6f42b727e",
+      "versionId": "fCLbakJEvTu0AkjJqEWEu.7tCgWdQP6Z"
+    },
+    {
+      "bytes": 14205369,
+      "contentLength": 14205369,
+      "dataset": "coauthor-edges",
+      "etag": "d16abf2a3e214c23b424bfee4a156da1",
+      "lastModified": "2026-11-26T05:09:33+00:00",
+      "localPath": "coauthor-edges/part-00000.jsonl.gz",
+      "recordCount": 121107,
+      "s3Uri": "s3://scholarchain-course-graph-577638354140/graph/spark-graph-analytics/run=run-ae9b974a679e96a4e4afe09036355e6c83d30df9c1bc19969ce1e15769559576/load-exports/coauthor-edges/part-00000.jsonl.gz",
+      "sha256": "a986ad7fab0bcd888cd44794eb7a589a04b7d4f2095ca4603f97519b029070d9",
+      "versionId": "PspKl_eb20owwKCjhy1smKxw.Xt201Bw"
+    },
+    {
+      "bytes": 14221045,
+      "contentLength": 14221045,
+      "dataset": "coauthor-edges",
+      "etag": "ee298a2f9b8220a7dbd3e34c6365abb1",
+      "lastModified": "2026-11-26T05:09:36+00:00",
+      "localPath": "coauthor-edges/part-00001.jsonl.gz",
+      "recordCount": 121144,
+      "s3Uri": "s3://scholarchain-course-graph-577638354140/graph/spark-graph-analytics/run=run-ae9b974a679e96a4e4afe09036355e6c83d30df9c1bc19969ce1e15769559576/load-exports/coauthor-edges/part-00001.jsonl.gz",
+      "sha256": "aac46729e3ab28383c61df886e3da93ca932a95f05cf25979057e06a33898ecc",
+      "versionId": "d5sNAqt8._JZwb30UT4PZ.0P0oQ9S29I"
+    },
+    {
+      "bytes": 10050037,
+      "contentLength": 10050037,
+      "dataset": "semantic-summaries",
+      "etag": "630f80a6d4bfabe34647ded1b5d46641",
+      "lastModified": "2026-11-26T05:10:24+00:00",
+      "localPath": "semantic-summaries/part-00000.jsonl.gz",
+      "recordCount": 38594,
+      "s3Uri": "s3://scholarchain-course-graph-577638354140/graph/spark-graph-analytics/run=run-ae9b974a679e96a4e4afe09036355e6c83d30df9c1bc19969ce1e15769559576/load-exports/semantic-summaries/part-00000.jsonl.gz",
+      "sha256": "f17be503788410250b5d5728b99960ed22b861153a18d6eb8b2df46da7ad0d4b",
+      "versionId": "MmAp9Ybgg_D_Hpwh.kudaP0eoaHhWDWo"
+    },
+    {
+      "bytes": 10096125,
+      "contentLength": 10096125,
+      "dataset": "semantic-summaries",
+      "etag": "8fb7058723f2dc9803d399e956943878",
+      "lastModified": "2026-11-26T05:10:26+00:00",
+      "localPath": "semantic-summaries/part-00001.jsonl.gz",
+      "recordCount": 38794,
+      "s3Uri": "s3://scholarchain-course-graph-577638354140/graph/spark-graph-analytics/run=run-ae9b974a679e96a4e4afe09036355e6c83d30df9c1bc19969ce1e15769559576/load-exports/semantic-summaries/part-00001.jsonl.gz",
+      "sha256": "2e117a3bf09a668f4c96dd093c28e4e1620532f7f807dcd6a6def11f4c4b3205",
+      "versionId": "58C77Mfvjz75kXlbAa4uo8J0M2N3IoWe"
+    },
+    {
+      "bytes": 5143124,
+      "contentLength": 5143124,
+      "dataset": "graph-nodes",
+      "etag": "7da0c75ebf944cfde5303b4365122160",
+      "lastModified": "2026-11-26T05:08:40+00:00",
+      "localPath": "graph-nodes/part-00000.jsonl.gz",
+      "recordCount": 97657,
+      "s3Uri": "s3://scholarchain-course-graph-577638354140/graph/spark-graph-analytics/run=run-ae9b974a679e96a4e4afe09036355e6c83d30df9c1bc19969ce1e15769559576/load-exports/graph-nodes/part-00000.jsonl.gz",
+      "sha256": "b8d252fcf86e7f15e11b5b44c539ff55d2335fe75254c846dbf9e45ad720b915",
+      "versionId": "BY3YMstta.Jpwdy7t51MfsNbrs0..6lE"
+    },
+    {
+      "bytes": 5154704,
+      "contentLength": 5154704,
+      "dataset": "graph-nodes",
+      "etag": "410373e9139cf5dfe22a731830e8efb4",
+      "lastModified": "2026-11-26T05:08:42+00:00",
+      "localPath": "graph-nodes/part-00001.jsonl.gz",
+      "recordCount": 97834,
+      "s3Uri": "s3://scholarchain-course-graph-577638354140/graph/spark-graph-analytics/run=run-ae9b974a679e96a4e4afe09036355e6c83d30df9c1bc19969ce1e15769559576/load-exports/graph-nodes/part-00001.jsonl.gz",
+      "sha256": "ad47b3c287d662695cba95360ecf0b673b2e3cf88a9943cdf1191e47ada47fde",
+      "versionId": "sTY9OxsgI.6wlwKN4juGaoFOnpjTkUTc"
+    },
+    {
+      "bytes": 31450517,
+      "contentLength": 31450517,
+      "dataset": "graph-edges",
+      "etag": "ac85469af5835bb93ba8bd90a64c47c9",
+      "lastModified": "2026-11-26T05:09:14+00:00",
+      "localPath": "graph-edges/part-00000.jsonl.gz",
+      "recordCount": 245199,
+      "s3Uri": "s3://scholarchain-course-graph-577638354140/graph/spark-graph-analytics/run=run-ae9b974a679e96a4e4afe09036355e6c83d30df9c1bc19969ce1e15769559576/load-exports/graph-edges/part-00000.jsonl.gz",
+      "sha256": "d28f2258d9b6f6e48b421fa37e6b414da1a6c34d339b962738c20e6bfaf60795",
+      "versionId": "ETe_EptOfhb.6NYzbhMb.XoLutzzXcdT"
+    },
+    {
+      "bytes": 31619363,
+      "contentLength": 31619363,
+      "dataset": "graph-edges",
+      "etag": "8f72f4fea1d6d5034dd4b1723dec5cc4",
+      "lastModified": "2026-11-26T05:09:21+00:00",
+      "localPath": "graph-edges/part-00001.jsonl.gz",
+      "recordCount": 246676,
+      "s3Uri": "s3://scholarchain-course-graph-577638354140/graph/spark-graph-analytics/run=run-ae9b974a679e96a4e4afe09036355e6c83d30df9c1bc19969ce1e15769559576/load-exports/graph-edges/part-00001.jsonl.gz",
+      "sha256": "a769a649e9fb22beb372dd64b9e7ede156051bea3d73c7bac77a3acf8df99d77",
+      "versionId": "9LmgFUyJJvxBQ1CSQTPIvs3FwXKoC2km"
+    }
+  ],
+  "principalName": "ScholarChain",
+  "purpose": "ground truth for the automatic labels of the fused-retrieval evaluation (decision-20)",
+  "region": "us-east-1",
+  "runManifest": {
+    "path": "reports/deployments/pipeline-runs/20261126T055103Z-0825c30b1f1f-p15-10k-07/run-manifest.json",
+    "sha256": "6f7674d2b786d0f6dd75f641194bfb1e7133601cfe2725c9ba54dadcf6ad522f"
+  },
+  "schemaVersion": "scholarchain-experiment-inputs-provenance-v1",
+  "sourcePipelineRun": "p15-10k-07",
+  "storage": "scratch-outside-repo"
+}

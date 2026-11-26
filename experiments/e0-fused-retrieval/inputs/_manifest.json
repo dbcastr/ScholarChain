@@ -1,0 +1,145 @@
+{
+  "schemaVersion": "graph-load-export-v1",
+  "runId": "run-ae9b974a679e96a4e4afe09036355e6c83d30df9c1bc19969ce1e15769559576",
+  "format": "jsonl-gzip",
+  "encoding": "UTF-8 JSON Lines, one record per line, gzip-compressed, not Hive-partitioned: every record carries every field of its export row, partition columns included. Option None is null; lists are arrays; maps are objects with sorted keys; provenance is nested with sources as <sourceType>/<snapshot>; integers have no decimal point; every double is finite",
+  "pathsRelativeTo": "runDirectory",
+  "sha256": "lowercase hex SHA-256 of the compressed bytes of the file",
+  "filePartitions": 2,
+  "fileAssignment": "a record is in part-NNNNN where NNNNN = (first 4 bytes of SHA-256(UTF-8 sortKey) as an unsigned integer) mod filePartitions; a partition with no record has no file",
+  "lineOrder": "ascending (sortKey, line) by Unicode code point",
+  "datasets": {
+    "coauthor-edges": {
+      "schemaVersion": "coauthor-edge-v1",
+      "path": "load-exports/coauthor-edges",
+      "parquetPath": "coauthor-edges",
+      "sortKey": "edgeId",
+      "recordCount": 242251,
+      "parquetRecordCount": 242251,
+      "files": [
+        {
+          "path": "load-exports/coauthor-edges/part-00000.jsonl.gz",
+          "recordCount": 121107,
+          "bytes": 14205369,
+          "sha256": "a986ad7fab0bcd888cd44794eb7a589a04b7d4f2095ca4603f97519b029070d9"
+        },
+        {
+          "path": "load-exports/coauthor-edges/part-00001.jsonl.gz",
+          "recordCount": 121144,
+          "bytes": 14221045,
+          "sha256": "aac46729e3ab28383c61df886e3da93ca932a95f05cf25979057e06a33898ecc"
+        }
+      ]
+    },
+    "graph-edges": {
+      "schemaVersion": "graph-edge-v1",
+      "path": "load-exports/graph-edges",
+      "parquetPath": "graph-edges",
+      "sortKey": "edgeId",
+      "recordCount": 491875,
+      "parquetRecordCount": 491875,
+      "files": [
+        {
+          "path": "load-exports/graph-edges/part-00000.jsonl.gz",
+          "recordCount": 245199,
+          "bytes": 31450517,
+          "sha256": "d28f2258d9b6f6e48b421fa37e6b414da1a6c34d339b962738c20e6bfaf60795"
+        },
+        {
+          "path": "load-exports/graph-edges/part-00001.jsonl.gz",
+          "recordCount": 246676,
+          "bytes": 31619363,
+          "sha256": "a769a649e9fb22beb372dd64b9e7ede156051bea3d73c7bac77a3acf8df99d77"
+        }
+      ]
+    },
+    "graph-nodes": {
+      "schemaVersion": "graph-node-v1",
+      "path": "load-exports/graph-nodes",
+      "parquetPath": "graph-nodes",
+      "sortKey": "nodeId",
+      "recordCount": 195491,
+      "parquetRecordCount": 195491,
+      "files": [
+        {
+          "path": "load-exports/graph-nodes/part-00000.jsonl.gz",
+          "recordCount": 97657,
+          "bytes": 5143124,
+          "sha256": "b8d252fcf86e7f15e11b5b44c539ff55d2335fe75254c846dbf9e45ad720b915"
+        },
+        {
+          "path": "load-exports/graph-nodes/part-00001.jsonl.gz",
+          "recordCount": 97834,
+          "bytes": 5154704,
+          "sha256": "ad47b3c287d662695cba95360ecf0b673b2e3cf88a9943cdf1191e47ada47fde"
+        }
+      ]
+    },
+    "researcher-metrics": {
+      "schemaVersion": "researcher-metrics-v2",
+      "path": "load-exports/researcher-metrics",
+      "parquetPath": "researcher-metrics",
+      "sortKey": "researcherId|windowStartYear|windowEndYear",
+      "recordCount": 58077,
+      "parquetRecordCount": 58077,
+      "files": [
+        {
+          "path": "load-exports/researcher-metrics/part-00000.jsonl.gz",
+          "recordCount": 29187,
+          "bytes": 1824014,
+          "sha256": "787aab48b8dd2fbc1e286fac2e4473952c4fd76e4472d88c11ca300a024a16f8"
+        },
+        {
+          "path": "load-exports/researcher-metrics/part-00001.jsonl.gz",
+          "recordCount": 28890,
+          "bytes": 1810538,
+          "sha256": "f33157d70d6759b944f1c7b422bd37a253f2993e77bf2136589d76f6f42b727e"
+        }
+      ]
+    },
+    "semantic-summaries": {
+      "schemaVersion": "semantic-summary-v1",
+      "path": "load-exports/semantic-summaries",
+      "parquetPath": "semantic-summaries",
+      "sortKey": "chunkId",
+      "recordCount": 77388,
+      "parquetRecordCount": 77388,
+      "files": [
+        {
+          "path": "load-exports/semantic-summaries/part-00000.jsonl.gz",
+          "recordCount": 38594,
+          "bytes": 10050037,
+          "sha256": "f17be503788410250b5d5728b99960ed22b861153a18d6eb8b2df46da7ad0d4b"
+        },
+        {
+          "path": "load-exports/semantic-summaries/part-00001.jsonl.gz",
+          "recordCount": 38794,
+          "bytes": 10096125,
+          "sha256": "2e117a3bf09a668f4c96dd093c28e4e1620532f7f807dcd6a6def11f4c4b3205"
+        }
+      ]
+    },
+    "supporting-work-ids": {
+      "schemaVersion": "supporting-work-v1",
+      "path": "load-exports/supporting-work-ids",
+      "parquetPath": "supporting-work-ids",
+      "sortKey": "edgeId|workId",
+      "recordCount": 270596,
+      "parquetRecordCount": 270596,
+      "files": [
+        {
+          "path": "load-exports/supporting-work-ids/part-00000.jsonl.gz",
+          "recordCount": 135326,
+          "bytes": 13644830,
+          "sha256": "fd86abf59abd282902c3fd34f5aabdd760e908f5625e197b0e212c341a72d306"
+        },
+        {
+          "path": "load-exports/supporting-work-ids/part-00001.jsonl.gz",
+          "recordCount": 135270,
+          "bytes": 13657891,
+          "sha256": "ba07116b6a3713dff95471fb6ae0e95d0a4f1be7a23d4f019ff78d4da00b3509"
+        }
+      ]
+    }
+  }
+}
