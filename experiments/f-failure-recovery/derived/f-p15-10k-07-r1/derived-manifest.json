@@ -1,0 +1,91 @@
+{
+  "generator": {
+    "path": "experiments/tools/derive.py",
+    "sha256": "3f69a1a1b6e457ba0e1cf5016b8a7a1c3e5c8749c045252ade1d78951473cb6d",
+    "usdPerInstanceHour": 0.24,
+    "usdPerMillionInputTokens": 1.0,
+    "usdPerMillionOutputTokens": 5.0,
+    "version": "scholarchain-experiment-derive-v12"
+  },
+  "inputs": [
+    {
+      "path": "experiments/f-failure-recovery/raw/f-p15-10k-07-r1/cloudwatch.json",
+      "sha256": "393ba306ee28b19916ca9ad0d66086e61fe4b701afbb888dc1796aba43888f38"
+    },
+    {
+      "path": "experiments/f-failure-recovery/raw/f-p15-10k-07-r1/observations.jsonl",
+      "sha256": "93762ce1cccc2d951d693c1d9354b7779148094fc1ad9451a72ccf6844e1ba3a"
+    },
+    {
+      "path": "experiments/f-failure-recovery/raw/f-p15-10k-07-r1/service-events.json",
+      "sha256": "76758ee7572c33da48ec22804215841887a1bc0202bbf8dfc1f21b5b033d54ee"
+    }
+  ],
+  "omittedOutputs": [],
+  "outputs": [
+    {
+      "path": "collection_errors.csv",
+      "sha256": "211fce9c6994f7014ede1a730251f2dc2be80a5ae86e5273d6fe573272a7a316"
+    },
+    {
+      "path": "dlq_cloudwatch.csv",
+      "sha256": "cb5bf7982e1778ba09b609876448913648cbf0918c45f69dcdeab80d4eea564a"
+    },
+    {
+      "path": "dlq_events.csv",
+      "sha256": "0ced6c0165fa93ff52c9584a5f16276fe9aacae8c32f5cabaecba94dff62c155"
+    },
+    {
+      "path": "metrics_long.csv",
+      "sha256": "0a5d248996c52be6b08353abe8bf3e7d4cacd29bdb1e637afd4faf717e0d2f08"
+    },
+    {
+      "path": "metrics_timeline.csv",
+      "sha256": "1a09791a6e706a2ffba869cc14739493dcebfc2cbe1d967f6a11e3c3becf0594"
+    },
+    {
+      "path": "neptune.svg",
+      "sha256": "30d41c8c962d5f49dd51759a72aab8aa0fb6fa685aaec8e377ef11d9479dc1e0"
+    },
+    {
+      "path": "queue_samples.csv",
+      "sha256": "91734d732ad5e54d282648e152b5475447fbbd220f70abcfa6935940a33fcc49"
+    },
+    {
+      "path": "recovery.csv",
+      "sha256": "c520e145119cd5a97272618b573c6bc4e00ba48022229a0cc586f63981d96c98"
+    },
+    {
+      "path": "recovery.svg",
+      "sha256": "2446a4222ce987bf2595aeeebba9e98b5b4f0d9b429eb3938c3f49d20ecbfaec"
+    },
+    {
+      "path": "series_summary.csv",
+      "sha256": "d20197bef85095d89097a1c8ef02e2db6505242b4330f10760f091a48d82d06b"
+    },
+    {
+      "path": "service_events.csv",
+      "sha256": "50d19d567a1847c768e74ddcc1980792e3662ceddfd2381a59c8975efdd765a2"
+    },
+    {
+      "path": "service_timeline.csv",
+      "sha256": "bb6692c510fe640a894cf4e1ce5e76b8713d1f7c29bb52cd03fb003943455603"
+    },
+    {
+      "path": "summary.json",
+      "sha256": "0dce614f037543c09edf478677f8e6f00ebb042a0dc32d0a0b1e30fb3a09af82"
+    },
+    {
+      "path": "summary.md",
+      "sha256": "0d0b24556acf8784ec6439ad19a17b37af994a2102498a93f6fbecbe393ed29a"
+    }
+  ],
+  "schemaVersion": "scholarchain-experiment-derived-v1",
+  "source": {
+    "kind": "failure-recovery",
+    "rawDirectory": "experiments/f-failure-recovery/raw/f-p15-10k-07-r1",
+    "runRecordSha256": "1bbbc4279c7317899579d851383acb262f63ddd73531eea794dfccc7a208d169",
+    "status": "SUCCEEDED"
+  },
+  "unlistedRawFiles": []
+}

@@ -1,0 +1,51 @@
+label,namespace,metric,stat,period_s,status,datapoints,min,max,mean,sum,first_utc,last_utc
+ecs evidence-api DesiredTaskCount,ECS/ContainerInsights,DesiredTaskCount,Average,60,Complete,22,1,1,1,22,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+ecs evidence-api PendingTaskCount,ECS/ContainerInsights,PendingTaskCount,Average,60,Complete,22,0,0,0,0,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+ecs evidence-api RunningTaskCount,ECS/ContainerInsights,RunningTaskCount,Average,60,Complete,22,1,1,1,22,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+ecs explain-api DesiredTaskCount,ECS/ContainerInsights,DesiredTaskCount,Average,60,Complete,22,1,1,1,22,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+ecs explain-api PendingTaskCount,ECS/ContainerInsights,PendingTaskCount,Average,60,Complete,22,0,0,0,0,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+ecs explain-api RunningTaskCount,ECS/ContainerInsights,RunningTaskCount,Average,60,Complete,22,1,1,1,22,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+ecs graph-api DesiredTaskCount,ECS/ContainerInsights,DesiredTaskCount,Average,60,Complete,0,,,,,,
+ecs graph-api PendingTaskCount,ECS/ContainerInsights,PendingTaskCount,Average,60,Complete,0,,,,,,
+ecs graph-api RunningTaskCount,ECS/ContainerInsights,RunningTaskCount,Average,60,Complete,0,,,,,,
+ecs jobs-api DesiredTaskCount,ECS/ContainerInsights,DesiredTaskCount,Average,60,Complete,22,1,1,1,22,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+ecs jobs-api PendingTaskCount,ECS/ContainerInsights,PendingTaskCount,Average,60,Complete,22,0,0,0,0,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+ecs jobs-api RunningTaskCount,ECS/ContainerInsights,RunningTaskCount,Average,60,Complete,22,1,1,1,22,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+ecs query-api DesiredTaskCount,ECS/ContainerInsights,DesiredTaskCount,Average,60,Complete,22,1,1,1,22,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+ecs query-api PendingTaskCount,ECS/ContainerInsights,PendingTaskCount,Average,60,Complete,22,0,0,0,0,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+ecs query-api RunningTaskCount,ECS/ContainerInsights,RunningTaskCount,Average,60,Complete,22,1,1,1,22,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+ecs query-worker DesiredTaskCount,ECS/ContainerInsights,DesiredTaskCount,Average,60,Complete,22,1,1,1,22,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+ecs query-worker PendingTaskCount,ECS/ContainerInsights,PendingTaskCount,Average,60,Complete,22,0,0,0,0,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+ecs query-worker RunningTaskCount,ECS/ContainerInsights,RunningTaskCount,Average,60,Complete,22,1,1,1,22,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+neptune BufferCacheHitRatio,AWS/Neptune,BufferCacheHitRatio,Average,60,Complete,22,100,100,100,2200,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+neptune CPUUtilization,AWS/Neptune,CPUUtilization,Average,60,Complete,21,6.641667,8.166667,7.159919,150.358293,2026-11-26T17:36:00Z,2026-11-26T17:56:00Z
+neptune FreeableMemory,AWS/Neptune,FreeableMemory,Average,60,Complete,22,4940808192,4949905408,4945120535.272727,108792651776,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+neptune MainRequestQueuePendingRequests,AWS/Neptune,MainRequestQueuePendingRequests,Average,60,Complete,22,0,0,0,0,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+neptune OpenCypherRequestsPerSec,AWS/Neptune,OpenCypherRequestsPerSec,Average,60,Complete,22,0,0,0,0,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+neptune TotalClientErrorsPerSec,AWS/Neptune,TotalClientErrorsPerSec,Average,60,Complete,22,0,0,0,0,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+neptune TotalRequestsPerSec,AWS/Neptune,TotalRequestsPerSec,Average,60,Complete,22,0,0,0,0,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+neptune TotalServerErrorsPerSec,AWS/Neptune,TotalServerErrorsPerSec,Average,60,Complete,22,0,0,0,0,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-embedding ApproximateAgeOfOldestMessage,AWS/SQS,ApproximateAgeOfOldestMessage,Maximum,60,Complete,17,0,0,0,0,2026-11-26T17:41:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-embedding ApproximateNumberOfMessagesNotVisible,AWS/SQS,ApproximateNumberOfMessagesNotVisible,Maximum,60,Complete,17,0,0,0,0,2026-11-26T17:41:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-embedding ApproximateNumberOfMessagesVisible,AWS/SQS,ApproximateNumberOfMessagesVisible,Maximum,60,Complete,17,0,0,0,0,2026-11-26T17:41:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-embedding NumberOfMessagesDeleted,AWS/SQS,NumberOfMessagesDeleted,Sum,60,Complete,17,0,0,0,0,2026-11-26T17:41:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-embedding NumberOfMessagesReceived,AWS/SQS,NumberOfMessagesReceived,Sum,60,Complete,17,0,0,0,0,2026-11-26T17:41:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-embedding NumberOfMessagesSent,AWS/SQS,NumberOfMessagesSent,Sum,60,Complete,17,0,0,0,0,2026-11-26T17:41:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-embedding-dlq ApproximateAgeOfOldestMessage,AWS/SQS,ApproximateAgeOfOldestMessage,Maximum,60,Complete,18,0,0,0,0,2026-11-26T17:40:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-embedding-dlq ApproximateNumberOfMessagesNotVisible,AWS/SQS,ApproximateNumberOfMessagesNotVisible,Maximum,60,Complete,18,0,0,0,0,2026-11-26T17:40:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-embedding-dlq ApproximateNumberOfMessagesVisible,AWS/SQS,ApproximateNumberOfMessagesVisible,Maximum,60,Complete,18,0,0,0,0,2026-11-26T17:40:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-embedding-dlq NumberOfMessagesDeleted,AWS/SQS,NumberOfMessagesDeleted,Sum,60,Complete,18,0,0,0,0,2026-11-26T17:40:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-embedding-dlq NumberOfMessagesReceived,AWS/SQS,NumberOfMessagesReceived,Sum,60,Complete,18,0,0,0,0,2026-11-26T17:40:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-embedding-dlq NumberOfMessagesSent,AWS/SQS,NumberOfMessagesSent,Sum,60,Complete,18,0,0,0,0,2026-11-26T17:40:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-query-job ApproximateAgeOfOldestMessage,AWS/SQS,ApproximateAgeOfOldestMessage,Maximum,60,Complete,22,0,0,0,0,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-query-job ApproximateNumberOfMessagesNotVisible,AWS/SQS,ApproximateNumberOfMessagesNotVisible,Maximum,60,Complete,22,0,0,0,0,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-query-job ApproximateNumberOfMessagesVisible,AWS/SQS,ApproximateNumberOfMessagesVisible,Maximum,60,Complete,22,0,0,0,0,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-query-job NumberOfMessagesDeleted,AWS/SQS,NumberOfMessagesDeleted,Sum,60,Complete,22,0,1,0.045455,1,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-query-job NumberOfMessagesReceived,AWS/SQS,NumberOfMessagesReceived,Sum,60,Complete,22,0,1,0.045455,1,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-query-job NumberOfMessagesSent,AWS/SQS,NumberOfMessagesSent,Sum,60,Complete,22,0,1,0.045455,1,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-query-job-dlq ApproximateAgeOfOldestMessage,AWS/SQS,ApproximateAgeOfOldestMessage,Maximum,60,Complete,22,0,64,2.909091,64,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-query-job-dlq ApproximateNumberOfMessagesNotVisible,AWS/SQS,ApproximateNumberOfMessagesNotVisible,Maximum,60,Complete,22,0,0,0,0,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-query-job-dlq ApproximateNumberOfMessagesVisible,AWS/SQS,ApproximateNumberOfMessagesVisible,Maximum,60,Complete,22,0,1,0.045455,1,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-query-job-dlq NumberOfMessagesDeleted,AWS/SQS,NumberOfMessagesDeleted,Sum,60,Complete,22,0,1,0.045455,1,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-query-job-dlq NumberOfMessagesReceived,AWS/SQS,NumberOfMessagesReceived,Sum,60,Complete,22,0,1,0.045455,1,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z
+sqs scholarchain-course-query-job-dlq NumberOfMessagesSent,AWS/SQS,NumberOfMessagesSent,Sum,60,Complete,22,0,1,0.045455,1,2026-11-26T17:36:00Z,2026-11-26T17:57:00Z

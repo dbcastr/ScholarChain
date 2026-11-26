@@ -1,0 +1,1262 @@
+{
+  "evidence-api": [
+    {
+      "id": "89761243-8f24-4270-b0ec-6cc376589f63",
+      "createdAt": "2026-11-26T08:00:01.448000-06:00",
+      "message": "(service evidence-api) has reached a steady state."
+    },
+    {
+      "id": "b56e49c3-bdf7-4803-99a9-441485e7c607",
+      "createdAt": "2026-11-26T02:01:10.868000-06:00",
+      "message": "(service evidence-api) has reached a steady state."
+    },
+    {
+      "id": "8aebf606-0402-4146-a76e-0b73dc00df4d",
+      "createdAt": "2026-11-26T02:01:10.867000-06:00",
+      "message": "(service evidence-api) (deployment ecs-svc/3593256834692781276) deployment completed."
+    },
+    {
+      "id": "5d6bc532-a5fb-42bc-bffe-432f66a80027",
+      "createdAt": "2026-11-26T02:00:19.070000-06:00",
+      "message": "(service evidence-api, taskSet ecs-svc/9543154985367697131) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "92313913-f539-4e93-8e0d-cac6bda03ac9",
+      "createdAt": "2026-11-26T02:00:19.063000-06:00",
+      "message": "(service evidence-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)"
+    },
+    {
+      "id": "56cb0159-1950-4e29-9436-fd64e4af4e7b",
+      "createdAt": "2026-11-26T02:00:09.290000-06:00",
+      "message": "(service evidence-api) has stopped 1 running tasks: (task 57abe79962ed45c2979829d0d6a4e797)."
+    },
+    {
+      "id": "2b91371e-4a68-4d20-8881-0fb826a85a8a",
+      "createdAt": "2026-11-26T01:59:18.354000-06:00",
+      "message": "(service evidence-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)"
+    },
+    {
+      "id": "eba2c93f-fff8-4c14-a2f6-ce6dd00ec10b",
+      "createdAt": "2026-11-26T01:58:48.829000-06:00",
+      "message": "(service evidence-api) has started 1 tasks: (task 711656f4d8d146869097a04c0d31a372)."
+    },
+    {
+      "id": "45e01f48-1034-41b3-af0c-e52ce678fe2f",
+      "createdAt": "2026-11-25T22:14:08.059000-06:00",
+      "message": "(service evidence-api) has reached a steady state."
+    },
+    {
+      "id": "d31d65aa-6a8a-4ef3-b669-7f9321569d31",
+      "createdAt": "2026-11-25T22:14:08.058000-06:00",
+      "message": "(service evidence-api) (deployment ecs-svc/9543154985367697131) deployment completed."
+    },
+    {
+      "id": "dd12f010-19f0-4658-98b8-94043a84a222",
+      "createdAt": "2026-11-25T22:13:06.890000-06:00",
+      "message": "(service evidence-api, taskSet ecs-svc/3071712371692770171) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "cb4ff4ef-90b6-4510-815c-59e70f4b08d8",
+      "createdAt": "2026-11-25T22:13:06.864000-06:00",
+      "message": "(service evidence-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)"
+    },
+    {
+      "id": "bb68139e-01f1-4c8d-a43e-f5f89e095e3a",
+      "createdAt": "2026-11-25T22:12:57.481000-06:00",
+      "message": "(service evidence-api) has stopped 1 running tasks: (task f0a9b296875a4f8f96561602f5b0f233)."
+    },
+    {
+      "id": "01236571-d802-4064-9eef-4f36b5c82f3f",
+      "createdAt": "2026-11-25T22:12:06.470000-06:00",
+      "message": "(service evidence-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)"
+    },
+    {
+      "id": "b000f847-a1e6-4ba0-9d5b-a404b2848a1c",
+      "createdAt": "2026-11-25T22:11:36.134000-06:00",
+      "message": "(service evidence-api) has started 1 tasks: (task 57abe79962ed45c2979829d0d6a4e797)."
+    },
+    {
+      "id": "38e2f013-c554-4778-81a7-fee2b71ed720",
+      "createdAt": "2026-11-25T21:42:00.298000-06:00",
+      "message": "(service evidence-api) has reached a steady state."
+    },
+    {
+      "id": "2ac276b7-989f-472f-8323-44f7336972a4",
+      "createdAt": "2026-11-25T21:42:00.297000-06:00",
+      "message": "(service evidence-api) (deployment ecs-svc/3071712371692770171) deployment completed."
+    },
+    {
+      "id": "4c8b1b73-1305-40bd-a598-9d809d3200bf",
+      "createdAt": "2026-11-25T21:40:49.950000-06:00",
+      "message": "(service evidence-api, taskSet ecs-svc/1670694742362820987) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "c290fb63-213f-4704-b40d-5c86ee456f57",
+      "createdAt": "2026-11-25T21:40:49.916000-06:00",
+      "message": "(service evidence-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)"
+    },
+    {
+      "id": "8235deb0-6d67-49be-8b2b-1267a66e7ec7",
+      "createdAt": "2026-11-25T21:40:40.353000-06:00",
+      "message": "(service evidence-api) has stopped 1 running tasks: (task 96469188aed449efa0cdcef9ded16bee)."
+    },
+    {
+      "id": "bfa11619-1efd-4a1e-88b9-636c5d57b8cc",
+      "createdAt": "2026-11-25T21:39:39.270000-06:00",
+      "message": "(service evidence-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)"
+    },
+    {
+      "id": "ec32f132-2dd5-4128-ab75-a4eef95e0f61",
+      "createdAt": "2026-11-25T21:39:09.405000-06:00",
+      "message": "(service evidence-api) has started 1 tasks: (task f0a9b296875a4f8f96561602f5b0f233)."
+    },
+    {
+      "id": "17bdf110-0d4a-424d-8b34-1aa609cea874",
+      "createdAt": "2026-11-25T18:18:47.576000-06:00",
+      "message": "(service evidence-api) has reached a steady state."
+    },
+    {
+      "id": "9e244810-20ff-4a6f-928f-9e6785510a66",
+      "createdAt": "2026-11-25T18:18:47.575000-06:00",
+      "message": "(service evidence-api) (deployment ecs-svc/1670694742362820987) deployment completed."
+    },
+    {
+      "id": "3116228c-8ac7-4c25-991a-8136c69ba941",
+      "createdAt": "2026-11-25T18:17:47.650000-06:00",
+      "message": "(service evidence-api, taskSet ecs-svc/8270981924470139976) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "7b49104a-0249-4f63-9cd0-1ced7f51d591",
+      "createdAt": "2026-11-25T18:17:47.644000-06:00",
+      "message": "(service evidence-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)"
+    },
+    {
+      "id": "2d5499ff-d9c5-4005-b5ef-8ad653966eb7",
+      "createdAt": "2026-11-25T18:17:37.884000-06:00",
+      "message": "(service evidence-api) has stopped 1 running tasks: (task 5a30f565503f462eb2665d270cf0f3f2)."
+    },
+    {
+      "id": "adab1f59-708e-487c-ac91-8b0e4bf614c3",
+      "createdAt": "2026-11-25T18:16:56.982000-06:00",
+      "message": "(service evidence-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)"
+    },
+    {
+      "id": "19a27992-8205-4ed7-ba01-b23ffc58dae3",
+      "createdAt": "2026-11-25T18:16:26.651000-06:00",
+      "message": "(service evidence-api) has started 1 tasks: (task 96469188aed449efa0cdcef9ded16bee)."
+    },
+    {
+      "id": "aed893cd-a9ac-4354-bb62-ed0124c3bd76",
+      "createdAt": "2026-11-25T17:33:32.217000-06:00",
+      "message": "(service evidence-api) has reached a steady state."
+    },
+    {
+      "id": "4c24c69f-edc7-4b99-be0b-f95e18ca1757",
+      "createdAt": "2026-11-25T11:34:49.388000-06:00",
+      "message": "(service evidence-api) has reached a steady state."
+    },
+    {
+      "id": "d1a20384-3ea3-42f6-859e-26af8ab4dbaa",
+      "createdAt": "2026-11-25T11:34:49.386000-06:00",
+      "message": "(service evidence-api) (deployment ecs-svc/8270981924470139976) deployment completed."
+    },
+    {
+      "id": "4a6529b3-75f6-466d-83f2-6bef8d9833df",
+      "createdAt": "2026-11-25T11:33:56.890000-06:00",
+      "message": "(service evidence-api, taskSet ecs-svc/6062979986319067402) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "6be408d5-2083-4751-b930-f6dab8482abf",
+      "createdAt": "2026-11-25T11:33:56.883000-06:00",
+      "message": "(service evidence-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)"
+    },
+    {
+      "id": "86336e35-1705-4919-b959-35462a9ff48e",
+      "createdAt": "2026-11-25T11:33:47.319000-06:00",
+      "message": "(service evidence-api) has stopped 1 running tasks: (task da7745fe8d3741538c00b9b30c31793c)."
+    },
+    {
+      "id": "0957206b-ae3a-41f6-a4a5-634b6ff1db9d",
+      "createdAt": "2026-11-25T11:32:58.188000-06:00",
+      "message": "(service evidence-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)"
+    },
+    {
+      "id": "4dc498b4-0386-4c0f-897a-1bdffd8ce072",
+      "createdAt": "2026-11-25T11:32:27.435000-06:00",
+      "message": "(service evidence-api) has started 1 tasks: (task 5a30f565503f462eb2665d270cf0f3f2)."
+    },
+    {
+      "id": "6c01e1f8-cc72-447a-b41e-af3555848a20",
+      "createdAt": "2026-11-25T10:26:27.497000-06:00",
+      "message": "(service evidence-api) has reached a steady state."
+    },
+    {
+      "id": "b0a75d94-5399-4f5d-96a5-31a366dc755a",
+      "createdAt": "2026-11-25T04:26:21.591000-06:00",
+      "message": "(service evidence-api) has reached a steady state."
+    },
+    {
+      "id": "6d599953-984c-4573-a14c-dfd7cac281d8",
+      "createdAt": "2026-11-24T22:27:31.079000-06:00",
+      "message": "(service evidence-api) has reached a steady state."
+    },
+    {
+      "id": "0dfe5feb-f68c-49b5-b219-8b7c478a8909",
+      "createdAt": "2026-11-24T22:27:31.078000-06:00",
+      "message": "(service evidence-api) (deployment ecs-svc/6062979986319067402) deployment completed."
+    },
+    {
+      "id": "97228f4a-271c-48a0-a973-91c0267fe44b",
+      "createdAt": "2026-11-24T22:26:40.175000-06:00",
+      "message": "(service evidence-api, taskSet ecs-svc/6313078720095514589) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "79f30bd9-294e-440a-928d-ec00b2ea551c",
+      "createdAt": "2026-11-24T22:26:40.168000-06:00",
+      "message": "(service evidence-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)"
+    },
+    {
+      "id": "474a3606-c23f-4548-a1a5-4686c4f0aacf",
+      "createdAt": "2026-11-24T22:26:28.818000-06:00",
+      "message": "(service evidence-api) has stopped 1 running tasks: (task 1c78154ac3994113a82c87665a101aa2)."
+    },
+    {
+      "id": "913e7162-916f-4140-b1d4-896c84586fbe",
+      "createdAt": "2026-11-24T22:25:38.777000-06:00",
+      "message": "(service evidence-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)"
+    },
+    {
+      "id": "15e585fa-4f4e-424d-bb67-ba5e807bcb45",
+      "createdAt": "2026-11-24T22:25:10.182000-06:00",
+      "message": "(service evidence-api) has started 1 tasks: (task da7745fe8d3741538c00b9b30c31793c)."
+    },
+    {
+      "id": "6b70b5a7-8798-423c-ba09-198dbfcb4d25",
+      "createdAt": "2026-11-24T20:21:03.224000-06:00",
+      "message": "(service evidence-api) has reached a steady state."
+    },
+    {
+      "id": "c2bfd52b-37b5-4af2-9332-d2a31117ac61",
+      "createdAt": "2026-11-24T20:21:03.223000-06:00",
+      "message": "(service evidence-api) (deployment ecs-svc/6313078720095514589) deployment completed."
+    },
+    {
+      "id": "a94972b5-88bd-419e-b96e-02cf01cdabd4",
+      "createdAt": "2026-11-24T20:20:01.586000-06:00",
+      "message": "(service evidence-api, taskSet ecs-svc/7977847009528630182) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "ff29b784-6f7c-4a9b-a668-0880636389e7",
+      "createdAt": "2026-11-24T20:20:01.560000-06:00",
+      "message": "(service evidence-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)"
+    }
+  ],
+  "explain-api": [
+    {
+      "id": "e0963a2f-c87f-42e1-9bf6-630b9a385d16",
+      "createdAt": "2026-11-26T07:59:44.894000-06:00",
+      "message": "(service explain-api) has reached a steady state."
+    },
+    {
+      "id": "4420de77-8cc8-4c8f-8d87-1129d7444dc4",
+      "createdAt": "2026-11-26T02:01:16.201000-06:00",
+      "message": "(service explain-api) has reached a steady state."
+    },
+    {
+      "id": "0455ad01-e07e-4b2c-adae-8034ba2bc00a",
+      "createdAt": "2026-11-26T02:01:16.200000-06:00",
+      "message": "(service explain-api) (deployment ecs-svc/9135048020699371625) deployment completed."
+    },
+    {
+      "id": "c6ff6ad5-5bb2-4f7e-9c76-507cfc506698",
+      "createdAt": "2026-11-26T02:00:15.100000-06:00",
+      "message": "(service explain-api, taskSet ecs-svc/2544232421455377540) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "acfc398b-0bc0-46c7-a747-8d57855f0d36",
+      "createdAt": "2026-11-26T02:00:15.094000-06:00",
+      "message": "(service explain-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)"
+    },
+    {
+      "id": "bd4c5d94-e6ff-4906-a905-fec996d5efc9",
+      "createdAt": "2026-11-26T02:00:05.108000-06:00",
+      "message": "(service explain-api) has stopped 1 running tasks: (task 46c2c18ece934a0ea82707e1ced354e2)."
+    },
+    {
+      "id": "e0da0b9a-e026-4ffd-843c-dd5d7d5d424b",
+      "createdAt": "2026-11-26T01:59:14.011000-06:00",
+      "message": "(service explain-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)"
+    },
+    {
+      "id": "61ee6806-630b-4a22-9c1b-dd8b3dd3f37c",
+      "createdAt": "2026-11-26T01:58:43.984000-06:00",
+      "message": "(service explain-api) has started 1 tasks: (task d87bb98738da428997063e6a0adcefc9)."
+    },
+    {
+      "id": "f98fcdc3-63c1-448e-8ba1-f220114b5599",
+      "createdAt": "2026-11-25T22:14:00.091000-06:00",
+      "message": "(service explain-api) has reached a steady state."
+    },
+    {
+      "id": "4083ca2f-d0d2-46fa-9027-247fe351f802",
+      "createdAt": "2026-11-25T22:14:00.090000-06:00",
+      "message": "(service explain-api) (deployment ecs-svc/2544232421455377540) deployment completed."
+    },
+    {
+      "id": "9524bb68-0a91-4698-bab5-bec5357bf320",
+      "createdAt": "2026-11-25T22:13:08.753000-06:00",
+      "message": "(service explain-api, taskSet ecs-svc/5177647681437991135) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "0e5cb6e7-1ffd-4e92-9da4-da009358a311",
+      "createdAt": "2026-11-25T22:13:08.747000-06:00",
+      "message": "(service explain-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)"
+    },
+    {
+      "id": "4174ac5b-b428-4214-b2b2-34c8c5b8e1c8",
+      "createdAt": "2026-11-25T22:12:58.761000-06:00",
+      "message": "(service explain-api) has stopped 1 running tasks: (task fa48de17b74a4812b35e2eafb8ab55bc)."
+    },
+    {
+      "id": "594f4d77-e991-4ab3-8d87-504c58c05d9b",
+      "createdAt": "2026-11-25T22:12:07.612000-06:00",
+      "message": "(service explain-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)"
+    },
+    {
+      "id": "02269fbe-bd43-42ce-b052-a40a21e60f99",
+      "createdAt": "2026-11-25T22:11:37.466000-06:00",
+      "message": "(service explain-api) has started 1 tasks: (task 46c2c18ece934a0ea82707e1ced354e2)."
+    },
+    {
+      "id": "7d34ba61-5304-4c6c-ac62-e26cd02617ab",
+      "createdAt": "2026-11-25T21:41:41.097000-06:00",
+      "message": "(service explain-api) has reached a steady state."
+    },
+    {
+      "id": "cae19b62-4dd2-440e-b68e-f17f66166745",
+      "createdAt": "2026-11-25T21:41:41.096000-06:00",
+      "message": "(service explain-api) (deployment ecs-svc/5177647681437991135) deployment completed."
+    },
+    {
+      "id": "6213c986-5369-4ec0-91ca-47f54a85c986",
+      "createdAt": "2026-11-25T21:40:39.987000-06:00",
+      "message": "(service explain-api, taskSet ecs-svc/8098279079478348517) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "64a815e4-eec6-4316-9414-0eff0953c45b",
+      "createdAt": "2026-11-25T21:40:39.980000-06:00",
+      "message": "(service explain-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)"
+    },
+    {
+      "id": "03203244-1ee5-4256-8f12-377f82912d92",
+      "createdAt": "2026-11-25T21:40:29.630000-06:00",
+      "message": "(service explain-api) has stopped 1 running tasks: (task 2442a30bb238450c98ab80752787674e)."
+    },
+    {
+      "id": "90d23ecc-45e7-404c-89be-38f715a0590f",
+      "createdAt": "2026-11-25T21:39:39.476000-06:00",
+      "message": "(service explain-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)"
+    },
+    {
+      "id": "1f1461b7-ceea-4d14-96d9-6feb523a46ef",
+      "createdAt": "2026-11-25T21:39:10.334000-06:00",
+      "message": "(service explain-api) has started 1 tasks: (task fa48de17b74a4812b35e2eafb8ab55bc)."
+    },
+    {
+      "id": "a6ada6fc-b339-4dea-a6c8-ff5ae1afd414",
+      "createdAt": "2026-11-25T18:18:59.670000-06:00",
+      "message": "(service explain-api) has reached a steady state."
+    },
+    {
+      "id": "6c5b88b5-2c7c-4878-ad3a-b662b270c196",
+      "createdAt": "2026-11-25T18:18:59.669000-06:00",
+      "message": "(service explain-api) (deployment ecs-svc/8098279079478348517) deployment completed."
+    },
+    {
+      "id": "f8a06b31-1c40-4da7-862a-dd7eba10b966",
+      "createdAt": "2026-11-25T18:17:58.195000-06:00",
+      "message": "(service explain-api, taskSet ecs-svc/0126522303457047997) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "682d7a4a-a302-4219-aecd-344a245d9293",
+      "createdAt": "2026-11-25T18:17:58.185000-06:00",
+      "message": "(service explain-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)"
+    },
+    {
+      "id": "eaee1e8b-58c0-4e29-b9f8-8162057a77a2",
+      "createdAt": "2026-11-25T18:17:48.944000-06:00",
+      "message": "(service explain-api) has stopped 1 running tasks: (task 6903a43d2234478f87af90d7d9cdbef3)."
+    },
+    {
+      "id": "e569020e-9494-45fe-bb40-2d43ee6ebd37",
+      "createdAt": "2026-11-25T18:16:57.987000-06:00",
+      "message": "(service explain-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)"
+    },
+    {
+      "id": "6702896d-8ddf-4894-ac05-cef47cbeeeb3",
+      "createdAt": "2026-11-25T18:16:27.163000-06:00",
+      "message": "(service explain-api) has started 1 tasks: (task 2442a30bb238450c98ab80752787674e)."
+    },
+    {
+      "id": "b46d8e13-0cf8-4505-b678-20e48d8871dc",
+      "createdAt": "2026-11-25T17:34:07.480000-06:00",
+      "message": "(service explain-api) has reached a steady state."
+    },
+    {
+      "id": "e42a26c2-e56f-45d1-8fce-0fa0c3f09adf",
+      "createdAt": "2026-11-25T11:34:56.376000-06:00",
+      "message": "(service explain-api) has reached a steady state."
+    },
+    {
+      "id": "f7d78ecb-5b6c-4336-a9ee-36f66b575f1e",
+      "createdAt": "2026-11-25T11:34:56.375000-06:00",
+      "message": "(service explain-api) (deployment ecs-svc/0126522303457047997) deployment completed."
+    },
+    {
+      "id": "bfba4c35-bc72-452b-9100-4a55be126815",
+      "createdAt": "2026-11-25T11:34:04.775000-06:00",
+      "message": "(service explain-api, taskSet ecs-svc/3053536537555583981) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "8bcb2b37-95b0-4932-a9d7-47dd4a993a89",
+      "createdAt": "2026-11-25T11:34:04.769000-06:00",
+      "message": "(service explain-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)"
+    },
+    {
+      "id": "f78fd4c1-2f16-47d6-9db4-4976e4d51092",
+      "createdAt": "2026-11-25T11:33:55.418000-06:00",
+      "message": "(service explain-api) has stopped 1 running tasks: (task 74e81201c57a4df59b9465b8fde78424)."
+    },
+    {
+      "id": "06251ab3-cbd7-4b93-b31d-cd4c3584479a",
+      "createdAt": "2026-11-25T11:33:03.771000-06:00",
+      "message": "(service explain-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)"
+    },
+    {
+      "id": "0b468c4e-159b-429d-a83c-4a7a5621ed04",
+      "createdAt": "2026-11-25T11:32:34.804000-06:00",
+      "message": "(service explain-api) has started 1 tasks: (task 6903a43d2234478f87af90d7d9cdbef3)."
+    },
+    {
+      "id": "ecf7ae67-185f-4825-9555-87b354501685",
+      "createdAt": "2026-11-25T10:26:30.672000-06:00",
+      "message": "(service explain-api) has reached a steady state."
+    },
+    {
+      "id": "4d95006b-29a4-46ae-8c8e-f420650f044c",
+      "createdAt": "2026-11-25T04:26:19.453000-06:00",
+      "message": "(service explain-api) has reached a steady state."
+    },
+    {
+      "id": "6996a55d-f773-4222-80d1-533171305f4e",
+      "createdAt": "2026-11-24T22:27:39.968000-06:00",
+      "message": "(service explain-api) has reached a steady state."
+    },
+    {
+      "id": "325c5b35-5ec1-451a-8bc7-e2d390478a1d",
+      "createdAt": "2026-11-24T22:27:39.967000-06:00",
+      "message": "(service explain-api) (deployment ecs-svc/3053536537555583981) deployment completed."
+    },
+    {
+      "id": "db02c3bf-0686-4e1d-bf55-55ee8146ad83",
+      "createdAt": "2026-11-24T22:26:38.634000-06:00",
+      "message": "(service explain-api, taskSet ecs-svc/0123012925886971372) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "7c62a3f7-fc04-48ae-9334-077d37b660bf",
+      "createdAt": "2026-11-24T22:26:38.626000-06:00",
+      "message": "(service explain-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)"
+    },
+    {
+      "id": "fe2dbbe7-3647-436e-8d9c-0f01df0994c1",
+      "createdAt": "2026-11-24T22:26:28.870000-06:00",
+      "message": "(service explain-api) has stopped 1 running tasks: (task 5dc911a10b9e48b4ac528eb2914b0c0f)."
+    },
+    {
+      "id": "c91904b6-f11d-440c-8067-05955ee8035f",
+      "createdAt": "2026-11-24T22:25:37.439000-06:00",
+      "message": "(service explain-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)"
+    },
+    {
+      "id": "33b15307-b378-4408-b83a-edf6188d960f",
+      "createdAt": "2026-11-24T22:25:08.601000-06:00",
+      "message": "(service explain-api) has started 1 tasks: (task 74e81201c57a4df59b9465b8fde78424)."
+    },
+    {
+      "id": "0da91ad1-aaba-4574-aaf7-96377b71f55e",
+      "createdAt": "2026-11-24T20:20:49.737000-06:00",
+      "message": "(service explain-api) has reached a steady state."
+    },
+    {
+      "id": "f5634416-b176-42d0-9924-a24335062d2b",
+      "createdAt": "2026-11-24T20:20:49.736000-06:00",
+      "message": "(service explain-api) (deployment ecs-svc/0123012925886971372) deployment completed."
+    },
+    {
+      "id": "490bf69c-f7ee-4b6a-97ac-165967517179",
+      "createdAt": "2026-11-24T20:19:50.032000-06:00",
+      "message": "(service explain-api, taskSet ecs-svc/4002713115609555971) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "8288bc17-3609-46d8-bd16-19959c5a769e",
+      "createdAt": "2026-11-24T20:19:50.026000-06:00",
+      "message": "(service explain-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)"
+    }
+  ],
+  "jobs-api": [
+    {
+      "id": "7c4de92b-8a3c-4457-bfd6-c43d44d383c4",
+      "createdAt": "2026-11-26T08:00:00.839000-06:00",
+      "message": "(service jobs-api) has reached a steady state."
+    },
+    {
+      "id": "bb165070-4fcd-46c3-9c4b-ece7f1bf0515",
+      "createdAt": "2026-11-26T02:01:09.054000-06:00",
+      "message": "(service jobs-api) has reached a steady state."
+    },
+    {
+      "id": "8f60bfcd-652c-4ab7-9bb2-ce6d94017cac",
+      "createdAt": "2026-11-26T02:01:09.052000-06:00",
+      "message": "(service jobs-api) (deployment ecs-svc/6567427768997193769) deployment completed."
+    },
+    {
+      "id": "096a85e5-3972-4281-8f03-b5f2feb24daa",
+      "createdAt": "2026-11-26T02:00:17.353000-06:00",
+      "message": "(service jobs-api, taskSet ecs-svc/3222082662568795087) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "e739c460-9ee7-42b5-9d55-1fd152f1705b",
+      "createdAt": "2026-11-26T02:00:17.347000-06:00",
+      "message": "(service jobs-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)"
+    },
+    {
+      "id": "87996a9f-5d0a-472e-a841-9ad422c0f9b0",
+      "createdAt": "2026-11-26T02:00:07.198000-06:00",
+      "message": "(service jobs-api) has stopped 1 running tasks: (task 5708c50796d6462fbe38926fe6cf50bc)."
+    },
+    {
+      "id": "fe7db579-d8ac-41c1-8d83-b4d2e029475b",
+      "createdAt": "2026-11-26T01:59:16.333000-06:00",
+      "message": "(service jobs-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)"
+    },
+    {
+      "id": "5256e46f-517c-4b9a-815a-115483c537fe",
+      "createdAt": "2026-11-26T01:58:47.110000-06:00",
+      "message": "(service jobs-api) has started 1 tasks: (task 462c026c81e347e2b7034a5ed202ab61)."
+    },
+    {
+      "id": "47224479-a4b5-4249-b97a-58d88c2b73e2",
+      "createdAt": "2026-11-25T22:13:57.663000-06:00",
+      "message": "(service jobs-api) has reached a steady state."
+    },
+    {
+      "id": "c8b45045-f55a-4148-8edf-f043a2a57b69",
+      "createdAt": "2026-11-25T22:13:57.662000-06:00",
+      "message": "(service jobs-api) (deployment ecs-svc/3222082662568795087) deployment completed."
+    },
+    {
+      "id": "7ce66499-eb12-4f68-b79f-d88e4c1c3786",
+      "createdAt": "2026-11-25T22:13:06.180000-06:00",
+      "message": "(service jobs-api, taskSet ecs-svc/9417359999499705292) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "515ab752-2078-48f1-952e-eabf7db6effd",
+      "createdAt": "2026-11-25T22:13:06.174000-06:00",
+      "message": "(service jobs-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)"
+    },
+    {
+      "id": "4d289c64-4b9c-4bdd-a793-ae86758e7678",
+      "createdAt": "2026-11-25T22:12:55.803000-06:00",
+      "message": "(service jobs-api) has stopped 1 running tasks: (task a6eba263fce04de6a96c1018815cf369)."
+    },
+    {
+      "id": "b14c3404-7627-4dc9-9579-7d73bf82afaf",
+      "createdAt": "2026-11-25T22:12:05.817000-06:00",
+      "message": "(service jobs-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)"
+    },
+    {
+      "id": "b57d0afa-a7fa-4469-b656-3e9332177c76",
+      "createdAt": "2026-11-25T22:11:35.949000-06:00",
+      "message": "(service jobs-api) has started 1 tasks: (task 5708c50796d6462fbe38926fe6cf50bc)."
+    },
+    {
+      "id": "fb8a6a83-1736-4a61-8943-8a7f98140f67",
+      "createdAt": "2026-11-25T21:41:48.408000-06:00",
+      "message": "(service jobs-api) has reached a steady state."
+    },
+    {
+      "id": "75335074-6830-4601-a39c-235a3dff8ccb",
+      "createdAt": "2026-11-25T21:41:48.407000-06:00",
+      "message": "(service jobs-api) (deployment ecs-svc/9417359999499705292) deployment completed."
+    },
+    {
+      "id": "5797f2eb-d5c5-432e-b447-1079af5ad631",
+      "createdAt": "2026-11-25T21:40:56.176000-06:00",
+      "message": "(service jobs-api, taskSet ecs-svc/3912569308009500137) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "ef844031-e0ad-4037-83f0-985b571eb3e2",
+      "createdAt": "2026-11-25T21:40:56.169000-06:00",
+      "message": "(service jobs-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)"
+    },
+    {
+      "id": "bfb0445d-f37e-4e49-912e-56e57d49bff3",
+      "createdAt": "2026-11-25T21:40:46.621000-06:00",
+      "message": "(service jobs-api) has stopped 1 running tasks: (task cb9d9d940ef04d658c5ed15e1ed02931)."
+    },
+    {
+      "id": "c1c9ea76-5494-4180-8b0e-e8d22d27fa70",
+      "createdAt": "2026-11-25T21:39:46.687000-06:00",
+      "message": "(service jobs-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)"
+    },
+    {
+      "id": "e7ed2882-e129-4c85-bd5f-183846bf884b",
+      "createdAt": "2026-11-25T21:39:16.708000-06:00",
+      "message": "(service jobs-api) has started 1 tasks: (task a6eba263fce04de6a96c1018815cf369)."
+    },
+    {
+      "id": "260c02c8-d7e0-41d4-ae41-15e9b72ff1a1",
+      "createdAt": "2026-11-25T18:18:56.277000-06:00",
+      "message": "(service jobs-api) has reached a steady state."
+    },
+    {
+      "id": "2325cd5c-19f3-4d4d-9afd-8d61478bdad6",
+      "createdAt": "2026-11-25T18:18:56.276000-06:00",
+      "message": "(service jobs-api) (deployment ecs-svc/3912569308009500137) deployment completed."
+    },
+    {
+      "id": "f8a4b3d0-4dc7-438b-a8fe-97c7c33d89b3",
+      "createdAt": "2026-11-25T18:17:55.659000-06:00",
+      "message": "(service jobs-api, taskSet ecs-svc/8807826615545901655) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "07f97005-f341-4c66-a52c-3302b988d24e",
+      "createdAt": "2026-11-25T18:17:55.629000-06:00",
+      "message": "(service jobs-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)"
+    },
+    {
+      "id": "e57ac163-f0da-4632-b32f-d73e9cfc3bcd",
+      "createdAt": "2026-11-25T18:17:44.760000-06:00",
+      "message": "(service jobs-api) has stopped 1 running tasks: (task 4e532f6166ba4115895dc26bc861a2e4)."
+    },
+    {
+      "id": "4d6bd8c9-e7e4-4cdb-810b-af330f7c04ed",
+      "createdAt": "2026-11-25T18:16:55.151000-06:00",
+      "message": "(service jobs-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)"
+    },
+    {
+      "id": "21c24644-5282-4e2d-9704-3cbfa4390840",
+      "createdAt": "2026-11-25T18:16:25.348000-06:00",
+      "message": "(service jobs-api) has started 1 tasks: (task cb9d9d940ef04d658c5ed15e1ed02931)."
+    },
+    {
+      "id": "350cfa4b-9e57-4403-b077-574ed377d73b",
+      "createdAt": "2026-11-25T17:33:31.394000-06:00",
+      "message": "(service jobs-api) has reached a steady state."
+    },
+    {
+      "id": "f1d09efd-13de-4b09-b006-8a1e0051236b",
+      "createdAt": "2026-11-25T11:35:23.121000-06:00",
+      "message": "(service jobs-api) has reached a steady state."
+    },
+    {
+      "id": "babc1c74-6c78-4b62-a8b5-e7b95ad8e59d",
+      "createdAt": "2026-11-25T11:35:23.120000-06:00",
+      "message": "(service jobs-api) (deployment ecs-svc/8807826615545901655) deployment completed."
+    },
+    {
+      "id": "c864f666-5770-4e70-ba11-44a405cf8e72",
+      "createdAt": "2026-11-25T11:34:01.809000-06:00",
+      "message": "(service jobs-api, taskSet ecs-svc/4083999902711460857) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "b4ddf159-be58-4b6e-987f-38932fe1af07",
+      "createdAt": "2026-11-25T11:34:01.804000-06:00",
+      "message": "(service jobs-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)"
+    },
+    {
+      "id": "4ff771d7-6ba0-4bf7-b835-fb7f35b24e38",
+      "createdAt": "2026-11-25T11:33:51.647000-06:00",
+      "message": "(service jobs-api) has stopped 1 running tasks: (task 2edbe423fd03406798d0aa9648048f0c)."
+    },
+    {
+      "id": "2967a905-97b5-4560-b755-7d6074d1346c",
+      "createdAt": "2026-11-25T11:33:00.985000-06:00",
+      "message": "(service jobs-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)"
+    },
+    {
+      "id": "4ce0696c-5125-4057-abe2-ca9c181e4efe",
+      "createdAt": "2026-11-25T11:32:31.049000-06:00",
+      "message": "(service jobs-api) has started 1 tasks: (task 4e532f6166ba4115895dc26bc861a2e4)."
+    },
+    {
+      "id": "a44f06f8-7972-4222-8fb3-ebbc33a1a421",
+      "createdAt": "2026-11-25T10:26:48.388000-06:00",
+      "message": "(service jobs-api) has reached a steady state."
+    },
+    {
+      "id": "e813497f-41cf-4669-9096-b2e702e6f988",
+      "createdAt": "2026-11-25T04:26:22.411000-06:00",
+      "message": "(service jobs-api) has reached a steady state."
+    },
+    {
+      "id": "3fdb2865-50c1-407c-a3c5-7f1af53ada69",
+      "createdAt": "2026-11-24T22:27:45.893000-06:00",
+      "message": "(service jobs-api) has reached a steady state."
+    },
+    {
+      "id": "c3f6f6d6-f503-449f-91c0-92786c16b5f7",
+      "createdAt": "2026-11-24T22:27:45.892000-06:00",
+      "message": "(service jobs-api) (deployment ecs-svc/4083999902711460857) deployment completed."
+    },
+    {
+      "id": "38f334a3-091d-437e-a8d4-a66e87a58ede",
+      "createdAt": "2026-11-24T22:26:44.886000-06:00",
+      "message": "(service jobs-api, taskSet ecs-svc/4623449105642628333) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "05398fb3-1d16-403f-908d-9ed1d394a5c1",
+      "createdAt": "2026-11-24T22:26:44.878000-06:00",
+      "message": "(service jobs-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)"
+    },
+    {
+      "id": "fc8440f2-764d-45d3-ab0a-5d6540c85b1e",
+      "createdAt": "2026-11-24T22:26:34.719000-06:00",
+      "message": "(service jobs-api) has stopped 1 running tasks: (task b9ff1bf40110487488039866cd6e3073)."
+    },
+    {
+      "id": "9fea4b2b-8246-4cc1-8567-b59acc7097a5",
+      "createdAt": "2026-11-24T22:25:34.588000-06:00",
+      "message": "(service jobs-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)"
+    },
+    {
+      "id": "07348bdb-cd01-46e2-8eab-84fe54391143",
+      "createdAt": "2026-11-24T22:25:04.008000-06:00",
+      "message": "(service jobs-api) has started 1 tasks: (task 2edbe423fd03406798d0aa9648048f0c)."
+    },
+    {
+      "id": "2dccc371-a516-4aa6-8481-7da3d49df9c7",
+      "createdAt": "2026-11-24T20:21:12.733000-06:00",
+      "message": "(service jobs-api) has reached a steady state."
+    },
+    {
+      "id": "3dea1551-2f84-4688-8143-19cad4c31909",
+      "createdAt": "2026-11-24T20:21:12.732000-06:00",
+      "message": "(service jobs-api) (deployment ecs-svc/4623449105642628333) deployment completed."
+    },
+    {
+      "id": "49298254-0d67-4f12-938e-6c2cc39b3b0f",
+      "createdAt": "2026-11-24T20:20:11.491000-06:00",
+      "message": "(service jobs-api, taskSet ecs-svc/9021347475800013585) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "47716f17-fe21-4441-a3b3-9f4e6fff5a56",
+      "createdAt": "2026-11-24T20:20:11.486000-06:00",
+      "message": "(service jobs-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)"
+    }
+  ],
+  "query-api": [
+    {
+      "id": "9bead540-ef8c-4ca4-8b8b-2f9e8175c526",
+      "createdAt": "2026-11-26T07:59:58.983000-06:00",
+      "message": "(service query-api) has reached a steady state."
+    },
+    {
+      "id": "e90439f9-6307-4601-b30b-7600ebd17dea",
+      "createdAt": "2026-11-26T02:01:11.609000-06:00",
+      "message": "(service query-api) has reached a steady state."
+    },
+    {
+      "id": "df173269-2899-4139-80c0-60d0c4b0fc5b",
+      "createdAt": "2026-11-26T02:01:11.608000-06:00",
+      "message": "(service query-api) (deployment ecs-svc/1190392603183575529) deployment completed."
+    },
+    {
+      "id": "a3c4f7dc-4ff3-49d6-ab83-a4aa478701df",
+      "createdAt": "2026-11-26T02:00:10.261000-06:00",
+      "message": "(service query-api, taskSet ecs-svc/4078025560143968901) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "4122a92b-fa9c-4b41-b969-83f8fc33d49c",
+      "createdAt": "2026-11-26T02:00:10.256000-06:00",
+      "message": "(service query-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)"
+    },
+    {
+      "id": "a2248447-e79b-4605-98db-1ccd7d75f51c",
+      "createdAt": "2026-11-26T02:00:00.092000-06:00",
+      "message": "(service query-api) has stopped 1 running tasks: (task 00b3ded3d17b4b628c63485dffae3209)."
+    },
+    {
+      "id": "ea2e15e0-4eae-4b54-84cb-adb1fb3f7d2c",
+      "createdAt": "2026-11-26T01:59:08.997000-06:00",
+      "message": "(service query-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)"
+    },
+    {
+      "id": "7a730f2c-4bc8-4197-a882-bbeea433e755",
+      "createdAt": "2026-11-26T01:58:39.443000-06:00",
+      "message": "(service query-api) has started 1 tasks: (task 8d0cfadebae84082bd3d469b17d67ed3)."
+    },
+    {
+      "id": "56a16f1c-d1ae-458d-975a-61c597a19b48",
+      "createdAt": "2026-11-25T22:14:35.154000-06:00",
+      "message": "(service query-api) has reached a steady state."
+    },
+    {
+      "id": "03fea6d2-5702-42da-8dbf-198395389ebb",
+      "createdAt": "2026-11-25T22:14:35.153000-06:00",
+      "message": "(service query-api) (deployment ecs-svc/4078025560143968901) deployment completed."
+    },
+    {
+      "id": "b07bd167-87d9-4d42-9b63-b72fd68d3ba6",
+      "createdAt": "2026-11-25T22:13:33.946000-06:00",
+      "message": "(service query-api, taskSet ecs-svc/4620450321668830319) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "fabffb6e-d7dd-4b67-a605-fc9b09962f77",
+      "createdAt": "2026-11-25T22:13:33.939000-06:00",
+      "message": "(service query-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)"
+    },
+    {
+      "id": "ab67eb60-db63-4483-95b4-636f5a782503",
+      "createdAt": "2026-11-25T22:13:24.665000-06:00",
+      "message": "(service query-api) has stopped 1 running tasks: (task eae47c67271146368f4bff33e7334bc1)."
+    },
+    {
+      "id": "beb9c97a-79f5-4f32-a082-e631c85f93b2",
+      "createdAt": "2026-11-25T22:12:23.270000-06:00",
+      "message": "(service query-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)"
+    },
+    {
+      "id": "77fa8ad2-51c2-42b2-9409-9989d5c4c1f5",
+      "createdAt": "2026-11-25T22:11:43.331000-06:00",
+      "message": "(service query-api) has started 1 tasks: (task 00b3ded3d17b4b628c63485dffae3209)."
+    },
+    {
+      "id": "a37cedd7-8876-4ca1-bfd9-a912dadc7435",
+      "createdAt": "2026-11-25T21:41:37.175000-06:00",
+      "message": "(service query-api) has reached a steady state."
+    },
+    {
+      "id": "2623f5d2-1598-4afc-bb09-8714e69fc0c7",
+      "createdAt": "2026-11-25T21:41:37.174000-06:00",
+      "message": "(service query-api) (deployment ecs-svc/4620450321668830319) deployment completed."
+    },
+    {
+      "id": "f8ad9c14-ef58-4b16-aa4c-6f8d5ce1bcb6",
+      "createdAt": "2026-11-25T21:40:36.576000-06:00",
+      "message": "(service query-api, taskSet ecs-svc/0626517328886693331) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "9f632884-ff33-4df4-a47b-d21a02ce5f2b",
+      "createdAt": "2026-11-25T21:40:36.568000-06:00",
+      "message": "(service query-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)"
+    },
+    {
+      "id": "f4eceb5c-a3a2-4cbd-b985-a4a4d8aec236",
+      "createdAt": "2026-11-25T21:40:25.663000-06:00",
+      "message": "(service query-api) has stopped 1 running tasks: (task 827b56dbafe543d7a8ca90959f442900)."
+    },
+    {
+      "id": "c02eb41b-7911-4776-b006-f2b516b613f3",
+      "createdAt": "2026-11-25T21:39:35.702000-06:00",
+      "message": "(service query-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)"
+    },
+    {
+      "id": "f4daa5b2-50bb-41a9-8d14-94cf1c3185c7",
+      "createdAt": "2026-11-25T21:39:06.730000-06:00",
+      "message": "(service query-api) has started 1 tasks: (task eae47c67271146368f4bff33e7334bc1)."
+    },
+    {
+      "id": "e39c42ba-8334-4765-8167-c8740270dfa1",
+      "createdAt": "2026-11-25T18:18:51.805000-06:00",
+      "message": "(service query-api) has reached a steady state."
+    },
+    {
+      "id": "63e6f746-2ead-4e6f-8d58-67a6fe64cb1b",
+      "createdAt": "2026-11-25T18:18:51.804000-06:00",
+      "message": "(service query-api) (deployment ecs-svc/0626517328886693331) deployment completed."
+    },
+    {
+      "id": "c9aaf24e-2d36-4376-92d7-d75b9dbb085f",
+      "createdAt": "2026-11-25T18:18:00.236000-06:00",
+      "message": "(service query-api, taskSet ecs-svc/8959536277142411470) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "a5cd553e-f0b4-40b4-892f-a82b92429940",
+      "createdAt": "2026-11-25T18:18:00.229000-06:00",
+      "message": "(service query-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)"
+    },
+    {
+      "id": "01a270ca-1a5a-4217-aa18-c9e3c464b056",
+      "createdAt": "2026-11-25T18:17:50.236000-06:00",
+      "message": "(service query-api) has stopped 1 running tasks: (task 6fb3b3c989e846cfb61a849b832bafb9)."
+    },
+    {
+      "id": "1e305e3a-9a97-412c-820f-009f50e95fee",
+      "createdAt": "2026-11-25T18:16:59.200000-06:00",
+      "message": "(service query-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)"
+    },
+    {
+      "id": "88c0809a-ec78-4961-9c1e-ed93c8b766ea",
+      "createdAt": "2026-11-25T18:16:29.754000-06:00",
+      "message": "(service query-api) has started 1 tasks: (task 827b56dbafe543d7a8ca90959f442900)."
+    },
+    {
+      "id": "5e36f3c3-fef8-4e33-a062-c41ebc6cc559",
+      "createdAt": "2026-11-25T17:33:55.654000-06:00",
+      "message": "(service query-api) has reached a steady state."
+    },
+    {
+      "id": "ecd1e678-c26a-488e-b63f-becf34f8363b",
+      "createdAt": "2026-11-25T11:34:59.373000-06:00",
+      "message": "(service query-api) has reached a steady state."
+    },
+    {
+      "id": "6f206cce-d6bf-4451-9a3e-b4c898fccb00",
+      "createdAt": "2026-11-25T11:34:59.372000-06:00",
+      "message": "(service query-api) (deployment ecs-svc/8959536277142411470) deployment completed."
+    },
+    {
+      "id": "f0182c53-3935-4d94-b351-6196d3cdf6a4",
+      "createdAt": "2026-11-25T11:34:07.591000-06:00",
+      "message": "(service query-api, taskSet ecs-svc/9397074741210671328) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "0ea62918-f099-4fa2-a6f9-ad4e2b0ca2ae",
+      "createdAt": "2026-11-25T11:34:07.585000-06:00",
+      "message": "(service query-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)"
+    },
+    {
+      "id": "9a1f7903-f2d1-45b0-916e-7ee617ea9011",
+      "createdAt": "2026-11-25T11:33:57.633000-06:00",
+      "message": "(service query-api) has stopped 1 running tasks: (task 59e1bd4d8f124ef6a7211a129c23a8ed)."
+    },
+    {
+      "id": "780cb15a-1266-4370-98a5-c6c027b89606",
+      "createdAt": "2026-11-25T11:33:07.098000-06:00",
+      "message": "(service query-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)"
+    },
+    {
+      "id": "4afa086e-53d1-4fc3-83a6-5eeebf4e44f2",
+      "createdAt": "2026-11-25T11:32:27.265000-06:00",
+      "message": "(service query-api) has started 1 tasks: (task 6fb3b3c989e846cfb61a849b832bafb9)."
+    },
+    {
+      "id": "dba1977d-baf0-49f5-bb6a-0dd641115e78",
+      "createdAt": "2026-11-25T10:26:42.166000-06:00",
+      "message": "(service query-api) has reached a steady state."
+    },
+    {
+      "id": "f61410cb-44fe-4454-9793-f3c954827d75",
+      "createdAt": "2026-11-25T04:26:32.013000-06:00",
+      "message": "(service query-api) has reached a steady state."
+    },
+    {
+      "id": "2f7ac6cf-0e89-4786-a686-4132f3ab87fe",
+      "createdAt": "2026-11-24T22:27:41.663000-06:00",
+      "message": "(service query-api) has reached a steady state."
+    },
+    {
+      "id": "17ddcb68-be04-4850-a413-5ca6aeb0e187",
+      "createdAt": "2026-11-24T22:27:41.662000-06:00",
+      "message": "(service query-api) (deployment ecs-svc/9397074741210671328) deployment completed."
+    },
+    {
+      "id": "8ee66c9a-865e-4ba1-8504-5f24d5b0153f",
+      "createdAt": "2026-11-24T22:26:40.547000-06:00",
+      "message": "(service query-api, taskSet ecs-svc/0778182917160504936) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "dc0996d9-e15c-418f-876a-84f48b86070a",
+      "createdAt": "2026-11-24T22:26:40.540000-06:00",
+      "message": "(service query-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)"
+    },
+    {
+      "id": "d9d203bd-c570-463a-8eb1-7b987642a345",
+      "createdAt": "2026-11-24T22:26:30.782000-06:00",
+      "message": "(service query-api) has stopped 1 running tasks: (task 8dfdff63d2414ac8b32a7eb226231a2e)."
+    },
+    {
+      "id": "905d760b-83e9-4604-9ca0-b16811fbf2ea",
+      "createdAt": "2026-11-24T22:25:39.912000-06:00",
+      "message": "(service query-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)"
+    },
+    {
+      "id": "1f862cfc-16f5-478d-8def-2019242b3fc6",
+      "createdAt": "2026-11-24T22:25:10.543000-06:00",
+      "message": "(service query-api) has started 1 tasks: (task 59e1bd4d8f124ef6a7211a129c23a8ed)."
+    },
+    {
+      "id": "f6c90fcd-d5f4-4eda-be0e-813b6bb226bc",
+      "createdAt": "2026-11-24T20:21:00.419000-06:00",
+      "message": "(service query-api) has reached a steady state."
+    },
+    {
+      "id": "7911d0f4-096e-45fc-8c13-fdadd49adf6f",
+      "createdAt": "2026-11-24T20:21:00.418000-06:00",
+      "message": "(service query-api) (deployment ecs-svc/0778182917160504936) deployment completed."
+    },
+    {
+      "id": "2452cd69-21d0-4719-91e7-573903d060d8",
+      "createdAt": "2026-11-24T20:20:08.732000-06:00",
+      "message": "(service query-api, taskSet ecs-svc/3723492278187434819) has begun draining connections on 1 tasks."
+    },
+    {
+      "id": "cd79fe4f-39dc-418e-a53e-50e5dec48e70",
+      "createdAt": "2026-11-24T20:20:08.725000-06:00",
+      "message": "(service query-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)"
+    }
+  ],
+  "query-worker": [
+    {
+      "id": "b9139a95-17ad-42b5-93be-ff56fcd87364",
+      "createdAt": "2026-11-26T11:49:42.256000-06:00",
+      "message": "(service query-worker) has reached a steady state."
+    },
+    {
+      "id": "8ae34c78-9f1f-45a8-8fed-08741593562f",
+      "createdAt": "2026-11-26T11:47:07.972000-06:00",
+      "message": "(service query-worker) has started 1 tasks: (task fa42bd7ea2b148e2ae085ca1a783b307)."
+    },
+    {
+      "id": "18196140-a40e-4ec0-9639-2f606ad66553",
+      "createdAt": "2026-11-26T08:01:26.049000-06:00",
+      "message": "(service query-worker) has reached a steady state."
+    },
+    {
+      "id": "5be6068d-7baf-4620-aae1-5828b3c970f9",
+      "createdAt": "2026-11-26T02:02:32.686000-06:00",
+      "message": "(service query-worker) has reached a steady state."
+    },
+    {
+      "id": "0dbf90a1-72a2-4d9a-a5b6-d2f032130558",
+      "createdAt": "2026-11-26T02:02:32.685000-06:00",
+      "message": "(service query-worker) (deployment ecs-svc/6744998475856329047) deployment completed."
+    },
+    {
+      "id": "26a4613e-6664-4116-86b0-c28be2611c8d",
+      "createdAt": "2026-11-26T01:59:48.041000-06:00",
+      "message": "(service query-worker) has stopped 1 running tasks: (task 830b1037307942e2b379e03160ccd52f)."
+    },
+    {
+      "id": "32161662-c8c0-4421-a44e-73a59606709b",
+      "createdAt": "2026-11-26T01:58:48.384000-06:00",
+      "message": "(service query-worker) has started 1 tasks: (task 442673c97bef422ab5bb8071b15aad59)."
+    },
+    {
+      "id": "382d885e-c0c5-461a-97dc-5d25dcf2b716",
+      "createdAt": "2026-11-25T22:15:41.994000-06:00",
+      "message": "(service query-worker) has reached a steady state."
+    },
+    {
+      "id": "71ee21ff-6b4a-4c99-8b9d-b75ac19847e2",
+      "createdAt": "2026-11-25T22:15:41.993000-06:00",
+      "message": "(service query-worker) (deployment ecs-svc/0401117946603027995) deployment completed."
+    },
+    {
+      "id": "2de7ca45-c2cd-410d-8e45-ca0220658c76",
+      "createdAt": "2026-11-25T22:12:49.418000-06:00",
+      "message": "(service query-worker) has stopped 1 running tasks: (task 9ec807fbb16e422dabefd0cd4382fd32)."
+    },
+    {
+      "id": "9dcad125-c3d8-4589-998d-b7b1a25f1f32",
+      "createdAt": "2026-11-25T22:11:39.943000-06:00",
+      "message": "(service query-worker) has started 1 tasks: (task 830b1037307942e2b379e03160ccd52f)."
+    },
+    {
+      "id": "206b5356-09db-4df6-93fb-d643b8874373",
+      "createdAt": "2026-11-25T21:42:58.984000-06:00",
+      "message": "(service query-worker) has reached a steady state."
+    },
+    {
+      "id": "6895310c-c3b1-4a14-b414-128f04ca1a34",
+      "createdAt": "2026-11-25T21:42:58.983000-06:00",
+      "message": "(service query-worker) (deployment ecs-svc/6425884274655774351) deployment completed."
+    },
+    {
+      "id": "dc239876-8772-499b-a2dd-12790601ac29",
+      "createdAt": "2026-11-25T21:40:16.740000-06:00",
+      "message": "(service query-worker) has stopped 1 running tasks: (task ec37c373676b4ef08ebe52b8c2d4f897)."
+    },
+    {
+      "id": "abecae8e-5ae3-4614-be1d-d44c869a8c52",
+      "createdAt": "2026-11-25T21:39:17.803000-06:00",
+      "message": "(service query-worker) has started 1 tasks: (task 9ec807fbb16e422dabefd0cd4382fd32)."
+    },
+    {
+      "id": "d4cd0483-a0d2-4787-aa35-c1a5bfdb71fa",
+      "createdAt": "2026-11-25T18:20:17.282000-06:00",
+      "message": "(service query-worker) has reached a steady state."
+    },
+    {
+      "id": "c30c4b32-171c-48b5-80c6-7417d7466d2f",
+      "createdAt": "2026-11-25T18:20:17.281000-06:00",
+      "message": "(service query-worker) (deployment ecs-svc/8124003340840369170) deployment completed."
+    },
+    {
+      "id": "6f48f0a1-9135-4fc9-9c92-575d7b40ccf2",
+      "createdAt": "2026-11-25T18:17:24.652000-06:00",
+      "message": "(service query-worker) has stopped 1 running tasks: (task ab6f00ffc1aa4be287d067533a9144b4)."
+    },
+    {
+      "id": "d512d0b4-16e2-4fbb-bdac-94a58593b2ab",
+      "createdAt": "2026-11-25T18:16:24.428000-06:00",
+      "message": "(service query-worker) has started 1 tasks: (task ec37c373676b4ef08ebe52b8c2d4f897)."
+    },
+    {
+      "id": "49b9f375-c482-4e3c-9b9b-f7f772abd232",
+      "createdAt": "2026-11-25T17:34:59.091000-06:00",
+      "message": "(service query-worker) has reached a steady state."
+    },
+    {
+      "id": "f206ff37-f4c6-4409-bb3d-159e1536baa4",
+      "createdAt": "2026-11-25T11:36:02.871000-06:00",
+      "message": "(service query-worker) has reached a steady state."
+    },
+    {
+      "id": "876bf2de-6b89-45bb-8491-39b51706201d",
+      "createdAt": "2026-11-25T11:36:02.870000-06:00",
+      "message": "(service query-worker) (deployment ecs-svc/8572173161646439503) deployment completed."
+    },
+    {
+      "id": "2463a7c0-2f93-427c-b8c7-d332cdd5e70d",
+      "createdAt": "2026-11-25T11:33:39.977000-06:00",
+      "message": "(service query-worker) has stopped 1 running tasks: (task 71232c3870294b09b5571a6f3a94aad5)."
+    },
+    {
+      "id": "f2cfb9a0-ed57-4c2a-a3c5-be9d5e4706b1",
+      "createdAt": "2026-11-25T11:32:29.379000-06:00",
+      "message": "(service query-worker) has started 1 tasks: (task ab6f00ffc1aa4be287d067533a9144b4)."
+    },
+    {
+      "id": "b654a3be-f36a-4547-a144-1a5e000cec02",
+      "createdAt": "2026-11-25T10:28:05.611000-06:00",
+      "message": "(service query-worker) has reached a steady state."
+    },
+    {
+      "id": "d923b13b-eea1-4452-9899-6b1208b68d74",
+      "createdAt": "2026-11-25T04:27:40.029000-06:00",
+      "message": "(service query-worker) has reached a steady state."
+    },
+    {
+      "id": "ae4a8345-f541-4b82-8e46-b23b85dbc5b5",
+      "createdAt": "2026-11-24T22:28:46.419000-06:00",
+      "message": "(service query-worker) has reached a steady state."
+    },
+    {
+      "id": "b34f839b-5218-44e9-a2f0-e486ed4acce4",
+      "createdAt": "2026-11-24T22:28:46.418000-06:00",
+      "message": "(service query-worker) (deployment ecs-svc/6284941011240987764) deployment completed."
+    },
+    {
+      "id": "5b205bd8-048d-4756-b8e8-b5c883de9baa",
+      "createdAt": "2026-11-24T22:26:03.707000-06:00",
+      "message": "(service query-worker) has stopped 1 running tasks: (task 3012099085bc4d7295a9fff62291e974)."
+    },
+    {
+      "id": "897310f6-95fe-48ef-8e2c-36193e97a5a8",
+      "createdAt": "2026-11-24T22:25:03.891000-06:00",
+      "message": "(service query-worker) has started 1 tasks: (task 71232c3870294b09b5571a6f3a94aad5)."
+    },
+    {
+      "id": "10e00671-9b35-4cbd-80e9-e11ebf2721a1",
+      "createdAt": "2026-11-24T20:22:17.529000-06:00",
+      "message": "(service query-worker) has reached a steady state."
+    },
+    {
+      "id": "4f122121-70d7-4247-b2f7-3162e7ce8b2c",
+      "createdAt": "2026-11-24T20:22:17.528000-06:00",
+      "message": "(service query-worker) (deployment ecs-svc/4177689971789110882) deployment completed."
+    },
+    {
+      "id": "e3c0aa3e-607c-4628-a87e-11fb7ae862e7",
+      "createdAt": "2026-11-24T20:19:24.841000-06:00",
+      "message": "(service query-worker) has stopped 1 running tasks: (task 27cd1035823e4fb6b4133b9478724622)."
+    },
+    {
+      "id": "3b42b7c8-a943-439c-b481-88fa9a8a8609",
+      "createdAt": "2026-11-24T20:18:24.907000-06:00",
+      "message": "(service query-worker) has started 1 tasks: (task 3012099085bc4d7295a9fff62291e974)."
+    },
+    {
+      "id": "ae9fcbdf-e5ca-44e5-853e-681010cae1df",
+      "createdAt": "2026-11-24T16:47:57.828000-06:00",
+      "message": "(service query-worker) has reached a steady state."
+    },
+    {
+      "id": "cfa3db18-baf5-4a8e-93dd-616de3b799a9",
+      "createdAt": "2026-11-24T10:49:08.767000-06:00",
+      "message": "(service query-worker) has reached a steady state."
+    },
+    {
+      "id": "0b23b2cc-e1c2-4874-a552-db50f9fb2484",
+      "createdAt": "2026-11-24T10:49:08.766000-06:00",
+      "message": "(service query-worker) (deployment ecs-svc/3485923396714455925) deployment completed."
+    },
+    {
+      "id": "58da9c2e-3f35-40e8-84ba-22402a39d6aa",
+      "createdAt": "2026-11-24T10:46:19.380000-06:00",
+      "message": "(service query-worker) has stopped 1 running tasks: (task 88502dcd121a4c50a946bd161ef832f5)."
+    },
+    {
+      "id": "4dc38aa6-b953-49d2-b8e3-20ba0f790d4c",
+      "createdAt": "2026-11-24T10:45:19.785000-06:00",
+      "message": "(service query-worker) has started 1 tasks: (task 27cd1035823e4fb6b4133b9478724622)."
+    },
+    {
+      "id": "2d6f53bc-8ac1-4522-93f2-fc55c7740277",
+      "createdAt": "2026-11-24T08:53:15.959000-06:00",
+      "message": "(service query-worker) has reached a steady state."
+    },
+    {
+      "id": "96b3ad8d-76a7-41c1-ac2c-e1c9c366bf56",
+      "createdAt": "2026-11-24T02:54:19.335000-06:00",
+      "message": "(service query-worker) has reached a steady state."
+    },
+    {
+      "id": "a532fdce-1dfd-4b0a-9f5c-b8a520f762f5",
+      "createdAt": "2026-11-24T02:54:19.334000-06:00",
+      "message": "(service query-worker) (deployment ecs-svc/1493774098457771980) deployment completed."
+    },
+    {
+      "id": "dacf5db8-c306-45ca-8c1c-e7f745a9ed76",
+      "createdAt": "2026-11-24T02:51:27.938000-06:00",
+      "message": "(service query-worker) has stopped 1 running tasks: (task 02ce53c5e1ac4b60b2037838b4577e1e)."
+    },
+    {
+      "id": "60748aa7-7d2d-4e23-b367-db1cc08efb18",
+      "createdAt": "2026-11-24T02:50:27.946000-06:00",
+      "message": "(service query-worker) has started 1 tasks: (task 88502dcd121a4c50a946bd161ef832f5)."
+    },
+    {
+      "id": "9bd8b89e-74c5-4c45-b122-8985e3cf9d78",
+      "createdAt": "2026-11-23T23:45:12.643000-06:00",
+      "message": "(service query-worker) has reached a steady state."
+    },
+    {
+      "id": "555f0d91-011f-48e3-b7d9-a96731f6296f",
+      "createdAt": "2026-11-23T23:45:12.642000-06:00",
+      "message": "(service query-worker) (deployment ecs-svc/0930590207510654614) deployment completed."
+    },
+    {
+      "id": "63ca6f0c-313d-485c-8898-42b83cf7f3a6",
+      "createdAt": "2026-11-23T23:42:27.902000-06:00",
+      "message": "(service query-worker) has stopped 1 running tasks: (task aa287aa653d84cf8bb0761794bfc0f5e)."
+    },
+    {
+      "id": "6bf64d1e-8b6c-443d-a015-e666bc744051",
+      "createdAt": "2026-11-23T23:41:28.994000-06:00",
+      "message": "(service query-worker) has started 1 tasks: (task 02ce53c5e1ac4b60b2037838b4577e1e)."
+    },
+    {
+      "id": "3fefaabe-b145-4535-b053-53ac0914e7e8",
+      "createdAt": "2026-11-23T22:19:53.962000-06:00",
+      "message": "(service query-worker) has reached a steady state."
+    },
+    {
+      "id": "2b282921-482c-400b-9d54-8618b9b9ae6c",
+      "createdAt": "2026-11-23T22:19:53.961000-06:00",
+      "message": "(service query-worker) (deployment ecs-svc/2568969118575861514) deployment completed."
+    }
+  ]
+}

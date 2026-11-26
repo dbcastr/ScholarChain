@@ -1,0 +1,140 @@
+{
+  "schemaVersion": "scholarchain-experiment-run-v1",
+  "experimentId": "f-failure-recovery",
+  "kind": "failure-recovery",
+  "runId": "f-p15-10k-07-r1",
+  "status": "SUCCEEDED",
+  "reason": null,
+  "collectionErrors": [],
+  "commitSha": "d2eaf760f82344c026194ce9d1893a5527105a16",
+  "headSha": "7393d138c79a27bc795afcb0bfae3e2d77e93cb1",
+  "manifest": {
+    "path": "experiments/f-failure-recovery/manifest.json",
+    "sha256": "575ded2a1d4759b41b93cfc4bcb57aa4fff3e5bdab62d515eff573d7ba134df3",
+    "content": {
+      "schemaVersion": "scholarchain-experiment-manifest-v1",
+      "experimentId": "f-failure-recovery",
+      "kind": "failure-recovery",
+      "environment": "course",
+      "region": "us-east-1",
+      "costBoundUsd": 0.1,
+      "maxDurationMinutes": 25,
+      "parameters": {
+        "observeMinutes": 20,
+        "pollSeconds": 15,
+        "metricPeriodSeconds": 60
+      },
+      "notes": "Experiment F (one safe failure; show retry, dead-letter, idempotency and recovery). DRAFT by experiment-engineer, Phase 15 steps 1, 1b, 1d, work orders 14 and 86; not approved. Services: the current deployment, deploy 12 (commit 7a29e243, image services:7a29e243; query-worker 1/1, graph-api 0/0; Neptune scholarchain-course-graph-g2). F observes the queues and ECS recovery, which do not depend on the graph run the services serve, so it can run on deploy 12 or on a later deployment that rebinds the services to p15-10k-07; the approval record names the outputs file of the deployment it runs on. The runner only observes: every 15 s for 20 minutes it samples the four queues and every ECS service whose configured count is above 0, then exports service events and the recovery set at 60 s (queues, task counts, 8 AWS/Neptune series). The human triggers the failure with their own credentials and names it in failure_trigger. Recommended: poison-message-then-stop-query-worker. Minute 2: send one malformed message to the query-job queue. QueryJobQueue.scala receive (lines 254-284) and deadLetter (385-418) copy a malformed body to the dead-letter queue, delete it and record MALFORMED_MESSAGE (contract comment 180-208); QueryWorker.scala drain (461-476) and run (483-500) drain the dead-letter queue after every poll, recording and deleting a malformed dead letter. Both files are unchanged since the repair 01 citation (checked at HEAD, work order 86); not yet observed in the cloud. So the DLQ empties within seconds: the 15 s samples will probably miss it, while dlq_cloudwatch.csv shows it. The dlq_not_empty alarm may fire for one 300 s period or not at all. Minute 8: stop the query-worker task; the scheduler replaces it. Idempotency replay is not exercised; the Phase 14 smoke test (I1 replay, I2 conflict) is existing evidence. Cost bound covers the reads (under USD 0.01, UNVERIFIED). Derive: python3 -I experiments/tools/derive.py experiments/f-failure-recovery/raw/RUN_ID"
+    }
+  },
+  "approvalRecord": "docs/agent-runs/phase-15/experiment-approval-f-p15-10k-07-r1.md",
+  "approvalExpiresUtc": "2026-11-29T00:00:00Z",
+  "account": "577638354140",
+  "region": "us-east-1",
+  "environment": "course",
+  "costBoundUsd": 0.1,
+  "outputsFile": {
+    "path": "reports/deployments/20261126T075813Z-b4ac4421c8a4/outputs.json",
+    "sha256": "22a4ef3e9666a17eb0ff8474dcddd124d6fb9d1bb2f0f725a1869ca00ce2c0ab"
+  },
+  "pipelineRunManifest": null,
+  "configuration": {
+    "file": "infra/config/scholarchain-config-course.yaml",
+    "sha256": "b5803b330fd18eaa153043d7d89180d26958a50ad8f92518068deec893d63ddd"
+  },
+  "datasetSnapshots": {
+    "dblp": "2026-10-03",
+    "openalex": "2026-11-23",
+    "orcid": "2026-10-22",
+    "crossref": "2026-11-23"
+  },
+  "resourceLimits": {
+    "manifest": {
+      "maxDurationMinutes": 25,
+      "costBoundUsd": 0.1,
+      "parameters": {
+        "observeMinutes": 20,
+        "pollSeconds": 15,
+        "metricPeriodSeconds": 60
+      }
+    },
+    "deploymentToggles": {
+      "cleanup_mode": false,
+      "emr": false,
+      "ingress": true,
+      "interface_endpoints": false,
+      "nat": true,
+      "neptune": true,
+      "services": true
+    },
+    "serviceDesiredCounts": {
+      "evidence-api": 1,
+      "explain-api": 1,
+      "graph-api": 0,
+      "jobs-api": 1,
+      "query-api": 1,
+      "query-worker": 1
+    },
+    "serviceAutoscaling": {
+      "graph-api": {
+        "cpu_target": null,
+        "follows_load": false,
+        "max_tasks": 0,
+        "min_tasks": 0,
+        "policies": [],
+        "request_metric": null,
+        "request_target": null,
+        "scale_in_cooldown_sec": null,
+        "scale_out_cooldown_sec": null
+      },
+      "query-api": {
+        "cpu_target": 60,
+        "follows_load": true,
+        "max_tasks": 2,
+        "min_tasks": 1,
+        "policies": [
+          "scholarchain-course-query-api-requests",
+          "scholarchain-course-query-api-cpu"
+        ],
+        "request_metric": "FILL(AWS/ApplicationELB RequestCountPerTarget Sum per minute, 0)",
+        "request_target": 4,
+        "scale_in_cooldown_sec": 300,
+        "scale_out_cooldown_sec": 60
+      }
+    }
+  },
+  "runIds": {
+    "experimentRunId": "f-p15-10k-07-r1",
+    "samples": 44,
+    "failureTrigger": "poison-message-then-stop-query-worker"
+  },
+  "startedAt": "2026-11-26T17:37:05Z",
+  "endedAt": "2026-11-26T17:58:37Z",
+  "metricLocations": {
+    "rawFiles": [
+      {
+        "path": "experiments/f-failure-recovery/raw/f-p15-10k-07-r1/cloudwatch.json",
+        "sha256": "393ba306ee28b19916ca9ad0d66086e61fe4b701afbb888dc1796aba43888f38"
+      },
+      {
+        "path": "experiments/f-failure-recovery/raw/f-p15-10k-07-r1/observations.jsonl",
+        "sha256": "93762ce1cccc2d951d693c1d9354b7779148094fc1ad9451a72ccf6844e1ba3a"
+      },
+      {
+        "path": "experiments/f-failure-recovery/raw/f-p15-10k-07-r1/service-events.json",
+        "sha256": "76758ee7572c33da48ec22804215841887a1bc0202bbf8dfc1f21b5b033d54ee"
+      }
+    ],
+    "cloudwatch": {
+      "namespaces": [
+        "AWS/Neptune",
+        "AWS/SQS",
+        "ECS/ContainerInsights"
+      ],
+      "window": {
+        "start": "2026-11-26T17:36:05Z",
+        "end": "2026-11-26T17:58:27Z"
+      }
+    }
+  }
+}

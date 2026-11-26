@@ -1,0 +1,251 @@
+created_utc,service,inside_window_5min_margin,message
+2026-11-24T04:19:53.961Z,query-worker,no,(service query-worker) (deployment ecs-svc/2568969118575861514) deployment completed.
+2026-11-24T04:19:53.962Z,query-worker,no,(service query-worker) has reached a steady state.
+2026-11-24T05:41:28.994Z,query-worker,no,(service query-worker) has started 1 tasks: (task 02ce53c5e1ac4b60b2037838b4577e1e).
+2026-11-24T05:42:27.902Z,query-worker,no,(service query-worker) has stopped 1 running tasks: (task aa287aa653d84cf8bb0761794bfc0f5e).
+2026-11-24T05:45:12.642Z,query-worker,no,(service query-worker) (deployment ecs-svc/0930590207510654614) deployment completed.
+2026-11-24T05:45:12.643Z,query-worker,no,(service query-worker) has reached a steady state.
+2026-11-24T08:50:27.946Z,query-worker,no,(service query-worker) has started 1 tasks: (task 88502dcd121a4c50a946bd161ef832f5).
+2026-11-24T08:51:27.938Z,query-worker,no,(service query-worker) has stopped 1 running tasks: (task 02ce53c5e1ac4b60b2037838b4577e1e).
+2026-11-24T08:54:19.334Z,query-worker,no,(service query-worker) (deployment ecs-svc/1493774098457771980) deployment completed.
+2026-11-24T08:54:19.335Z,query-worker,no,(service query-worker) has reached a steady state.
+2026-11-24T14:53:15.959Z,query-worker,no,(service query-worker) has reached a steady state.
+2026-11-24T16:45:19.785Z,query-worker,no,(service query-worker) has started 1 tasks: (task 27cd1035823e4fb6b4133b9478724622).
+2026-11-24T16:46:19.380Z,query-worker,no,(service query-worker) has stopped 1 running tasks: (task 88502dcd121a4c50a946bd161ef832f5).
+2026-11-24T16:49:08.766Z,query-worker,no,(service query-worker) (deployment ecs-svc/3485923396714455925) deployment completed.
+2026-11-24T16:49:08.767Z,query-worker,no,(service query-worker) has reached a steady state.
+2026-11-24T22:47:57.828Z,query-worker,no,(service query-worker) has reached a steady state.
+2026-11-25T02:18:24.907Z,query-worker,no,(service query-worker) has started 1 tasks: (task 3012099085bc4d7295a9fff62291e974).
+2026-11-25T02:19:24.841Z,query-worker,no,(service query-worker) has stopped 1 running tasks: (task 27cd1035823e4fb6b4133b9478724622).
+2026-11-25T02:19:50.026Z,explain-api,no,(service explain-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)
+2026-11-25T02:19:50.032Z,explain-api,no,"(service explain-api, taskSet ecs-svc/4002713115609555971) has begun draining connections on 1 tasks."
+2026-11-25T02:20:01.560Z,evidence-api,no,(service evidence-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)
+2026-11-25T02:20:01.586Z,evidence-api,no,"(service evidence-api, taskSet ecs-svc/7977847009528630182) has begun draining connections on 1 tasks."
+2026-11-25T02:20:08.725Z,query-api,no,(service query-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)
+2026-11-25T02:20:08.732Z,query-api,no,"(service query-api, taskSet ecs-svc/3723492278187434819) has begun draining connections on 1 tasks."
+2026-11-25T02:20:11.486Z,jobs-api,no,(service jobs-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)
+2026-11-25T02:20:11.491Z,jobs-api,no,"(service jobs-api, taskSet ecs-svc/9021347475800013585) has begun draining connections on 1 tasks."
+2026-11-25T02:20:49.736Z,explain-api,no,(service explain-api) (deployment ecs-svc/0123012925886971372) deployment completed.
+2026-11-25T02:20:49.737Z,explain-api,no,(service explain-api) has reached a steady state.
+2026-11-25T02:21:00.418Z,query-api,no,(service query-api) (deployment ecs-svc/0778182917160504936) deployment completed.
+2026-11-25T02:21:00.419Z,query-api,no,(service query-api) has reached a steady state.
+2026-11-25T02:21:03.223Z,evidence-api,no,(service evidence-api) (deployment ecs-svc/6313078720095514589) deployment completed.
+2026-11-25T02:21:03.224Z,evidence-api,no,(service evidence-api) has reached a steady state.
+2026-11-25T02:21:12.732Z,jobs-api,no,(service jobs-api) (deployment ecs-svc/4623449105642628333) deployment completed.
+2026-11-25T02:21:12.733Z,jobs-api,no,(service jobs-api) has reached a steady state.
+2026-11-25T02:22:17.528Z,query-worker,no,(service query-worker) (deployment ecs-svc/4177689971789110882) deployment completed.
+2026-11-25T02:22:17.529Z,query-worker,no,(service query-worker) has reached a steady state.
+2026-11-25T04:25:03.891Z,query-worker,no,(service query-worker) has started 1 tasks: (task 71232c3870294b09b5571a6f3a94aad5).
+2026-11-25T04:25:04.008Z,jobs-api,no,(service jobs-api) has started 1 tasks: (task 2edbe423fd03406798d0aa9648048f0c).
+2026-11-25T04:25:08.601Z,explain-api,no,(service explain-api) has started 1 tasks: (task 74e81201c57a4df59b9465b8fde78424).
+2026-11-25T04:25:10.182Z,evidence-api,no,(service evidence-api) has started 1 tasks: (task da7745fe8d3741538c00b9b30c31793c).
+2026-11-25T04:25:10.543Z,query-api,no,(service query-api) has started 1 tasks: (task 59e1bd4d8f124ef6a7211a129c23a8ed).
+2026-11-25T04:25:34.588Z,jobs-api,no,(service jobs-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)
+2026-11-25T04:25:37.439Z,explain-api,no,(service explain-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)
+2026-11-25T04:25:38.777Z,evidence-api,no,(service evidence-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)
+2026-11-25T04:25:39.912Z,query-api,no,(service query-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)
+2026-11-25T04:26:03.707Z,query-worker,no,(service query-worker) has stopped 1 running tasks: (task 3012099085bc4d7295a9fff62291e974).
+2026-11-25T04:26:28.818Z,evidence-api,no,(service evidence-api) has stopped 1 running tasks: (task 1c78154ac3994113a82c87665a101aa2).
+2026-11-25T04:26:28.870Z,explain-api,no,(service explain-api) has stopped 1 running tasks: (task 5dc911a10b9e48b4ac528eb2914b0c0f).
+2026-11-25T04:26:30.782Z,query-api,no,(service query-api) has stopped 1 running tasks: (task 8dfdff63d2414ac8b32a7eb226231a2e).
+2026-11-25T04:26:34.719Z,jobs-api,no,(service jobs-api) has stopped 1 running tasks: (task b9ff1bf40110487488039866cd6e3073).
+2026-11-25T04:26:38.626Z,explain-api,no,(service explain-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)
+2026-11-25T04:26:38.634Z,explain-api,no,"(service explain-api, taskSet ecs-svc/0123012925886971372) has begun draining connections on 1 tasks."
+2026-11-25T04:26:40.168Z,evidence-api,no,(service evidence-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)
+2026-11-25T04:26:40.175Z,evidence-api,no,"(service evidence-api, taskSet ecs-svc/6313078720095514589) has begun draining connections on 1 tasks."
+2026-11-25T04:26:40.540Z,query-api,no,(service query-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)
+2026-11-25T04:26:40.547Z,query-api,no,"(service query-api, taskSet ecs-svc/0778182917160504936) has begun draining connections on 1 tasks."
+2026-11-25T04:26:44.878Z,jobs-api,no,(service jobs-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)
+2026-11-25T04:26:44.886Z,jobs-api,no,"(service jobs-api, taskSet ecs-svc/4623449105642628333) has begun draining connections on 1 tasks."
+2026-11-25T04:27:31.078Z,evidence-api,no,(service evidence-api) (deployment ecs-svc/6062979986319067402) deployment completed.
+2026-11-25T04:27:31.079Z,evidence-api,no,(service evidence-api) has reached a steady state.
+2026-11-25T04:27:39.967Z,explain-api,no,(service explain-api) (deployment ecs-svc/3053536537555583981) deployment completed.
+2026-11-25T04:27:39.968Z,explain-api,no,(service explain-api) has reached a steady state.
+2026-11-25T04:27:41.662Z,query-api,no,(service query-api) (deployment ecs-svc/9397074741210671328) deployment completed.
+2026-11-25T04:27:41.663Z,query-api,no,(service query-api) has reached a steady state.
+2026-11-25T04:27:45.892Z,jobs-api,no,(service jobs-api) (deployment ecs-svc/4083999902711460857) deployment completed.
+2026-11-25T04:27:45.893Z,jobs-api,no,(service jobs-api) has reached a steady state.
+2026-11-25T04:28:46.418Z,query-worker,no,(service query-worker) (deployment ecs-svc/6284941011240987764) deployment completed.
+2026-11-25T04:28:46.419Z,query-worker,no,(service query-worker) has reached a steady state.
+2026-11-25T10:26:19.453Z,explain-api,no,(service explain-api) has reached a steady state.
+2026-11-25T10:26:21.591Z,evidence-api,no,(service evidence-api) has reached a steady state.
+2026-11-25T10:26:22.411Z,jobs-api,no,(service jobs-api) has reached a steady state.
+2026-11-25T10:26:32.013Z,query-api,no,(service query-api) has reached a steady state.
+2026-11-25T10:27:40.029Z,query-worker,no,(service query-worker) has reached a steady state.
+2026-11-25T16:26:27.497Z,evidence-api,no,(service evidence-api) has reached a steady state.
+2026-11-25T16:26:30.672Z,explain-api,no,(service explain-api) has reached a steady state.
+2026-11-25T16:26:42.166Z,query-api,no,(service query-api) has reached a steady state.
+2026-11-25T16:26:48.388Z,jobs-api,no,(service jobs-api) has reached a steady state.
+2026-11-25T16:28:05.611Z,query-worker,no,(service query-worker) has reached a steady state.
+2026-11-25T17:32:27.265Z,query-api,no,(service query-api) has started 1 tasks: (task 6fb3b3c989e846cfb61a849b832bafb9).
+2026-11-25T17:32:27.435Z,evidence-api,no,(service evidence-api) has started 1 tasks: (task 5a30f565503f462eb2665d270cf0f3f2).
+2026-11-25T17:32:29.379Z,query-worker,no,(service query-worker) has started 1 tasks: (task ab6f00ffc1aa4be287d067533a9144b4).
+2026-11-25T17:32:31.049Z,jobs-api,no,(service jobs-api) has started 1 tasks: (task 4e532f6166ba4115895dc26bc861a2e4).
+2026-11-25T17:32:34.804Z,explain-api,no,(service explain-api) has started 1 tasks: (task 6903a43d2234478f87af90d7d9cdbef3).
+2026-11-25T17:32:58.188Z,evidence-api,no,(service evidence-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)
+2026-11-25T17:33:00.985Z,jobs-api,no,(service jobs-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)
+2026-11-25T17:33:03.771Z,explain-api,no,(service explain-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)
+2026-11-25T17:33:07.098Z,query-api,no,(service query-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)
+2026-11-25T17:33:39.977Z,query-worker,no,(service query-worker) has stopped 1 running tasks: (task 71232c3870294b09b5571a6f3a94aad5).
+2026-11-25T17:33:47.319Z,evidence-api,no,(service evidence-api) has stopped 1 running tasks: (task da7745fe8d3741538c00b9b30c31793c).
+2026-11-25T17:33:51.647Z,jobs-api,no,(service jobs-api) has stopped 1 running tasks: (task 2edbe423fd03406798d0aa9648048f0c).
+2026-11-25T17:33:55.418Z,explain-api,no,(service explain-api) has stopped 1 running tasks: (task 74e81201c57a4df59b9465b8fde78424).
+2026-11-25T17:33:56.883Z,evidence-api,no,(service evidence-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)
+2026-11-25T17:33:56.890Z,evidence-api,no,"(service evidence-api, taskSet ecs-svc/6062979986319067402) has begun draining connections on 1 tasks."
+2026-11-25T17:33:57.633Z,query-api,no,(service query-api) has stopped 1 running tasks: (task 59e1bd4d8f124ef6a7211a129c23a8ed).
+2026-11-25T17:34:01.804Z,jobs-api,no,(service jobs-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)
+2026-11-25T17:34:01.809Z,jobs-api,no,"(service jobs-api, taskSet ecs-svc/4083999902711460857) has begun draining connections on 1 tasks."
+2026-11-25T17:34:04.769Z,explain-api,no,(service explain-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)
+2026-11-25T17:34:04.775Z,explain-api,no,"(service explain-api, taskSet ecs-svc/3053536537555583981) has begun draining connections on 1 tasks."
+2026-11-25T17:34:07.585Z,query-api,no,(service query-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)
+2026-11-25T17:34:07.591Z,query-api,no,"(service query-api, taskSet ecs-svc/9397074741210671328) has begun draining connections on 1 tasks."
+2026-11-25T17:34:49.386Z,evidence-api,no,(service evidence-api) (deployment ecs-svc/8270981924470139976) deployment completed.
+2026-11-25T17:34:49.388Z,evidence-api,no,(service evidence-api) has reached a steady state.
+2026-11-25T17:34:56.375Z,explain-api,no,(service explain-api) (deployment ecs-svc/0126522303457047997) deployment completed.
+2026-11-25T17:34:56.376Z,explain-api,no,(service explain-api) has reached a steady state.
+2026-11-25T17:34:59.372Z,query-api,no,(service query-api) (deployment ecs-svc/8959536277142411470) deployment completed.
+2026-11-25T17:34:59.373Z,query-api,no,(service query-api) has reached a steady state.
+2026-11-25T17:35:23.120Z,jobs-api,no,(service jobs-api) (deployment ecs-svc/8807826615545901655) deployment completed.
+2026-11-25T17:35:23.121Z,jobs-api,no,(service jobs-api) has reached a steady state.
+2026-11-25T17:36:02.870Z,query-worker,no,(service query-worker) (deployment ecs-svc/8572173161646439503) deployment completed.
+2026-11-25T17:36:02.871Z,query-worker,no,(service query-worker) has reached a steady state.
+2026-11-25T23:33:31.394Z,jobs-api,no,(service jobs-api) has reached a steady state.
+2026-11-25T23:33:32.217Z,evidence-api,no,(service evidence-api) has reached a steady state.
+2026-11-25T23:33:55.654Z,query-api,no,(service query-api) has reached a steady state.
+2026-11-25T23:34:07.480Z,explain-api,no,(service explain-api) has reached a steady state.
+2026-11-25T23:34:59.091Z,query-worker,no,(service query-worker) has reached a steady state.
+2026-11-26T00:16:24.428Z,query-worker,no,(service query-worker) has started 1 tasks: (task ec37c373676b4ef08ebe52b8c2d4f897).
+2026-11-26T00:16:25.348Z,jobs-api,no,(service jobs-api) has started 1 tasks: (task cb9d9d940ef04d658c5ed15e1ed02931).
+2026-11-26T00:16:26.651Z,evidence-api,no,(service evidence-api) has started 1 tasks: (task 96469188aed449efa0cdcef9ded16bee).
+2026-11-26T00:16:27.163Z,explain-api,no,(service explain-api) has started 1 tasks: (task 2442a30bb238450c98ab80752787674e).
+2026-11-26T00:16:29.754Z,query-api,no,(service query-api) has started 1 tasks: (task 827b56dbafe543d7a8ca90959f442900).
+2026-11-26T00:16:55.151Z,jobs-api,no,(service jobs-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)
+2026-11-26T00:16:56.982Z,evidence-api,no,(service evidence-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)
+2026-11-26T00:16:57.987Z,explain-api,no,(service explain-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)
+2026-11-26T00:16:59.200Z,query-api,no,(service query-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)
+2026-11-26T00:17:24.652Z,query-worker,no,(service query-worker) has stopped 1 running tasks: (task ab6f00ffc1aa4be287d067533a9144b4).
+2026-11-26T00:17:37.884Z,evidence-api,no,(service evidence-api) has stopped 1 running tasks: (task 5a30f565503f462eb2665d270cf0f3f2).
+2026-11-26T00:17:44.760Z,jobs-api,no,(service jobs-api) has stopped 1 running tasks: (task 4e532f6166ba4115895dc26bc861a2e4).
+2026-11-26T00:17:47.644Z,evidence-api,no,(service evidence-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)
+2026-11-26T00:17:47.650Z,evidence-api,no,"(service evidence-api, taskSet ecs-svc/8270981924470139976) has begun draining connections on 1 tasks."
+2026-11-26T00:17:48.944Z,explain-api,no,(service explain-api) has stopped 1 running tasks: (task 6903a43d2234478f87af90d7d9cdbef3).
+2026-11-26T00:17:50.236Z,query-api,no,(service query-api) has stopped 1 running tasks: (task 6fb3b3c989e846cfb61a849b832bafb9).
+2026-11-26T00:17:55.629Z,jobs-api,no,(service jobs-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)
+2026-11-26T00:17:55.659Z,jobs-api,no,"(service jobs-api, taskSet ecs-svc/8807826615545901655) has begun draining connections on 1 tasks."
+2026-11-26T00:17:58.185Z,explain-api,no,(service explain-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)
+2026-11-26T00:17:58.195Z,explain-api,no,"(service explain-api, taskSet ecs-svc/0126522303457047997) has begun draining connections on 1 tasks."
+2026-11-26T00:18:00.229Z,query-api,no,(service query-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)
+2026-11-26T00:18:00.236Z,query-api,no,"(service query-api, taskSet ecs-svc/8959536277142411470) has begun draining connections on 1 tasks."
+2026-11-26T00:18:47.575Z,evidence-api,no,(service evidence-api) (deployment ecs-svc/1670694742362820987) deployment completed.
+2026-11-26T00:18:47.576Z,evidence-api,no,(service evidence-api) has reached a steady state.
+2026-11-26T00:18:51.804Z,query-api,no,(service query-api) (deployment ecs-svc/0626517328886693331) deployment completed.
+2026-11-26T00:18:51.805Z,query-api,no,(service query-api) has reached a steady state.
+2026-11-26T00:18:56.276Z,jobs-api,no,(service jobs-api) (deployment ecs-svc/3912569308009500137) deployment completed.
+2026-11-26T00:18:56.277Z,jobs-api,no,(service jobs-api) has reached a steady state.
+2026-11-26T00:18:59.669Z,explain-api,no,(service explain-api) (deployment ecs-svc/8098279079478348517) deployment completed.
+2026-11-26T00:18:59.670Z,explain-api,no,(service explain-api) has reached a steady state.
+2026-11-26T00:20:17.281Z,query-worker,no,(service query-worker) (deployment ecs-svc/8124003340840369170) deployment completed.
+2026-11-26T00:20:17.282Z,query-worker,no,(service query-worker) has reached a steady state.
+2026-11-26T03:39:06.730Z,query-api,no,(service query-api) has started 1 tasks: (task eae47c67271146368f4bff33e7334bc1).
+2026-11-26T03:39:09.405Z,evidence-api,no,(service evidence-api) has started 1 tasks: (task f0a9b296875a4f8f96561602f5b0f233).
+2026-11-26T03:39:10.334Z,explain-api,no,(service explain-api) has started 1 tasks: (task fa48de17b74a4812b35e2eafb8ab55bc).
+2026-11-26T03:39:16.708Z,jobs-api,no,(service jobs-api) has started 1 tasks: (task a6eba263fce04de6a96c1018815cf369).
+2026-11-26T03:39:17.803Z,query-worker,no,(service query-worker) has started 1 tasks: (task 9ec807fbb16e422dabefd0cd4382fd32).
+2026-11-26T03:39:35.702Z,query-api,no,(service query-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)
+2026-11-26T03:39:39.270Z,evidence-api,no,(service evidence-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)
+2026-11-26T03:39:39.476Z,explain-api,no,(service explain-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)
+2026-11-26T03:39:46.687Z,jobs-api,no,(service jobs-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)
+2026-11-26T03:40:16.740Z,query-worker,no,(service query-worker) has stopped 1 running tasks: (task ec37c373676b4ef08ebe52b8c2d4f897).
+2026-11-26T03:40:25.663Z,query-api,no,(service query-api) has stopped 1 running tasks: (task 827b56dbafe543d7a8ca90959f442900).
+2026-11-26T03:40:29.630Z,explain-api,no,(service explain-api) has stopped 1 running tasks: (task 2442a30bb238450c98ab80752787674e).
+2026-11-26T03:40:36.568Z,query-api,no,(service query-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)
+2026-11-26T03:40:36.576Z,query-api,no,"(service query-api, taskSet ecs-svc/0626517328886693331) has begun draining connections on 1 tasks."
+2026-11-26T03:40:39.980Z,explain-api,no,(service explain-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)
+2026-11-26T03:40:39.987Z,explain-api,no,"(service explain-api, taskSet ecs-svc/8098279079478348517) has begun draining connections on 1 tasks."
+2026-11-26T03:40:40.353Z,evidence-api,no,(service evidence-api) has stopped 1 running tasks: (task 96469188aed449efa0cdcef9ded16bee).
+2026-11-26T03:40:46.621Z,jobs-api,no,(service jobs-api) has stopped 1 running tasks: (task cb9d9d940ef04d658c5ed15e1ed02931).
+2026-11-26T03:40:49.916Z,evidence-api,no,(service evidence-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)
+2026-11-26T03:40:49.950Z,evidence-api,no,"(service evidence-api, taskSet ecs-svc/1670694742362820987) has begun draining connections on 1 tasks."
+2026-11-26T03:40:56.169Z,jobs-api,no,(service jobs-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)
+2026-11-26T03:40:56.176Z,jobs-api,no,"(service jobs-api, taskSet ecs-svc/3912569308009500137) has begun draining connections on 1 tasks."
+2026-11-26T03:41:37.174Z,query-api,no,(service query-api) (deployment ecs-svc/4620450321668830319) deployment completed.
+2026-11-26T03:41:37.175Z,query-api,no,(service query-api) has reached a steady state.
+2026-11-26T03:41:41.096Z,explain-api,no,(service explain-api) (deployment ecs-svc/5177647681437991135) deployment completed.
+2026-11-26T03:41:41.097Z,explain-api,no,(service explain-api) has reached a steady state.
+2026-11-26T03:41:48.407Z,jobs-api,no,(service jobs-api) (deployment ecs-svc/9417359999499705292) deployment completed.
+2026-11-26T03:41:48.408Z,jobs-api,no,(service jobs-api) has reached a steady state.
+2026-11-26T03:42:00.297Z,evidence-api,no,(service evidence-api) (deployment ecs-svc/3071712371692770171) deployment completed.
+2026-11-26T03:42:00.298Z,evidence-api,no,(service evidence-api) has reached a steady state.
+2026-11-26T03:42:58.983Z,query-worker,no,(service query-worker) (deployment ecs-svc/6425884274655774351) deployment completed.
+2026-11-26T03:42:58.984Z,query-worker,no,(service query-worker) has reached a steady state.
+2026-11-26T04:11:35.949Z,jobs-api,no,(service jobs-api) has started 1 tasks: (task 5708c50796d6462fbe38926fe6cf50bc).
+2026-11-26T04:11:36.134Z,evidence-api,no,(service evidence-api) has started 1 tasks: (task 57abe79962ed45c2979829d0d6a4e797).
+2026-11-26T04:11:37.466Z,explain-api,no,(service explain-api) has started 1 tasks: (task 46c2c18ece934a0ea82707e1ced354e2).
+2026-11-26T04:11:39.943Z,query-worker,no,(service query-worker) has started 1 tasks: (task 830b1037307942e2b379e03160ccd52f).
+2026-11-26T04:11:43.331Z,query-api,no,(service query-api) has started 1 tasks: (task 00b3ded3d17b4b628c63485dffae3209).
+2026-11-26T04:12:05.817Z,jobs-api,no,(service jobs-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)
+2026-11-26T04:12:06.470Z,evidence-api,no,(service evidence-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)
+2026-11-26T04:12:07.612Z,explain-api,no,(service explain-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)
+2026-11-26T04:12:23.270Z,query-api,no,(service query-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)
+2026-11-26T04:12:49.418Z,query-worker,no,(service query-worker) has stopped 1 running tasks: (task 9ec807fbb16e422dabefd0cd4382fd32).
+2026-11-26T04:12:55.803Z,jobs-api,no,(service jobs-api) has stopped 1 running tasks: (task a6eba263fce04de6a96c1018815cf369).
+2026-11-26T04:12:57.481Z,evidence-api,no,(service evidence-api) has stopped 1 running tasks: (task f0a9b296875a4f8f96561602f5b0f233).
+2026-11-26T04:12:58.761Z,explain-api,no,(service explain-api) has stopped 1 running tasks: (task fa48de17b74a4812b35e2eafb8ab55bc).
+2026-11-26T04:13:06.174Z,jobs-api,no,(service jobs-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)
+2026-11-26T04:13:06.180Z,jobs-api,no,"(service jobs-api, taskSet ecs-svc/9417359999499705292) has begun draining connections on 1 tasks."
+2026-11-26T04:13:06.864Z,evidence-api,no,(service evidence-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)
+2026-11-26T04:13:06.890Z,evidence-api,no,"(service evidence-api, taskSet ecs-svc/3071712371692770171) has begun draining connections on 1 tasks."
+2026-11-26T04:13:08.747Z,explain-api,no,(service explain-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)
+2026-11-26T04:13:08.753Z,explain-api,no,"(service explain-api, taskSet ecs-svc/5177647681437991135) has begun draining connections on 1 tasks."
+2026-11-26T04:13:24.665Z,query-api,no,(service query-api) has stopped 1 running tasks: (task eae47c67271146368f4bff33e7334bc1).
+2026-11-26T04:13:33.939Z,query-api,no,(service query-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)
+2026-11-26T04:13:33.946Z,query-api,no,"(service query-api, taskSet ecs-svc/4620450321668830319) has begun draining connections on 1 tasks."
+2026-11-26T04:13:57.662Z,jobs-api,no,(service jobs-api) (deployment ecs-svc/3222082662568795087) deployment completed.
+2026-11-26T04:13:57.663Z,jobs-api,no,(service jobs-api) has reached a steady state.
+2026-11-26T04:14:00.090Z,explain-api,no,(service explain-api) (deployment ecs-svc/2544232421455377540) deployment completed.
+2026-11-26T04:14:00.091Z,explain-api,no,(service explain-api) has reached a steady state.
+2026-11-26T04:14:08.058Z,evidence-api,no,(service evidence-api) (deployment ecs-svc/9543154985367697131) deployment completed.
+2026-11-26T04:14:08.059Z,evidence-api,no,(service evidence-api) has reached a steady state.
+2026-11-26T04:14:35.153Z,query-api,no,(service query-api) (deployment ecs-svc/4078025560143968901) deployment completed.
+2026-11-26T04:14:35.154Z,query-api,no,(service query-api) has reached a steady state.
+2026-11-26T04:15:41.993Z,query-worker,no,(service query-worker) (deployment ecs-svc/0401117946603027995) deployment completed.
+2026-11-26T04:15:41.994Z,query-worker,no,(service query-worker) has reached a steady state.
+2026-11-26T07:58:39.443Z,query-api,no,(service query-api) has started 1 tasks: (task 8d0cfadebae84082bd3d469b17d67ed3).
+2026-11-26T07:58:43.984Z,explain-api,no,(service explain-api) has started 1 tasks: (task d87bb98738da428997063e6a0adcefc9).
+2026-11-26T07:58:47.110Z,jobs-api,no,(service jobs-api) has started 1 tasks: (task 462c026c81e347e2b7034a5ed202ab61).
+2026-11-26T07:58:48.384Z,query-worker,no,(service query-worker) has started 1 tasks: (task 442673c97bef422ab5bb8071b15aad59).
+2026-11-26T07:58:48.829Z,evidence-api,no,(service evidence-api) has started 1 tasks: (task 711656f4d8d146869097a04c0d31a372).
+2026-11-26T07:59:08.997Z,query-api,no,(service query-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)
+2026-11-26T07:59:14.011Z,explain-api,no,(service explain-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)
+2026-11-26T07:59:16.333Z,jobs-api,no,(service jobs-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)
+2026-11-26T07:59:18.354Z,evidence-api,no,(service evidence-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)
+2026-11-26T07:59:48.041Z,query-worker,no,(service query-worker) has stopped 1 running tasks: (task 830b1037307942e2b379e03160ccd52f).
+2026-11-26T08:00:00.092Z,query-api,no,(service query-api) has stopped 1 running tasks: (task 00b3ded3d17b4b628c63485dffae3209).
+2026-11-26T08:00:05.108Z,explain-api,no,(service explain-api) has stopped 1 running tasks: (task 46c2c18ece934a0ea82707e1ced354e2).
+2026-11-26T08:00:07.198Z,jobs-api,no,(service jobs-api) has stopped 1 running tasks: (task 5708c50796d6462fbe38926fe6cf50bc).
+2026-11-26T08:00:09.290Z,evidence-api,no,(service evidence-api) has stopped 1 running tasks: (task 57abe79962ed45c2979829d0d6a4e797).
+2026-11-26T08:00:10.256Z,query-api,no,(service query-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895)
+2026-11-26T08:00:10.261Z,query-api,no,"(service query-api, taskSet ecs-svc/4078025560143968901) has begun draining connections on 1 tasks."
+2026-11-26T08:00:15.094Z,explain-api,no,(service explain-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500)
+2026-11-26T08:00:15.100Z,explain-api,no,"(service explain-api, taskSet ecs-svc/2544232421455377540) has begun draining connections on 1 tasks."
+2026-11-26T08:00:17.347Z,jobs-api,no,(service jobs-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0)
+2026-11-26T08:00:17.353Z,jobs-api,no,"(service jobs-api, taskSet ecs-svc/3222082662568795087) has begun draining connections on 1 tasks."
+2026-11-26T08:00:19.063Z,evidence-api,no,(service evidence-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5)
+2026-11-26T08:00:19.070Z,evidence-api,no,"(service evidence-api, taskSet ecs-svc/9543154985367697131) has begun draining connections on 1 tasks."
+2026-11-26T08:01:09.052Z,jobs-api,no,(service jobs-api) (deployment ecs-svc/6567427768997193769) deployment completed.
+2026-11-26T08:01:09.054Z,jobs-api,no,(service jobs-api) has reached a steady state.
+2026-11-26T08:01:10.867Z,evidence-api,no,(service evidence-api) (deployment ecs-svc/3593256834692781276) deployment completed.
+2026-11-26T08:01:10.868Z,evidence-api,no,(service evidence-api) has reached a steady state.
+2026-11-26T08:01:11.608Z,query-api,no,(service query-api) (deployment ecs-svc/1190392603183575529) deployment completed.
+2026-11-26T08:01:11.609Z,query-api,no,(service query-api) has reached a steady state.
+2026-11-26T08:01:16.200Z,explain-api,no,(service explain-api) (deployment ecs-svc/9135048020699371625) deployment completed.
+2026-11-26T08:01:16.201Z,explain-api,no,(service explain-api) has reached a steady state.
+2026-11-26T08:02:32.685Z,query-worker,no,(service query-worker) (deployment ecs-svc/6744998475856329047) deployment completed.
+2026-11-26T08:02:32.686Z,query-worker,no,(service query-worker) has reached a steady state.
+2026-11-26T13:59:44.894Z,explain-api,no,(service explain-api) has reached a steady state.
+2026-11-26T13:59:58.983Z,query-api,no,(service query-api) has reached a steady state.
+2026-11-26T14:00:00.839Z,jobs-api,no,(service jobs-api) has reached a steady state.
+2026-11-26T14:00:01.448Z,evidence-api,no,(service evidence-api) has reached a steady state.
+2026-11-26T14:01:26.049Z,query-worker,no,(service query-worker) has reached a steady state.
+2026-11-26T17:47:07.972Z,query-worker,yes,(service query-worker) has started 1 tasks: (task fa42bd7ea2b148e2ae085ca1a783b307).
+2026-11-26T17:49:42.256Z,query-worker,yes,(service query-worker) has reached a steady state.
