@@ -1,0 +1,13 @@
+experiment_id: d-query-scaling
+manifest_path: experiments/d-query-scaling/manifest.json
+manifest_sha256: 3dba8acdc2cb4ff6d0ef1c7f604c43e1a889c064da55384e21b40771d02217dd
+run_id: d-query-scaling-p15-10k-07-r1
+environment: course
+region: us-east-1
+account_id: 577638354140
+git_sha: d4ae2650d791b240a057a75117e7b1bc487e020f
+expires_utc: 2026-11-29T00:00:00Z
+cost_bound_usd: 12
+outputs_sha256: 22a4ef3e9666a17eb0ff8474dcddd124d6fb9d1bb2f0f725a1869ca00ce2c0ab
+approved_by: Daniel
+experiment_run_approved: true
