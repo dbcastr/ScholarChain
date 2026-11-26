@@ -1,0 +1,1166 @@
+{
+  "schemaVersion": "cloudwatch-export-v1",
+  "window": {
+    "start": "2026-11-26T04:24:20Z",
+    "end": "2026-11-26T05:55:35Z"
+  },
+  "queries": [
+    {
+      "Id": "m1",
+      "Label": "emr TotalUnitsRequested",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ElasticMapReduce",
+          "MetricName": "TotalUnitsRequested",
+          "Dimensions": [
+            {
+              "Name": "JobFlowId",
+              "Value": "j-02386142XMME8IHXJHAQ"
+            }
+          ]
+        },
+        "Period": 300,
+        "Stat": "Maximum"
+      }
+    },
+    {
+      "Id": "m2",
+      "Label": "emr TotalUnitsRunning",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ElasticMapReduce",
+          "MetricName": "TotalUnitsRunning",
+          "Dimensions": [
+            {
+              "Name": "JobFlowId",
+              "Value": "j-02386142XMME8IHXJHAQ"
+            }
+          ]
+        },
+        "Period": 300,
+        "Stat": "Maximum"
+      }
+    },
+    {
+      "Id": "m3",
+      "Label": "emr TotalNodesRequested",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ElasticMapReduce",
+          "MetricName": "TotalNodesRequested",
+          "Dimensions": [
+            {
+              "Name": "JobFlowId",
+              "Value": "j-02386142XMME8IHXJHAQ"
+            }
+          ]
+        },
+        "Period": 300,
+        "Stat": "Maximum"
+      }
+    },
+    {
+      "Id": "m4",
+      "Label": "emr TotalNodesRunning",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ElasticMapReduce",
+          "MetricName": "TotalNodesRunning",
+          "Dimensions": [
+            {
+              "Name": "JobFlowId",
+              "Value": "j-02386142XMME8IHXJHAQ"
+            }
+          ]
+        },
+        "Period": 300,
+        "Stat": "Maximum"
+      }
+    },
+    {
+      "Id": "m5",
+      "Label": "emr CoreNodesRunning",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ElasticMapReduce",
+          "MetricName": "CoreNodesRunning",
+          "Dimensions": [
+            {
+              "Name": "JobFlowId",
+              "Value": "j-02386142XMME8IHXJHAQ"
+            }
+          ]
+        },
+        "Period": 300,
+        "Stat": "Maximum"
+      }
+    },
+    {
+      "Id": "m6",
+      "Label": "emr CoreNodesPending",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ElasticMapReduce",
+          "MetricName": "CoreNodesPending",
+          "Dimensions": [
+            {
+              "Name": "JobFlowId",
+              "Value": "j-02386142XMME8IHXJHAQ"
+            }
+          ]
+        },
+        "Period": 300,
+        "Stat": "Maximum"
+      }
+    },
+    {
+      "Id": "m7",
+      "Label": "emr TaskNodesRunning",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ElasticMapReduce",
+          "MetricName": "TaskNodesRunning",
+          "Dimensions": [
+            {
+              "Name": "JobFlowId",
+              "Value": "j-02386142XMME8IHXJHAQ"
+            }
+          ]
+        },
+        "Period": 300,
+        "Stat": "Maximum"
+      }
+    },
+    {
+      "Id": "m8",
+      "Label": "emr TaskNodesPending",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ElasticMapReduce",
+          "MetricName": "TaskNodesPending",
+          "Dimensions": [
+            {
+              "Name": "JobFlowId",
+              "Value": "j-02386142XMME8IHXJHAQ"
+            }
+          ]
+        },
+        "Period": 300,
+        "Stat": "Maximum"
+      }
+    },
+    {
+      "Id": "m9",
+      "Label": "emr YARNMemoryAvailablePercentage",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ElasticMapReduce",
+          "MetricName": "YARNMemoryAvailablePercentage",
+          "Dimensions": [
+            {
+              "Name": "JobFlowId",
+              "Value": "j-02386142XMME8IHXJHAQ"
+            }
+          ]
+        },
+        "Period": 300,
+        "Stat": "Maximum"
+      }
+    },
+    {
+      "Id": "m10",
+      "Label": "emr ContainerAllocated",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ElasticMapReduce",
+          "MetricName": "ContainerAllocated",
+          "Dimensions": [
+            {
+              "Name": "JobFlowId",
+              "Value": "j-02386142XMME8IHXJHAQ"
+            }
+          ]
+        },
+        "Period": 300,
+        "Stat": "Maximum"
+      }
+    },
+    {
+      "Id": "m11",
+      "Label": "emr ContainerPending",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ElasticMapReduce",
+          "MetricName": "ContainerPending",
+          "Dimensions": [
+            {
+              "Name": "JobFlowId",
+              "Value": "j-02386142XMME8IHXJHAQ"
+            }
+          ]
+        },
+        "Period": 300,
+        "Stat": "Maximum"
+      }
+    },
+    {
+      "Id": "m12",
+      "Label": "emr AppsRunning",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ElasticMapReduce",
+          "MetricName": "AppsRunning",
+          "Dimensions": [
+            {
+              "Name": "JobFlowId",
+              "Value": "j-02386142XMME8IHXJHAQ"
+            }
+          ]
+        },
+        "Period": 300,
+        "Stat": "Maximum"
+      }
+    },
+    {
+      "Id": "m13",
+      "Label": "emr AppsPending",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ElasticMapReduce",
+          "MetricName": "AppsPending",
+          "Dimensions": [
+            {
+              "Name": "JobFlowId",
+              "Value": "j-02386142XMME8IHXJHAQ"
+            }
+          ]
+        },
+        "Period": 300,
+        "Stat": "Maximum"
+      }
+    },
+    {
+      "Id": "m14",
+      "Label": "emr HDFSUtilization",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ElasticMapReduce",
+          "MetricName": "HDFSUtilization",
+          "Dimensions": [
+            {
+              "Name": "JobFlowId",
+              "Value": "j-02386142XMME8IHXJHAQ"
+            }
+          ]
+        },
+        "Period": 300,
+        "Stat": "Maximum"
+      }
+    },
+    {
+      "Id": "m15",
+      "Label": "emr IsIdle",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ElasticMapReduce",
+          "MetricName": "IsIdle",
+          "Dimensions": [
+            {
+              "Name": "JobFlowId",
+              "Value": "j-02386142XMME8IHXJHAQ"
+            }
+          ]
+        },
+        "Period": 300,
+        "Stat": "Maximum"
+      }
+    },
+    {
+      "Id": "m16",
+      "Label": "neptune CPUUtilization",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Neptune",
+          "MetricName": "CPUUtilization",
+          "Dimensions": [
+            {
+              "Name": "DBClusterIdentifier",
+              "Value": "scholarchain-course-graph-g2"
+            }
+          ]
+        },
+        "Period": 300,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m17",
+      "Label": "neptune FreeableMemory",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Neptune",
+          "MetricName": "FreeableMemory",
+          "Dimensions": [
+            {
+              "Name": "DBClusterIdentifier",
+              "Value": "scholarchain-course-graph-g2"
+            }
+          ]
+        },
+        "Period": 300,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m18",
+      "Label": "neptune BufferCacheHitRatio",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Neptune",
+          "MetricName": "BufferCacheHitRatio",
+          "Dimensions": [
+            {
+              "Name": "DBClusterIdentifier",
+              "Value": "scholarchain-course-graph-g2"
+            }
+          ]
+        },
+        "Period": 300,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m19",
+      "Label": "neptune MainRequestQueuePendingRequests",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Neptune",
+          "MetricName": "MainRequestQueuePendingRequests",
+          "Dimensions": [
+            {
+              "Name": "DBClusterIdentifier",
+              "Value": "scholarchain-course-graph-g2"
+            }
+          ]
+        },
+        "Period": 300,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m20",
+      "Label": "neptune TotalRequestsPerSec",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Neptune",
+          "MetricName": "TotalRequestsPerSec",
+          "Dimensions": [
+            {
+              "Name": "DBClusterIdentifier",
+              "Value": "scholarchain-course-graph-g2"
+            }
+          ]
+        },
+        "Period": 300,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m21",
+      "Label": "neptune OpenCypherRequestsPerSec",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Neptune",
+          "MetricName": "OpenCypherRequestsPerSec",
+          "Dimensions": [
+            {
+              "Name": "DBClusterIdentifier",
+              "Value": "scholarchain-course-graph-g2"
+            }
+          ]
+        },
+        "Period": 300,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m22",
+      "Label": "neptune TotalClientErrorsPerSec",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Neptune",
+          "MetricName": "TotalClientErrorsPerSec",
+          "Dimensions": [
+            {
+              "Name": "DBClusterIdentifier",
+              "Value": "scholarchain-course-graph-g2"
+            }
+          ]
+        },
+        "Period": 300,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m23",
+      "Label": "neptune TotalServerErrorsPerSec",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Neptune",
+          "MetricName": "TotalServerErrorsPerSec",
+          "Dimensions": [
+            {
+              "Name": "DBClusterIdentifier",
+              "Value": "scholarchain-course-graph-g2"
+            }
+          ]
+        },
+        "Period": 300,
+        "Stat": "Average"
+      }
+    }
+  ],
+  "results": [
+    {
+      "Id": "m1",
+      "Label": "emr TotalUnitsRequested",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m2",
+      "Label": "emr TotalUnitsRunning",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m3",
+      "Label": "emr TotalNodesRequested",
+      "Timestamps": [
+        "2026-11-25T22:34:00-06:00",
+        "2026-11-25T22:39:00-06:00",
+        "2026-11-25T22:44:00-06:00",
+        "2026-11-25T22:49:00-06:00",
+        "2026-11-25T22:54:00-06:00",
+        "2026-11-25T22:59:00-06:00",
+        "2026-11-25T23:04:00-06:00",
+        "2026-11-25T23:09:00-06:00",
+        "2026-11-25T23:14:00-06:00"
+      ],
+      "Values": [
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        1.0,
+        3.0,
+        3.0,
+        3.0,
+        1.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m4",
+      "Label": "emr TotalNodesRunning",
+      "Timestamps": [
+        "2026-11-25T22:34:00-06:00",
+        "2026-11-25T22:39:00-06:00",
+        "2026-11-25T22:44:00-06:00",
+        "2026-11-25T22:49:00-06:00",
+        "2026-11-25T22:54:00-06:00",
+        "2026-11-25T22:59:00-06:00",
+        "2026-11-25T23:04:00-06:00",
+        "2026-11-25T23:09:00-06:00",
+        "2026-11-25T23:14:00-06:00"
+      ],
+      "Values": [
+        1.0,
+        3.0,
+        3.0,
+        3.0,
+        1.0,
+        1.0,
+        3.0,
+        3.0,
+        3.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m5",
+      "Label": "emr CoreNodesRunning",
+      "Timestamps": [
+        "2026-11-25T22:34:00-06:00",
+        "2026-11-25T22:39:00-06:00",
+        "2026-11-25T22:44:00-06:00",
+        "2026-11-25T22:49:00-06:00",
+        "2026-11-25T22:54:00-06:00",
+        "2026-11-25T22:59:00-06:00",
+        "2026-11-25T23:04:00-06:00",
+        "2026-11-25T23:09:00-06:00",
+        "2026-11-25T23:14:00-06:00"
+      ],
+      "Values": [
+        1.0,
+        3.0,
+        3.0,
+        3.0,
+        1.0,
+        1.0,
+        3.0,
+        3.0,
+        3.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m6",
+      "Label": "emr CoreNodesPending",
+      "Timestamps": [
+        "2026-11-25T22:34:00-06:00",
+        "2026-11-25T22:39:00-06:00",
+        "2026-11-25T22:44:00-06:00",
+        "2026-11-25T22:49:00-06:00",
+        "2026-11-25T22:54:00-06:00",
+        "2026-11-25T22:59:00-06:00",
+        "2026-11-25T23:04:00-06:00",
+        "2026-11-25T23:09:00-06:00"
+      ],
+      "Values": [
+        2.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        -2.0,
+        -2.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m7",
+      "Label": "emr TaskNodesRunning",
+      "Timestamps": [
+        "2026-11-25T22:34:00-06:00",
+        "2026-11-25T22:39:00-06:00",
+        "2026-11-25T22:44:00-06:00",
+        "2026-11-25T22:49:00-06:00",
+        "2026-11-25T22:54:00-06:00",
+        "2026-11-25T22:59:00-06:00",
+        "2026-11-25T23:04:00-06:00",
+        "2026-11-25T23:09:00-06:00",
+        "2026-11-25T23:14:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m8",
+      "Label": "emr TaskNodesPending",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m9",
+      "Label": "emr YARNMemoryAvailablePercentage",
+      "Timestamps": [
+        "2026-11-25T22:34:00-06:00",
+        "2026-11-25T22:39:00-06:00",
+        "2026-11-25T22:44:00-06:00",
+        "2026-11-25T22:49:00-06:00",
+        "2026-11-25T22:54:00-06:00",
+        "2026-11-25T22:59:00-06:00",
+        "2026-11-25T23:04:00-06:00",
+        "2026-11-25T23:09:00-06:00",
+        "2026-11-25T23:14:00-06:00"
+      ],
+      "Values": [
+        100.0,
+        8.333333333333334,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        67.01388888888889,
+        100.0,
+        100.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m10",
+      "Label": "emr ContainerAllocated",
+      "Timestamps": [
+        "2026-11-25T22:34:00-06:00",
+        "2026-11-25T22:39:00-06:00",
+        "2026-11-25T22:44:00-06:00",
+        "2026-11-25T22:49:00-06:00",
+        "2026-11-25T22:54:00-06:00",
+        "2026-11-25T22:59:00-06:00",
+        "2026-11-25T23:04:00-06:00",
+        "2026-11-25T23:09:00-06:00",
+        "2026-11-25T23:14:00-06:00"
+      ],
+      "Values": [
+        3.0,
+        11.0,
+        11.0,
+        6.0,
+        0.0,
+        2.0,
+        2.0,
+        4.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m11",
+      "Label": "emr ContainerPending",
+      "Timestamps": [
+        "2026-11-25T22:34:00-06:00",
+        "2026-11-25T22:39:00-06:00",
+        "2026-11-25T22:44:00-06:00",
+        "2026-11-25T22:49:00-06:00",
+        "2026-11-25T22:54:00-06:00",
+        "2026-11-25T22:59:00-06:00",
+        "2026-11-25T23:04:00-06:00",
+        "2026-11-25T23:09:00-06:00",
+        "2026-11-25T23:14:00-06:00"
+      ],
+      "Values": [
+        85.0,
+        75.0,
+        38.0,
+        0.0,
+        0.0,
+        8.0,
+        7.0,
+        4.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m12",
+      "Label": "emr AppsRunning",
+      "Timestamps": [
+        "2026-11-25T22:34:00-06:00",
+        "2026-11-25T22:39:00-06:00",
+        "2026-11-25T22:44:00-06:00",
+        "2026-11-25T22:49:00-06:00",
+        "2026-11-25T22:54:00-06:00",
+        "2026-11-25T22:59:00-06:00",
+        "2026-11-25T23:04:00-06:00",
+        "2026-11-25T23:09:00-06:00",
+        "2026-11-25T23:14:00-06:00"
+      ],
+      "Values": [
+        1.0,
+        1.0,
+        2.0,
+        1.0,
+        0.0,
+        1.0,
+        1.0,
+        1.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m13",
+      "Label": "emr AppsPending",
+      "Timestamps": [
+        "2026-11-25T22:34:00-06:00",
+        "2026-11-25T22:39:00-06:00",
+        "2026-11-25T22:44:00-06:00",
+        "2026-11-25T22:49:00-06:00",
+        "2026-11-25T22:54:00-06:00",
+        "2026-11-25T22:59:00-06:00",
+        "2026-11-25T23:04:00-06:00",
+        "2026-11-25T23:09:00-06:00",
+        "2026-11-25T23:14:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m14",
+      "Label": "emr HDFSUtilization",
+      "Timestamps": [
+        "2026-11-25T22:34:00-06:00",
+        "2026-11-25T22:39:00-06:00",
+        "2026-11-25T22:44:00-06:00",
+        "2026-11-25T22:49:00-06:00",
+        "2026-11-25T22:54:00-06:00",
+        "2026-11-25T22:59:00-06:00",
+        "2026-11-25T23:04:00-06:00",
+        "2026-11-25T23:09:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m15",
+      "Label": "emr IsIdle",
+      "Timestamps": [
+        "2026-11-25T22:34:00-06:00",
+        "2026-11-25T22:39:00-06:00",
+        "2026-11-25T22:44:00-06:00",
+        "2026-11-25T22:49:00-06:00",
+        "2026-11-25T22:54:00-06:00",
+        "2026-11-25T22:59:00-06:00",
+        "2026-11-25T23:04:00-06:00",
+        "2026-11-25T23:09:00-06:00",
+        "2026-11-25T23:14:00-06:00"
+      ],
+      "Values": [
+        1.0,
+        0.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.0,
+        1.0,
+        1.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m16",
+      "Label": "neptune CPUUtilization",
+      "Timestamps": [
+        "2026-11-25T22:24:00-06:00",
+        "2026-11-25T22:29:00-06:00",
+        "2026-11-25T22:34:00-06:00",
+        "2026-11-25T22:39:00-06:00",
+        "2026-11-25T22:44:00-06:00",
+        "2026-11-25T22:49:00-06:00",
+        "2026-11-25T22:54:00-06:00",
+        "2026-11-25T22:59:00-06:00",
+        "2026-11-25T23:04:00-06:00",
+        "2026-11-25T23:09:00-06:00",
+        "2026-11-25T23:14:00-06:00",
+        "2026-11-25T23:19:00-06:00",
+        "2026-11-25T23:24:00-06:00",
+        "2026-11-25T23:29:00-06:00",
+        "2026-11-25T23:34:00-06:00",
+        "2026-11-25T23:39:00-06:00",
+        "2026-11-25T23:44:00-06:00",
+        "2026-11-25T23:49:00-06:00",
+        "2026-11-25T23:54:00-06:00"
+      ],
+      "Values": [
+        7.861666666666666,
+        7.368333333333334,
+        7.245,
+        7.123333759970376,
+        7.165010493066854,
+        6.976666666666667,
+        6.881643654577369,
+        7.436666666666666,
+        6.8549999999999995,
+        6.839999999999999,
+        6.99350153895556,
+        6.749842296668253,
+        6.9066666666666645,
+        6.878333602103709,
+        6.763321826192387,
+        70.14333448323103,
+        98.85333333333332,
+        28.93333333333333,
+        6.5183333333333335
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m17",
+      "Label": "neptune FreeableMemory",
+      "Timestamps": [
+        "2026-11-25T22:24:00-06:00",
+        "2026-11-25T22:29:00-06:00",
+        "2026-11-25T22:34:00-06:00",
+        "2026-11-25T22:39:00-06:00",
+        "2026-11-25T22:44:00-06:00",
+        "2026-11-25T22:49:00-06:00",
+        "2026-11-25T22:54:00-06:00",
+        "2026-11-25T22:59:00-06:00",
+        "2026-11-25T23:04:00-06:00",
+        "2026-11-25T23:09:00-06:00",
+        "2026-11-25T23:14:00-06:00",
+        "2026-11-25T23:19:00-06:00",
+        "2026-11-25T23:24:00-06:00",
+        "2026-11-25T23:29:00-06:00",
+        "2026-11-25T23:34:00-06:00",
+        "2026-11-25T23:39:00-06:00",
+        "2026-11-25T23:44:00-06:00",
+        "2026-11-25T23:49:00-06:00",
+        "2026-11-25T23:54:00-06:00"
+      ],
+      "Values": [
+        6880733593.6,
+        6810415923.2,
+        6734797209.6,
+        6658725478.4,
+        6588769075.2,
+        6532402380.8,
+        6475224678.4,
+        6425798246.4,
+        6380004147.2,
+        6327101849.6,
+        6277872025.6,
+        6239136153.6,
+        6192612966.4,
+        6164078592.0,
+        6111487590.4,
+        5229563904.0,
+        4806163660.8,
+        4916831027.2,
+        4978084249.6
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m18",
+      "Label": "neptune BufferCacheHitRatio",
+      "Timestamps": [
+        "2026-11-25T22:24:00-06:00",
+        "2026-11-25T22:29:00-06:00",
+        "2026-11-25T22:34:00-06:00",
+        "2026-11-25T22:39:00-06:00",
+        "2026-11-25T22:44:00-06:00",
+        "2026-11-25T22:49:00-06:00",
+        "2026-11-25T22:54:00-06:00",
+        "2026-11-25T22:59:00-06:00",
+        "2026-11-25T23:04:00-06:00",
+        "2026-11-25T23:09:00-06:00",
+        "2026-11-25T23:14:00-06:00",
+        "2026-11-25T23:19:00-06:00",
+        "2026-11-25T23:24:00-06:00",
+        "2026-11-25T23:29:00-06:00",
+        "2026-11-25T23:34:00-06:00",
+        "2026-11-25T23:39:00-06:00",
+        "2026-11-25T23:44:00-06:00",
+        "2026-11-25T23:49:00-06:00",
+        "2026-11-25T23:54:00-06:00"
+      ],
+      "Values": [
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m19",
+      "Label": "neptune MainRequestQueuePendingRequests",
+      "Timestamps": [
+        "2026-11-25T22:24:00-06:00",
+        "2026-11-25T22:29:00-06:00",
+        "2026-11-25T22:34:00-06:00",
+        "2026-11-25T22:39:00-06:00",
+        "2026-11-25T22:44:00-06:00",
+        "2026-11-25T22:49:00-06:00",
+        "2026-11-25T22:54:00-06:00",
+        "2026-11-25T22:59:00-06:00",
+        "2026-11-25T23:04:00-06:00",
+        "2026-11-25T23:09:00-06:00",
+        "2026-11-25T23:14:00-06:00",
+        "2026-11-25T23:19:00-06:00",
+        "2026-11-25T23:24:00-06:00",
+        "2026-11-25T23:29:00-06:00",
+        "2026-11-25T23:34:00-06:00",
+        "2026-11-25T23:39:00-06:00",
+        "2026-11-25T23:44:00-06:00",
+        "2026-11-25T23:49:00-06:00",
+        "2026-11-25T23:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m20",
+      "Label": "neptune TotalRequestsPerSec",
+      "Timestamps": [
+        "2026-11-25T22:24:00-06:00",
+        "2026-11-25T22:29:00-06:00",
+        "2026-11-25T22:34:00-06:00",
+        "2026-11-25T22:39:00-06:00",
+        "2026-11-25T22:44:00-06:00",
+        "2026-11-25T22:49:00-06:00",
+        "2026-11-25T22:54:00-06:00",
+        "2026-11-25T22:59:00-06:00",
+        "2026-11-25T23:04:00-06:00",
+        "2026-11-25T23:09:00-06:00",
+        "2026-11-25T23:14:00-06:00",
+        "2026-11-25T23:19:00-06:00",
+        "2026-11-25T23:24:00-06:00",
+        "2026-11-25T23:29:00-06:00",
+        "2026-11-25T23:34:00-06:00",
+        "2026-11-25T23:39:00-06:00",
+        "2026-11-25T23:44:00-06:00",
+        "2026-11-25T23:49:00-06:00",
+        "2026-11-25T23:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.05665145553283758,
+        0.03333233900509273,
+        0.010003113118173776,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m21",
+      "Label": "neptune OpenCypherRequestsPerSec",
+      "Timestamps": [
+        "2026-11-25T22:24:00-06:00",
+        "2026-11-25T22:29:00-06:00",
+        "2026-11-25T22:34:00-06:00",
+        "2026-11-25T22:39:00-06:00",
+        "2026-11-25T22:44:00-06:00",
+        "2026-11-25T22:49:00-06:00",
+        "2026-11-25T22:54:00-06:00",
+        "2026-11-25T22:59:00-06:00",
+        "2026-11-25T23:04:00-06:00",
+        "2026-11-25T23:09:00-06:00",
+        "2026-11-25T23:14:00-06:00",
+        "2026-11-25T23:19:00-06:00",
+        "2026-11-25T23:24:00-06:00",
+        "2026-11-25T23:29:00-06:00",
+        "2026-11-25T23:34:00-06:00",
+        "2026-11-25T23:39:00-06:00",
+        "2026-11-25T23:44:00-06:00",
+        "2026-11-25T23:49:00-06:00",
+        "2026-11-25T23:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m22",
+      "Label": "neptune TotalClientErrorsPerSec",
+      "Timestamps": [
+        "2026-11-25T22:24:00-06:00",
+        "2026-11-25T22:29:00-06:00",
+        "2026-11-25T22:34:00-06:00",
+        "2026-11-25T22:39:00-06:00",
+        "2026-11-25T22:44:00-06:00",
+        "2026-11-25T22:49:00-06:00",
+        "2026-11-25T22:54:00-06:00",
+        "2026-11-25T22:59:00-06:00",
+        "2026-11-25T23:04:00-06:00",
+        "2026-11-25T23:09:00-06:00",
+        "2026-11-25T23:14:00-06:00",
+        "2026-11-25T23:19:00-06:00",
+        "2026-11-25T23:24:00-06:00",
+        "2026-11-25T23:29:00-06:00",
+        "2026-11-25T23:34:00-06:00",
+        "2026-11-25T23:39:00-06:00",
+        "2026-11-25T23:44:00-06:00",
+        "2026-11-25T23:49:00-06:00",
+        "2026-11-25T23:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m23",
+      "Label": "neptune TotalServerErrorsPerSec",
+      "Timestamps": [
+        "2026-11-25T22:24:00-06:00",
+        "2026-11-25T22:29:00-06:00",
+        "2026-11-25T22:34:00-06:00",
+        "2026-11-25T22:39:00-06:00",
+        "2026-11-25T22:44:00-06:00",
+        "2026-11-25T22:49:00-06:00",
+        "2026-11-25T22:54:00-06:00",
+        "2026-11-25T22:59:00-06:00",
+        "2026-11-25T23:04:00-06:00",
+        "2026-11-25T23:09:00-06:00",
+        "2026-11-25T23:14:00-06:00",
+        "2026-11-25T23:19:00-06:00",
+        "2026-11-25T23:24:00-06:00",
+        "2026-11-25T23:29:00-06:00",
+        "2026-11-25T23:34:00-06:00",
+        "2026-11-25T23:39:00-06:00",
+        "2026-11-25T23:44:00-06:00",
+        "2026-11-25T23:49:00-06:00",
+        "2026-11-25T23:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    }
+  ],
+  "messages": []
+}

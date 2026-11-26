@@ -1,0 +1,231 @@
+{
+  "schemaVersion": "scholarchain-experiment-run-v1",
+  "experimentId": "a-pipeline-baseline",
+  "kind": "pipeline-baseline",
+  "runId": "a-p15-10k-07-r1",
+  "status": "SUCCEEDED",
+  "reason": null,
+  "collectionErrors": [
+    {
+      "file": "mapreduce-job-events.jsonl",
+      "error": "job history job_1795667600839_0001-1795667717200-hadoop-scholarchain%2Dnormalize-1795668222696-44-6-SUCCEEDED-root.default-1795667726604.jhist.gz holds no job-level event (JOB_SUBMITTED, JOB_FINISHED, JOB_FAILED, JOB_KILLED, JOB_ERROR)"
+    },
+    {
+      "file": "mapreduce-job-events.jsonl",
+      "error": "job history job_1795667600839_0002-1795668228886-hadoop-scholarchain%2Didentifiers-1795668280281-12-3-SUCCEEDED-root.default-1795668234594.jhist.gz holds no job-level event (JOB_SUBMITTED, JOB_FINISHED, JOB_FAILED, JOB_KILLED, JOB_ERROR)"
+    },
+    {
+      "file": "mapreduce-job-events.jsonl",
+      "error": "job history job_1795667600839_0003-1795668285368-hadoop-scholarchain%2Dblocking-1795668338194-6-6-SUCCEEDED-root.default-1795668291125.jhist.gz holds no job-level event (JOB_SUBMITTED, JOB_FINISHED, JOB_FAILED, JOB_KILLED, JOB_ERROR)"
+    },
+    {
+      "file": "mapreduce-job-events.jsonl",
+      "error": "job history job_1795667600839_0004-1795668341879-hadoop-scholarchain%2Dcandidates-1795668466244-29-6-SUCCEEDED-root.default-1795668347569.jhist.gz holds no job-level event (JOB_SUBMITTED, JOB_FINISHED, JOB_FAILED, JOB_KILLED, JOB_ERROR)"
+    },
+    {
+      "file": "mapreduce-job-events.jsonl",
+      "error": "job history job_1795667600839_0005-1795668473777-hadoop-scholarchain%2Dteams-1795668512194-6-6-SUCCEEDED-root.default-1795668479444.jhist.gz holds no job-level event (JOB_SUBMITTED, JOB_FINISHED, JOB_FAILED, JOB_KILLED, JOB_ERROR)"
+    }
+  ],
+  "commitSha": "a0a1ea7feae7c58a4ab183d6391c0fdaac364dba",
+  "headSha": "cf9b9c97f3aebcf0f7282beb97b577812305b060",
+  "manifest": {
+    "path": "experiments/a-pipeline-baseline/manifest.json",
+    "sha256": "e868084ce5e61de466611de545d213378aa9ae7457b56d88979a61bfeac8a8a0",
+    "content": {
+      "schemaVersion": "scholarchain-experiment-manifest-v1",
+      "experimentId": "a-pipeline-baseline",
+      "kind": "pipeline-baseline",
+      "environment": "course",
+      "region": "us-east-1",
+      "costBoundUsd": 0.25,
+      "maxDurationMinutes": 30,
+      "parameters": {
+        "metricPeriodSeconds": 300
+      },
+      "notes": "Experiment A: Hadoop and Spark baseline on the 10K input. DRAFT, experiment-engineer, Phase 15 work order 86 (was work order 14); not approved. Source: the committed pipeline run p15-10k-07 (reports/deployments/pipeline-runs/20261126T055103Z-0825c30b1f1f-p15-10k-07/run-manifest.json, sha256 6f7674d2b786d0f6dd75f641194bfb1e7133601cfe2725c9ba54dadcf6ad522f), SUCCEEDED 2026-11-26 04:29:20Z to 05:50:35Z with neptune_load true, on the outputs file of deploy 12 (reports/deployments/20261126T035850Z-7a29e243067c/outputs.json). Code 0825c30b, image services:7a29e243, config sha256 b5803b33: partitions 6/3/6/6/6, load maxRecords 1,500,000, embed-enqueue --max-export-records 1,500,000, ER -Xmx 6g, voyage-4-lite selection target 10,250. Snapshots dblp 2026-10-03, orcid 2026-10-22, crossref and openalex 2026-11-23. Observed in the pipeline-run evidence (the collection re-measures from raw files): EMR j-02386142XMME8IHXJHAQ, 64 normalized instance hours; Hadoop 15 min 06 s (5 YARN sub-stages), ER 8 min 06 s, Spark 10 min 28 s, NeptuneLoad 13 min 23 s; 139,941 mentions, 842,092 candidates, preflight er-memory-preflight-v2 OK at 6 GiB; export 1,065,082 records; 78,785 units, 10,250 selected, embedding reused (enqueued 0); 195,491 nodes and 491,875 relationships on scholarchain-course-graph-g2. derive v10 burstProjection does not use the 10K heap; by hand these counts give INSUFFICIENT at 12 GiB and an export of 5,325,410 above 2,500,000. Collected: execution history, EMR cluster, steps, instance groups, managed scaling, ListInstances, Hadoop counters, Spark run report, MapReduce job history, 15 EMR series at 300 s, 8 Neptune series. Cost bound USD 0.25 is the collection (job-history egress worst case about USD 0.23). Derive: python3 -I experiments/tools/derive.py experiments/a-pipeline-baseline/raw/RUN_ID"
+    }
+  },
+  "approvalRecord": "docs/agent-runs/phase-15/experiment-approval-a-p15-10k-07-r1.md",
+  "approvalExpiresUtc": "2026-11-29T00:00:00Z",
+  "account": "577638354140",
+  "region": "us-east-1",
+  "environment": "course",
+  "costBoundUsd": 0.25,
+  "outputsFile": {
+    "path": "reports/deployments/20261126T035850Z-7a29e243067c/outputs.json",
+    "sha256": "1a5c22d173bc2832434eef3f0b578a1b907887e48aca93c07e2cbaab107feca1"
+  },
+  "pipelineRunManifest": {
+    "path": "reports/deployments/pipeline-runs/20261126T055103Z-0825c30b1f1f-p15-10k-07/run-manifest.json",
+    "sha256": "6f7674d2b786d0f6dd75f641194bfb1e7133601cfe2725c9ba54dadcf6ad522f"
+  },
+  "configuration": {
+    "file": "infra/config/scholarchain-config-course.yaml",
+    "sha256": "b5803b330fd18eaa153043d7d89180d26958a50ad8f92518068deec893d63ddd"
+  },
+  "datasetSnapshots": {
+    "dblp": "2026-10-03",
+    "openalex": "2026-11-23",
+    "orcid": "2026-10-22",
+    "crossref": "2026-11-23"
+  },
+  "resourceLimits": {
+    "manifest": {
+      "maxDurationMinutes": 30,
+      "costBoundUsd": 0.25,
+      "parameters": {
+        "metricPeriodSeconds": 300
+      }
+    },
+    "deploymentToggles": {
+      "cleanup_mode": false,
+      "emr": false,
+      "ingress": true,
+      "interface_endpoints": false,
+      "nat": true,
+      "neptune": true,
+      "services": true
+    },
+    "serviceDesiredCounts": {
+      "evidence-api": 1,
+      "explain-api": 1,
+      "graph-api": 0,
+      "jobs-api": 1,
+      "query-api": 1,
+      "query-worker": 1
+    },
+    "serviceAutoscaling": {
+      "graph-api": {
+        "cpu_target": null,
+        "follows_load": false,
+        "max_tasks": 0,
+        "min_tasks": 0,
+        "policies": [],
+        "request_metric": null,
+        "request_target": null,
+        "scale_in_cooldown_sec": null,
+        "scale_out_cooldown_sec": null
+      },
+      "query-api": {
+        "cpu_target": 60,
+        "follows_load": true,
+        "max_tasks": 2,
+        "min_tasks": 1,
+        "policies": [
+          "scholarchain-course-query-api-requests",
+          "scholarchain-course-query-api-cpu"
+        ],
+        "request_metric": "FILL(AWS/ApplicationELB RequestCountPerTarget Sum per minute, 0)",
+        "request_target": 4,
+        "scale_in_cooldown_sec": 300,
+        "scale_out_cooldown_sec": 60
+      }
+    },
+    "emrInstanceGroups": [
+      {
+        "name": "primary",
+        "role": "MASTER",
+        "market": "ON_DEMAND",
+        "type": "m5.xlarge",
+        "requested": 1,
+        "running": 0
+      },
+      {
+        "name": "core",
+        "role": "CORE",
+        "market": "ON_DEMAND",
+        "type": "m5.xlarge",
+        "requested": 1,
+        "running": 0
+      }
+    ],
+    "emrManagedScaling": {
+      "UnitType": "Instances",
+      "MinimumCapacityUnits": 1,
+      "MaximumCapacityUnits": 3,
+      "MaximumOnDemandCapacityUnits": 3
+    }
+  },
+  "runIds": {
+    "experimentRunId": "a-p15-10k-07-r1",
+    "pipelineExecutionArn": "arn:aws:states:us-east-1:577638354140:execution:scholarchain-course-pipeline:run-0825c30b1f1f-p15-10k-07",
+    "pipelineExecutionStatus": "SUCCEEDED",
+    "pipelineRun": {
+      "runId": "p15-10k-07",
+      "codeVersion": "0825c30b1f1f462463f9d225412da2979494b3ac",
+      "stageRunIds": {
+        "hadoop": "run-a4dbf1a624d70e097302c67927315096ff31459f3966f611ac6142d66c1a12f7",
+        "entity-resolution": "run-5ca9b969db36930b85310ead4aa0a545ed789e46e3357370bda83b2e36e59b6d",
+        "spark": "run-ae9b974a679e96a4e4afe09036355e6c83d30df9c1bc19969ce1e15769559576"
+      }
+    },
+    "emrClusterId": "j-02386142XMME8IHXJHAQ",
+    "mapreduceJobHistoryFiles": 0,
+    "mapreduceJobHistoryFilesAttempted": 5
+  },
+  "startedAt": "2026-11-26T16:16:07Z",
+  "endedAt": "2026-11-26T16:16:35Z",
+  "metricLocations": {
+    "rawFiles": [
+      {
+        "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/cloudwatch.json",
+        "sha256": "e2a7f98520ab947b5b17acd6219a5be2df531ad5e8156161f97294fbc054ce0b"
+      },
+      {
+        "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/emr-cluster.json",
+        "sha256": "96031919cc10b71eaf702755772c17204f222f5bfcd02f05f97fb08e97581e9c"
+      },
+      {
+        "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/emr-instance-groups.json",
+        "sha256": "58cae00fbf7c8d889f89f6bfc081e2c0b4dd0d5ae8ad811656807bcfd594dce1"
+      },
+      {
+        "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/emr-instances.json",
+        "sha256": "834f7430ea69d95dc79399e5eb216e5bb65cd9ea8264a585ceeb398df793c205"
+      },
+      {
+        "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/emr-managed-scaling.json",
+        "sha256": "1ddcd0b0aa8688ee91dcdf74d8897ab94f2b186564164ff4e985a7086369934b"
+      },
+      {
+        "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/emr-steps.json",
+        "sha256": "8127a30b0bcdf5664b0bc1cd1cacb46ac0f751ede0eddba0ed3a15103cc446cc"
+      },
+      {
+        "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/execution-history.json",
+        "sha256": "e043b7289412b7942df70bcbef6feeaa6a915839fdafd635ccc1fb0721c221e1"
+      },
+      {
+        "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/execution.json",
+        "sha256": "d62c0e257e6e1db6d0eb0f29000b411852908c607a3ebcde2054b445c887f95c"
+      },
+      {
+        "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/hadoop-pipeline-report.json",
+        "sha256": "8bcfb46c681d12a06240c4357872df30f1e40e9600e9f708bc207a4c72bbafec"
+      },
+      {
+        "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/job-counters.json",
+        "sha256": "8dfb125a1b8fe2c9dd5249500d077f6c1ee79fca814c556ffe6a35e7672bc9f1"
+      },
+      {
+        "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/mapreduce-job-events.jsonl",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/spark-run-report.json",
+        "sha256": "770c0cf178d700ec67db66d6e2406d49bdabcbbd58eb3f9f3c0d157c6f37a6ae"
+      }
+    ],
+    "cloudwatch": {
+      "namespaces": [
+        "AWS/ElasticMapReduce",
+        "AWS/Neptune"
+      ],
+      "window": {
+        "start": "2026-11-26T04:24:20Z",
+        "end": "2026-11-26T05:55:35Z"
+      }
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "basis": "infra/terraform/README.md toggle table: m5.xlarge EC2 USD 0.192 + EMR USD 0.048 per hour; EBS not included; estimate, not a bill",
+  "clusterLifetimeH": 0.7779,
+  "clusterLifetimeSeconds": 2800.521,
+  "estimatedUsd": 0.5709,
+  "instanceHours": 2.3789,
+  "instanceTimelineEstimate": {
+    "estimatedUsd": 0.5726,
+    "instanceHours": 2.3859,
+    "instancesWithoutEndTime": 0,
+    "method": "sum over every instance (primary included) of EndDateTime - CreationDateTime (emr-instances.json)"
+  },
+  "integralBoundNote": "relative to the Maximum-per-period integral over the full lifetime, not to the real worker-hours",
+  "integralCoverageFraction": 0.9002,
+  "integralCoveredSeconds": 2521.119,
+  "integralOmitsPeriods": true,
+  "method": "primary x lifetime + integral of CoreNodesRunning + TaskNodesRunning (CloudWatch Maximum per period, each datapoint held for its whole period, clipped to the cluster lifetime) over the timestamps where both series have a datapoint. A timestamp with only one of them is skipped, and a period with no datapoint in either series is not covered; either omits that period (integralOmitsPeriods, integralCoveredSeconds). Each term is the period's Maximum, which can overstate the node-seconds within the period, so when periods are omitted the result is lower only than this Maximum-per-period integral over the full lifetime; it is not a bound on the real worker-hours or cost",
+  "normalizedInstanceHoursReported": 64,
+  "pairedTimestamps": 9,
+  "timestampsSkippedOneSeriesMissing": 0,
+  "usdPerInstanceHour": 0.24
+}

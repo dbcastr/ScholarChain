@@ -1,0 +1,11 @@
+timestamp_utc,event_type,metric,from,to,delta,direction
+2026-11-26T04:39:00Z,managed-capacity-change,CoreNodesRunning,1,3,2,scale-out
+2026-11-26T04:39:00Z,managed-capacity-change,TotalNodesRunning,1,3,2,scale-out
+2026-11-26T04:54:00Z,managed-capacity-change,CoreNodesRunning,3,1,-2,scale-in
+2026-11-26T04:54:00Z,managed-capacity-change,TotalNodesRequested,3,1,-2,scale-in
+2026-11-26T04:54:00Z,managed-capacity-change,TotalNodesRunning,3,1,-2,scale-in
+2026-11-26T04:59:00Z,managed-capacity-change,TotalNodesRequested,1,3,2,scale-out
+2026-11-26T05:04:00Z,managed-capacity-change,CoreNodesRunning,1,3,2,scale-out
+2026-11-26T05:04:00Z,managed-capacity-change,TotalNodesRunning,1,3,2,scale-out
+2026-11-26T05:14:00Z,managed-capacity-change,TotalNodesRequested,3,1,-2,scale-in
+2026-11-26T05:16:01.119Z,termination,cluster EndDateTime,3,0,,released at termination

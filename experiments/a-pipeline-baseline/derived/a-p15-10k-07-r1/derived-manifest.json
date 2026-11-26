@@ -1,0 +1,159 @@
+{
+  "generator": {
+    "path": "experiments/tools/derive.py",
+    "sha256": "3f69a1a1b6e457ba0e1cf5016b8a7a1c3e5c8749c045252ade1d78951473cb6d",
+    "usdPerInstanceHour": 0.24,
+    "usdPerMillionInputTokens": 1.0,
+    "usdPerMillionOutputTokens": 5.0,
+    "version": "scholarchain-experiment-derive-v12"
+  },
+  "inputs": [
+    {
+      "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/cloudwatch.json",
+      "sha256": "e2a7f98520ab947b5b17acd6219a5be2df531ad5e8156161f97294fbc054ce0b"
+    },
+    {
+      "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/emr-cluster.json",
+      "sha256": "96031919cc10b71eaf702755772c17204f222f5bfcd02f05f97fb08e97581e9c"
+    },
+    {
+      "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/emr-instance-groups.json",
+      "sha256": "58cae00fbf7c8d889f89f6bfc081e2c0b4dd0d5ae8ad811656807bcfd594dce1"
+    },
+    {
+      "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/emr-instances.json",
+      "sha256": "834f7430ea69d95dc79399e5eb216e5bb65cd9ea8264a585ceeb398df793c205"
+    },
+    {
+      "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/emr-managed-scaling.json",
+      "sha256": "1ddcd0b0aa8688ee91dcdf74d8897ab94f2b186564164ff4e985a7086369934b"
+    },
+    {
+      "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/emr-steps.json",
+      "sha256": "8127a30b0bcdf5664b0bc1cd1cacb46ac0f751ede0eddba0ed3a15103cc446cc"
+    },
+    {
+      "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/execution-history.json",
+      "sha256": "e043b7289412b7942df70bcbef6feeaa6a915839fdafd635ccc1fb0721c221e1"
+    },
+    {
+      "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/execution.json",
+      "sha256": "d62c0e257e6e1db6d0eb0f29000b411852908c607a3ebcde2054b445c887f95c"
+    },
+    {
+      "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/hadoop-pipeline-report.json",
+      "sha256": "8bcfb46c681d12a06240c4357872df30f1e40e9600e9f708bc207a4c72bbafec"
+    },
+    {
+      "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/job-counters.json",
+      "sha256": "8dfb125a1b8fe2c9dd5249500d077f6c1ee79fca814c556ffe6a35e7672bc9f1"
+    },
+    {
+      "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/mapreduce-job-events.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/spark-run-report.json",
+      "sha256": "770c0cf178d700ec67db66d6e2406d49bdabcbbd58eb3f9f3c0d157c6f37a6ae"
+    }
+  ],
+  "omittedOutputs": [],
+  "outputs": [
+    {
+      "path": "capacity.csv",
+      "sha256": "1f44363e7cac7831af24187d874677ae8b9d1b9aa6f0bc60cd88ca339452aa9f"
+    },
+    {
+      "path": "capacity.svg",
+      "sha256": "9c26ac3817b14a960a5b0734bdadbfcfde1c27107250517cc9426582157db924"
+    },
+    {
+      "path": "collection_errors.csv",
+      "sha256": "89c96d24f64a20b3cf060b87b99dc73e29225971dffb6a68a281c7bd539f4ee5"
+    },
+    {
+      "path": "cost_estimate.json",
+      "sha256": "1ad4607d5a1546e1a1bf0231c6f4aa73fb27422c6f0f740543317980d7a53ff3"
+    },
+    {
+      "path": "emr_instance_events.csv",
+      "sha256": "644ff778773b66295b183cf8780b34f5b8d16841a9b351f0f47d50f122db7768"
+    },
+    {
+      "path": "emr_instance_groups.csv",
+      "sha256": "3dfb0339ead40401c4d6cdcee9aa7d11d60a2265f1e18815a3bc228e965f0ec7"
+    },
+    {
+      "path": "emr_instances.csv",
+      "sha256": "ea57c1818636dc7d311f8bab6ff4c9e5027ccd6b77b822fba04c04bd0e56facf"
+    },
+    {
+      "path": "emr_steps.csv",
+      "sha256": "00c78f4d951868884415eed13d6bd5039b3f94f80ec7ed435311a7dae5cc8cc3"
+    },
+    {
+      "path": "er_scale_counters.csv",
+      "sha256": "a539ad496c58d5d034c26243ccdf955bfb3eee0467ea5e15cb518ed8241c7b5d"
+    },
+    {
+      "path": "failures.csv",
+      "sha256": "2562ba1910037d6f9526706e7aa8606abb2d09e11990bb5ae44a049b1ccfbed4"
+    },
+    {
+      "path": "hadoop_stage_counters.csv",
+      "sha256": "7ba469cede45eb30f71eabe0028ab76c0eb885467784b950a0f0dc9c7d5f44fa"
+    },
+    {
+      "path": "mapreduce_job_index.csv",
+      "sha256": "4c6a78431ba1c1cb8f97529e1f2b1571aab056d14c8e159f5cfed787487ad185"
+    },
+    {
+      "path": "mapreduce_jobs.csv",
+      "sha256": "0a5415fe5284d1297bbd6be69a2d2eb9fa1a2a17dd1f3aab33979c8eb75423c8"
+    },
+    {
+      "path": "metrics_long.csv",
+      "sha256": "9af45e84dba9fd2a75e0a1373e48bf9042010c07094b5d12de139eed62f8552b"
+    },
+    {
+      "path": "metrics_timeline.csv",
+      "sha256": "d55add02d757a57ad21dff45782288ac91e99538bbae6179a8f6b4315867ef6d"
+    },
+    {
+      "path": "neptune.svg",
+      "sha256": "dba23bf91b2a2b57d0c524163d1cc4a5506d38dcee6dae8e0013444126df045c"
+    },
+    {
+      "path": "scale_events.csv",
+      "sha256": "592fb8aca9624525caa85123bc5caf90e2d0b6007f6667db63f3b3e1b80c04f9"
+    },
+    {
+      "path": "series_summary.csv",
+      "sha256": "a01596a136600a7a8fedd634cdc4160a766e0389fc8e2e3468e1705e0ae1ccd9"
+    },
+    {
+      "path": "spark_datasets.csv",
+      "sha256": "2830f72338d1d283dc3f3345f21c64b613e178ce1a75e70bbaddd82d56e88c94"
+    },
+    {
+      "path": "stages.csv",
+      "sha256": "fd64eaa395d428747946fed4699ba198c8c31d870e49155c924832891422fe77"
+    },
+    {
+      "path": "summary.json",
+      "sha256": "51d311c2e825700f330113cc2b14bb3207c89e66fd67ddb0d411ae028b156e55"
+    },
+    {
+      "path": "summary.md",
+      "sha256": "be5e11176dd4bfc841026fd9b5d0e5978dc590f6159b93fc781513dfa552a742"
+    }
+  ],
+  "schemaVersion": "scholarchain-experiment-derived-v1",
+  "source": {
+    "kind": "pipeline-baseline",
+    "rawDirectory": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1",
+    "runRecordSha256": "ffa4e581c1492daa920a7a64d7735b9817158465e1c01b3ab30590c37fcbc373",
+    "status": "SUCCEEDED"
+  },
+  "unlistedRawFiles": []
+}

@@ -1,0 +1,15 @@
+timestamp_utc,event,core_task_instances_after
+2026-11-26T04:33:30.656Z,instance-ready,1
+2026-11-26T04:39:18.901Z,instance-ready,2
+2026-11-26T04:39:18.902Z,instance-ready,3
+2026-11-26T04:52:14.228Z,instance-ended,2
+2026-11-26T04:52:14.228Z,instance-ended,1
+2026-11-26T05:06:15.265Z,instance-ready,2
+2026-11-26T05:06:15.265Z,instance-ready,3
+2026-11-26T05:08:50.146Z,instance-ended,2
+2026-11-26T05:08:50.146Z,instance-ended,1
+2026-11-26T05:11:56.179Z,instance-ready,2
+2026-11-26T05:11:56.180Z,instance-ready,3
+2026-11-26T05:14:30.859Z,instance-ended,2
+2026-11-26T05:16:01.033Z,instance-ended,1
+2026-11-26T05:16:01.033Z,instance-ended,0

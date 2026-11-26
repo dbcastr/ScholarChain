@@ -1,0 +1,134 @@
+{
+  "schemaVersion": "experiment-job-counters-v1",
+  "mapreduce": {
+    "available": false,
+    "reason": "no MapReduce job history events were found in the EMR logs"
+  },
+  "hadoop": {
+    "available": true,
+    "runId": "run-a4dbf1a624d70e097302c67927315096ff31459f3966f611ac6142d66c1a12f7",
+    "outputCounterPolicy": "hadoop-stage-output-counters-v1",
+    "stages": [
+      {
+        "stage": "normalize",
+        "status": "RAN",
+        "inputRecords": 61207,
+        "rejectedRecords": 20,
+        "outputRecords": 61187,
+        "outputCounter": "^[A-Za-z0-9_-]+[.]ACCEPTED$",
+        "counters": {
+          "scholarchain.normalize/crossref.ACCEPTED": 9801,
+          "scholarchain.normalize/crossref.INPUT_RECORDS": 9801,
+          "scholarchain.normalize/dblp.ACCEPTED": 10620,
+          "scholarchain.normalize/dblp.INPUT_RECORDS": 10621,
+          "scholarchain.normalize/dblp.MISSING_REQUIRED_FIELD": 1,
+          "scholarchain.normalize/dblp.REJECTED": 1,
+          "scholarchain.normalize/institution.DUPLICATE": 45932,
+          "scholarchain.normalize/openalex.ACCEPTED": 28369,
+          "scholarchain.normalize/openalex.INPUT_RECORDS": 28369,
+          "scholarchain.normalize/openalex.INVALID_IDENTIFIER": 63,
+          "scholarchain.normalize/orcid.ACCEPTED": 12397,
+          "scholarchain.normalize/orcid.INPUT_RECORDS": 12416,
+          "scholarchain.normalize/orcid.INPUT_SPLITS": 26,
+          "scholarchain.normalize/orcid.INVALID_IDENTIFIER": 646,
+          "scholarchain.normalize/orcid.MISSING_REQUIRED_FIELD": 19,
+          "scholarchain.normalize/orcid.REJECTED": 19,
+          "scholarchain.normalize/reject.EMITTED": 729,
+          "scholarchain.normalize/topic.DUPLICATE": 29349,
+          "scholarchain.normalize/venue.CONFLICT": 2,
+          "scholarchain.normalize/venue.DUPLICATE": 29828,
+          "scholarchain.normalize/venue.PROVENANCE_CAPPED": 24,
+          "scholarchain.normalize/written.conflicts": 4,
+          "scholarchain.normalize/written.institutions": 1397,
+          "scholarchain.normalize/written.mentions": 139941,
+          "scholarchain.normalize/written.profiles": 28799,
+          "scholarchain.normalize/written.rejects": 729,
+          "scholarchain.normalize/written.topics": 419,
+          "scholarchain.normalize/written.venues": 468,
+          "scholarchain.normalize/written.works": 30222
+        }
+      },
+      {
+        "stage": "identifiers",
+        "status": "RAN",
+        "inputRecords": 59021,
+        "rejectedRecords": null,
+        "outputRecords": 59175,
+        "outputCounter": "^GROUPS$",
+        "counters": {
+          "scholarchain.identifiers/CONFLICT": 157,
+          "scholarchain.identifiers/GROUPS": 59175,
+          "scholarchain.identifiers/INPUT_RECORDS": 59021,
+          "scholarchain.identifiers/SINGLETON_KEY": 217012
+        }
+      },
+      {
+        "stage": "blocking",
+        "status": "RAN",
+        "inputRecords": 30222,
+        "rejectedRecords": null,
+        "outputRecords": 1209155,
+        "outputCounter": "^CANDIDATE_DRAFTS$",
+        "counters": {
+          "scholarchain.blocking/BLOCKS": 37932,
+          "scholarchain.blocking/CANDIDATE_DRAFTS": 1209155,
+          "scholarchain.blocking/COAUTHOR_CONTEXT_CAPPED": 6,
+          "scholarchain.blocking/EXACT_ID_PAIR_SKIPPED": 25001,
+          "scholarchain.blocking/INPUT_RECORDS": 30222,
+          "scholarchain.blocking/OVERSIZE_BLOCK": 933,
+          "scholarchain.blocking/OVERSIZE_BLOCK_MEMBERS": 111342,
+          "scholarchain.blocking/OVERSIZE_BLOCK_PROVENANCE_CAPPED": 394,
+          "scholarchain.blocking/SINGLETON_BLOCK": 3985
+        }
+      },
+      {
+        "stage": "candidates",
+        "status": "RAN",
+        "inputRecords": 1209155,
+        "rejectedRecords": null,
+        "outputRecords": 842092,
+        "outputCounter": "^[A-Za-z0-9_-]+[.]MATCH_CANDIDATES$",
+        "counters": {
+          "scholarchain.candidates/DUPLICATE": 367063,
+          "scholarchain.candidates/INPUT_RECORDS": 1209155,
+          "scholarchain.candidates/RESEARCHER.MATCH_CANDIDATES": 836939,
+          "scholarchain.candidates/WORK.MATCH_CANDIDATES": 5153
+        }
+      },
+      {
+        "stage": "teams",
+        "status": "RAN",
+        "inputRecords": 30222,
+        "rejectedRecords": null,
+        "outputRecords": 137697,
+        "outputCounter": "^EMITTED_PAIR$",
+        "counters": {
+          "scholarchain.teams/AUTHORSHIPS": 49064,
+          "scholarchain.teams/EMITTED_PAIR": 137697,
+          "scholarchain.teams/INPUT_RECORDS": 30222,
+          "scholarchain.teams/LARGE_AUTHOR_TEAM": 378,
+          "scholarchain.teams/SINGLE_AUTHOR_TEAM": 488,
+          "scholarchain.teams/SKIPPED_NON_TEAM_SOURCE": 19602,
+          "scholarchain.teams/TEAMS": 10620,
+          "scholarchain.teams/TEAM_SIZE_1": 488,
+          "scholarchain.teams/TEAM_SIZE_11-20": 327,
+          "scholarchain.teams/TEAM_SIZE_2": 1411,
+          "scholarchain.teams/TEAM_SIZE_21-50": 49,
+          "scholarchain.teams/TEAM_SIZE_3-5": 5988,
+          "scholarchain.teams/TEAM_SIZE_51-100": 2,
+          "scholarchain.teams/TEAM_SIZE_6-10": 2355
+        }
+      }
+    ]
+  },
+  "spark": {
+    "available": true,
+    "report": {
+      "schemaVersion": "spark-run-report-v1",
+      "runId": "run-ae9b974a679e96a4e4afe09036355e6c83d30df9c1bc19969ce1e15769559576"
+    },
+    "taskCounts": null,
+    "shuffleBytes": null,
+    "reason": "Spark task counts and shuffle bytes are not kept by any source that outlives the transient EMR cluster (no event log in S3; the Spark run report holds no task metrics)"
+  }
+}

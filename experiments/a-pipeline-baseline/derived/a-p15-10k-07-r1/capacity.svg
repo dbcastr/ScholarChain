@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="440" viewBox="0 0 960 440" font-family="sans-serif" font-size="12">
+<rect width="960" height="440" fill="white"/>
+<text x="70" y="22" font-size="15">EMR capacity over time (CloudWatch AWS/ElasticMapReduce, Maximum)</text>
+<rect x="70" y="40" width="660" height="340" fill="none" stroke="#444"/>
+<line x1="70" y1="380.0" x2="730" y2="380.0" stroke="#ddd"/>
+<text x="64" y="384.0" text-anchor="end">-2</text>
+<line x1="70" y1="295.0" x2="730" y2="295.0" stroke="#ddd"/>
+<text x="64" y="299.0" text-anchor="end">20.81</text>
+<line x1="70" y1="210.0" x2="730" y2="210.0" stroke="#ddd"/>
+<text x="64" y="214.0" text-anchor="end">43.62</text>
+<line x1="70" y1="125.0" x2="730" y2="125.0" stroke="#ddd"/>
+<text x="64" y="129.0" text-anchor="end">66.44</text>
+<line x1="70" y1="40.0" x2="730" y2="40.0" stroke="#ddd"/>
+<text x="64" y="44.0" text-anchor="end">89.25</text>
+<text x="70.0" y="398" text-anchor="middle">04:34:00</text>
+<text x="235.0" y="398" text-anchor="middle">04:44:00</text>
+<text x="400.0" y="398" text-anchor="middle">04:54:00</text>
+<text x="565.0" y="398" text-anchor="middle">05:04:00</text>
+<text x="730.0" y="398" text-anchor="middle">05:14:00</text>
+<text x="400.0" y="425" text-anchor="middle">time (UTC, 2026-11-26)</text>
+<text x="16" y="210.0" transform="rotate(-90 16 210.0)" text-anchor="middle">nodes / containers</text>
+<polyline fill="none" stroke="#1f77b4" stroke-width="2" points="70.0,361.4 152.5,361.4 152.5,361.4 235.0,361.4 235.0,361.4 317.5,361.4 317.5,361.4 400.0,361.4 400.0,368.8 482.5,368.8 482.5,361.4 565.0,361.4 565.0,361.4 647.5,361.4 647.5,361.4 730.0,361.4 730.0,368.8"/>
+<circle cx="70.0" cy="361.4" r="3" fill="#1f77b4"/>
+<circle cx="152.5" cy="361.4" r="3" fill="#1f77b4"/>
+<circle cx="235.0" cy="361.4" r="3" fill="#1f77b4"/>
+<circle cx="317.5" cy="361.4" r="3" fill="#1f77b4"/>
+<circle cx="400.0" cy="368.8" r="3" fill="#1f77b4"/>
+<circle cx="482.5" cy="361.4" r="3" fill="#1f77b4"/>
+<circle cx="565.0" cy="361.4" r="3" fill="#1f77b4"/>
+<circle cx="647.5" cy="361.4" r="3" fill="#1f77b4"/>
+<circle cx="730.0" cy="368.8" r="3" fill="#1f77b4"/>
+<rect x="742" y="45" width="12" height="12" fill="#1f77b4"/>
+<text x="760" y="55">TotalNodesRequested</text>
+<polyline fill="none" stroke="#d62728" stroke-width="2" points="70.0,368.8 152.5,368.8 152.5,361.4 235.0,361.4 235.0,361.4 317.5,361.4 317.5,361.4 400.0,361.4 400.0,368.8 482.5,368.8 482.5,368.8 565.0,368.8 565.0,361.4 647.5,361.4 647.5,361.4 730.0,361.4 730.0,361.4"/>
+<circle cx="70.0" cy="368.8" r="3" fill="#d62728"/>
+<circle cx="152.5" cy="361.4" r="3" fill="#d62728"/>
+<circle cx="235.0" cy="361.4" r="3" fill="#d62728"/>
+<circle cx="317.5" cy="361.4" r="3" fill="#d62728"/>
+<circle cx="400.0" cy="368.8" r="3" fill="#d62728"/>
+<circle cx="482.5" cy="368.8" r="3" fill="#d62728"/>
+<circle cx="565.0" cy="361.4" r="3" fill="#d62728"/>
+<circle cx="647.5" cy="361.4" r="3" fill="#d62728"/>
+<circle cx="730.0" cy="361.4" r="3" fill="#d62728"/>
+<rect x="742" y="63" width="12" height="12" fill="#d62728"/>
+<text x="760" y="73">TotalNodesRunning</text>
+<polyline fill="none" stroke="#2ca02c" stroke-width="2" points="70.0,365.1 152.5,365.1 152.5,372.5 235.0,372.5 235.0,372.5 317.5,372.5 317.5,372.5 400.0,372.5 400.0,372.5 482.5,372.5 482.5,372.5 565.0,372.5 565.0,380.0 647.5,380.0 647.5,380.0"/>
+<circle cx="70.0" cy="365.1" r="3" fill="#2ca02c"/>
+<circle cx="152.5" cy="372.5" r="3" fill="#2ca02c"/>
+<circle cx="235.0" cy="372.5" r="3" fill="#2ca02c"/>
+<circle cx="317.5" cy="372.5" r="3" fill="#2ca02c"/>
+<circle cx="400.0" cy="372.5" r="3" fill="#2ca02c"/>
+<circle cx="482.5" cy="372.5" r="3" fill="#2ca02c"/>
+<circle cx="565.0" cy="380.0" r="3" fill="#2ca02c"/>
+<circle cx="647.5" cy="380.0" r="3" fill="#2ca02c"/>
+<rect x="742" y="81" width="12" height="12" fill="#2ca02c"/>
+<text x="760" y="91">CoreNodesPending</text>
+<polyline fill="none" stroke="#ff7f0e" stroke-width="2" points="70.0,372.5 152.5,372.5 152.5,372.5 235.0,372.5 235.0,372.5 317.5,372.5 317.5,372.5 400.0,372.5 400.0,372.5 482.5,372.5 482.5,372.5 565.0,372.5 565.0,372.5 647.5,372.5 647.5,372.5 730.0,372.5 730.0,372.5"/>
+<circle cx="70.0" cy="372.5" r="3" fill="#ff7f0e"/>
+<circle cx="152.5" cy="372.5" r="3" fill="#ff7f0e"/>
+<circle cx="235.0" cy="372.5" r="3" fill="#ff7f0e"/>
+<circle cx="317.5" cy="372.5" r="3" fill="#ff7f0e"/>
+<circle cx="400.0" cy="372.5" r="3" fill="#ff7f0e"/>
+<circle cx="482.5" cy="372.5" r="3" fill="#ff7f0e"/>
+<circle cx="565.0" cy="372.5" r="3" fill="#ff7f0e"/>
+<circle cx="647.5" cy="372.5" r="3" fill="#ff7f0e"/>
+<circle cx="730.0" cy="372.5" r="3" fill="#ff7f0e"/>
+<rect x="742" y="99" width="12" height="12" fill="#ff7f0e"/>
+<text x="760" y="109">TaskNodesRunning</text>
+<polyline fill="none" stroke="#9467bd" stroke-width="2" points="70.0,55.8 152.5,55.8 152.5,93.1 235.0,93.1 235.0,231.0 317.5,231.0 317.5,372.5 400.0,372.5 400.0,372.5 482.5,372.5 482.5,342.7 565.0,342.7 565.0,346.5 647.5,346.5 647.5,357.6 730.0,357.6 730.0,372.5"/>
+<circle cx="70.0" cy="55.8" r="3" fill="#9467bd"/>
+<circle cx="152.5" cy="93.1" r="3" fill="#9467bd"/>
+<circle cx="235.0" cy="231.0" r="3" fill="#9467bd"/>
+<circle cx="317.5" cy="372.5" r="3" fill="#9467bd"/>
+<circle cx="400.0" cy="372.5" r="3" fill="#9467bd"/>
+<circle cx="482.5" cy="342.7" r="3" fill="#9467bd"/>
+<circle cx="565.0" cy="346.5" r="3" fill="#9467bd"/>
+<circle cx="647.5" cy="357.6" r="3" fill="#9467bd"/>
+<circle cx="730.0" cy="372.5" r="3" fill="#9467bd"/>
+<rect x="742" y="117" width="12" height="12" fill="#9467bd"/>
+<text x="760" y="127">ContainerPending</text>
+</svg>

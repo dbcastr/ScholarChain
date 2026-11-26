@@ -77,7 +77,8 @@ Derived outputs per kind:
     A, B    stages.csv, failures.csv, emr_steps.csv, emr_instance_groups.csv, capacity.csv,
             scale_events.csv, cost_estimate.json, capacity.svg, emr_instances.csv,
             emr_instance_events.csv, mapreduce_jobs.csv, hadoop_stage_counters.csv,
-            spark_datasets.csv, er_scale_counters.csv (v8); summary.json scaleInputs (A, B) and
+            spark_datasets.csv, er_scale_counters.csv (v8), mapreduce_job_index.csv (v12); summary.json
+            mapreduceJobIndex and shuffle (v12), emr.capacityUsed (v12, A only), scaleInputs (A, B) and
             burstProjection (A only), and for A a BURST PRECONDITION line at the top of summary.md;
             (v9) an ER PREFLIGHT VERSION UNKNOWN line when a preflight line names an unknown version,
             and an ER PREFLIGHT LINE INCONSISTENT line when a line disagrees with its version; (v11) summary.json
@@ -151,7 +152,18 @@ Definitions (stated so the numbers can be checked by hand):
                     JOB_ERROR finishTime, and the JobCounter/TaskCounter totals of JOB_FINISHED
                     (each counter name summed over the groups, as sc_experiment_job_counters
                     does). The runner's job-counters.json totals are compared, never trusted
-    task level      floor(value + 0.5) of a Container Insights task-count datapoint (Average over
+    job index       (v12, A and B) a separate, labelled source (jhist-file-name-index): every job-history file name
+                    named in run-record.json collectionErrors (job-history entries, "job history <name>"), parsed with
+                    Hadoop's job index format (FileNameIndexUtils / JobIndexInfo): ten '-'-separated fields jobId,
+                    submitTime (ms), user, jobName, finishTime (ms), numMaps, numReduces, jobStatus, queueName,
+                    jobStartTime (ms), then .jhist or .jhist.gz; each field percent-decoded (%2D is '-', '+' is a
+                    space, as java.net.URLDecoder). numMaps and numReduces are the finished map and reduce counts
+                    written at job finish. A name that does not match is listed in mapreduceJobIndex.parseSkipped with
+                    the reason, never guessed. The name carries no counters, so shuffle bytes and the
+                    JobCounter/TaskCounter totals of these jobs stay null with the reason, never 0
+    capacity used   (v12, A only) the managed-scaling compute limits (emr-managed-scaling.json) next to the measured
+                    maximum concurrent CORE + TASK instances of the instance timeline (emr-instances.json)
+    task level     floor(value + 0.5) of a Container Insights task-count datapoint (Average over
                     the period, so a transition minute can be fractional); an ECS scale event is a
                     change of the task level between consecutive datapoints
     per-target rate ALB RequestCount of the query-api target group in a period divided by the
@@ -218,7 +230,7 @@ import sys
 from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 
-GENERATOR_VERSION = "scholarchain-experiment-derive-v11"
+GENERATOR_VERSION = "scholarchain-experiment-derive-v12"
 RUN_SCHEMA = "scholarchain-experiment-run-v1"
 CW_SCHEMA = "cloudwatch-export-v1"
 DEFAULT_USD_PER_INSTANCE_HOUR = 0.24
@@ -1189,6 +1201,230 @@ def derive_job_counters(out: Outputs, files, summary, rec=None):
     }
 
 
+# ---------------------------------------------------------------------------------------------
+# v12 (work order 107, decision-18): the MapReduce job index carried by the job-history file names
+# ---------------------------------------------------------------------------------------------
+JOB_INDEX_SOURCE = "jhist-file-name-index"
+JOB_INDEX_FIELDS = ("jobId", "submitTime", "user", "jobName", "finishTime", "numMaps", "numReduces", "jobStatus",
+                    "queueName", "jobStartTime")
+JOB_INDEX_STATUSES = ("SUCCEEDED", "FAILED", "KILLED", "ERROR")  # terminal JobStatus values of a done job history
+JOB_INDEX_NAME_RE = re.compile(r"(?<!\S)([^\s/]+\.jhist(?:\.gz)?)(?=[\s;,]|$)")
+JOB_INDEX_NOT_IN_NAME = ("not in the job-history file name: the name carries only the job index (no counters), and "
+                         "the job-history events were not readable, so shuffle bytes and the JobCounter/TaskCounter "
+                         "totals of these jobs are missing, not 0")
+
+
+def _index_decode(field: str):
+    """(text, None) or (None, reason): one job index field decoded as java.net.URLDecoder does ('+' is a space, %XX
+    a byte, the bytes UTF-8). A '%' not followed by two hex digits is refused (URLDecoder throws), never kept."""
+    if re.search(r"%(?![0-9A-Fa-f]{2})", field):
+        return None, "a '%' not followed by two hex digits"
+    raw = bytearray()
+    i = 0
+    s = field.replace("+", " ")
+    while i < len(s):
+        if s[i] == "%":
+            raw.append(int(s[i + 1:i + 3], 16))
+            i += 3
+        else:
+            raw += s[i].encode("utf-8")
+            i += 1
+    try:
+        return raw.decode("utf-8"), None
+    except UnicodeDecodeError:
+        return None, "percent-escapes that are not UTF-8"
+
+
+def parse_job_index_name(name: str):
+    """(row, None) or (None, reason) for one job-history file name in Hadoop's job index format
+    (FileNameIndexUtils): jobId-submitTime-user-jobName-finishTime-numMaps-numReduces-jobStatus-queueName-jobStartTime
+    then .jhist or .jhist.gz, '-' inside a field escaped as %2D. Every check that fails is a reason; nothing is guessed."""
+    m = re.fullmatch(r"(.+)\.jhist(?:\.gz)?", name)
+    if not m:
+        return None, "does not end with .jhist or .jhist.gz"
+    parts = m.group(1).split("-")
+    if len(parts) != len(JOB_INDEX_FIELDS):
+        return None, f"{len(parts)} '-'-separated fields, the job index format has {len(JOB_INDEX_FIELDS)}"
+    f = {}
+    for key, part in zip(JOB_INDEX_FIELDS, parts):
+        text, why = _index_decode(part)
+        if why:
+            return None, f"field {key}: {why}"
+        f[key] = text
+    if not re.fullmatch(r"job_\d+_\d+", f["jobId"]):
+        return None, f"field jobId {f['jobId']!r} is not job_<cluster timestamp>_<sequence>"
+    for key in ("submitTime", "finishTime", "jobStartTime", "numMaps", "numReduces"):
+        if not re.fullmatch(r"\d{1,19}", f[key]):
+            return None, f"field {key} {f[key]!r} is not a non-negative integer"
+    if f["jobStatus"] not in JOB_INDEX_STATUSES:
+        return None, f"field jobStatus {f['jobStatus']!r} is not one of {', '.join(JOB_INDEX_STATUSES)}"
+    if not f["user"] or not f["queueName"]:
+        return None, "field user or queueName is empty"
+    submit, finish, start = int(f["submitTime"]), int(f["finishTime"]), int(f["jobStartTime"])
+    if finish < submit or finish < start:
+        return None, "finishTime is before submitTime or jobStartTime; not interpreted"
+    return {"jobId": f["jobId"], "jobName": f["jobName"], "user": f["user"], "queue": f["queueName"],
+            "status": f["jobStatus"], "submitMs": submit, "startMs": start, "finishMs": finish,
+            "durationMsSubmitToFinish": finish - submit, "durationMsStartToFinish": finish - start,
+            "finishedMaps": int(f["numMaps"]), "finishedReduces": int(f["numReduces"]), "fileName": name}, None
+
+
+def job_index_names(summary):
+    """[(file name, collection error text)] of every job-history file name named in a job-history collectionErrors entry
+    (the runner writes "job history <basename> ..."), in order of first appearance, each name once."""
+    seen, names = set(), []
+    for e in (summary.get("collectionErrors") or {}).get("entries", []):
+        if e.get("file") != "mapreduce-job-events.jsonl":
+            continue
+        for name in JOB_INDEX_NAME_RE.findall(str(e.get("error", ""))):
+            if name not in seen:
+                seen.add(name)
+                names.append((name, str(e.get("error", ""))))
+    return names
+
+
+def derive_job_index(out: Outputs, files, summary, rec):
+    """mapreduce_job_index.csv and summary.json mapreduceJobIndex from the job-history file names (A, B)."""
+    names = job_index_names(summary)
+    rows, skipped, by_job = [], [], {}
+    for name, err in names:
+        row, why = parse_job_index_name(name)
+        if why is None and row["jobId"] in by_job:
+            why = f"jobId {row['jobId']} already indexed from {by_job[row['jobId']]}; not counted twice"
+        if why is not None:
+            skipped.append({"fileName": name, "reason": why, "collectionError": err[:300]})
+            continue
+        by_job[row["jobId"]] = name
+        rows.append(row)
+    rows.sort(key=lambda r: (r["submitMs"], r["jobId"]))
+    recorded = "collectionErrors" in rec
+    if rows:
+        out.csv("mapreduce_job_index.csv",
+                ["jobId", "jobName", "user", "queue", "status", "submitTimeUtc", "submitTimeMs", "startTimeUtc",
+                 "startTimeMs", "finishTimeUtc", "finishTimeMs", "durationMsSubmitToFinish", "durationMsStartToFinish",
+                 "finishedMaps", "finishedReduces", "source", "fileName"],
+                [[r["jobId"], r["jobName"], r["user"], r["queue"], r["status"], iso(r["submitMs"] / 1000.0),
+                  r["submitMs"], iso(r["startMs"] / 1000.0), r["startMs"], iso(r["finishMs"] / 1000.0), r["finishMs"],
+                  r["durationMsSubmitToFinish"], r["durationMsStartToFinish"], r["finishedMaps"], r["finishedReduces"],
+                  JOB_INDEX_SOURCE, r["fileName"]] for r in rows])
+        why_none = None
+    else:
+        why_none = ("every job-history file name recorded in run-record.json collectionErrors failed to parse; see "
+                    "mapreduceJobIndex.parseSkipped" if names else
+                    "no job-history file name is recorded in run-record.json collectionErrors (names are recorded only "
+                    "for files whose events were not kept)" if recorded else
+                    "run-record.json has no collectionErrors field (a runner older than Phase 15 work order 02), so no "
+                    "job-history file name is recorded")
+        out.omit("mapreduce_job_index.csv", why_none)
+    statuses = {}
+    for r in rows:
+        statuses[r["status"]] = statuses.get(r["status"], 0) + 1
+    have = bool(rows)
+    summary["mapreduceJobIndex"] = {
+        "source": JOB_INDEX_SOURCE,
+        "sourceDescription": ("Hadoop job index (FileNameIndexUtils) of the job-history file names in run-record.json "
+                              "collectionErrors; separate from the event-based mapreduce_jobs.csv and jobCounters"),
+        "namesRecorded": len(names),
+        "jobs": len(rows) if have else None,
+        "parseSkippedCount": len(skipped),
+        "parseSkipped": skipped,
+        **({"unavailable": why_none} if why_none else {}),
+        "statusCounts": dict(sorted(statuses.items())) if have else None,
+        "failedJobs": sum(1 for r in rows if r["status"] != "SUCCEEDED") if have else None,
+        "finishedMaps": sum(r["finishedMaps"] for r in rows) if have else None,
+        "finishedReduces": sum(r["finishedReduces"] for r in rows) if have else None,
+        "durationMsSubmitToFinishSum": sum(r["durationMsSubmitToFinish"] for r in rows) if have else None,
+        "durationMsStartToFinishSum": sum(r["durationMsStartToFinish"] for r in rows) if have else None,
+        "firstSubmitUtc": iso(rows[0]["submitMs"] / 1000.0) if have else None,
+        "lastFinishUtc": iso(max(r["finishMs"] for r in rows) / 1000.0) if have else None,
+        "finishedCountsMeaning": ("numMaps and numReduces of the job index: the finished map and reduce task counts "
+                                  "written at job finish (not launched, failed or killed counts)"),
+        "jobNameNote": "the job name as written in the file name; Hadoop may truncate it there",
+        "shuffleBytes": None,
+        "jobCounterTotals": None,
+        "shuffleBytesAndCountersReason": JOB_INDEX_NOT_IN_NAME,
+    }
+
+
+def shuffle_statement(files, summary):
+    """(v12, A and B) summary.json shuffle: what is and is not recorded about shuffle, in plain statements."""
+    jc = summary.get("jobCounters") or {}
+    totals = jc.get("mapreduceTotals") or {}
+    jh_errors = [str(e.get("error", "")) for e in (summary.get("collectionErrors") or {}).get("entries", [])
+                 if e.get("file") == "mapreduce-job-events.jsonl"]
+    if totals.get("shuffleBytes") is not None:
+        mr_bytes = totals["shuffleBytes"]
+        complete = (jc.get("mapreduceJobHistory") or {}).get("totalsComplete")
+        mr = (f"MapReduce shuffle bytes were collected from the job-history events: {num(mr_bytes)} "
+              f"(REDUCE_SHUFFLE_BYTES summed over the completed jobs; totals complete: {num(complete) or 'unknown'})")
+    else:
+        mr_bytes = None
+        if any("holds no job-level event" in e or e.startswith("parse of job history") for e in jh_errors):
+            why = "the job-history events were unreadable by the runner's reader"
+        elif jh_errors:
+            why = "the job-history files were not read (see Collection errors)"
+        else:
+            why = "no MapReduce job-history events are in the raw results"
+        mr = f"MapReduce shuffle bytes were not collected: {why}."
+    spark = load_data(files, "spark-run-report.json")
+    parts = (spark or {}).get("partitioning") if spark is not None else None
+    if isinstance(parts, dict):
+        pc = {k: parts.get(k) for k in ("shufflePartitions", "graphPartitions", "outputPartitions")}
+        part = ("Partition counts are what is recorded: "
+                + ", ".join(f"{k} {num(v) if v is not None else 'not recorded'}" for k, v in pc.items())
+                + " (spark-run-report.json partitioning).")
+    else:
+        pc = None
+        part = ("Partition counts are not available: "
+                + (unavailable(files, "spark-run-report.json") if spark is None
+                   else "spark-run-report.json has no partitioning object") + ".")
+    summary["shuffle"] = {
+        "mapreduceShuffleBytes": mr_bytes,
+        "mapreduce": mr,
+        "sparkShuffleBytes": None,
+        "spark": "Spark shuffle metrics were not collected: no source outlives the transient cluster.",
+        "partitionCounts": pc,
+        "partitions": part,
+    }
+
+
+def capacity_used(files, summary):
+    """(v12, A only) summary.json emr.capacityUsed: the managed-scaling bounds against the measured maximum concurrent
+    CORE + TASK instances (instance timeline). Missing inputs stay null with the reason, never 0."""
+    emr = summary.get("emr") or {}
+    limits = emr.get("managedScalingComputeLimits")
+    inst = emr.get("instances")
+    lo = limits.get("MinimumCapacityUnits") if isinstance(limits, dict) else None
+    hi = limits.get("MaximumCapacityUnits") if isinstance(limits, dict) else None
+    unit = limits.get("UnitType") if isinstance(limits, dict) else None
+    peak = inst.get("maxConcurrentCoreTask") if isinstance(inst, dict) else None
+    lim_why = None if isinstance(limits, dict) else unavailable(files, "emr-managed-scaling.json")
+    peak_why = (None if peak is not None else inst.get("rolesUnknown") if isinstance(inst, dict)
+                else unavailable(files, "emr-instances.json"))
+    differs = (peak != lo) if lo is not None and peak is not None else None
+    bounds = (f"managed scaling {unit or 'units unknown'} minimum {num(lo)}, maximum {num(hi)}" if lim_why is None
+              else f"managed scaling bounds unknown ({lim_why})")
+    measured = (f"measured maximum concurrent CORE/TASK instances {num(peak)} (instance timeline, emr-instances.json)"
+                if peak is not None else f"measured maximum concurrent CORE/TASK instances unknown ({peak_why})")
+    if differs is True:
+        verdict = (f"The configured minimum ({num(lo)}) differs from the measured maximum ({num(peak)}): the cluster "
+                   "scaled above its minimum, so this run did not run at minimum EMR capacity.")
+    elif differs is False:
+        verdict = (f"The measured maximum equals the configured minimum ({num(lo)}): the core/task capacity stayed at "
+                   "the minimum.")
+    else:
+        verdict = "Whether the run stayed at the minimum is unknown (an input is missing)."
+    emr["capacityUsed"] = {
+        "managedScalingMinimum": lo, "managedScalingMaximum": hi, "unitType": unit,
+        **({"managedScalingUnavailable": lim_why} if lim_why else {}),
+        "measuredMaxConcurrentCoreTask": peak,
+        **({"measuredMaxUnavailable": peak_why} if peak_why else {}),
+        "cloudWatchMaxTotalNodesRunning": emr.get("maxTotalNodesRunning"),
+        "minimumDiffersFromMeasuredMaximum": differs,
+        "statement": f"{bounds}; {measured}. {verdict}",
+    }
+
+
 def stage_counter_map(doc, stage):
     """{counter name without the group prefix: numeric value} of one stage of hadoop-pipeline-report.json; None when
     the report is unreadable or has no such stage. A counter that is absent stays absent (never 0)."""
@@ -1703,10 +1939,19 @@ def derive_emr(out: Outputs, files, cw, usd_rate, summary, rec=None):
         "instanceGroupsSource": instance_groups_source(files, groups_doc),
     }
     derive_job_counters(out, files, summary, rec)
+    derive_job_index(out, files, summary, rec or {})
+    shuffle_statement(files, summary)
+    if summary.get("kind") == "pipeline-baseline":
+        capacity_used(files, summary)
     derive_scale_inputs(out, files, summary, step_rows)
     jc = summary["jobCounters"]
+    # v12: with a job index the finished map and reduce counts are recovered from the file names (a separate source),
+    # so only the rest of the MapReduce job data is listed as not collected.
+    mr_missing = ("MapReduce shuffle bytes, launched/failed/killed task counts and JobCounter/TaskCounter totals "
+                  "(finished map and reduce counts are recovered from the job-history file names: mapreduceJobIndex)"
+                  if summary["mapreduceJobIndex"]["jobs"] else "MapReduce task counts and shuffle bytes")
     summary["emr"]["notCollected"] = (
-        [x for x, ok in (("MapReduce task counts and shuffle bytes", jc["mapreduce"] == "available"),
+        [x for x, ok in ((mr_missing, jc["mapreduce"] == "available"),
                          ("part of the MapReduce job history (jobCounters.mapreduceJobHistory)",
                           jc["mapreduce"] != "available" or jc["mapreduceJobHistory"]["totalsComplete"] is not False),
                          ("Hadoop sub-stage record counts", jc["hadoop"] == "available")) if not ok]
@@ -2622,6 +2867,9 @@ def summary_md(summary) -> str:
               "export record total not computable (spark-run-report.json datasets missing)")
         lines += [f"**BURST PRECONDITION (option (a), computed from this run's raw counters; the human decides): {er}; "
                   f"{ex}; all conditions met: {num(bp['allConditionsMet']) or 'unknown'}. See burstProjection.**", ""]
+    cap = (summary.get("emr") or {}).get("capacityUsed")
+    if cap:
+        lines += [f"**EMR CAPACITY USED: {cap['statement']} See emr.capacityUsed.**", ""]
     lines += ["| Field | Value |", "|---|---|"]
 
     def cell(v):
@@ -2658,8 +2906,22 @@ def summary_md(summary) -> str:
                   "Not written because their raw source gives no data; an empty table would read as none, not as unknown.",
                   "", "| Output | Reason |", "|---|---|"]
         lines += [f"| {cell(o['file'])} | {cell(o['reason'])} |" for o in summary["omittedOutputs"]]
-    for section in ("execution", "emr", "jobCounters", "scaleInputs", "burstProjection", "embedding", "queryLoad",
-                    "failureRecovery", "neptune", "cloudwatch"):
+    sh = summary.get("shuffle")
+    if sh:
+        # v12 (work order 107, decision-18): plain statements of what is and is not recorded about shuffle.
+        lines += ["", "## Shuffle", "", f"- {sh['mapreduce']}", f"- {sh['spark']}", f"- {sh['partitions']}"]
+    ji = summary.get("mapreduceJobIndex")
+    if ji and ji.get("jobs"):
+        lines += ["", "## MapReduce job index totals", "",
+                  f"From the job-history file names ({ji['source']}; mapreduce_job_index.csv), a source separate from "
+                  "the job-history events: "
+                  f"{num(ji['jobs'])} jobs ({', '.join(f'{k} {v}' for k, v in ji['statusCounts'].items())}), "
+                  f"{num(ji['finishedMaps'])} finished maps, {num(ji['finishedReduces'])} finished reduces, "
+                  f"durations summed {num(ji['durationMsSubmitToFinishSum'])} ms submit to finish and "
+                  f"{num(ji['durationMsStartToFinishSum'])} ms start to finish. Shuffle bytes and counter totals: "
+                  "not in the file name (null, not 0)."]
+    for section in ("execution", "emr", "jobCounters", "mapreduceJobIndex", "shuffle", "scaleInputs", "burstProjection",
+                    "embedding", "queryLoad", "failureRecovery", "neptune", "cloudwatch"):
         if section in summary and summary[section]:
             lines += ["", f"## {section}", "", "| Field | Value |", "|---|---|"]
             for k, v in summary[section].items():

@@ -72,6 +72,12 @@ provisioned paired-series counts and D's per-target period counts are null with 
 still gives measured zeros); metrics_long.csv, series_summary.csv and metrics_timeline.csv are listed in
 omittedOutputs; re-deriving into a directory that holds an output this run omits removes exactly that file, keeps
 every other file, and refuses a directory under an omitted name. All in temporary directories, never the committed r1.
+
+Phase 15 work order 107 (derive v12, decision-18): the MapReduce job index parsed from the job-history file names in
+run-record.json collectionErrors (a-p15-10k-07-r1's five real names with %2D job names, FAILED and KILLED jobs, '+' and
+multiple escapes, twelve malformed names refused with a reason, a duplicate jobId not counted twice), its totals,
+null shuffle and counter values (never 0), mapreduce_job_index.csv omitted with a reason when no name parses, the
+Shuffle statement of A and B, and A's EMR CAPACITY USED line (minimum differs, equals, or unknown).
 """
 
 from __future__ import annotations
@@ -304,7 +310,7 @@ class DeriveTests(unittest.TestCase):
         man = load_json(os.path.join(out, "derived-manifest.json"))
         self.assertEqual(len(man["inputs"]), 4)
         self.assertEqual(man["unlistedRawFiles"], [])
-        self.assertEqual(man["generator"]["version"], "scholarchain-experiment-derive-v11")
+        self.assertEqual(man["generator"]["version"], "scholarchain-experiment-derive-v12")
 
     def test_refuses_output_inside_raw(self):
         fx = self.query_load_fixture()
@@ -2274,7 +2280,7 @@ class DeriveTests(unittest.TestCase):
         s2 = load_json(os.path.join(out2, "summary.json"))
         si2, bp2 = s2["scaleInputs"], s2["burstProjection"]
         self.assertTrue(si2["erPreflight"].startswith("refused: the ER memory preflight line names er-memory-preflight-v3, "
-                                                      "which scholarchain-experiment-derive-v11 does not know"))
+                                                      "which scholarchain-experiment-derive-v12 does not know"))
         self.assertEqual((si2["erPreflightLines"], si2["erPreflightUnknownVersions"], si2["erPreflightVersions"]),
                          (0, ["er-memory-preflight-v3"], []))
         self.assertIsNone(si2["erPreflightAgreesWithHadoopCounters"])
@@ -2285,7 +2291,7 @@ class DeriveTests(unittest.TestCase):
         with open(os.path.join(out2, "summary.md"), encoding="utf-8") as f:
             md2 = f.read()
         self.assertIn("**ER PREFLIGHT VERSION UNKNOWN: memory preflight line(s) naming er-memory-preflight-v3 were refused "
-                      "(not interpreted); scholarchain-experiment-derive-v11 knows er-memory-preflight-v1, "
+                      "(not interpreted); scholarchain-experiment-derive-v12 knows er-memory-preflight-v1, "
                       "er-memory-preflight-v2. See scaleInputs.**", md2)
         self.assertIn("ER projection refused (unknown preflight version, see projectionRefused); export records 5 x 480000 "
                       "= 2400000 against 2500000: fits; all conditions met: unknown", md2)
@@ -2354,6 +2360,252 @@ class DeriveTests(unittest.TestCase):
         for key in ('"entity-resolution: resources candidates=', "mentions=${inputs.mentions.size} readMs=$readMs ",
                     's"resolveMs=', 's"writeMs=', "maxHeapBytes=$maxHeapBytes"):
             self.assertIn(key, cli)
+
+    # ----------------------------------------------------------------------------------------
+    # v12 (work order 107, decision-18): the MapReduce job index of the job-history file names, the shuffle statement
+    # and A's capacity statement. The five names are a-p15-10k-07-r1's (run-record.json collectionErrors), verbatim.
+    A07_NAMES = [
+        "job_1795667600839_0001-1795667717200-hadoop-scholarchain%2Dnormalize-1795668222696-44-6-SUCCEEDED-root.default-1795667726604.jhist.gz",
+        "job_1795667600839_0002-1795668228886-hadoop-scholarchain%2Didentifiers-1795668280281-12-3-SUCCEEDED-root.default-1795668234594.jhist.gz",
+        "job_1795667600839_0003-1795668285368-hadoop-scholarchain%2Dblocking-1795668338194-6-6-SUCCEEDED-root.default-1795668291125.jhist.gz",
+        "job_1795667600839_0004-1795668341879-hadoop-scholarchain%2Dcandidates-1795668466244-29-6-SUCCEEDED-root.default-1795668347569.jhist.gz",
+        "job_1795667600839_0005-1795668473777-hadoop-scholarchain%2Dteams-1795668512194-6-6-SUCCEEDED-root.default-1795668479444.jhist.gz",
+    ]
+    NO_EVENT = " holds no job-level event (JOB_SUBMITTED, JOB_FINISHED, JOB_FAILED, JOB_KILLED, JOB_ERROR)"
+
+    def index_fixture(self, exp_id, run_id, kind, errors, limits=None, peak_instances=3, spark=True):
+        """An A or B run whose job histories all failed with the given collectionErrors texts (or no field when errors
+        is None); emr-instances.json gives peak_instances concurrent CORE instances."""
+        extra = {} if errors is None else {"collectionErrors": [{"file": "mapreduce-job-events.jsonl", "error": e}
+                                                                for e in errors]}
+        fx = Fixture(self.base, exp_id, run_id, kind, record_extra=extra,
+                     run_ids={"experimentRunId": run_id, "mapreduceJobHistoryFiles": 0,
+                              "mapreduceJobHistoryFilesAttempted": len(errors or [])})
+        fx.write("execution.json", {"name": "run-x", "status": "SUCCEEDED", "startDate": iso(T0), "stopDate": iso(T0 + 1600)})
+        fx.write("execution-history.json", history([("HadoopStage", 300, 900, 1, False)]))
+        fx.write("emr-cluster.json", {"Cluster": {"Id": "j-I", "Status": {"State": "TERMINATED", "Timeline": {
+            "CreationDateTime": iso(T0), "ReadyDateTime": iso(T0 + 240), "EndDateTime": iso(T0 + 1500)}}}})
+        fx.write("emr-steps.json", {"Steps": []})
+        fx.write("emr-instance-groups.json", {"InstanceGroups": [
+            {"Id": "ig-M", "Name": "primary", "InstanceGroupType": "MASTER", "RequestedInstanceCount": 1},
+            {"Id": "ig-C", "Name": "core", "InstanceGroupType": "CORE", "RequestedInstanceCount": 1}]})
+        fx.write("emr-managed-scaling.json", limits if limits is not None else {"ManagedScalingPolicy": {"ComputeLimits": {
+            "UnitType": "Instances", "MinimumCapacityUnits": 1, "MaximumCapacityUnits": 3, "MaximumOnDemandCapacityUnits": 3}}})
+
+        def inst(i, g, r, e):
+            return {"Id": i, "InstanceGroupId": g, "InstanceType": "m5.xlarge", "Market": "ON_DEMAND",
+                    "Status": {"State": "TERMINATED", "StateChangeReason": {"Code": "CLUSTER_TERMINATED"},
+                               "Timeline": {"CreationDateTime": iso(T0 + r - 60), "ReadyDateTime": iso(T0 + r),
+                                            "EndDateTime": iso(T0 + e)}}}
+        fx.write("emr-instances.json", {"Instances": [inst("ci-m", "ig-M", 240, 1500)] + [
+            inst(f"ci-c{k}", "ig-C", 240 + 10 * k, 1500) for k in range(peak_instances)]})
+        if spark:
+            fx.write("spark-run-report.json", {"runId": "srun", "partitioning": {"shufflePartitions": 8, "graphPartitions": 8,
+                                                                                 "outputPartitions": 2},
+                                               "integrityViolations": {"total": 0}, "datasets": []})
+        fx.write("mapreduce-job-events.jsonl", "")
+        return fx.seal()
+
+    def test_job_index_name_parser(self):
+        parse = derive.parse_job_index_name
+        row, why = parse(self.A07_NAMES[0])
+        self.assertIsNone(why)
+        self.assertEqual(row, {"jobId": "job_1795667600839_0001", "jobName": "scholarchain-normalize", "user": "hadoop",
+                               "queue": "root.default", "status": "SUCCEEDED", "submitMs": 1795667717200,
+                               "startMs": 1795667726604, "finishMs": 1795668222696, "durationMsSubmitToFinish": 505496,
+                               "durationMsStartToFinish": 496092, "finishedMaps": 44, "finishedReduces": 6,
+                               "fileName": self.A07_NAMES[0]})
+        # .jhist without .gz, '+' as a space and two escapes in one field (java.net.URLDecoder), FAILED and KILLED.
+        row, why = parse("job_1_0007-1000-hadoop-my+job%2Dx%2Dy-5000-3-0-FAILED-root.q%2D1-2000.jhist")
+        self.assertIsNone(why)
+        self.assertEqual((row["jobName"], row["queue"], row["status"], row["finishedMaps"], row["finishedReduces"],
+                          row["durationMsSubmitToFinish"], row["durationMsStartToFinish"]),
+                         ("my job-x-y", "root.q-1", "FAILED", 3, 0, 4000, 3000))
+        row, why = parse("job_1_0008-1000-hadoop-k-1000-0-0-KILLED-root.default-1000.jhist.gz")
+        self.assertIsNone(why)
+        self.assertEqual((row["status"], row["durationMsSubmitToFinish"], row["finishedMaps"]), ("KILLED", 0, 0))
+        # Malformed names: reported with a reason, never guessed.
+        bad = {
+            "job_3.jhist": "1 '-'-separated fields, the job index format has 10",
+            "job_1_0001-1000-hadoop-scholarchain-normalize-5000-3-1-SUCCEEDED-root.default-2000.jhist.gz":
+                "11 '-'-separated fields, the job index format has 10",
+            "job_1_0001-1000-hadoop-n-5000-3-1-SUCCEEDED-root.default.jhist": "9 '-'-separated fields, the job index format has 10",
+            "job_1_0001-1000-hadoop-n-5000-3-1-SUCCEEDED-root.default-2000.txt": "does not end with .jhist or .jhist.gz",
+            "task_1_0001-1000-hadoop-n-5000-3-1-SUCCEEDED-root.default-2000.jhist": "field jobId 'task_1_0001' is not",
+            "job_1_0001-1000-hadoop-n-5000-x-1-SUCCEEDED-root.default-2000.jhist": "field numMaps 'x' is not a non-negative integer",
+            "job_1_0001-1000-hadoop-n-5000-3-1-SUCCEEDED-root.default-%2D1.jhist": "field jobStartTime '-1' is not a non-negative",
+            "job_1_0001-1000-hadoop-n-5000-3-1-RUNNING-root.default-2000.jhist": "field jobStatus 'RUNNING' is not one of",
+            "job_1_0001-1000-hadoop-n%2-5000-3-1-SUCCEEDED-root.default-2000.jhist": "field jobName: a '%' not followed",
+            "job_1_0001-1000-hadoop-n%FF-5000-3-1-SUCCEEDED-root.default-2000.jhist": "field jobName: percent-escapes that are not UTF-8",
+            "job_1_0001-1000--n-5000-3-1-SUCCEEDED-root.default-2000.jhist": "field user or queueName is empty",
+            "job_1_0001-6000-hadoop-n-5000-3-1-SUCCEEDED-root.default-2000.jhist": "finishTime is before submitTime",
+        }
+        for name, reason in bad.items():
+            with self.subTest(name):
+                row, why = parse(name)
+                self.assertIsNone(row)
+                self.assertTrue(why.startswith(reason), why)
+
+    def test_job_index_from_collection_errors(self):
+        failed = "job_1795667600839_0006-1795668520000-hadoop-scholarchain%2Dexports-1795668580000-2-0-FAILED-root.default-1795668525000.jhist.gz"
+        killed = "job_1795667600839_0007-1795668590000-hadoop-scholarchain%2Dextra-1795668600000-0-0-KILLED-root.default-1795668595000.jhist"
+        malformed = "job_1795667600839_0008-hadoop-broken.jhist.gz"
+        errors = ["job history " + n + self.NO_EVENT for n in self.A07_NAMES]
+        errors += ["decompression of job history " + failed + " failed (corrupt or truncated); skipped",
+                   "s3 get-object of job history " + killed + " failed",
+                   "parse of job history " + malformed + " failed; skipped",
+                   "job history " + self.A07_NAMES[0] + " is 99 bytes, above the bound of 10; skipped",  # named twice
+                   "more than 50 job history files; 3 more were skipped",  # names no file
+                   "job history job_1795667600839_0001-1-hadoop-dup-2-0-0-SUCCEEDED-root.default-1.jhist" + self.NO_EVENT]
+        fx = self.index_fixture("a-pipeline-baseline", "selftest-a-index", "pipeline-baseline", errors)
+        before = tree_hashes(fx.raw)
+        out = derive.derive(fx.raw)
+        self.assertEqual(tree_hashes(fx.raw), before, "raw files must not change")
+        s = load_json(os.path.join(out, "summary.json"))
+        rows = read_csv(os.path.join(out, "mapreduce_job_index.csv"))
+        self.assertEqual(list(rows[0].keys()), [
+            "jobId", "jobName", "user", "queue", "status", "submitTimeUtc", "submitTimeMs", "startTimeUtc", "startTimeMs",
+            "finishTimeUtc", "finishTimeMs", "durationMsSubmitToFinish", "durationMsStartToFinish", "finishedMaps",
+            "finishedReduces", "source", "fileName"])
+        self.assertEqual([(r["jobId"], r["jobName"], r["status"], r["finishedMaps"], r["finishedReduces"]) for r in rows], [
+            ("job_1795667600839_0001", "scholarchain-normalize", "SUCCEEDED", "44", "6"),
+            ("job_1795667600839_0002", "scholarchain-identifiers", "SUCCEEDED", "12", "3"),
+            ("job_1795667600839_0003", "scholarchain-blocking", "SUCCEEDED", "6", "6"),
+            ("job_1795667600839_0004", "scholarchain-candidates", "SUCCEEDED", "29", "6"),
+            ("job_1795667600839_0005", "scholarchain-teams", "SUCCEEDED", "6", "6"),
+            ("job_1795667600839_0006", "scholarchain-exports", "FAILED", "2", "0"),
+            ("job_1795667600839_0007", "scholarchain-extra", "KILLED", "0", "0")])
+        r0 = rows[0]
+        self.assertEqual((r0["user"], r0["queue"], r0["submitTimeUtc"], r0["submitTimeMs"], r0["startTimeUtc"],
+                          r0["startTimeMs"], r0["finishTimeUtc"], r0["finishTimeMs"], r0["durationMsSubmitToFinish"],
+                          r0["durationMsStartToFinish"], r0["source"], r0["fileName"]),
+                         ("hadoop", "root.default", "2026-11-26T04:35:17.200Z", "1795667717200", "2026-11-26T04:35:26.604Z",
+                          "1795667726604", "2026-11-26T04:43:42.696Z", "1795668222696", "505496", "496092",
+                          "jhist-file-name-index", self.A07_NAMES[0]))
+        self.assertEqual(rows[6]["finishTimeUtc"], "2026-11-26T04:50:00Z")
+        # Totals by hand. Maps 44+12+6+29+6+2+0 = 99, reduces 6+3+6+6+6+0+0 = 27. Submit to finish: 505496 + 51395 +
+        # 52826 + 124365 + 38417 (= 772499, A's five) + 60000 + 10000 = 842499. Start to finish: 496092 + 45687 + 47069 +
+        # 118675 + 32750 (= 740273) + 55000 + 5000 = 800273.
+        ji = s["mapreduceJobIndex"]
+        self.assertEqual((ji["source"], ji["namesRecorded"], ji["jobs"], ji["failedJobs"], ji["statusCounts"]),
+                         ("jhist-file-name-index", 9, 7, 2, {"FAILED": 1, "KILLED": 1, "SUCCEEDED": 5}))
+        self.assertEqual((ji["finishedMaps"], ji["finishedReduces"], ji["durationMsSubmitToFinishSum"],
+                          ji["durationMsStartToFinishSum"]), (99, 27, 842499, 800273))
+        self.assertEqual((ji["firstSubmitUtc"], ji["lastFinishUtc"]), ("2026-11-26T04:35:17.200Z", "2026-11-26T04:50:00Z"))
+        # The malformed name and the second name of job 0001 are reported, never guessed or counted twice.
+        self.assertEqual(ji["parseSkippedCount"], 2)
+        self.assertEqual([(p["fileName"], p["reason"]) for p in ji["parseSkipped"]], [
+            (malformed, "3 '-'-separated fields, the job index format has 10"),
+            ("job_1795667600839_0001-1-hadoop-dup-2-0-0-SUCCEEDED-root.default-1.jhist",
+             f"jobId job_1795667600839_0001 already indexed from {self.A07_NAMES[0]}; not counted twice")])
+        self.assertEqual(ji["parseSkipped"][0]["collectionError"], "parse of job history " + malformed + " failed; skipped")
+        self.assertNotIn("unavailable", ji)
+        # Shuffle and counter totals are null with the reason, never 0 (task 2).
+        self.assertIsNone(ji["shuffleBytes"])
+        self.assertIsNone(ji["jobCounterTotals"])
+        self.assertIn("not in the job-history file name", ji["shuffleBytesAndCountersReason"])
+        sh = s["shuffle"]
+        self.assertIsNone(sh["mapreduceShuffleBytes"])
+        self.assertIsNone(sh["sparkShuffleBytes"])
+        self.assertEqual(sh["partitionCounts"], {"shufflePartitions": 8, "graphPartitions": 8, "outputPartitions": 2})
+        # The event-based source is unchanged: header-only table, no totals; collection errors are the runner's 11.
+        self.assertEqual(read_csv(os.path.join(out, "mapreduce_jobs.csv")), [])
+        self.assertIsNone(s["jobCounters"]["mapreduceTotals"])
+        self.assertEqual(s["collectionErrors"]["count"], 11)
+        self.assertEqual(len(read_csv(os.path.join(out, "collection_errors.csv"))), 11)
+        self.assertEqual(s["emr"]["notCollected"][0],
+                         "MapReduce shuffle bytes, launched/failed/killed task counts and JobCounter/TaskCounter totals "
+                         "(finished map and reduce counts are recovered from the job-history file names: mapreduceJobIndex)")
+        # Capacity (A): bounds 1-3, measured maximum 3, so the minimum differs from the maximum.
+        cap = s["emr"]["capacityUsed"]
+        self.assertEqual((cap["managedScalingMinimum"], cap["managedScalingMaximum"], cap["unitType"],
+                          cap["measuredMaxConcurrentCoreTask"], cap["minimumDiffersFromMeasuredMaximum"]),
+                         (1, 3, "Instances", 3, True))
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertIn("**EMR CAPACITY USED: managed scaling Instances minimum 1, maximum 3; measured maximum concurrent "
+                      "CORE/TASK instances 3 (instance timeline, emr-instances.json). The configured minimum (1) differs "
+                      "from the measured maximum (3): the cluster scaled above its minimum, so this run did not run at "
+                      "minimum EMR capacity. See emr.capacityUsed.**", md)
+        self.assertLess(md.index("EMR CAPACITY USED"), md.index("| Field | Value |"))
+        self.assertIn("## Shuffle\n\n"
+                      "- MapReduce shuffle bytes were not collected: the job-history events were unreadable by the "
+                      "runner's reader.\n"
+                      "- Spark shuffle metrics were not collected: no source outlives the transient cluster.\n"
+                      "- Partition counts are what is recorded: shufflePartitions 8, graphPartitions 8, outputPartitions 2 "
+                      "(spark-run-report.json partitioning).\n", md)
+        self.assertIn("7 jobs (FAILED 1, KILLED 1, SUCCEEDED 5), 99 finished maps, 27 finished reduces, durations summed "
+                      "842499 ms submit to finish and 800273 ms start to finish.", md)
+        self.assertIn("## mapreduceJobIndex", md)
+        self.assertIn("| shuffleBytes |  |", md)
+        self.assertIn("| mapreduceShuffleBytes |  |", md)
+        manifest = load_json(os.path.join(out, "derived-manifest.json"))
+        self.assertEqual(manifest["generator"]["version"], "scholarchain-experiment-derive-v12")
+        self.assertIn("mapreduce_job_index.csv", {o["path"] for o in manifest["outputs"]})
+        first = tree_hashes(out)
+        derive.derive(fx.raw)
+        self.assertEqual(tree_hashes(out), first)
+
+    def test_job_index_absent_or_unparseable(self):
+        # No job-history name recorded, every name malformed, and no collectionErrors field: the index is omitted with
+        # the reason and every total is null, never 0. B gets the shuffle statement but no capacity line.
+        cases = [
+            ("selftest-b-noname", [], "no job-history file name is recorded in run-record.json collectionErrors"),
+            ("selftest-b-allbad", ["s3 get-object of job history job_3.jhist failed",
+                                   "job history job_4-x.jhist.gz" + self.NO_EVENT],
+             "every job-history file name recorded in run-record.json collectionErrors failed to parse"),
+            ("selftest-b-nofield", None, "run-record.json has no collectionErrors field"),
+        ]
+        for run_id, errors, why in cases:
+            with self.subTest(run_id):
+                fx = self.index_fixture("b-pipeline-burst", run_id, "pipeline-burst", errors, spark=False)
+                out = derive.derive(fx.raw)
+                s = load_json(os.path.join(out, "summary.json"))
+                ji = s["mapreduceJobIndex"]
+                self.assertFalse(os.path.exists(os.path.join(out, "mapreduce_job_index.csv")))
+                omitted = {o["file"]: o["reason"] for o in s["omittedOutputs"]}
+                self.assertTrue(omitted["mapreduce_job_index.csv"].startswith(why), omitted["mapreduce_job_index.csv"])
+                self.assertEqual(ji["unavailable"], omitted["mapreduce_job_index.csv"])
+                for k in ("jobs", "statusCounts", "failedJobs", "finishedMaps", "finishedReduces",
+                          "durationMsSubmitToFinishSum", "durationMsStartToFinishSum", "firstSubmitUtc", "lastFinishUtc",
+                          "shuffleBytes", "jobCounterTotals"):
+                    self.assertIsNone(ji[k], k)
+                self.assertEqual(ji["parseSkippedCount"], 2 if errors else 0)
+                self.assertNotIn("capacityUsed", s["emr"])
+                self.assertEqual(s["emr"]["notCollected"][0], "MapReduce task counts and shuffle bytes")
+                sh = s["shuffle"]
+                self.assertIsNone(sh["partitionCounts"])
+                self.assertEqual(sh["partitions"], "Partition counts are not available: spark-run-report.json not collected.")
+                with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+                    md = f.read()
+                self.assertNotIn("EMR CAPACITY USED", md)
+                self.assertNotIn("## MapReduce job index totals", md)
+                self.assertIn("- Spark shuffle metrics were not collected: no source outlives the transient cluster.", md)
+                self.assertIn("- MapReduce shuffle bytes were not collected: "
+                              + ("the job-history events were unreadable by the runner's reader." if errors
+                                 else "no MapReduce job-history events are in the raw results."), md)
+                if errors:
+                    self.assertEqual([p["fileName"] for p in ji["parseSkipped"]], ["job_3.jhist", "job_4-x.jhist.gz"])
+
+    def test_capacity_at_minimum_and_unknown(self):
+        # Measured maximum equal to the minimum; then the managed-scaling read failed (a placeholder): unknown, not 0.
+        fx = self.index_fixture("a-pipeline-baseline", "selftest-a-cap-min", "pipeline-baseline",
+                                ["job history " + self.A07_NAMES[1] + self.NO_EVENT], peak_instances=1)
+        s = load_json(os.path.join(derive.derive(fx.raw), "summary.json"))
+        cap = s["emr"]["capacityUsed"]
+        self.assertEqual((cap["measuredMaxConcurrentCoreTask"], cap["minimumDiffersFromMeasuredMaximum"]), (1, False))
+        self.assertTrue(cap["statement"].endswith("The measured maximum equals the configured minimum (1): the core/task "
+                                                  "capacity stayed at the minimum."), cap["statement"])
+        self.assertEqual((s["mapreduceJobIndex"]["jobs"], s["mapreduceJobIndex"]["finishedMaps"]), (1, 12))
+        fx = self.index_fixture("a-pipeline-baseline", "selftest-a-cap-unknown", "pipeline-baseline", [],
+                                limits={"error": "emr get-managed-scaling-policy failed"})
+        s = load_json(os.path.join(derive.derive(fx.raw), "summary.json"))
+        cap = s["emr"]["capacityUsed"]
+        self.assertEqual((cap["managedScalingMinimum"], cap["managedScalingMaximum"], cap["measuredMaxConcurrentCoreTask"],
+                          cap["minimumDiffersFromMeasuredMaximum"]), (None, None, 3, None))
+        self.assertEqual(cap["managedScalingUnavailable"], "emr-managed-scaling.json holds a collection error")
+        self.assertIn("managed scaling bounds unknown (emr-managed-scaling.json holds a collection error)", cap["statement"])
+        self.assertTrue(cap["statement"].endswith("Whether the run stayed at the minimum is unknown (an input is missing)."))
 
 
 if __name__ == "__main__":

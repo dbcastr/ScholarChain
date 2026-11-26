@@ -1,0 +1,2017 @@
+{
+  "schemaVersion": "spark-run-report-v1",
+  "runId": "run-ae9b974a679e96a4e4afe09036355e6c83d30df9c1bc19969ce1e15769559576",
+  "pipelineStage": "spark-graph-analytics",
+  "codeVersion": "0825c30b1f1f462463f9d225412da2979494b3ac",
+  "configHash": "sha256:eea2f3c3f1e06de9a1b9deaf561e918ed0744cb19f43f5d8ff405cca28d46585",
+  "attempt": 1,
+  "inputs": {
+    "hadoopRunId": "run-a4dbf1a624d70e097302c67927315096ff31459f3966f611ac6142d66c1a12f7",
+    "hadoopRunDirectory": "s3://scholarchain-course-curated-577638354140/curated/hadoop/run=run-a4dbf1a624d70e097302c67927315096ff31459f3966f611ac6142d66c1a12f7/snapshot=crossref-2026-11-23_dblp-2026-10-03_openalex-2026-11-23_orcid-2026-10-22",
+    "hadoopPartitionPolicy": "partition-sha256-v1",
+    "hadoopDatasets": [
+      {
+        "name": "abstracts",
+        "path": "normalize/abstracts",
+        "schemaVersion": "work-abstract-v1",
+        "partitionKey": "abstract\t{source}|{sourceRecordId}",
+        "reducers": 6,
+        "files": 0
+      },
+      {
+        "name": "author-mentions",
+        "path": "normalize/mentions",
+        "schemaVersion": "author-mention-v1",
+        "partitionKey": "work\t{source}|{sourceRecordId}",
+        "reducers": 6,
+        "files": 6
+      },
+      {
+        "name": "authorships",
+        "path": "teams/authorships",
+        "schemaVersion": "authorship-v1",
+        "partitionKey": "{workId}",
+        "reducers": 6,
+        "files": 6
+      },
+      {
+        "name": "citations",
+        "path": "normalize/citations",
+        "schemaVersion": "citation-link-v1",
+        "partitionKey": "citation\t{oci}",
+        "reducers": 6,
+        "files": 0
+      },
+      {
+        "name": "coauthor-pair-candidates",
+        "path": "teams/pairs",
+        "schemaVersion": "coauthor-pair-candidate-v1",
+        "partitionKey": "{workId}",
+        "reducers": 6,
+        "files": 6
+      },
+      {
+        "name": "exact-id-groups",
+        "path": "identifiers/groups",
+        "schemaVersion": "exact-id-group-v1",
+        "partitionKey": "{idKey}",
+        "reducers": 3,
+        "files": 3
+      },
+      {
+        "name": "institutions",
+        "path": "normalize/institutions",
+        "schemaVersion": "institution-v1",
+        "partitionKey": "institution\t{institutionId}",
+        "reducers": 6,
+        "files": 6
+      },
+      {
+        "name": "match-candidates",
+        "path": "candidates/match-candidates",
+        "schemaVersion": "match-candidate-v1",
+        "partitionKey": "{entityKind}|{a.id}|{a.source}|{a.sourceRecordId}|{b.id}|{b.source}|{b.sourceRecordId}",
+        "reducers": 6,
+        "files": 6
+      },
+      {
+        "name": "oversize-blocks",
+        "path": "blocking/oversize-blocks",
+        "schemaVersion": "oversize-block-v1",
+        "partitionKey": "{blockKey}",
+        "reducers": 6,
+        "files": 6
+      },
+      {
+        "name": "oversize-teams",
+        "path": "teams/oversize-teams",
+        "schemaVersion": "oversize-team-v1",
+        "partitionKey": "{workId}",
+        "reducers": 6,
+        "files": 0
+      },
+      {
+        "name": "publication-teams",
+        "path": "teams/teams",
+        "schemaVersion": "publication-team-v1",
+        "partitionKey": "{workId}",
+        "reducers": 6,
+        "files": 6
+      },
+      {
+        "name": "researcher-profile-evidence",
+        "path": "normalize/profiles",
+        "schemaVersion": "researcher-profile-evidence-v1",
+        "partitionKey": "profile\t{source}|{sourceRecordId}",
+        "reducers": 6,
+        "files": 6
+      },
+      {
+        "name": "topics",
+        "path": "normalize/topics",
+        "schemaVersion": "topic-v1",
+        "partitionKey": "topic\t{topicId}",
+        "reducers": 6,
+        "files": 6
+      },
+      {
+        "name": "venues",
+        "path": "normalize/venues",
+        "schemaVersion": "venue-v1",
+        "partitionKey": "venue\t{venueId}",
+        "reducers": 6,
+        "files": 6
+      },
+      {
+        "name": "works",
+        "path": "normalize/works",
+        "schemaVersion": "work-v2",
+        "partitionKey": "work\t{source}|{sourceRecordId}",
+        "reducers": 6,
+        "files": 6
+      }
+    ],
+    "entityResolutionRunId": "run-5ca9b969db36930b85310ead4aa0a545ed789e46e3357370bda83b2e36e59b6d",
+    "entityResolutionRunDirectory": "s3://scholarchain-course-curated-577638354140/curated/entity-resolution/run=run-5ca9b969db36930b85310ead4aa0a545ed789e46e3357370bda83b2e36e59b6d",
+    "entityResolutionPolicyVersion": "er-policy-v2",
+    "datasetSnapshots": [
+      "crossref/2026-11-23",
+      "dblp/2026-10-03",
+      "openalex/2026-11-23",
+      "orcid/2026-10-22"
+    ]
+  },
+  "policy": {
+    "graphPolicyVersion": "coauthor-graph-v2",
+    "metricVersion": "graph-metrics-v1",
+    "summaryVersion": "graph-summary-v2",
+    "maxRepresentativeWorkIds": 25,
+    "unexpandedTeams": {
+      "input": "the Hadoop oversize-teams dataset (oversize-team-v1)",
+      "rule": "a work listed in the Hadoop oversize-teams dataset contributes its authorships to the team measures (publications, coauthor occurrences, average and maximum team size) but no coauthor edge; its pairs are never materialized here either, because that is the quadratic expansion the Hadoop limit prevents. A researcher sharing such a work with another resolved researcher has incomplete degree measures (scope MEMBER), and every researcher of a component that holds a MEMBER has incomplete structural measures (scope COMPONENT); both are listed per researcher and window in edge-measure-exclusions, with the exact omitted coauthor occurrences (weightedDegree plus that number is the weighted degree including those works)",
+      "limitations": "the coauthor graph omits the pairs of works whose author team exceeds the Hadoop pair-expansion limit (hadoop.teams.maxPairExpansionTeamSize), because expanding them is quadratic in the team size; the listed measures are computed without those collaborations and may understate them (distinct coauthors and weighted degree for MEMBER rows; component, community, coreness, bridge and path results for every row); the team measures (publications, coauthor occurrences, average and maximum team size) include those works"
+    },
+    "windows": [
+      "1936-2026",
+      "2003-2014",
+      "2015-2026"
+    ],
+    "community": {
+      "name": "label-propagation",
+      "version": "community-label-propagation-v1",
+      "maxIterations": 10,
+      "weighted": true,
+      "tieBreak": "smallest-label",
+      "limitations": "label propagation optimizes no global objective, so the community count is not a modularity optimum; synchronous updates can oscillate, so rounds are bounded and the round count and convergence flag are recorded; membership depends on the configured label tie-break, which this run set to 'smallest-label' (the smallest of the labels carrying the maximum weight)"
+    },
+    "bridge": {
+      "selectedMeasure": "cross-community-degree",
+      "version": "bridge-cross-community-degree-v1",
+      "sampledSources": 32,
+      "maxDepth": 6,
+      "seed": 20261027,
+      "measures": [
+        {
+          "name": "cross-community-degree",
+          "version": "cross-community-degree-v1",
+          "exact": true,
+          "limitations": "one-hop measure (no path brokerage); depends on the community assignment, which is label propagation bounded by its iteration limit; unweighted (edge weights ignored)"
+        },
+        {
+          "name": "approximate-betweenness",
+          "version": "sampled-brandes-v1",
+          "exact": false,
+          "limitations": "estimate from sampled sources (a broker between unsampled sources is undercounted); shortest paths longer than the depth bound are truncated, undercounting brokers on long chains; unweighted hop distances; comparable only across runs with the same sample size, seed, depth bound and window"
+        }
+      ]
+    },
+    "paths": {
+      "algorithm": "bounded-multi-source-bfs-v1",
+      "maxDepth": 6,
+      "maxSourceResearchers": 8,
+      "maxPairs": 16,
+      "maxPathsPerPair": 1,
+      "allPairsShortestPaths": false,
+      "distanceEstimate": {
+        "sampleRoots": 8,
+        "maxComponents": 5,
+        "seed": 20261027,
+        "effectiveDiameterQuantile": 0.9,
+        "limitations": "sampled-root estimate: the mean distance and effective diameter are computed over the distances from a seeded random sample of roots, truncated at the BFS depth bound, so pairs farther apart than the bound are missing and both numbers are lower bounds; sampledRoots is the number of roots actually drawn in the component (at most the configured bound, and smaller in a component smaller than it), so the sample size of each estimate is explicit; only components with at least two researchers are estimated, and only the configured number of largest ones"
+      }
+    }
+  },
+  "partitioning": {
+    "shufflePartitions": 8,
+    "graphPartitions": 8,
+    "outputPartitions": 2,
+    "checkpointInterval": 3,
+    "explanation": [
+      "ETL stages are keyed by a stable identifier (mention, work, researcher, canonical pair) and use one HashPartitioner, so partition assignment is a hash of an ID and is identical across runs",
+      "the researcher graph is indexed to Long vertex IDs once per window; the adjacency list is partitioned by that index and cached, so the per-iteration join of vertex state against adjacency is co-partitioned and only the message aggregation shuffles",
+      "components, label propagation and k-core therefore cost one shuffle per iteration; the bounded BFS costs one shuffle per hop and runs from a bounded source set",
+      "iterative state is persisted and checkpointed every checkpointInterval iterations, which truncates the lineage of the loop",
+      "the export repartitions each dataset to outputPartitions files per partition directory, which is the only shuffle of job 11"
+    ]
+  },
+  "datasets": [
+    {
+      "name": "bridges",
+      "path": "bridges",
+      "schemaVersion": "graph-bridge-v1",
+      "partitionColumns": [
+        "windowStartYear",
+        "windowEndYear"
+      ],
+      "recordCount": 116166
+    },
+    {
+      "name": "coauthor-edges",
+      "path": "coauthor-edges",
+      "schemaVersion": "coauthor-edge-v1",
+      "partitionColumns": [
+        "windowStartYear",
+        "windowEndYear"
+      ],
+      "recordCount": 242251
+    },
+    {
+      "name": "communities",
+      "path": "communities",
+      "schemaVersion": "graph-community-v1",
+      "partitionColumns": [
+        "windowStartYear",
+        "windowEndYear"
+      ],
+      "recordCount": 8211
+    },
+    {
+      "name": "community-edges",
+      "path": "community-edges",
+      "schemaVersion": "graph-community-edge-v1",
+      "partitionColumns": [
+        "windowStartYear",
+        "windowEndYear"
+      ],
+      "recordCount": 12174
+    },
+    {
+      "name": "components",
+      "path": "components",
+      "schemaVersion": "graph-component-v1",
+      "partitionColumns": [
+        "windowStartYear",
+        "windowEndYear"
+      ],
+      "recordCount": 3188
+    },
+    {
+      "name": "distance-estimates",
+      "path": "distance-estimates",
+      "schemaVersion": "graph-distance-estimate-v1",
+      "partitionColumns": [
+        "windowStartYear",
+        "windowEndYear"
+      ],
+      "recordCount": 15
+    },
+    {
+      "name": "edge-measure-exclusions",
+      "path": "edge-measure-exclusions",
+      "schemaVersion": "edge-measure-exclusion-v1",
+      "partitionColumns": [
+        "windowStartYear",
+        "windowEndYear"
+      ],
+      "recordCount": 0
+    },
+    {
+      "name": "graph-edges",
+      "path": "graph-edges",
+      "schemaVersion": "graph-edge-v1",
+      "partitionColumns": [
+        "edgeType"
+      ],
+      "recordCount": 491875
+    },
+    {
+      "name": "graph-nodes",
+      "path": "graph-nodes",
+      "schemaVersion": "graph-node-v1",
+      "partitionColumns": [
+        "nodeType"
+      ],
+      "recordCount": 195491
+    },
+    {
+      "name": "input-rejects",
+      "path": "input-rejects",
+      "schemaVersion": "graph-input-reject-v1",
+      "partitionColumns": [
+        "dataset"
+      ],
+      "recordCount": 0
+    },
+    {
+      "name": "integrity-violations",
+      "path": "integrity-violations",
+      "schemaVersion": "graph-integrity-violation-v1",
+      "partitionColumns": [
+        "stage"
+      ],
+      "recordCount": 17126
+    },
+    {
+      "name": "path-evidence",
+      "path": "path-evidence",
+      "schemaVersion": "graph-path-evidence-v1",
+      "partitionColumns": [
+        "windowStartYear",
+        "windowEndYear"
+      ],
+      "recordCount": 48
+    },
+    {
+      "name": "researcher-metrics",
+      "path": "researcher-metrics",
+      "schemaVersion": "researcher-metrics-v2",
+      "partitionColumns": [
+        "windowStartYear",
+        "windowEndYear"
+      ],
+      "recordCount": 58077
+    },
+    {
+      "name": "semantic-summaries",
+      "path": "semantic-summaries",
+      "schemaVersion": "semantic-summary-v1",
+      "partitionColumns": [
+        "documentType"
+      ],
+      "recordCount": 77388
+    },
+    {
+      "name": "supporting-work-ids",
+      "path": "supporting-work-ids",
+      "schemaVersion": "supporting-work-v1",
+      "partitionColumns": [
+        "windowStartYear",
+        "windowEndYear"
+      ],
+      "recordCount": 270596
+    },
+    {
+      "name": "temporal-changes",
+      "path": "temporal-changes",
+      "schemaVersion": "graph-temporal-change-v1",
+      "partitionColumns": [],
+      "recordCount": 56694
+    },
+    {
+      "name": "work-identity-links",
+      "path": "work-identity-links",
+      "schemaVersion": "work-identity-v1",
+      "partitionColumns": [],
+      "recordCount": 6
+    }
+  ],
+  "windowReports": [
+    {
+      "window": "1936-2026",
+      "windowStartYear": 1936,
+      "windowEndYear": 2026,
+      "researchers": 28347,
+      "coauthorEdges": 120686,
+      "publicationsInWindow": 10633,
+      "metricsRows": 28347,
+      "closure": {
+        "researchersWithoutMetricRow": 0,
+        "coauthorEdgesExcluded": 0,
+        "researchersWithEdgesButNoPublication": 0,
+        "rule": "the window graph's vertices are exactly the researchers with a resolved publication in the window; researcher-metrics holds one row per vertex, and a vertex without a row is named by an integrity violation"
+      },
+      "components": {
+        "count": 1422,
+        "largestSize": 23255,
+        "largestFraction": 0.8203689984830846,
+        "singletonResearchers": 261
+      },
+      "communities": {
+        "count": 3862,
+        "largestSize": 345,
+        "crossCommunityEdges": 29497
+      },
+      "maxCoreness": 61,
+      "convergence": [
+        {
+          "algorithm": "min-label-propagation-v1",
+          "iterations": 13,
+          "converged": true,
+          "changedInLastIteration": 0
+        },
+        {
+          "algorithm": "label-propagation-v1",
+          "iterations": 10,
+          "converged": false,
+          "changedInLastIteration": 1408
+        },
+        {
+          "algorithm": "h-index-coreness-v1",
+          "iterations": 11,
+          "converged": true,
+          "changedInLastIteration": 0
+        },
+        {
+          "algorithm": "sampled-brandes-v1",
+          "iterations": 6,
+          "converged": false,
+          "changedInLastIteration": 0
+        }
+      ],
+      "paths": {
+        "queries": 16,
+        "found": 16,
+        "beyondDepthBound": 0,
+        "differentComponent": 0,
+        "meanHops": 1.9375,
+        "bfsRounds": 6,
+        "bfsTruncated": true
+      },
+      "bridge": {
+        "selectedMeasure": "cross-community-degree",
+        "betweennessSources": 32
+      },
+      "distanceEstimatedComponents": 5,
+      "unexpandedTeams": {
+        "works": 0,
+        "worksWithResolvedCoauthors": 0,
+        "resolvedPairsNotInGraph": 0,
+        "coauthorOccurrencesNotInGraph": 0,
+        "researchersWithIncompleteDegreeMeasures": 0,
+        "researchersWithIncompleteStructuralMeasures": 0,
+        "componentsWithIncompleteMeasures": 0,
+        "pairExpansionLimits": [],
+        "dataset": "edge-measure-exclusions",
+        "rule": "a work listed in the Hadoop oversize-teams dataset contributes its authorships to the team measures (publications, coauthor occurrences, average and maximum team size) but no coauthor edge; its pairs are never materialized here either, because that is the quadratic expansion the Hadoop limit prevents. A researcher sharing such a work with another resolved researcher has incomplete degree measures (scope MEMBER), and every researcher of a component that holds a MEMBER has incomplete structural measures (scope COMPONENT); both are listed per researcher and window in edge-measure-exclusions, with the exact omitted coauthor occurrences (weightedDegree plus that number is the weighted degree including those works)"
+      },
+      "violations": 0,
+      "partitionCounts": {
+        "adjacency": 8,
+        "coauthorEdges": 8,
+        "communities": 8,
+        "components": 8,
+        "edgeMeasureExclusions": 8,
+        "researcherMetrics": 8
+      },
+      "distributions": [
+        {
+          "name": "publicationCount",
+          "count": 28347,
+          "min": 1,
+          "max": 87,
+          "mean": 1.7112569231311956,
+          "buckets": [
+            {
+              "bucket": "1",
+              "count": 22086
+            },
+            {
+              "bucket": "2-3",
+              "count": 4025
+            },
+            {
+              "bucket": "4-7",
+              "count": 1539
+            },
+            {
+              "bucket": "8-15",
+              "count": 568
+            },
+            {
+              "bucket": "16-31",
+              "count": 97
+            },
+            {
+              "bucket": "32-63",
+              "count": 26
+            },
+            {
+              "bucket": "64-127",
+              "count": 6
+            }
+          ]
+        },
+        {
+          "name": "distinctCoauthorCount",
+          "count": 28347,
+          "min": 0,
+          "max": 237,
+          "mean": 8.514904575440083,
+          "buckets": [
+            {
+              "bucket": "0",
+              "count": 261
+            },
+            {
+              "bucket": "1",
+              "count": 1297
+            },
+            {
+              "bucket": "2-3",
+              "count": 6676
+            },
+            {
+              "bucket": "4-7",
+              "count": 10899
+            },
+            {
+              "bucket": "8-15",
+              "count": 5492
+            },
+            {
+              "bucket": "16-31",
+              "count": 2657
+            },
+            {
+              "bucket": "32-63",
+              "count": 925
+            },
+            {
+              "bucket": "64-127",
+              "count": 122
+            },
+            {
+              "bucket": "128-255",
+              "count": 18
+            }
+          ]
+        },
+        {
+          "name": "totalCoauthorOccurrences",
+          "count": 28347,
+          "min": 0,
+          "max": 394,
+          "mean": 9.545842593572512,
+          "buckets": [
+            {
+              "bucket": "0",
+              "count": 261
+            },
+            {
+              "bucket": "1",
+              "count": 1272
+            },
+            {
+              "bucket": "2-3",
+              "count": 6476
+            },
+            {
+              "bucket": "4-7",
+              "count": 10470
+            },
+            {
+              "bucket": "8-15",
+              "count": 5535
+            },
+            {
+              "bucket": "16-31",
+              "count": 2883
+            },
+            {
+              "bucket": "32-63",
+              "count": 1154
+            },
+            {
+              "bucket": "64-127",
+              "count": 252
+            },
+            {
+              "bucket": "128-255",
+              "count": 38
+            },
+            {
+              "bucket": "256-511",
+              "count": 6
+            }
+          ]
+        },
+        {
+          "name": "averageCoauthorsPerPaper",
+          "count": 28347,
+          "min": 0,
+          "max": 61,
+          "mean": 5.983974726212446,
+          "buckets": [
+            {
+              "bucket": "0",
+              "count": 277
+            },
+            {
+              "bucket": "1",
+              "count": 1519
+            },
+            {
+              "bucket": "2-3",
+              "count": 8457
+            },
+            {
+              "bucket": "4-7",
+              "count": 12186
+            },
+            {
+              "bucket": "8-15",
+              "count": 4271
+            },
+            {
+              "bucket": "16-31",
+              "count": 1396
+            },
+            {
+              "bucket": "32-63",
+              "count": 241
+            }
+          ]
+        },
+        {
+          "name": "maximumCoauthorsOnOnePaper",
+          "count": 28347,
+          "min": 0,
+          "max": 61,
+          "mean": 6.578121141567009,
+          "buckets": [
+            {
+              "bucket": "0",
+              "count": 261
+            },
+            {
+              "bucket": "1",
+              "count": 1330
+            },
+            {
+              "bucket": "2-3",
+              "count": 7228
+            },
+            {
+              "bucket": "4-7",
+              "count": 12464
+            },
+            {
+              "bucket": "8-15",
+              "count": 4938
+            },
+            {
+              "bucket": "16-31",
+              "count": 1752
+            },
+            {
+              "bucket": "32-63",
+              "count": 374
+            }
+          ]
+        },
+        {
+          "name": "weightedDegree",
+          "count": 28347,
+          "min": 0,
+          "max": 394,
+          "mean": 9.545842593572512,
+          "buckets": [
+            {
+              "bucket": "0",
+              "count": 261
+            },
+            {
+              "bucket": "1",
+              "count": 1272
+            },
+            {
+              "bucket": "2-3",
+              "count": 6476
+            },
+            {
+              "bucket": "4-7",
+              "count": 10470
+            },
+            {
+              "bucket": "8-15",
+              "count": 5535
+            },
+            {
+              "bucket": "16-31",
+              "count": 2883
+            },
+            {
+              "bucket": "32-63",
+              "count": 1154
+            },
+            {
+              "bucket": "64-127",
+              "count": 252
+            },
+            {
+              "bucket": "128-255",
+              "count": 38
+            },
+            {
+              "bucket": "256-511",
+              "count": 6
+            }
+          ]
+        },
+        {
+          "name": "coreness",
+          "count": 28347,
+          "min": 0,
+          "max": 61,
+          "mean": 6.6086358344798395,
+          "buckets": [
+            {
+              "bucket": "0",
+              "count": 261
+            },
+            {
+              "bucket": "1",
+              "count": 1328
+            },
+            {
+              "bucket": "2-3",
+              "count": 7156
+            },
+            {
+              "bucket": "4-7",
+              "count": 12439
+            },
+            {
+              "bucket": "8-15",
+              "count": 5037
+            },
+            {
+              "bucket": "16-31",
+              "count": 1752
+            },
+            {
+              "bucket": "32-63",
+              "count": 374
+            }
+          ]
+        },
+        {
+          "name": "componentSize",
+          "count": 28347,
+          "min": 1,
+          "max": 23255,
+          "mean": 19078.76653614139,
+          "buckets": [
+            {
+              "bucket": "1",
+              "count": 261
+            },
+            {
+              "bucket": "2-3",
+              "count": 1568
+            },
+            {
+              "bucket": "4-7",
+              "count": 2065
+            },
+            {
+              "bucket": "8-15",
+              "count": 934
+            },
+            {
+              "bucket": "16-31",
+              "count": 231
+            },
+            {
+              "bucket": "32-63",
+              "count": 33
+            },
+            {
+              "bucket": "16384-32767",
+              "count": 23255
+            }
+          ]
+        },
+        {
+          "name": "jointPublicationCount",
+          "count": 120686,
+          "min": 1,
+          "max": 47,
+          "mean": 1.1210745239712974,
+          "buckets": [
+            {
+              "bucket": "1",
+              "count": 111058
+            },
+            {
+              "bucket": "2-3",
+              "count": 8552
+            },
+            {
+              "bucket": "4-7",
+              "count": 995
+            },
+            {
+              "bucket": "8-15",
+              "count": 74
+            },
+            {
+              "bucket": "16-31",
+              "count": 4
+            },
+            {
+              "bucket": "32-63",
+              "count": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "window": "2003-2014",
+      "windowStartYear": 2003,
+      "windowEndYear": 2014,
+      "researchers": 6091,
+      "coauthorEdges": 16486,
+      "publicationsInWindow": 2360,
+      "metricsRows": 6091,
+      "closure": {
+        "researchersWithoutMetricRow": 0,
+        "coauthorEdgesExcluded": 0,
+        "researchersWithEdgesButNoPublication": 0,
+        "rule": "the window graph's vertices are exactly the researchers with a resolved publication in the window; researcher-metrics holds one row per vertex, and a vertex without a row is named by an integrity violation"
+      },
+      "components": {
+        "count": 634,
+        "largestSize": 3615,
+        "largestFraction": 0.5934986044984403,
+        "singletonResearchers": 136
+      },
+      "communities": {
+        "count": 1212,
+        "largestSize": 57,
+        "crossCommunityEdges": 2769
+      },
+      "maxCoreness": 27,
+      "convergence": [
+        {
+          "algorithm": "min-label-propagation-v1",
+          "iterations": 17,
+          "converged": true,
+          "changedInLastIteration": 0
+        },
+        {
+          "algorithm": "label-propagation-v1",
+          "iterations": 10,
+          "converged": false,
+          "changedInLastIteration": 423
+        },
+        {
+          "algorithm": "h-index-coreness-v1",
+          "iterations": 6,
+          "converged": true,
+          "changedInLastIteration": 0
+        },
+        {
+          "algorithm": "sampled-brandes-v1",
+          "iterations": 6,
+          "converged": false,
+          "changedInLastIteration": 0
+        }
+      ],
+      "paths": {
+        "queries": 16,
+        "found": 16,
+        "beyondDepthBound": 0,
+        "differentComponent": 0,
+        "meanHops": 3.4375,
+        "bfsRounds": 6,
+        "bfsTruncated": true
+      },
+      "bridge": {
+        "selectedMeasure": "cross-community-degree",
+        "betweennessSources": 32
+      },
+      "distanceEstimatedComponents": 5,
+      "unexpandedTeams": {
+        "works": 0,
+        "worksWithResolvedCoauthors": 0,
+        "resolvedPairsNotInGraph": 0,
+        "coauthorOccurrencesNotInGraph": 0,
+        "researchersWithIncompleteDegreeMeasures": 0,
+        "researchersWithIncompleteStructuralMeasures": 0,
+        "componentsWithIncompleteMeasures": 0,
+        "pairExpansionLimits": [],
+        "dataset": "edge-measure-exclusions",
+        "rule": "a work listed in the Hadoop oversize-teams dataset contributes its authorships to the team measures (publications, coauthor occurrences, average and maximum team size) but no coauthor edge; its pairs are never materialized here either, because that is the quadratic expansion the Hadoop limit prevents. A researcher sharing such a work with another resolved researcher has incomplete degree measures (scope MEMBER), and every researcher of a component that holds a MEMBER has incomplete structural measures (scope COMPONENT); both are listed per researcher and window in edge-measure-exclusions, with the exact omitted coauthor occurrences (weightedDegree plus that number is the weighted degree including those works)"
+      },
+      "violations": 0,
+      "partitionCounts": {
+        "adjacency": 8,
+        "coauthorEdges": 8,
+        "communities": 8,
+        "components": 8,
+        "edgeMeasureExclusions": 8,
+        "researcherMetrics": 8
+      },
+      "distributions": [
+        {
+          "name": "publicationCount",
+          "count": 6091,
+          "min": 1,
+          "max": 32,
+          "mean": 1.4780824166803481,
+          "buckets": [
+            {
+              "bucket": "1",
+              "count": 4860
+            },
+            {
+              "bucket": "2-3",
+              "count": 889
+            },
+            {
+              "bucket": "4-7",
+              "count": 282
+            },
+            {
+              "bucket": "8-15",
+              "count": 53
+            },
+            {
+              "bucket": "16-31",
+              "count": 6
+            },
+            {
+              "bucket": "32-63",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "name": "distinctCoauthorCount",
+          "count": 6091,
+          "min": 0,
+          "max": 67,
+          "mean": 5.413232638318831,
+          "buckets": [
+            {
+              "bucket": "0",
+              "count": 136
+            },
+            {
+              "bucket": "1",
+              "count": 428
+            },
+            {
+              "bucket": "2-3",
+              "count": 2115
+            },
+            {
+              "bucket": "4-7",
+              "count": 2320
+            },
+            {
+              "bucket": "8-15",
+              "count": 781
+            },
+            {
+              "bucket": "16-31",
+              "count": 279
+            },
+            {
+              "bucket": "32-63",
+              "count": 30
+            },
+            {
+              "bucket": "64-127",
+              "count": 2
+            }
+          ]
+        },
+        {
+          "name": "totalCoauthorOccurrences",
+          "count": 6091,
+          "min": 0,
+          "max": 101,
+          "mean": 5.974716795271712,
+          "buckets": [
+            {
+              "bucket": "0",
+              "count": 108
+            },
+            {
+              "bucket": "1",
+              "count": 419
+            },
+            {
+              "bucket": "2-3",
+              "count": 2073
+            },
+            {
+              "bucket": "4-7",
+              "count": 2239
+            },
+            {
+              "bucket": "8-15",
+              "count": 826
+            },
+            {
+              "bucket": "16-31",
+              "count": 351
+            },
+            {
+              "bucket": "32-63",
+              "count": 70
+            },
+            {
+              "bucket": "64-127",
+              "count": 5
+            }
+          ]
+        },
+        {
+          "name": "averageCoauthorsPerPaper",
+          "count": 6091,
+          "min": 0,
+          "max": 27,
+          "mean": 4.141832861626206,
+          "buckets": [
+            {
+              "bucket": "0",
+              "count": 115
+            },
+            {
+              "bucket": "1",
+              "count": 515
+            },
+            {
+              "bucket": "2-3",
+              "count": 2624
+            },
+            {
+              "bucket": "4-7",
+              "count": 2333
+            },
+            {
+              "bucket": "8-15",
+              "count": 407
+            },
+            {
+              "bucket": "16-31",
+              "count": 97
+            }
+          ]
+        },
+        {
+          "name": "maximumCoauthorsOnOnePaper",
+          "count": 6091,
+          "min": 0,
+          "max": 27,
+          "mean": 4.480052536529305,
+          "buckets": [
+            {
+              "bucket": "0",
+              "count": 108
+            },
+            {
+              "bucket": "1",
+              "count": 434
+            },
+            {
+              "bucket": "2-3",
+              "count": 2338
+            },
+            {
+              "bucket": "4-7",
+              "count": 2586
+            },
+            {
+              "bucket": "8-15",
+              "count": 481
+            },
+            {
+              "bucket": "16-31",
+              "count": 144
+            }
+          ]
+        },
+        {
+          "name": "weightedDegree",
+          "count": 6091,
+          "min": 0,
+          "max": 97,
+          "mean": 5.949761943851584,
+          "buckets": [
+            {
+              "bucket": "0",
+              "count": 136
+            },
+            {
+              "bucket": "1",
+              "count": 419
+            },
+            {
+              "bucket": "2-3",
+              "count": 2059
+            },
+            {
+              "bucket": "4-7",
+              "count": 2229
+            },
+            {
+              "bucket": "8-15",
+              "count": 823
+            },
+            {
+              "bucket": "16-31",
+              "count": 351
+            },
+            {
+              "bucket": "32-63",
+              "count": 69
+            },
+            {
+              "bucket": "64-127",
+              "count": 5
+            }
+          ]
+        },
+        {
+          "name": "coreness",
+          "count": 6091,
+          "min": 0,
+          "max": 27,
+          "mean": 4.469545230668199,
+          "buckets": [
+            {
+              "bucket": "0",
+              "count": 136
+            },
+            {
+              "bucket": "1",
+              "count": 433
+            },
+            {
+              "bucket": "2-3",
+              "count": 2315
+            },
+            {
+              "bucket": "4-7",
+              "count": 2582
+            },
+            {
+              "bucket": "8-15",
+              "count": 481
+            },
+            {
+              "bucket": "16-31",
+              "count": 144
+            }
+          ]
+        },
+        {
+          "name": "componentSize",
+          "count": 6091,
+          "min": 1,
+          "max": 3615,
+          "mean": 2149.464948284354,
+          "buckets": [
+            {
+              "bucket": "1",
+              "count": 136
+            },
+            {
+              "bucket": "2-3",
+              "count": 666
+            },
+            {
+              "bucket": "4-7",
+              "count": 797
+            },
+            {
+              "bucket": "8-15",
+              "count": 589
+            },
+            {
+              "bucket": "16-31",
+              "count": 133
+            },
+            {
+              "bucket": "32-63",
+              "count": 76
+            },
+            {
+              "bucket": "64-127",
+              "count": 79
+            },
+            {
+              "bucket": "2048-4095",
+              "count": 3615
+            }
+          ]
+        },
+        {
+          "name": "jointPublicationCount",
+          "count": 16486,
+          "min": 1,
+          "max": 9,
+          "mean": 1.099114400097052,
+          "buckets": [
+            {
+              "bucket": "1",
+              "count": 15290
+            },
+            {
+              "bucket": "2-3",
+              "count": 1112
+            },
+            {
+              "bucket": "4-7",
+              "count": 79
+            },
+            {
+              "bucket": "8-15",
+              "count": 5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "window": "2015-2026",
+      "windowStartYear": 2015,
+      "windowEndYear": 2026,
+      "researchers": 23645,
+      "coauthorEdges": 105016,
+      "publicationsInWindow": 8273,
+      "metricsRows": 23639,
+      "closure": {
+        "researchersWithoutMetricRow": 6,
+        "coauthorEdgesExcluded": 63,
+        "researchersWithEdgesButNoPublication": 27,
+        "rule": "the window graph's vertices are exactly the researchers with a resolved publication in the window; researcher-metrics holds one row per vertex, and a vertex without a row is named by an integrity violation"
+      },
+      "components": {
+        "count": 1132,
+        "largestSize": 19225,
+        "largestFraction": 0.8130683019665891,
+        "singletonResearchers": 173
+      },
+      "communities": {
+        "count": 3137,
+        "largestSize": 287,
+        "crossCommunityEdges": 24088
+      },
+      "maxCoreness": 61,
+      "convergence": [
+        {
+          "algorithm": "min-label-propagation-v1",
+          "iterations": 14,
+          "converged": true,
+          "changedInLastIteration": 0
+        },
+        {
+          "algorithm": "label-propagation-v1",
+          "iterations": 10,
+          "converged": false,
+          "changedInLastIteration": 1027
+        },
+        {
+          "algorithm": "h-index-coreness-v1",
+          "iterations": 11,
+          "converged": true,
+          "changedInLastIteration": 0
+        },
+        {
+          "algorithm": "sampled-brandes-v1",
+          "iterations": 6,
+          "converged": false,
+          "changedInLastIteration": 0
+        }
+      ],
+      "paths": {
+        "queries": 16,
+        "found": 16,
+        "beyondDepthBound": 0,
+        "differentComponent": 0,
+        "meanHops": 2.1875,
+        "bfsRounds": 6,
+        "bfsTruncated": true
+      },
+      "bridge": {
+        "selectedMeasure": "cross-community-degree",
+        "betweennessSources": 32
+      },
+      "distanceEstimatedComponents": 5,
+      "unexpandedTeams": {
+        "works": 0,
+        "worksWithResolvedCoauthors": 0,
+        "resolvedPairsNotInGraph": 0,
+        "coauthorOccurrencesNotInGraph": 0,
+        "researchersWithIncompleteDegreeMeasures": 0,
+        "researchersWithIncompleteStructuralMeasures": 0,
+        "componentsWithIncompleteMeasures": 0,
+        "pairExpansionLimits": [],
+        "dataset": "edge-measure-exclusions",
+        "rule": "a work listed in the Hadoop oversize-teams dataset contributes its authorships to the team measures (publications, coauthor occurrences, average and maximum team size) but no coauthor edge; its pairs are never materialized here either, because that is the quadratic expansion the Hadoop limit prevents. A researcher sharing such a work with another resolved researcher has incomplete degree measures (scope MEMBER), and every researcher of a component that holds a MEMBER has incomplete structural measures (scope COMPONENT); both are listed per researcher and window in edge-measure-exclusions, with the exact omitted coauthor occurrences (weightedDegree plus that number is the weighted degree including those works)"
+      },
+      "violations": 33,
+      "partitionCounts": {
+        "adjacency": 8,
+        "coauthorEdges": 8,
+        "communities": 8,
+        "components": 8,
+        "edgeMeasureExclusions": 8,
+        "researcherMetrics": 8
+      },
+      "distributions": [
+        {
+          "name": "publicationCount",
+          "count": 23639,
+          "min": 1,
+          "max": 73,
+          "mean": 1.6707136511696772,
+          "buckets": [
+            {
+              "bucket": "1",
+              "count": 18404
+            },
+            {
+              "bucket": "2-3",
+              "count": 3442
+            },
+            {
+              "bucket": "4-7",
+              "count": 1266
+            },
+            {
+              "bucket": "8-15",
+              "count": 437
+            },
+            {
+              "bucket": "16-31",
+              "count": 72
+            },
+            {
+              "bucket": "32-63",
+              "count": 14
+            },
+            {
+              "bucket": "64-127",
+              "count": 4
+            }
+          ]
+        },
+        {
+          "name": "distinctCoauthorCount",
+          "count": 23639,
+          "min": 0,
+          "max": 228,
+          "mean": 8.881847793899912,
+          "buckets": [
+            {
+              "bucket": "0",
+              "count": 173
+            },
+            {
+              "bucket": "1",
+              "count": 961
+            },
+            {
+              "bucket": "2-3",
+              "count": 5059
+            },
+            {
+              "bucket": "4-7",
+              "count": 9123
+            },
+            {
+              "bucket": "8-15",
+              "count": 4984
+            },
+            {
+              "bucket": "16-31",
+              "count": 2390
+            },
+            {
+              "bucket": "32-63",
+              "count": 831
+            },
+            {
+              "bucket": "64-127",
+              "count": 107
+            },
+            {
+              "bucket": "128-255",
+              "count": 11
+            }
+          ]
+        },
+        {
+          "name": "totalCoauthorOccurrences",
+          "count": 23639,
+          "min": 0,
+          "max": 343,
+          "mean": 9.904691399805406,
+          "buckets": [
+            {
+              "bucket": "0",
+              "count": 173
+            },
+            {
+              "bucket": "1",
+              "count": 944
+            },
+            {
+              "bucket": "2-3",
+              "count": 4896
+            },
+            {
+              "bucket": "4-7",
+              "count": 8753
+            },
+            {
+              "bucket": "8-15",
+              "count": 5028
+            },
+            {
+              "bucket": "16-31",
+              "count": 2577
+            },
+            {
+              "bucket": "32-63",
+              "count": 1028
+            },
+            {
+              "bucket": "64-127",
+              "count": 204
+            },
+            {
+              "bucket": "128-255",
+              "count": 32
+            },
+            {
+              "bucket": "256-511",
+              "count": 4
+            }
+          ]
+        },
+        {
+          "name": "averageCoauthorsPerPaper",
+          "count": 23639,
+          "min": 0,
+          "max": 61,
+          "mean": 6.387117277032239,
+          "buckets": [
+            {
+              "bucket": "0",
+              "count": 186
+            },
+            {
+              "bucket": "1",
+              "count": 1124
+            },
+            {
+              "bucket": "2-3",
+              "count": 6434
+            },
+            {
+              "bucket": "4-7",
+              "count": 10320
+            },
+            {
+              "bucket": "8-15",
+              "count": 3970
+            },
+            {
+              "bucket": "16-31",
+              "count": 1356
+            },
+            {
+              "bucket": "32-63",
+              "count": 249
+            }
+          ]
+        },
+        {
+          "name": "maximumCoauthorsOnOnePaper",
+          "count": 23639,
+          "min": 0,
+          "max": 61,
+          "mean": 6.970980159905241,
+          "buckets": [
+            {
+              "bucket": "0",
+              "count": 173
+            },
+            {
+              "bucket": "1",
+              "count": 988
+            },
+            {
+              "bucket": "2-3",
+              "count": 5473
+            },
+            {
+              "bucket": "4-7",
+              "count": 10456
+            },
+            {
+              "bucket": "8-15",
+              "count": 4550
+            },
+            {
+              "bucket": "16-31",
+              "count": 1625
+            },
+            {
+              "bucket": "32-63",
+              "count": 374
+            }
+          ]
+        },
+        {
+          "name": "weightedDegree",
+          "count": 23639,
+          "min": 0,
+          "max": 345,
+          "mean": 9.905325944413892,
+          "buckets": [
+            {
+              "bucket": "0",
+              "count": 173
+            },
+            {
+              "bucket": "1",
+              "count": 944
+            },
+            {
+              "bucket": "2-3",
+              "count": 4896
+            },
+            {
+              "bucket": "4-7",
+              "count": 8753
+            },
+            {
+              "bucket": "8-15",
+              "count": 5028
+            },
+            {
+              "bucket": "16-31",
+              "count": 2577
+            },
+            {
+              "bucket": "32-63",
+              "count": 1028
+            },
+            {
+              "bucket": "64-127",
+              "count": 204
+            },
+            {
+              "bucket": "128-255",
+              "count": 32
+            },
+            {
+              "bucket": "256-511",
+              "count": 4
+            }
+          ]
+        },
+        {
+          "name": "coreness",
+          "count": 23639,
+          "min": 0,
+          "max": 61,
+          "mean": 6.998265578070138,
+          "buckets": [
+            {
+              "bucket": "0",
+              "count": 173
+            },
+            {
+              "bucket": "1",
+              "count": 986
+            },
+            {
+              "bucket": "2-3",
+              "count": 5421
+            },
+            {
+              "bucket": "4-7",
+              "count": 10435
+            },
+            {
+              "bucket": "8-15",
+              "count": 4625
+            },
+            {
+              "bucket": "16-31",
+              "count": 1625
+            },
+            {
+              "bucket": "32-63",
+              "count": 374
+            }
+          ]
+        },
+        {
+          "name": "componentSize",
+          "count": 23639,
+          "min": 1,
+          "max": 19225,
+          "mean": 15631.586996065824,
+          "buckets": [
+            {
+              "bucket": "1",
+              "count": 173
+            },
+            {
+              "bucket": "2-3",
+              "count": 1208
+            },
+            {
+              "bucket": "4-7",
+              "count": 1830
+            },
+            {
+              "bucket": "8-15",
+              "count": 895
+            },
+            {
+              "bucket": "16-31",
+              "count": 314
+            },
+            {
+              "bucket": "16384-32767",
+              "count": 19219
+            }
+          ]
+        },
+        {
+          "name": "jointPublicationCount",
+          "count": 105016,
+          "min": 1,
+          "max": 47,
+          "mean": 1.1152110154643102,
+          "buckets": [
+            {
+              "bucket": "1",
+              "count": 96939
+            },
+            {
+              "bucket": "2-3",
+              "count": 7202
+            },
+            {
+              "bucket": "4-7",
+              "count": 812
+            },
+            {
+              "bucket": "8-15",
+              "count": 56
+            },
+            {
+              "bucket": "16-31",
+              "count": 5
+            },
+            {
+              "bucket": "32-63",
+              "count": 2
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "integrityViolations": {
+    "total": 17126,
+    "byStageAndCode": [
+      {
+        "stage": "canonical-graph",
+        "code": "WORK_YEAR_DISAGREEMENT",
+        "count": 408
+      },
+      {
+        "stage": "coauthor-graph",
+        "code": "PAIR_UNRESOLVED_MENTION",
+        "count": 2399
+      },
+      {
+        "stage": "spark-graph-analytics",
+        "code": "RESEARCHER_WITHOUT_WINDOW_METRICS",
+        "count": 14286
+      },
+      {
+        "stage": "window-analytics",
+        "code": "EDGE_WITHOUT_PUBLICATION",
+        "count": 27
+      },
+      {
+        "stage": "window-analytics",
+        "code": "OUTPUT_CONTRACT_VIOLATION",
+        "count": 6
+      }
+    ]
+  },
+  "inputRejects": {
+    "total": 0,
+    "byDatasetAndCode": []
+  },
+  "spark": {
+    "totals": {
+      "executorRunTimeMs": 1679601,
+      "jobs": 731,
+      "outputBytes": 261172461,
+      "outputRecords": 1549306,
+      "shuffleReadBytes": 1854361823,
+      "shuffleReadRecords": 50124850,
+      "shuffleWriteBytes": 1725921831,
+      "shuffleWriteRecords": 47963462,
+      "stages": 1702,
+      "tasks": 16780
+    },
+    "heaviestStages": [
+      {
+        "stageId": 24134,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 16,
+        "shuffleWriteBytes": 141010246,
+        "shuffleWriteRecords": 491875,
+        "shuffleReadBytes": 0,
+        "shuffleReadRecords": 0,
+        "outputRecords": 0
+      },
+      {
+        "stageId": 24166,
+        "name": "save at Exporter.scala:152",
+        "tasks": 2,
+        "shuffleWriteBytes": 0,
+        "shuffleWriteRecords": 0,
+        "shuffleReadBytes": 141010246,
+        "shuffleReadRecords": 491875,
+        "outputRecords": 491875
+      },
+      {
+        "stageId": 24231,
+        "name": "map at LoadExport.scala:228",
+        "tasks": 16,
+        "shuffleWriteBytes": 119732584,
+        "shuffleWriteRecords": 491875,
+        "shuffleReadBytes": 0,
+        "shuffleReadRecords": 0,
+        "outputRecords": 0
+      },
+      {
+        "stageId": 23484,
+        "name": "map at GraphInvariants.scala:24",
+        "tasks": 16,
+        "shuffleWriteBytes": 31418966,
+        "shuffleWriteRecords": 491875,
+        "shuffleReadBytes": 37770293,
+        "shuffleReadRecords": 249624,
+        "outputRecords": 0
+      },
+      {
+        "stageId": 24305,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 8,
+        "shuffleWriteBytes": 60555825,
+        "shuffleWriteRecords": 242251,
+        "shuffleReadBytes": 0,
+        "shuffleReadRecords": 0,
+        "outputRecords": 0
+      },
+      {
+        "stageId": 24316,
+        "name": "save at Exporter.scala:152",
+        "tasks": 2,
+        "shuffleWriteBytes": 0,
+        "shuffleWriteRecords": 0,
+        "shuffleReadBytes": 60555825,
+        "shuffleReadRecords": 242251,
+        "outputRecords": 242251
+      },
+      {
+        "stageId": 24264,
+        "name": "take at Bounded.scala:105",
+        "tasks": 1,
+        "shuffleWriteBytes": 0,
+        "shuffleWriteRecords": 0,
+        "shuffleReadBytes": 60025536,
+        "shuffleReadRecords": 246676,
+        "outputRecords": 0
+      },
+      {
+        "stageId": 24232,
+        "name": "take at Bounded.scala:105",
+        "tasks": 1,
+        "shuffleWriteBytes": 0,
+        "shuffleWriteRecords": 0,
+        "shuffleReadBytes": 59707048,
+        "shuffleReadRecords": 245199,
+        "outputRecords": 0
+      },
+      {
+        "stageId": 24339,
+        "name": "map at LoadExport.scala:228",
+        "tasks": 8,
+        "shuffleWriteBytes": 57354404,
+        "shuffleWriteRecords": 242251,
+        "shuffleReadBytes": 0,
+        "shuffleReadRecords": 0,
+        "outputRecords": 0
+      },
+      {
+        "stageId": 35497,
+        "name": "map at GraphAnalyticsPipeline.scala:676",
+        "tasks": 526,
+        "shuffleWriteBytes": 8348,
+        "shuffleWriteRecords": 36,
+        "shuffleReadBytes": 56094589,
+        "shuffleReadRecords": 868887,
+        "outputRecords": 0
+      },
+      {
+        "stageId": 33080,
+        "name": "count at Exporter.scala:148",
+        "tasks": 526,
+        "shuffleWriteBytes": 0,
+        "shuffleWriteRecords": 0,
+        "shuffleReadBytes": 56094589,
+        "shuffleReadRecords": 868887,
+        "outputRecords": 0
+      },
+      {
+        "stageId": 24388,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 8,
+        "shuffleWriteBytes": 55863519,
+        "shuffleWriteRecords": 270596,
+        "shuffleReadBytes": 0,
+        "shuffleReadRecords": 0,
+        "outputRecords": 0
+      },
+      {
+        "stageId": 24398,
+        "name": "save at Exporter.scala:152",
+        "tasks": 2,
+        "shuffleWriteBytes": 0,
+        "shuffleWriteRecords": 0,
+        "shuffleReadBytes": 55863519,
+        "shuffleReadRecords": 270596,
+        "outputRecords": 270596
+      },
+      {
+        "stageId": 204,
+        "name": "map at WindowAnalytics.scala:253",
+        "tasks": 8,
+        "shuffleWriteBytes": 25732067,
+        "shuffleWriteRecords": 120686,
+        "shuffleReadBytes": 25606073,
+        "shuffleReadRecords": 120686,
+        "outputRecords": 0
+      },
+      {
+        "stageId": 24419,
+        "name": "map at LoadExport.scala:228",
+        "tasks": 8,
+        "shuffleWriteBytes": 50219151,
+        "shuffleWriteRecords": 270596,
+        "shuffleReadBytes": 0,
+        "shuffleReadRecords": 0,
+        "outputRecords": 0
+      },
+      {
+        "stageId": 23474,
+        "name": "flatMap at CanonicalGraph.scala:492",
+        "tasks": 40,
+        "shuffleWriteBytes": 39848377,
+        "shuffleWriteRecords": 499248,
+        "shuffleReadBytes": 5880934,
+        "shuffleReadRecords": 84564,
+        "outputRecords": 0
+      },
+      {
+        "stageId": 23483,
+        "name": "map at CanonicalGraph.scala:512",
+        "tasks": 8,
+        "shuffleWriteBytes": 0,
+        "shuffleWriteRecords": 0,
+        "shuffleReadBytes": 44596282,
+        "shuffleReadRecords": 694739,
+        "outputRecords": 0
+      },
+      {
+        "stageId": 15563,
+        "name": "map at WindowAnalytics.scala:253",
+        "tasks": 8,
+        "shuffleWriteBytes": 22052491,
+        "shuffleWriteRecords": 105054,
+        "shuffleReadBytes": 21844685,
+        "shuffleReadRecords": 105079,
+        "outputRecords": 0
+      },
+      {
+        "stageId": 26216,
+        "name": "count at Exporter.scala:148",
+        "tasks": 67,
+        "shuffleWriteBytes": 0,
+        "shuffleWriteRecords": 0,
+        "shuffleReadBytes": 40469995,
+        "shuffleReadRecords": 528061,
+        "outputRecords": 0
+      },
+      {
+        "stageId": 163,
+        "name": "flatMap at CoauthorGraph.scala:192",
+        "tasks": 8,
+        "shuffleWriteBytes": 27546469,
+        "shuffleWriteRecords": 265068,
+        "shuffleReadBytes": 11841604,
+        "shuffleReadRecords": 135298,
+        "outputRecords": 0
+      },
+      {
+        "stageId": 26994,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 67,
+        "shuffleWriteBytes": 37976059,
+        "shuffleWriteRecords": 77388,
+        "shuffleReadBytes": 0,
+        "shuffleReadRecords": 0,
+        "outputRecords": 0
+      },
+      {
+        "stageId": 27254,
+        "name": "save at Exporter.scala:152",
+        "tasks": 2,
+        "shuffleWriteBytes": 0,
+        "shuffleWriteRecords": 0,
+        "shuffleReadBytes": 37976059,
+        "shuffleReadRecords": 77388,
+        "outputRecords": 77388
+      },
+      {
+        "stageId": 23481,
+        "name": "keyBy at CanonicalGraph.scala:514",
+        "tasks": 40,
+        "shuffleWriteBytes": 37770293,
+        "shuffleWriteRecords": 249624,
+        "shuffleReadBytes": 0,
+        "shuffleReadRecords": 0,
+        "outputRecords": 0
+      },
+      {
+        "stageId": 23943,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 48,
+        "shuffleWriteBytes": 36283617,
+        "shuffleWriteRecords": 195491,
+        "shuffleReadBytes": 0,
+        "shuffleReadRecords": 0,
+        "outputRecords": 0
+      },
+      {
+        "stageId": 23959,
+        "name": "save at Exporter.scala:152",
+        "tasks": 2,
+        "shuffleWriteBytes": 0,
+        "shuffleWriteRecords": 0,
+        "shuffleReadBytes": 36283617,
+        "shuffleReadRecords": 195491,
+        "outputRecords": 195491
+      }
+    ]
+  },
+  "counters": {
+    "acceptedWorkEntityLinks": 3,
+    "canonicalResearchers": 42633,
+    "oversizeTeamPotentialPairsNotExpanded": 0,
+    "oversizeTeamRecords": 0,
+    "oversizeTeamWorks": 0,
+    "researchersWithMetricsInAnyWindow": 28347,
+    "researchersWithoutMetricsInAnyWindow": 14286,
+    "resolvedMentionToResearcherLinks": 137980,
+    "unresolvedAuthorMentions": 1961,
+    "worksInWorkLinkGroups": 6
+  },
+  "driverMaterialization": {
+    "driverActions": 65,
+    "maxDriverRows": 2000,
+    "maxSingleMaterialization": 40,
+    "rowsAtDriver": 573
+  },
+  "invariants": [
+    "coauthor pairs are undirected, canonical (researcherA < researcherB), self-pairs dropped and duplicates aggregated",
+    "researcher-metrics is closed over each window's graph vertices, and every canonical researcher with no metric row in any window is named by an explicit RESEARCHER_WITHOUT_WINDOW_METRICS violation (see the counters below)",
+    "every exported row of a dataset this stage defines itself is checked against RowContracts before export; a row that fails is written to integrity-violations instead of to its table",
+    "no stage collects the full graph on the driver; every driver result is a scalar aggregate or bounded by sparkAnalytics.maxDriverRows",
+    "all-pairs shortest paths are never computed",
+    "works whose pairs the Hadoop stage did not expand (oversize-teams) count in the team measures and in no coauthor edge; every researcher whose edge-derived measures they leave incomplete has an edge-measure-exclusions row naming the measures, and each window reports the omitted works, pairs and occurrences",
+    "every output record carries metric or policy version, run ID, window where applicable, and provenance; records that fail their contract are counted and written to integrity-violations",
+    "the run is reproducible from run-manifest.json: the run ID is its content address and has no wall-clock input"
+  ]
+}

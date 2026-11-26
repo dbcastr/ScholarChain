@@ -1,0 +1,520 @@
+{
+  "burstProjection": {
+    "allConditionsMet": false,
+    "erStepDurationNote": "ER time is about linear in candidates (agent-report-22: 0.27-0.51 ms per candidate); compare with emr_stage_timeout_minutes of the approved 50K plan (infra-engineer)",
+    "erStepDurationProjectedLinearS": 2430.6,
+    "erStepDurationProjectedQuadraticS": 12153,
+    "erStepDurationS": 486.12,
+    "exportFitsBurstLimit": false,
+    "exportMaxRecordsBurst": 2500000,
+    "exportRecordsDeclared10k": 1065082,
+    "exportRecordsProjected": 5325410,
+    "heapBytes": 12884901888,
+    "inputFactor": 5,
+    "linear": {
+      "candidates": 4210460,
+      "heapBytes": 12884901888,
+      "liveFloorBytes": 19141694000,
+      "mentions": 699705,
+      "recommendedHeapBytes": 28712541000,
+      "recommendedHeapGiB": 26.74,
+      "verdict": "INSUFFICIENT",
+      "version": "er-memory-preflight-v2"
+    },
+    "linearVerdictOk": false,
+    "measured10k": {
+      "candidates": 842092,
+      "heapBytes": null,
+      "liveFloorBytes": 3828338800,
+      "mentions": 139941,
+      "recommendedHeapBytes": 5742508200,
+      "recommendedHeapGiB": 5.35,
+      "verdict": null,
+      "version": "er-memory-preflight-v2"
+    },
+    "preflightCoefficients": {
+      "gcHeadroom": 1.5,
+      "liveBytesPerCandidate": 3250,
+      "liveBytesPerMention": 7800
+    },
+    "preflightVersion": "er-memory-preflight-v2",
+    "projectionRefused": null,
+    "quadraticNote": "candidates x 25, mentions x 5: every bounded block grows 5x and none crosses the block-size cap. A sensitivity, not the decision rule; a block that crosses the cap yields no candidates (lost recall, oversizeBlockMemberShare rises), so neither factor is a bound",
+    "quadraticSensitivity": {
+      "candidates": 21052300,
+      "heapBytes": 12884901888,
+      "liveFloorBytes": 73877674000,
+      "mentions": 699705,
+      "recommendedHeapBytes": 110816511000,
+      "recommendedHeapGiB": 103.21,
+      "verdict": "INSUFFICIENT",
+      "version": "er-memory-preflight-v2"
+    },
+    "rule": "decision-08: project the 50K candidates and mentions from this 10K run through er-memory-preflight-v2 (the preflight the next run's ER applies, whatever version this run's own line names, and whatever heap this run used) and run the 50K input only when the linear projection is OK at the 50K ER heap of 12 GiB (recommended -Xmx at most 12 GiB; since Phase 15 work order 22 a 12 GiB heap needs a primary node larger than m5.xlarge, a separate plan and cost approval), and only when 5 x the export record total is at most 2,500,000 (agent-report-24). Computed from raw counters; the human decides",
+    "runPreflightVersionCheck": "done: a line naming an unknown version refuses the projection",
+    "runPreflightVersions": [
+      "er-memory-preflight-v2"
+    ]
+  },
+  "cloudwatch": {
+    "emptySeries": 3,
+    "emptySeriesLabels": [
+      "emr TaskNodesPending",
+      "emr TotalUnitsRequested",
+      "emr TotalUnitsRunning"
+    ],
+    "incompleteSeries": [],
+    "messages": [],
+    "present": true,
+    "series": 23,
+    "window": {
+      "end": "2026-11-26T05:55:35Z",
+      "start": "2026-11-26T04:24:20Z"
+    }
+  },
+  "collectionErrors": {
+    "count": 5,
+    "entries": [
+      {
+        "error": "job history job_1795667600839_0001-1795667717200-hadoop-scholarchain%2Dnormalize-1795668222696-44-6-SUCCEEDED-root.default-1795667726604.jhist.gz holds no job-level event (JOB_SUBMITTED, JOB_FINISHED, JOB_FAILED, JOB_KILLED, JOB_ERROR)",
+        "file": "mapreduce-job-events.jsonl",
+        "source": "run-record.json collectionErrors"
+      },
+      {
+        "error": "job history job_1795667600839_0002-1795668228886-hadoop-scholarchain%2Didentifiers-1795668280281-12-3-SUCCEEDED-root.default-1795668234594.jhist.gz holds no job-level event (JOB_SUBMITTED, JOB_FINISHED, JOB_FAILED, JOB_KILLED, JOB_ERROR)",
+        "file": "mapreduce-job-events.jsonl",
+        "source": "run-record.json collectionErrors"
+      },
+      {
+        "error": "job history job_1795667600839_0003-1795668285368-hadoop-scholarchain%2Dblocking-1795668338194-6-6-SUCCEEDED-root.default-1795668291125.jhist.gz holds no job-level event (JOB_SUBMITTED, JOB_FINISHED, JOB_FAILED, JOB_KILLED, JOB_ERROR)",
+        "file": "mapreduce-job-events.jsonl",
+        "source": "run-record.json collectionErrors"
+      },
+      {
+        "error": "job history job_1795667600839_0004-1795668341879-hadoop-scholarchain%2Dcandidates-1795668466244-29-6-SUCCEEDED-root.default-1795668347569.jhist.gz holds no job-level event (JOB_SUBMITTED, JOB_FINISHED, JOB_FAILED, JOB_KILLED, JOB_ERROR)",
+        "file": "mapreduce-job-events.jsonl",
+        "source": "run-record.json collectionErrors"
+      },
+      {
+        "error": "job history job_1795667600839_0005-1795668473777-hadoop-scholarchain%2Dteams-1795668512194-6-6-SUCCEEDED-root.default-1795668479444.jhist.gz holds no job-level event (JOB_SUBMITTED, JOB_FINISHED, JOB_FAILED, JOB_KILLED, JOB_ERROR)",
+        "file": "mapreduce-job-events.jsonl",
+        "source": "run-record.json collectionErrors"
+      }
+    ],
+    "placeholderFilesNotInRunRecord": [],
+    "recordedByRunner": true,
+    "unreadableRawFiles": []
+  },
+  "commitSha": "a0a1ea7feae7c58a4ab183d6391c0fdaac364dba",
+  "costBoundUsd": 0.25,
+  "datasetSnapshots": {
+    "crossref": "2026-11-23",
+    "dblp": "2026-10-03",
+    "openalex": "2026-11-23",
+    "orcid": "2026-10-22"
+  },
+  "emr": {
+    "capacityUsed": {
+      "cloudWatchMaxTotalNodesRunning": 3.0,
+      "managedScalingMaximum": 3,
+      "managedScalingMinimum": 1,
+      "measuredMaxConcurrentCoreTask": 3,
+      "minimumDiffersFromMeasuredMaximum": true,
+      "statement": "managed scaling Instances minimum 1, maximum 3; measured maximum concurrent CORE/TASK instances 3 (instance timeline, emr-instances.json). The configured minimum (1) differs from the measured maximum (3): the cluster scaled above its minimum, so this run did not run at minimum EMR capacity.",
+      "unitType": "Instances"
+    },
+    "clusterId": "j-02386142XMME8IHXJHAQ",
+    "clusterState": "TERMINATED",
+    "costIntegralCoverageFraction": 0.9002,
+    "costIntegralOmitsPeriods": true,
+    "costIntegralTimestampsSkippedOneSeriesMissing": 0,
+    "createdUtc": "2026-11-26T04:29:20.598Z",
+    "endedUtc": "2026-11-26T05:16:01.119Z",
+    "estimatedUsd": 0.5709,
+    "estimatedUsdInstanceTimeline": 0.5726,
+    "failedSteps": 0,
+    "firstScaleInUtc": "2026-11-26T04:54:00Z",
+    "firstScaleOutUtc": "2026-11-26T04:39:00Z",
+    "instanceGroupsSource": {
+      "field": "Cluster.InstanceGroups",
+      "file": "emr-cluster.json"
+    },
+    "instances": {
+      "addedAfterClusterReady": 6,
+      "coreTaskInstances": 7,
+      "instances": 8,
+      "maxConcurrentCoreTask": 3,
+      "removalReasonCodes": [],
+      "removedBeforeTermination": 5,
+      "resolution": "instance timeline (EMR API), not the CloudWatch period"
+    },
+    "managedScalingComputeLimits": {
+      "MaximumCapacityUnits": 3,
+      "MaximumOnDemandCapacityUnits": 3,
+      "MinimumCapacityUnits": 1,
+      "UnitType": "Instances"
+    },
+    "maxContainerPending": 85.0,
+    "maxTotalNodesRequested": 3.0,
+    "maxTotalNodesRunning": 3.0,
+    "notCollected": [
+      "MapReduce shuffle bytes, launched/failed/killed task counts and JobCounter/TaskCounter totals (finished map and reduce counts are recovered from the job-history file names: mapreduceJobIndex)",
+      "Spark task counts and shuffle bytes"
+    ],
+    "provisionedSeries": "TotalNodesRunning",
+    "provisionedTimestampsSkippedOneSeriesMissing": null,
+    "readyUtc": "2026-11-26T04:33:34.968Z",
+    "scaleEventResolutionS": 300,
+    "scaleInEventsProvisioned": 1,
+    "scaleInEventsRequested": 2,
+    "scaleOutEventsProvisioned": 2,
+    "scaleOutEventsRequested": 1,
+    "stateChangeReason": "Terminated by user request",
+    "steps": 3
+  },
+  "endedAt": "2026-11-26T16:16:35Z",
+  "execution": {
+    "durationS": 4875.021,
+    "failureEvents": 0,
+    "name": "run-0825c30b1f1f-p15-10k-07",
+    "startUtc": "2026-11-26T04:29:20.319Z",
+    "states": 24,
+    "status": "SUCCEEDED",
+    "stopUtc": "2026-11-26T05:50:35.340Z"
+  },
+  "experimentId": "a-pipeline-baseline",
+  "jobCounters": {
+    "hadoop": "available",
+    "hadoopOutputCounterPolicy": "hadoop-stage-output-counters-v1",
+    "hadoopRunId": "run-a4dbf1a624d70e097302c67927315096ff31459f3966f611ac6142d66c1a12f7",
+    "hadoopStages": 5,
+    "hadoopStagesWithoutOutputCounter": [],
+    "mapreduce": "no MapReduce job history events in the raw results",
+    "mapreduceDuplicateEventsSkipped": 0,
+    "mapreduceJobHistory": {
+      "collectionErrors": 5,
+      "filesAttempted": 5,
+      "filesKept": 0,
+      "filesNotKept": 5,
+      "meaning": "filesKept = files whose job-level events are in mapreduce-job-events.jsonl; filesAttempted = files read. Files skipped by the size or count bound are not attempted and appear only in collectionErrors",
+      "totalsComplete": false
+    },
+    "mapreduceTotals": null,
+    "runnerHadoopOutputCounterPolicy": "hadoop-stage-output-counters-v1",
+    "runnerHadoopStagesAgree": true,
+    "runnerJobCountersAgree": null,
+    "spark": "available",
+    "sparkDatasets": 17,
+    "sparkIntegrityViolations": 17126,
+    "sparkPartitioning": {
+      "graphPartitions": 8,
+      "outputPartitions": 2,
+      "shufflePartitions": 8
+    },
+    "sparkRecordsTotal": 1549306,
+    "sparkRunId": "run-ae9b974a679e96a4e4afe09036355e6c83d30df9c1bc19969ce1e15769559576",
+    "sparkTaskCountsAndShuffleBytes": "not collected: no source outlives the transient EMR cluster"
+  },
+  "kind": "pipeline-baseline",
+  "mapreduceJobIndex": {
+    "durationMsStartToFinishSum": 740273,
+    "durationMsSubmitToFinishSum": 772499,
+    "failedJobs": 0,
+    "finishedCountsMeaning": "numMaps and numReduces of the job index: the finished map and reduce task counts written at job finish (not launched, failed or killed counts)",
+    "finishedMaps": 97,
+    "finishedReduces": 27,
+    "firstSubmitUtc": "2026-11-26T04:35:17.200Z",
+    "jobCounterTotals": null,
+    "jobNameNote": "the job name as written in the file name; Hadoop may truncate it there",
+    "jobs": 5,
+    "lastFinishUtc": "2026-11-26T04:48:32.194Z",
+    "namesRecorded": 5,
+    "parseSkipped": [],
+    "parseSkippedCount": 0,
+    "shuffleBytes": null,
+    "shuffleBytesAndCountersReason": "not in the job-history file name: the name carries only the job index (no counters), and the job-history events were not readable, so shuffle bytes and the JobCounter/TaskCounter totals of these jobs are missing, not 0",
+    "source": "jhist-file-name-index",
+    "sourceDescription": "Hadoop job index (FileNameIndexUtils) of the job-history file names in run-record.json collectionErrors; separate from the event-based mapreduce_jobs.csv and jobCounters",
+    "statusCounts": {
+      "SUCCEEDED": 5
+    }
+  },
+  "neptune": {
+    "notMeasured": "per-query latency: AWS/Neptune publishes request rates, queue depth, errors, CPU, memory and cache hit ratio, not query latency",
+    "series": {
+      "BufferCacheHitRatio": {
+        "datapoints": 19,
+        "max": 100.0,
+        "mean": 100,
+        "sum": 1900
+      },
+      "CPUUtilization": {
+        "datapoints": 19,
+        "max": 98.85333333333332,
+        "mean": 16.3418,
+        "sum": 310.4933
+      },
+      "FreeableMemory": {
+        "datapoints": 19,
+        "max": 6880733593.6,
+        "mean": 6143673829.0526,
+        "sum": 116729802752
+      },
+      "MainRequestQueuePendingRequests": {
+        "datapoints": 19,
+        "max": 0.0,
+        "mean": 0,
+        "sum": 0
+      },
+      "OpenCypherRequestsPerSec": {
+        "datapoints": 19,
+        "max": 0.0,
+        "mean": 0,
+        "sum": 0
+      },
+      "TotalClientErrorsPerSec": {
+        "datapoints": 19,
+        "max": 0.0,
+        "mean": 0,
+        "sum": 0
+      },
+      "TotalRequestsPerSec": {
+        "datapoints": 19,
+        "max": 0.05665145553283758,
+        "mean": 0.0053,
+        "sum": 0.1
+      },
+      "TotalServerErrorsPerSec": {
+        "datapoints": 19,
+        "max": 0.0,
+        "mean": 0,
+        "sum": 0
+      }
+    },
+    "stateWindows": [
+      {
+        "enteredUtc": "2026-11-26T05:36:19.948Z",
+        "exitedUtc": "2026-11-26T05:36:19.948Z",
+        "maxInsideState": {
+          "BufferCacheHitRatio": null,
+          "CPUUtilization": null,
+          "FreeableMemory": null,
+          "MainRequestQueuePendingRequests": null,
+          "OpenCypherRequestsPerSec": null,
+          "TotalClientErrorsPerSec": null,
+          "TotalRequestsPerSec": null,
+          "TotalServerErrorsPerSec": null
+        },
+        "state": "NeptuneLoadOptedIn"
+      },
+      {
+        "enteredUtc": "2026-11-26T05:36:19.948Z",
+        "exitedUtc": "2026-11-26T05:50:35.243Z",
+        "maxInsideState": {
+          "BufferCacheHitRatio": 100.0,
+          "CPUUtilization": 98.85333333333332,
+          "FreeableMemory": 5229563904.0,
+          "MainRequestQueuePendingRequests": 0.0,
+          "OpenCypherRequestsPerSec": 0.0,
+          "TotalClientErrorsPerSec": 0.0,
+          "TotalRequestsPerSec": 0.05665145553283758,
+          "TotalServerErrorsPerSec": 0.0
+        },
+        "state": "NeptuneLoad"
+      },
+      {
+        "enteredUtc": "2026-11-26T05:50:35.243Z",
+        "exitedUtc": "2026-11-26T05:50:35.243Z",
+        "maxInsideState": {
+          "BufferCacheHitRatio": null,
+          "CPUUtilization": null,
+          "FreeableMemory": null,
+          "MainRequestQueuePendingRequests": null,
+          "OpenCypherRequestsPerSec": null,
+          "TotalClientErrorsPerSec": null,
+          "TotalRequestsPerSec": null,
+          "TotalServerErrorsPerSec": null
+        },
+        "state": "NeptuneLoadExit"
+      }
+    ]
+  },
+  "omittedOutputs": [],
+  "reason": null,
+  "region": "us-east-1",
+  "resourceLimits": {
+    "deploymentToggles": {
+      "cleanup_mode": false,
+      "emr": false,
+      "ingress": true,
+      "interface_endpoints": false,
+      "nat": true,
+      "neptune": true,
+      "services": true
+    },
+    "emrInstanceGroups": [
+      {
+        "market": "ON_DEMAND",
+        "name": "primary",
+        "requested": 1,
+        "role": "MASTER",
+        "running": 0,
+        "type": "m5.xlarge"
+      },
+      {
+        "market": "ON_DEMAND",
+        "name": "core",
+        "requested": 1,
+        "role": "CORE",
+        "running": 0,
+        "type": "m5.xlarge"
+      }
+    ],
+    "emrManagedScaling": {
+      "MaximumCapacityUnits": 3,
+      "MaximumOnDemandCapacityUnits": 3,
+      "MinimumCapacityUnits": 1,
+      "UnitType": "Instances"
+    },
+    "manifest": {
+      "costBoundUsd": 0.25,
+      "maxDurationMinutes": 30,
+      "parameters": {
+        "metricPeriodSeconds": 300
+      }
+    },
+    "serviceAutoscaling": {
+      "graph-api": {
+        "cpu_target": null,
+        "follows_load": false,
+        "max_tasks": 0,
+        "min_tasks": 0,
+        "policies": [],
+        "request_metric": null,
+        "request_target": null,
+        "scale_in_cooldown_sec": null,
+        "scale_out_cooldown_sec": null
+      },
+      "query-api": {
+        "cpu_target": 60,
+        "follows_load": true,
+        "max_tasks": 2,
+        "min_tasks": 1,
+        "policies": [
+          "scholarchain-course-query-api-requests",
+          "scholarchain-course-query-api-cpu"
+        ],
+        "request_metric": "FILL(AWS/ApplicationELB RequestCountPerTarget Sum per minute, 0)",
+        "request_target": 4,
+        "scale_in_cooldown_sec": 300,
+        "scale_out_cooldown_sec": 60
+      }
+    },
+    "serviceDesiredCounts": {
+      "evidence-api": 1,
+      "explain-api": 1,
+      "graph-api": 0,
+      "jobs-api": 1,
+      "query-api": 1,
+      "query-worker": 1
+    }
+  },
+  "runId": "a-p15-10k-07-r1",
+  "runIds": {
+    "emrClusterId": "j-02386142XMME8IHXJHAQ",
+    "experimentRunId": "a-p15-10k-07-r1",
+    "mapreduceJobHistoryFiles": 0,
+    "mapreduceJobHistoryFilesAttempted": 5,
+    "pipelineExecutionArn": "arn:aws:states:us-east-1:577638354140:execution:scholarchain-course-pipeline:run-0825c30b1f1f-p15-10k-07",
+    "pipelineExecutionStatus": "SUCCEEDED",
+    "pipelineRun": {
+      "codeVersion": "0825c30b1f1f462463f9d225412da2979494b3ac",
+      "runId": "p15-10k-07",
+      "stageRunIds": {
+        "entity-resolution": "run-5ca9b969db36930b85310ead4aa0a545ed789e46e3357370bda83b2e36e59b6d",
+        "hadoop": "run-a4dbf1a624d70e097302c67927315096ff31459f3966f611ac6142d66c1a12f7",
+        "spark": "run-ae9b974a679e96a4e4afe09036355e6c83d30df9c1bc19969ce1e15769559576"
+      }
+    }
+  },
+  "scaleInputs": {
+    "blockMemberships": null,
+    "blockingInputRecords": 30222,
+    "blocks": 37932,
+    "candidateConflicts": null,
+    "candidateDrafts": 1209155,
+    "candidateDuplicates": 367063,
+    "erPreflight": {
+      "candidates": 842092,
+      "consistentWithVersionCoefficients": true,
+      "liveFloorGiB": 3.57,
+      "liveFloorGiBByVersionCoefficients": 3.57,
+      "maxHeapGiB": 6.0,
+      "mentions": 139941,
+      "recommendedXmxGiB": 5.35,
+      "recommendedXmxGiBByVersionCoefficients": 5.35,
+      "verdict": "OK",
+      "version": "er-memory-preflight-v2"
+    },
+    "erPreflightAgreesWithHadoopCounters": true,
+    "erPreflightConsistentWithVersionCoefficients": true,
+    "erPreflightLines": 1,
+    "erPreflightMalformedVersions": [],
+    "erPreflightUnknownVersions": [],
+    "erPreflightVersionPolicy": "each line is read by its version token; er-memory-preflight-v1, er-memory-preflight-v2 are known and their liveFloor and recommendedXmx are recomputed with that version's coefficients; a line with another token, or a known token with another format, is not interpreted",
+    "erPreflightVersions": [
+      "er-memory-preflight-v2"
+    ],
+    "erResources": {
+      "candidates": 842092,
+      "maxHeapBytes": 6442450944,
+      "mentions": 139941,
+      "readMs": 81313,
+      "resolveMs": 226851,
+      "writeMs": 83419
+    },
+    "erStepDurationS": 486.12,
+    "exportDatasetsMissing": [],
+    "exportNote": "the five datasets embed-enqueue opens (coauthor-edges, graph-edges, graph-nodes, researcher-metrics, semantic-summaries), recordCount summed from spark-run-report.json; the Spark exporter checks that the load export holds the Parquet count, so this equals embed-enqueue details.exportRecordsDeclared, which is not itself a raw file",
+    "exportRecordsDeclaredEquivalent": 1065082,
+    "largestBlock": 975,
+    "largestExpandedBlock": 50,
+    "largestIdGroup": 257,
+    "matchCandidates": {
+      "RESEARCHER": 836939,
+      "WORK": 5153
+    },
+    "matchCandidatesTotal": 842092,
+    "mentionsWritten": 139941,
+    "notCollected": [
+      "embeddingSelection.* (RAG run manifest)",
+      "loader storeCalls (loader task output)"
+    ],
+    "orcidAccepted": 12397,
+    "orcidInputRecords": 12416,
+    "orcidInputSplits": 26,
+    "orcidRejected": 19,
+    "oversizeBlockMemberShare": null,
+    "oversizeBlockMembers": 111342,
+    "oversizeBlocks": 933,
+    "oversizeIdGroups": null,
+    "oversizeShareBasis": "OVERSIZE_BLOCK_MEMBERS / MAP_OUTPUT_RECORDS of the one succeeded scholarchain-blocking job (every block membership); a member of an oversize block gets no candidate from that key",
+    "singletonBlocks": 3985,
+    "source": "hadoop-pipeline-report.json counters and stats, mapreduce-job-events.jsonl, emr-steps.json, spark-run-report.json, execution-history.json; missing values are not collected, never 0",
+    "worksWritten": 30222
+  },
+  "shuffle": {
+    "mapreduce": "MapReduce shuffle bytes were not collected: the job-history events were unreadable by the runner's reader.",
+    "mapreduceShuffleBytes": null,
+    "partitionCounts": {
+      "graphPartitions": 8,
+      "outputPartitions": 2,
+      "shufflePartitions": 8
+    },
+    "partitions": "Partition counts are what is recorded: shufflePartitions 8, graphPartitions 8, outputPartitions 2 (spark-run-report.json partitioning).",
+    "spark": "Spark shuffle metrics were not collected: no source outlives the transient cluster.",
+    "sparkShuffleBytes": null
+  },
+  "startedAt": "2026-11-26T16:16:07Z",
+  "status": "SUCCEEDED"
+}

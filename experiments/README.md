@@ -19,7 +19,7 @@ with an experiment approval record (`scripts/run-experiment.sh`).
 | `<id>/manifest.json` | Experiment manifest (`scholarchain-experiment-manifest-v1`, schema in `scripts/lib/experiment.sh`). The enforced rule (`scripts/lib/experiment.sh` lines 113-116): `notes` is text of at most 2,000 characters with no backquote, `$(` or backslash, and no string anywhere in the manifest contains a URL (`://`). Notes may name repository paths and the derive command as documentation. The runner never executes notes text; only the bounded parameters drive a run |
 | `<id>/raw/<run_id>/` | Raw results written by `scripts/run-experiment.sh`. Immutable: never edited, deleted or re-derived in place. A FAILED run is kept |
 | `<id>/derived/<run_id>/` | Tables (CSV, JSON), plots (SVG) and `summary.md`, regenerated from `raw/` only by `tools/derive.py` |
-| `tools/derive.py` | Derivation, standard library only (generator `scholarchain-experiment-derive-v10`). Checks every raw file against the sha256 in `run-record.json` before reading it. Refuses an output directory that resolves (realpath) inside any `experiments/<id>/raw/` tree, of this or any other experiment. Output is byte-identical on a re-run. See "derive.py v4" to "derive.py v10" below |
+| `tools/derive.py` | Derivation, standard library only (generator `scholarchain-experiment-derive-v12`). Checks every raw file against the sha256 in `run-record.json` before reading it. Refuses an output directory that resolves (realpath) inside any `experiments/<id>/raw/` tree, of this or any other experiment. Output is byte-identical on a re-run. See "derive.py v4" to "derive.py v12" below |
 | `tools/test_derive.py` | Self-test on synthetic raw directories built in a temporary directory |
 
 ```text
@@ -1183,6 +1183,70 @@ Limits:
   neither writes nor omits is left in place. Examples are an output of another kind, when one `--out` is reused across
   runs, or a name that a future generator no longer produces. Use the default output directory or a fresh `--out` for
   each run. `derived-manifest.json` `outputs` is the authoritative list of a derivation's files.
+
+## derive.py v12 (Phase 15 work order 107, decision-18)
+
+Run `a-p15-10k-07-r1` (agent-report-123) has 5 collection errors. The runner's job-history reader found no job-level
+event in any of the 5 job-history files, so `mapreduce_jobs.csv` is header only and the MapReduce task counts were
+missing. The probable cause is a binary (Avro) or gzip format against a text reader; this is unverified, and the
+reader belongs to infra-engineer. Each error message names its job-history file, and Hadoop writes a job index into
+that name. v12 recovers the per-job index from the names already in the raw results, with no new AWS run. The generator
+is now `scholarchain-experiment-derive-v12`. Experiment A's not-yet-committed derived directory was re-derived with it.
+C's derived directories are **not** re-derived: r1 stays the v10 output and r2 the v11 output.
+
+| Item | v12 behaviour |
+|---|---|
+| Source of the names | Every job-history file name in a `run-record.json` `collectionErrors` entry for `mapreduce-job-events.jsonl`. The runner writes `job history <basename> ...` for each skipped, unreadable or event-less file. Each name is used once, in order of first appearance. No other run-record field records file names: `runIds` holds only the counts `mapreduceJobHistoryFiles` and `mapreduceJobHistoryFilesAttempted`. A file whose events were kept is not named anywhere, so it appears only in the event-based source |
+| Format | Hadoop's job index (`FileNameIndexUtils` / `JobIndexInfo`): ten `-`-separated fields `jobId-submitTime-user-jobName-finishTime-numMaps-numReduces-jobStatus-queueName-jobStartTime`, then `.jhist` or `.jhist.gz`. Each field is decoded as `java.net.URLDecoder` does: `%2D` is `-`, any `%XX` is a byte, `+` is a space, and the bytes are UTF-8. Times are epoch milliseconds. numMaps and numReduces are the **finished** map and reduce counts written at job finish |
+| Strict checks | A name is refused, never guessed, when any of these holds: it does not end in `.jhist`/`.jhist.gz`; it does not have exactly 10 fields; a `%` is not followed by two hex digits; the escapes are not UTF-8; the jobId is not `job_<n>_<n>`; a time or count is not a non-negative integer; the status is not SUCCEEDED, FAILED, KILLED or ERROR; the user or queue is empty; or finishTime is before submitTime or jobStartTime. A second name for an already indexed jobId is refused too, so no job is counted twice. Each refusal is listed in `summary.json` `mapreduceJobIndex.parseSkipped` with the name, the reason and the collection error text. It is not added to `collection_errors.csv`, which stays the runner's list |
+| `mapreduce_job_index.csv` | Columns: `jobId`, `jobName`, `user`, `queue`, `status`, `submitTimeUtc`, `submitTimeMs`, `startTimeUtc`, `startTimeMs`, `finishTimeUtc`, `finishTimeMs`, `durationMsSubmitToFinish`, `durationMsStartToFinish`, `finishedMaps`, `finishedReduces`, `source` (`jhist-file-name-index`) and `fileName`. `fileName` is added beyond the work order's list as provenance: it is the raw name each row comes from. Rows are sorted by submit time. When no name parses, the file is omitted (`omittedOutputs`) with the reason, because a header-only table would read as "no jobs" |
+| Separate from the events | `mapreduce_jobs.csv` and `jobCounters` (from the events) are unchanged. `summary.json` `mapreduceJobIndex` holds the index totals: `jobs`, `statusCounts`, `failedJobs`, `finishedMaps`, `finishedReduces`, `durationMsSubmitToFinishSum`, `durationMsStartToFinishSum`, `firstSubmitUtc` and `lastFinishUtc`. All are null when no name parses. `shuffleBytes` and `jobCounterTotals` are always null, with `shuffleBytesAndCountersReason`, because the name carries no counters. They are never 0. `summary.md` gains a "MapReduce job index totals" paragraph and a `mapreduceJobIndex` table. With an index, `emr.notCollected` names only what is still missing: shuffle bytes, the launched, failed and killed task counts, and the counter totals |
+| Shuffle statement (A, B) | `summary.json` `shuffle` and a `summary.md` "Shuffle" section. **MapReduce:** shuffle bytes from the events when they exist. Otherwise "not collected: the job-history events were unreadable by the runner's reader" when a job-history error is "holds no job-level event" or "parse of job history ... failed", or another stated reason. **Spark:** "Spark shuffle metrics were not collected: no source outlives the transient cluster." **Partitions:** the recorded `spark-run-report.json` partition counts, or why they are unavailable. Shuffle values are null, never 0 |
+| Capacity statement (A only) | `summary.json` `emr.capacityUsed` and an **EMR CAPACITY USED** line at the top of `summary.md`. It gives the managed-scaling bounds (`emr-managed-scaling.json`), the measured maximum concurrent CORE/TASK instances (instance timeline, `emr-instances.json`), the CloudWatch TotalNodesRunning maximum, and `minimumDiffersFromMeasuredMaximum`. A missing input is null, with the reason. When the configured minimum differs from the measured maximum, the line says the run did not run at minimum EMR capacity. The spec asks for "minimum EMR capacity", and decision-18 records this run as a deviation |
+
+**A on v12** (`a-p15-10k-07-r1`). There are 5 jobs, all SUCCEEDED, with 97 finished maps and 27 finished reduces.
+The durations sum to 772,499 ms from submit to finish and 740,273 ms from start to finish. The first submit is
+2026-11-26T04:35:17.200Z and the last finish 04:48:32.194Z. No name was skipped. The capacity was managed scaling 1-3
+Instances against a measured maximum of 3 concurrent CORE/TASK instances, so the minimum differs from the maximum.
+Compared with the v11 derivation of the same raw directory: `summary.md`, `summary.json` and
+`derived-manifest.json` differ, and `mapreduce_job_index.csv` is new. Every other output is byte-identical. A v11
+re-derive in scratch reproduces agent-report-123's `summary.md` sha256 `14070fbe...2ce6c`. Two v12 derivations
+(in place and into a scratch directory) are byte-identical (`diff -r`).
+
+The self-test has **51 cases** (47 in v11). The new cases are:
+- `test_job_index_name_parser`: A's real name with `%2D`, a `.jhist` name with `+` and two escapes in one field, FAILED
+  and KILLED, and 12 malformed names, each refused with its reason.
+- `test_job_index_from_collection_errors`: A's five real names plus a FAILED and a KILLED job, a malformed name, a
+  name repeated in two messages, a message that names no file, and a second name for an indexed jobId. It checks the
+  CSV columns and values, totals computed by hand, `parseSkipped`, the null shuffle and counter values, the unchanged
+  event source and collection errors, the capacity line, the Shuffle section, and byte-identical re-derivation.
+- `test_job_index_absent_or_unparseable`: B with no name, with only malformed names, and with no `collectionErrors`
+  field. In each, the CSV is omitted with its reason, every total is null, there is no capacity line, and the Spark
+  partitions are unavailable.
+- `test_capacity_at_minimum_and_unknown`: a measured maximum equal to the minimum, and a managed-scaling placeholder
+  (unknown, not 0).
+
+Three version-string assertions changed from v11 to v12. Ten mutants in scratch copies were each caught:
+- percent-escapes not decoded;
+- a malformed name dropped silently;
+- shuffle bytes 0;
+- the start-to-finish sum taken from submit times;
+- FAILED and KILLED refused;
+- a duplicate jobId counted twice;
+- the wrong capacity comparison;
+- Spark shuffle 0;
+- counter totals `{}`;
+- the finish-before-start check removed.
+
+Limits:
+- The index has no counters, so MapReduce shuffle bytes, launched, failed and killed task counts and record counts
+  for A stay missing. Recovering them needs a readable job-history reader in the runner (infra-engineer) and a new
+  run, which decision-18 does not pursue.
+- Hadoop writes numMaps/numReduces into the name from the job's finished counts. For a FAILED or KILLED job these
+  are not its total tasks. This is stated in `finishedCountsMeaning`.
+- Hadoop may truncate the job name in the file name (`jobNameNote`).
+- Only names in `collectionErrors` are indexed. In a run where some files are read, the read jobs are only in
+  `mapreduce_jobs.csv`, and the two sources are not merged.
 
 ## Budget and which runs are essential
 

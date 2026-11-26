@@ -1,0 +1,4 @@
+name,state,start_utc,end_utc,duration_s,failure_reason
+hadoop-normalize,COMPLETED,2026-11-26T04:33:41.306Z,2026-11-26T04:48:47.549Z,906.243,
+entity-resolution,COMPLETED,2026-11-26T04:52:33.416Z,2026-11-26T05:00:39.536Z,486.12,
+spark-graph-analytics,COMPLETED,2026-11-26T05:01:24.614Z,2026-11-26T05:11:52.816Z,628.202,

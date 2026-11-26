@@ -1,0 +1,85 @@
+{
+  "InstanceGroups": [
+    {
+      "Id": "ig-0970613143MZ336SX4WL",
+      "Name": "primary",
+      "Market": "ON_DEMAND",
+      "InstanceGroupType": "MASTER",
+      "InstanceType": "m5.xlarge",
+      "RequestedInstanceCount": 1,
+      "RunningInstanceCount": 0,
+      "Status": {
+        "State": "TERMINATED",
+        "StateChangeReason": {
+          "Code": "CLUSTER_TERMINATED",
+          "Message": "Job flow terminated"
+        },
+        "Timeline": {
+          "CreationDateTime": "2026-11-25T22:29:20.628000-06:00",
+          "ReadyDateTime": "2026-11-25T22:33:20.211000-06:00",
+          "EndDateTime": "2026-11-25T23:16:01.064000-06:00"
+        }
+      },
+      "Configurations": [],
+      "ConfigurationsVersion": 0,
+      "LastSuccessfullyAppliedConfigurations": [],
+      "LastSuccessfullyAppliedConfigurationsVersion": 0,
+      "EbsBlockDevices": [
+        {
+          "VolumeSpecification": {
+            "VolumeType": "gp3",
+            "SizeInGB": 64
+          },
+          "Device": "/dev/sdb"
+        }
+      ],
+      "EbsOptimized": true,
+      "ShrinkPolicy": {}
+    },
+    {
+      "Id": "ig-05067521RWDYAGX23B8O",
+      "Name": "core",
+      "Market": "ON_DEMAND",
+      "InstanceGroupType": "CORE",
+      "InstanceType": "m5.xlarge",
+      "RequestedInstanceCount": 1,
+      "RunningInstanceCount": 0,
+      "Status": {
+        "State": "TERMINATED",
+        "StateChangeReason": {
+          "Code": "CLUSTER_TERMINATED",
+          "Message": "Job flow terminated"
+        },
+        "Timeline": {
+          "CreationDateTime": "2026-11-25T22:29:20.628000-06:00",
+          "ReadyDateTime": "2026-11-25T22:33:34.968000-06:00",
+          "EndDateTime": "2026-11-25T23:16:01.064000-06:00"
+        }
+      },
+      "Configurations": [],
+      "ConfigurationsVersion": 0,
+      "LastSuccessfullyAppliedConfigurations": [],
+      "LastSuccessfullyAppliedConfigurationsVersion": 0,
+      "EbsBlockDevices": [
+        {
+          "VolumeSpecification": {
+            "VolumeType": "gp3",
+            "SizeInGB": 64
+          },
+          "Device": "/dev/sdb"
+        }
+      ],
+      "EbsOptimized": true,
+      "ShrinkPolicy": {
+        "InstanceResizePolicy": {
+          "InstancesToTerminate": [],
+          "InstancesToProtect": []
+        }
+      }
+    }
+  ],
+  "Source": {
+    "file": "emr-cluster.json",
+    "field": "Cluster.InstanceGroups"
+  }
+}

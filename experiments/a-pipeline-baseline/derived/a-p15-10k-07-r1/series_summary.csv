@@ -1,0 +1,24 @@
+label,namespace,metric,stat,period_s,status,datapoints,min,max,mean,sum,first_utc,last_utc
+emr AppsPending,AWS/ElasticMapReduce,AppsPending,Maximum,300,Complete,9,0,0,0,0,2026-11-26T04:34:00Z,2026-11-26T05:14:00Z
+emr AppsRunning,AWS/ElasticMapReduce,AppsRunning,Maximum,300,Complete,9,0,2,0.888889,8,2026-11-26T04:34:00Z,2026-11-26T05:14:00Z
+emr ContainerAllocated,AWS/ElasticMapReduce,ContainerAllocated,Maximum,300,Complete,9,0,11,4.333333,39,2026-11-26T04:34:00Z,2026-11-26T05:14:00Z
+emr ContainerPending,AWS/ElasticMapReduce,ContainerPending,Maximum,300,Complete,9,0,85,24.111111,217,2026-11-26T04:34:00Z,2026-11-26T05:14:00Z
+emr CoreNodesPending,AWS/ElasticMapReduce,CoreNodesPending,Maximum,300,Complete,8,-2,2,-0.25,-2,2026-11-26T04:34:00Z,2026-11-26T05:09:00Z
+emr CoreNodesRunning,AWS/ElasticMapReduce,CoreNodesRunning,Maximum,300,Complete,9,1,3,2.333333,21,2026-11-26T04:34:00Z,2026-11-26T05:14:00Z
+emr HDFSUtilization,AWS/ElasticMapReduce,HDFSUtilization,Maximum,300,Complete,8,0,0,0,0,2026-11-26T04:34:00Z,2026-11-26T05:09:00Z
+emr IsIdle,AWS/ElasticMapReduce,IsIdle,Maximum,300,Complete,9,0,1,0.777778,7,2026-11-26T04:34:00Z,2026-11-26T05:14:00Z
+emr TaskNodesPending,AWS/ElasticMapReduce,TaskNodesPending,Maximum,300,Complete,0,,,,,,
+emr TaskNodesRunning,AWS/ElasticMapReduce,TaskNodesRunning,Maximum,300,Complete,9,0,0,0,0,2026-11-26T04:34:00Z,2026-11-26T05:14:00Z
+emr TotalNodesRequested,AWS/ElasticMapReduce,TotalNodesRequested,Maximum,300,Complete,9,1,3,2.555556,23,2026-11-26T04:34:00Z,2026-11-26T05:14:00Z
+emr TotalNodesRunning,AWS/ElasticMapReduce,TotalNodesRunning,Maximum,300,Complete,9,1,3,2.333333,21,2026-11-26T04:34:00Z,2026-11-26T05:14:00Z
+emr TotalUnitsRequested,AWS/ElasticMapReduce,TotalUnitsRequested,Maximum,300,Complete,0,,,,,,
+emr TotalUnitsRunning,AWS/ElasticMapReduce,TotalUnitsRunning,Maximum,300,Complete,0,,,,,,
+emr YARNMemoryAvailablePercentage,AWS/ElasticMapReduce,YARNMemoryAvailablePercentage,Maximum,300,Complete,9,8.333333,100,86.149691,775.347222,2026-11-26T04:34:00Z,2026-11-26T05:14:00Z
+neptune BufferCacheHitRatio,AWS/Neptune,BufferCacheHitRatio,Average,300,Complete,19,100,100,100,1900,2026-11-26T04:24:00Z,2026-11-26T05:54:00Z
+neptune CPUUtilization,AWS/Neptune,CPUUtilization,Average,300,Complete,19,6.518333,98.853333,16.341754,310.493322,2026-11-26T04:24:00Z,2026-11-26T05:54:00Z
+neptune FreeableMemory,AWS/Neptune,FreeableMemory,Average,300,Complete,19,4806163660.8,6880733593.6,6143673829.052631,116729802752,2026-11-26T04:24:00Z,2026-11-26T05:54:00Z
+neptune MainRequestQueuePendingRequests,AWS/Neptune,MainRequestQueuePendingRequests,Average,300,Complete,19,0,0,0,0,2026-11-26T04:24:00Z,2026-11-26T05:54:00Z
+neptune OpenCypherRequestsPerSec,AWS/Neptune,OpenCypherRequestsPerSec,Average,300,Complete,19,0,0,0,0,2026-11-26T04:24:00Z,2026-11-26T05:54:00Z
+neptune TotalClientErrorsPerSec,AWS/Neptune,TotalClientErrorsPerSec,Average,300,Complete,19,0,0,0,0,2026-11-26T04:24:00Z,2026-11-26T05:54:00Z
+neptune TotalRequestsPerSec,AWS/Neptune,TotalRequestsPerSec,Average,300,Complete,19,0,0.056651,0.005262,0.099987,2026-11-26T04:24:00Z,2026-11-26T05:54:00Z
+neptune TotalServerErrorsPerSec,AWS/Neptune,TotalServerErrorsPerSec,Average,300,Complete,19,0,0,0,0,2026-11-26T04:24:00Z,2026-11-26T05:54:00Z

@@ -1,0 +1,1 @@
+job_id,job_name,status,submit_utc,finish_utc,duration_s,launched_maps,launched_reduces,finished_maps,finished_reduces,failed_maps,failed_reduces,killed_maps,killed_reduces,shuffle_bytes,map_input_records,map_output_records,reduce_input_records,reduce_output_records

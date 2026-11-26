@@ -1,0 +1,195 @@
+{
+    "Cluster": {
+        "Id": "j-02386142XMME8IHXJHAQ",
+        "Name": "scholarchain-course-pipeline-run-0825c30b1f1f-p15-10k-07",
+        "Status": {
+            "State": "TERMINATED",
+            "StateChangeReason": {
+                "Code": "USER_REQUEST",
+                "Message": "Terminated by user request"
+            },
+            "Timeline": {
+                "CreationDateTime": "2026-11-25T22:29:20.598000-06:00",
+                "ReadyDateTime": "2026-11-25T22:33:34.968000-06:00",
+                "EndDateTime": "2026-11-25T23:16:01.119000-06:00"
+            }
+        },
+        "Ec2InstanceAttributes": {
+            "Ec2SubnetId": "subnet-008bedaf4a663db22",
+            "RequestedEc2SubnetIds": [
+                "subnet-008bedaf4a663db22"
+            ],
+            "Ec2AvailabilityZone": "us-east-1c",
+            "RequestedEc2AvailabilityZones": [],
+            "IamInstanceProfile": "scholarchain-course-emr-ec2",
+            "EmrManagedMasterSecurityGroup": "sg-0bc31bc2d137b5071",
+            "EmrManagedSlaveSecurityGroup": "sg-0ee23ce54efb84425",
+            "ServiceAccessSecurityGroup": "sg-0e41b67e4c41fda57"
+        },
+        "InstanceCollectionType": "INSTANCE_GROUP",
+        "LogUri": "s3n://scholarchain-course-logs-577638354140/logs/emr/",
+        "LogEncryptionKmsKeyId": "arn:aws:kms:us-east-1:577638354140:key/d1e38f78-5340-4ce6-8d89-8f409c292bf8",
+        "ReleaseLabel": "emr-spark-8.1.0",
+        "AutoTerminate": false,
+        "TerminationProtected": false,
+        "UnhealthyNodeReplacement": true,
+        "VisibleToAllUsers": true,
+        "Applications": [
+            {
+                "Name": "Spark",
+                "Version": "4.1.1"
+            }
+        ],
+        "Tags": [
+            {
+                "Key": "Project",
+                "Value": "scholarchain"
+            },
+            {
+                "Key": "Owner",
+                "Value": "scholarchain-course-team"
+            },
+            {
+                "Key": "Repository",
+                "Value": "ScholarChain"
+            },
+            {
+                "Key": "ManagedBy",
+                "Value": "terraform"
+            },
+            {
+                "Key": "CostCenter",
+                "Value": "cs441-course"
+            },
+            {
+                "Key": "DataClassification",
+                "Value": "public-research-metadata"
+            },
+            {
+                "Key": "Environment",
+                "Value": "course"
+            },
+            {
+                "Key": "for-use-with-amazon-emr-managed-policies",
+                "Value": "true"
+            }
+        ],
+        "ServiceRole": "arn:aws:iam::577638354140:role/scholarchain-course-emr-service",
+        "NormalizedInstanceHours": 64,
+        "MasterPublicDnsName": "ip-10-40-23-29.ec2.internal",
+        "Configurations": [
+            {
+                "Classification": "spark-defaults",
+                "Properties": {
+                    "spark.dynamicAllocation.enabled": "true",
+                    "spark.dynamicAllocation.maxExecutors": "6"
+                }
+            },
+            {
+                "Classification": "mapred-site",
+                "Properties": {
+                    "mapreduce.framework.name": "yarn"
+                }
+            }
+        ],
+        "SecurityConfiguration": "scholarchain-course-emr",
+        "ScaleDownBehavior": "TERMINATE_AT_TASK_COMPLETION",
+        "KerberosAttributes": {},
+        "ClusterArn": "arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-02386142XMME8IHXJHAQ",
+        "StepConcurrencyLevel": 1,
+        "PlacementGroups": [],
+        "OSReleaseLabel": "2023.12.20261117.0",
+        "SessionEnabled": false,
+        "BootstrapActions": [
+            {
+                "Name": "install-scholarchain",
+                "ScriptPath": "s3://scholarchain-course-artifacts-577638354140/emr/bootstrap/install-scholarchain.sh",
+                "Args": [
+                    "scholarchain-course-artifacts-577638354140",
+                    "0825c30b1f1f462463f9d225412da2979494b3ac",
+                    "config/course/b5803b330fd18eaa153043d7d89180d26958a50ad8f92518068deec893d63ddd/scholarchain-config.yaml",
+                    "emr/env/pipeline.env"
+                ]
+            }
+        ],
+        "InstanceGroups": [
+            {
+                "Id": "ig-0970613143MZ336SX4WL",
+                "Name": "primary",
+                "Market": "ON_DEMAND",
+                "InstanceGroupType": "MASTER",
+                "InstanceType": "m5.xlarge",
+                "RequestedInstanceCount": 1,
+                "RunningInstanceCount": 0,
+                "Status": {
+                    "State": "TERMINATED",
+                    "StateChangeReason": {
+                        "Code": "CLUSTER_TERMINATED",
+                        "Message": "Job flow terminated"
+                    },
+                    "Timeline": {
+                        "CreationDateTime": "2026-11-25T22:29:20.628000-06:00",
+                        "ReadyDateTime": "2026-11-25T22:33:20.211000-06:00",
+                        "EndDateTime": "2026-11-25T23:16:01.064000-06:00"
+                    }
+                },
+                "Configurations": [],
+                "ConfigurationsVersion": 0,
+                "LastSuccessfullyAppliedConfigurations": [],
+                "LastSuccessfullyAppliedConfigurationsVersion": 0,
+                "EbsBlockDevices": [
+                    {
+                        "VolumeSpecification": {
+                            "VolumeType": "gp3",
+                            "SizeInGB": 64
+                        },
+                        "Device": "/dev/sdb"
+                    }
+                ],
+                "EbsOptimized": true,
+                "ShrinkPolicy": {}
+            },
+            {
+                "Id": "ig-05067521RWDYAGX23B8O",
+                "Name": "core",
+                "Market": "ON_DEMAND",
+                "InstanceGroupType": "CORE",
+                "InstanceType": "m5.xlarge",
+                "RequestedInstanceCount": 1,
+                "RunningInstanceCount": 0,
+                "Status": {
+                    "State": "TERMINATED",
+                    "StateChangeReason": {
+                        "Code": "CLUSTER_TERMINATED",
+                        "Message": "Job flow terminated"
+                    },
+                    "Timeline": {
+                        "CreationDateTime": "2026-11-25T22:29:20.628000-06:00",
+                        "ReadyDateTime": "2026-11-25T22:33:34.968000-06:00",
+                        "EndDateTime": "2026-11-25T23:16:01.064000-06:00"
+                    }
+                },
+                "Configurations": [],
+                "ConfigurationsVersion": 0,
+                "LastSuccessfullyAppliedConfigurations": [],
+                "LastSuccessfullyAppliedConfigurationsVersion": 0,
+                "EbsBlockDevices": [
+                    {
+                        "VolumeSpecification": {
+                            "VolumeType": "gp3",
+                            "SizeInGB": 64
+                        },
+                        "Device": "/dev/sdb"
+                    }
+                ],
+                "EbsOptimized": true,
+                "ShrinkPolicy": {
+                    "InstanceResizePolicy": {
+                        "InstancesToTerminate": [],
+                        "InstancesToProtect": []
+                    }
+                }
+            }
+        ]
+    }
+}

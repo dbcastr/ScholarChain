@@ -1,0 +1,6 @@
+stage,status,input_records,rejected_records,output_records,output_counter,counters,runner_agrees
+normalize,RAN,61207,20,61187,^[A-Za-z0-9_-]+[.]ACCEPTED$,29,true
+identifiers,RAN,59021,,59175,^GROUPS$,4,true
+blocking,RAN,30222,,1209155,^CANDIDATE_DRAFTS$,9,true
+candidates,RAN,1209155,,842092,^[A-Za-z0-9_-]+[.]MATCH_CANDIDATES$,4,true
+teams,RAN,30222,,137697,^EMITTED_PAIR$,14,true
