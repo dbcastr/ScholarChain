@@ -2,17 +2,19 @@
 # Terraform checks of the Neptune load-only mode and the graph-reset variables (Phase 15 work
 # order 66; workflow.tf local.neptune_load_only_states, iam.tf ReadNeptuneGraphLockForLoadOnly,
 # neptune.tf, variables.tf neptune_cluster_generation and neptune_deletion_protection, outputs.tf
-# neptune_load_only). Owner: infra-engineer.
+# neptune_load_only; work order 74: variables.tf neptune_instance_class). Owner: infra-engineer.
 #
 #   T1 rules: infra/terraform/tests/neptune_load_only.tftest.hcl, a plan with a MOCKED AWS provider
-#      (no credentials, no AWS call, no state), passes with environments/course.tfvars (6 runs: the
-#      load-only states, Neptune off, generation 2, protection lifted, and two refused generations).
+#      (no credentials, no AWS call, no state), passes with environments/course.tfvars (9 runs: the
+#      load-only states, Neptune off, generation 2, protection lifted, two refused generations, and
+#      since work order 74 plan B's class, the scale-back class and a refused class).
 #   T2 static: the NeptuneLoadOnly state takes its network and launch settings from
 #      merge(local.ecs_run_common, ...) and its task definition, container and command from
 #      local.run_task.NeptuneLoad, as the pipeline's NeptuneLoad does (the mocked plan cannot compare
 #      the subnet and security group IDs); the default plan keeps the deployed identifier
 #      (generation 1 is "<prefix>-graph") and the protection (local.protect &&
-#      var.neptune_deletion_protection, default true).
+#      var.neptune_deletion_protection, default true); neptune_instance_class defaults to
+#      db.t4g.medium and the instance takes its class from it (work order 74).
 #   T3 mutations, each in a private copy; the tftest must then fail with the expected message:
 #      a. the lock check is skipped (NeptuneLoadOnlyReadLock goes straight to the run directory);
 #      b. the lock check accepts any run-* holder instead of exactly graphRunId;
@@ -21,7 +23,8 @@
 #      e. exit 6 is recorded as LOAD_COMPLETED;
 #      f. the load-only task runs the metrics-load command instead of neptune-load;
 #      g. the state machine's lock read may also write (dynamodb:PutItem);
-#      h. generation 1 gets a suffixed identifier (the default plan would replace the cluster).
+#      h. generation 1 gets a suffixed identifier (the default plan would replace the cluster);
+#      i. the writer ignores neptune_instance_class (plan B would recreate it on db.t4g.medium).
 #
 # Runs under sc_t_isolate (stub aws and curl, no AWS credentials). Terraform runs in private copies
 # (lib/terraform-copy.sh: allowlisted files only, no state, plan or backend file, a private
@@ -35,7 +38,7 @@ sc_t_isolate
 sc_t_tmp
 
 TEST_FILE="tests/neptune_load_only.tftest.hcl"
-EXPECTED_RUNS=6
+EXPECTED_RUNS=9
 # shellcheck source=scripts/tests/lib/terraform-copy.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/terraform-copy.sh"
 sc_tf_select_cache
@@ -71,6 +74,8 @@ sc_t_grep "generation 1 keeps the deployed identifier" '^  neptune_cluster_ident
 sc_t_grep "the cluster's protection is local.protect && var.neptune_deletion_protection" '^  deletion_protection += local\.protect && var\.neptune_deletion_protection$' "${SC_TF_ROOT}/neptune.tf"
 sc_t_grep "neptune_deletion_protection defaults to true" '^  default     = true$' <(awk '/^variable "neptune_deletion_protection"/ { on = 1 } on { print } on && /^}/ { exit }' "${SC_TF_ROOT}/variables.tf")
 sc_t_grep "neptune_cluster_generation defaults to 1" '^  default     = 1$' <(awk '/^variable "neptune_cluster_generation"/ { on = 1 } on { print } on && /^}/ { exit }' "${SC_TF_ROOT}/variables.tf")
+sc_t_grep "neptune_instance_class defaults to db.t4g.medium" '^  default     = "db\.t4g\.medium"$' <(awk '/^variable "neptune_instance_class"/ { on = 1 } on { print } on && /^}/ { exit }' "${SC_TF_ROOT}/variables.tf")
+sc_t_grep "the instance takes its class from neptune_instance_class" '^  instance_class += var\.neptune_serverless \? "db\.serverless" : var\.neptune_instance_class$' "${SC_TF_ROOT}/neptune.tf"
 
 # mutate <name> <file relative to the copy's terraform/> <awk program> <check regex> <expected message>
 mutate() {
@@ -126,5 +131,9 @@ mutate lock-write iam.tf \
 mutate default-replaces locals.tf \
   '/^  neptune_cluster_identifier +=/ { sub(/neptune_cluster_generation == 1 \?/, "neptune_cluster_generation == 0 ?") } { print }' \
   'neptune_cluster_generation == 0 \?' "graph-reset default:"
+# i. The writer ignores the class variable.
+mutate class-ignored neptune.tf \
+  '/^  instance_class += var\.neptune_serverless/ { sub(/var\.neptune_instance_class$/, "\"db.t4g.medium\"") } { print }' \
+  'instance_class += var\.neptune_serverless \? "db\.serverless" : "db\.t4g\.medium"$' "graph-reset class:"
 
 sc_t_done "test-terraform-neptune-load-only"

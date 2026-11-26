@@ -45,7 +45,8 @@
 #                   (creations included) and the deletions or replacements among them, IAM
 #                   changes with per-action counts, high-cost creations, high-cost capacity
 #                   increases (ECS desired_count raised on update, Auto Scaling max_capacity
-#                   raised), resource types (program: scripts/lib/plan-summary.jq)
+#                   raised), in-place Neptune instance class changes (either direction; work
+#                   order 76), resource types (program: scripts/lib/plan-summary.jq)
 #     metadata.json git SHA, dirty flag, target account and Region, backend, variant, var
 #                   files, versions, plan file and directory, checksum, counts, and the review
 #                   placeholder flags placeholder_email and placeholder_ingress_cidrs
@@ -271,7 +272,9 @@ jq -r '"add=\(.add) change=\(.change) destroy=\(.destroy) replace=\(.replace)",
        "high-cost creations: \(.high_cost_creations | length)",
        (.high_cost_creations[] | "  - \(.)"),
        "high-cost capacity increases: \(.high_cost_capacity_increases | length)",
-       (.high_cost_capacity_increases[] | "  - \(.address) \(.attribute) \(.before // "none") -> \(.after)")' "${run_dir}/summary.json"
+       (.high_cost_capacity_increases[] | "  - \(.address) \(.attribute) \(.before // "none") -> \(.after)"),
+       "high-cost instance class changes (in place; the writer restarts): \(.instance_class_changes | length)",
+       (.instance_class_changes[] | "  - \(.address) \(.attribute) \(.before // "none") -> \(.after // "none")")' "${run_dir}/summary.json"
 printf 'PLAN CHECKSUM sha256:%s\n' "$plan_sha256"
 printf 'PLAN DIRECTORY %s\n' "${run_dir#"$SC_REPO_ROOT"/}"
 sc_result "PASS variant=${variant} backend=${backend} (plan only; nothing was applied)"

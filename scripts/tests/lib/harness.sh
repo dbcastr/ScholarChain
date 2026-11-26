@@ -20,6 +20,8 @@
 # repair 33) holds its own copy of rollback.sh's six-line target-family gate, checks that
 # rollback.sh holds exactly that text (read only), and evaluates its own copy (never text read from
 # rollback.sh) in a subshell against fixture files; the gate makes no AWS call.
+# test-plan-summary.sh (Phase 15 work order 79) reads plan.sh's jq print filter as text and runs it
+# with `jq -r -f` on a synthetic summary; jq only, never the shell, and plan.sh is not executed.
 
 SC_T_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Used by the test files that source this harness.

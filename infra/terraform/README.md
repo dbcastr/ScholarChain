@@ -1294,8 +1294,11 @@ human already reviews and applies.
   instance, about 30-60 minutes (UNVERIFIED for this account). graph-api runs 0 tasks; query-api
   makes no Neptune call at startup, readiness or warm-up; the served graph run
   (`services_graph_run_id`) was never loaded into Neptune. No double billing (destroy before
-  create); the instance rate stays USD 0.093/h; add the snapshot storage. The apply can exceed
-  deploy.sh's default Terraform timeout of 3600 s: run it with `SC_TF_TIMEOUT=7200`.
+  create). Since work order 74 the generation-2 writer is created on db.r8g.large: the instance
+  rate rises from USD 0.093/h to USD 0.276/h (see "Writer class for generation 2" below); add the
+  snapshot storage. The class does not change the downtime estimate (the new instance is created
+  either way; creation time per class UNVERIFIED). The apply can exceed deploy.sh's default
+  Terraform timeout of 3600 s: run it with `SC_TF_TIMEOUT=7200`.
 - **The old lock items.** `neptune-graph/scholarchain-course-graph` with version `CURRENT`
   (`runId` run-cdd1c95b...) and with version `run-cdd1c95b...` (its plan record) stay in
   ArtifactRegistry. They are harmless: the loader and both lock reads use the new key, and the
@@ -1338,29 +1341,61 @@ human already reviews and applies.
 **Procedure** (human architect; agents do not run steps marked HUMAN):
 0. Prerequisites. (a) The load-only diagnostics run above is done, its evidence committed and the
    loader errors read: the old cluster's job statuses are deleted with it. (b) The root-cause fix
-   is planned (storage-engineer); otherwise the next load fails the same way and holds the new
-   cluster too. (c) No pipeline execution is RUNNING. (d) Read-only precheck that the final
+   is planned; otherwise the next load fails the same way and holds the new cluster too. For the
+   failed 10K load (diagnostics run p15-10k-06-diag-01, agent-report-101: `OUT_OF_MEMORY_ERROR` on
+   `nodes/AuthorMention-00000.csv`, parsingErrors 0) the fix is the larger writer class of step 2
+   (human decision of work order 74), so no repository code change is needed. (c) No pipeline
+   execution is RUNNING. (d) Read-only precheck that the final
    snapshot name is free: `aws neptune describe-db-cluster-snapshots --region us-east-1
    --db-cluster-snapshot-identifier scholarchain-course-graph-final` must fail with
    `DBClusterSnapshotNotFoundFault` (if the snapshot exists, stop: the deletion would fail after
    the instance is gone).
-1. **Plan A, protection off (non-destructive).** In `environments/course.tfvars` add
-   `neptune_deletion_protection = false` with a dated comment, commit (`C1`), `sbt dockerLocal` at
-   `C1`, `scripts/plan.sh --env course`. Expected: `aws_neptune_cluster.graph[0]` update in place
-   (`deletion_protection` true -> false), the usual task definition replacements and service
-   updates of a new commit, "stateful deletions or replacements: 0". Any stateful deletion: stop.
-   Approve the checksum as usual; deploy-engineer runs deploy.sh; commit the evidence. Keep the
-   window until step 2 short: the cluster is unprotected.
-2. **Plan B, replacement (destructive).** In `course.tfvars` set
-   `neptune_cluster_generation = 2` and set `neptune_deletion_protection` back to true (or remove
-   the line), commit (`C2`), `sbt dockerLocal` at `C2`, `scripts/plan.sh --env course`. Expected
+1. **Plan A, protection off (non-destructive).** `environments/course.tfvars` carries
+   `neptune_deletion_protection = false` with a dated comment since work order 74 (the block
+   before `cleanup_mode`, which also quotes plan B's lines). Commit it (`C1`), `sbt dockerLocal` at
+   `C1`, `scripts/plan.sh --env course`. Expected summary (the routine shape of a new commit, as in
+   plan 10, plus the cluster):
+   - update in place `aws_neptune_cluster.graph[0]` (`deletion_protection` true -> false, nothing
+     else; no instance change, the class stays db.t4g.medium);
+   - replace the 6 service and 3 pipeline task definitions (the image tag is the new commit's SHA;
+     deploy.sh gate 2 requires it, so a new commit always replaces them even though the image
+     content is unchanged);
+   - update in place the 6 ECS services, `aws_sfn_state_machine.pipeline` and the 3 IAM role
+     policies that name task definitions (`pipeline_operator`, `pipeline_states`,
+     `service_rollback_states`);
+   - counts: add 0, change 11, destroy 0, replace 9; "stateful resource actions: 1"
+     (`aws_neptune_cluster.graph[0]` update); "stateful deletions or replacements: 0"; "high-cost
+     creations: 0"; "high-cost capacity increases: 0"; "high-cost instance class changes (in
+     place; the writer restarts): 0".
+
+   Any stateful deletion, any Neptune instance change, or any other difference: stop. Approve the
+   checksum as usual; deploy-engineer runs deploy.sh (gate 6 passes: no stateful deletion);
+   commit the evidence. Keep the window until step 2 short: the cluster is unprotected.
+2. **Plan B, replacement (destructive).** In `course.tfvars` replace the plan A block's
+   `neptune_deletion_protection = false` with exactly these three lines (and update the block's
+   comment):
+
+   ```hcl
+   neptune_cluster_generation  = 2
+   neptune_instance_class      = "db.r8g.large"
+   neptune_deletion_protection = true
+   ```
+
+   (`neptune_deletion_protection = true` may instead be removed: true is the default.) Commit
+   (`C2`), `sbt dockerLocal` at `C2`, `scripts/plan.sh --env course`. Expected
    summary: "stateful deletions or replacements: 4" exactly `aws_neptune_cluster.graph[0]`,
    `aws_neptune_cluster_instance.graph[0]`, `aws_cloudwatch_log_group.neptune["audit"]` and
    `aws_cloudwatch_log_group.neptune["slowquery"]`; high-cost creation
-   `aws_neptune_cluster_instance.graph[0]`; the 9 task definitions replaced; in-place updates of
+   `aws_neptune_cluster_instance.graph[0]` (created as `scholarchain-course-graph-g2-0` with
+   `instance_class` db.r8g.large); "high-cost instance class changes ...: 0" (that list holds
+   in-place class updates only; the replaced instance is the high-cost creation); the 9 task
+   definitions replaced; in-place updates of
    the ECS services, the state machine, `pipeline_env`, the dashboard, the `neptune-cpu` alarm and
-   the IAM role policies named above (task roles, loader, pipeline_operator, pipeline_states). No
-   DynamoDB, S3, vector, queue, KMS or secret deletion: if any appears, stop.
+   the IAM role policies named above (task roles, loader, pipeline_operator, pipeline_states). The
+   class adds no fifth stateful replacement: the instance is already replaced because its
+   identifier changes, and the class is only an attribute of the new instance. The parameter
+   groups, subnet group and security group are not changed. No DynamoDB, S3, vector, queue, KMS
+   or secret deletion: if any appears, stop.
 3. **Record (HUMAN).** The normal plan approval record plus `stateful_deletions_approved: 4`
    (list the four addresses as comment lines), committed alone.
 4. **Apply (HUMAN, own terminal, deployment principal).**
@@ -1369,7 +1404,8 @@ human already reviews and applies.
    refuses ordinary non-interactive callers only). Commit the deployment evidence.
 5. **Verify (read-only, any operator).** `DescribeDBClusters` lists
    `scholarchain-course-graph-g2` available with `DeletionProtection` true and no
-   `scholarchain-course-graph`; the snapshot `scholarchain-course-graph-final` is available; the
+   `scholarchain-course-graph`; `DescribeDBInstances` lists `scholarchain-course-graph-g2-0`
+   with `DBInstanceClass` db.r8g.large; the snapshot `scholarchain-course-graph-final` is available; the
    new `outputs.json` has `neptune_endpoints.writer` starting with `scholarchain-course-graph-g2.`
    and `neptune_load_only.cluster_key` `scholarchain-course-graph-g2`. The next pipeline record
    with `neptune_load: true` passes the pre-run lock check (no item under
@@ -1383,6 +1419,104 @@ step 1 was skipped, or the snapshot name taken), the old cluster remains without
 plans the cluster replacement and the instance creation), approve and apply as in steps 3-4.
 Deleting the final snapshot later is data destruction by the human:
 `aws neptune delete-db-cluster-snapshot --region us-east-1 --db-cluster-snapshot-identifier scholarchain-course-graph-final`.
+
+#### Writer class for generation 2 (Phase 15 work order 74)
+
+**Why.** The 10K bulk load failed on the db.t4g.medium writer with `OUT_OF_MEMORY_ERROR`
+("Out of memory error. Resume load and try again.") after 30,628 records of
+`nodes/AuthorMention-00000.csv` (139,941 rows), with no parsing or datatype error (agent-report-101).
+The selected load is about 195K vertices and 250K edges. Neptune gives about two thirds of an
+instance's memory to the buffer-pool cache and divides the rest among the execution threads (two
+per vCPU); an out-of-memory error means one thread needed more than its share, and "the time to add
+more thread memory is when you encounter an OutOfMemoryException"
+(https://docs.aws.amazon.com/neptune/latest/userguide/instance-types.html). The t3 and t4g classes
+are "not intended for use in a production environment" (same page), and the operational guide
+recommends loading on a larger instance and scaling down afterwards
+(https://docs.aws.amazon.com/neptune/latest/userguide/best-practices-general-basic.html, "Loading
+faster using a temporary larger instance").
+
+**Choice: db.r8g.large** (Graviton4, memory-optimized, 2 vCPU, 16 GiB). It has the same vCPU count
+as db.t4g.medium (so the same number of threads) and four times the memory, so roughly four times
+the memory per thread (inference from the allocation model above; that loader threads follow it is
+UNVERIFIED). Checked 2026-11-26 (read-only):
+- orderable for engine 1.4.8.1 in us-east-1, in every Availability Zone including the data
+  subnets' us-east-1c and us-east-1d, with standard and I/O-Optimized storage
+  (`DescribeOrderableDBInstanceOptions`); parameter group family `neptune1.4`
+  (`DescribeDBEngineVersions`), the family of the existing groups;
+- price (`pricing:GetProducts`, AmazonNeptune, us-east-1, effective 2026-11-01, Standard storage
+  configuration, which this cluster uses):
+
+| Class | vCPU, memory | USD/h | per day | 730 h |
+|---|---|---|---|---|
+| db.t4g.medium (generation 1, default) | 2, 4 GiB | 0.093 | 2.23 | 67.89 |
+| **db.r8g.large (generation 2)** | 2, 16 GiB | **0.276** | **6.62** | **201.48** |
+| db.r7g.large (same price, older Graviton3) | 2, 16 GiB | 0.276 | 6.62 | 201.48 |
+| db.r6g.large | 2, 16 GiB | 0.3287 | 7.89 | 239.95 |
+| db.r5.large, db.r6i.large, db.r7i.large | 2, 16 GiB | 0.348 | 8.35 | 254.04 |
+| db.x2g.large (fallback, see below) | 2, 32 GiB | 0.5472 | 13.13 | 399.46 |
+
+db.r8g.large is the cheapest memory-optimized class orderable for 1.4.8.1 (tied with db.r7g.large,
+and newer). Its extra cost over generation 1 is USD 0.183/h (USD 4.39/day). Left running for a
+month it alone is about eight times the USD 25 course bound, so the writer is meant to run on it
+only for the load and the experiments that need the graph, then be scaled back (below) or turned
+off.
+
+**Nothing else depends on the class.** The cluster and instance parameter groups (`neptune1.4`;
+`neptune_enable_audit_log`, `neptune_query_timeout`) hold no class-dependent setting; the lookup
+cache (r5d only) and the other class-specific features are not used; the `neptune-cpu` alarm and
+the dashboard are per cluster, not per class. `neptune_instance_class` accepts only the reviewed
+classes db.t4g.medium and db.r8g.large (variables.tf validation; any other class is a reviewed diff
+with a cost estimate).
+
+**loadParallelism stays MEDIUM.** The loader sends `parallelism` from `neptune.loadParallelism` of
+the deployed configuration (`infra/config/scholarchain-config-course.yaml` line 80, MEDIUM, a
+byte-identical copy of the 10k input file; packaged into the services image as
+`/opt/scholarchain/config/scholarchain-config.yaml`, `SCHOLARCHAIN_CONFIG_FILE`; core has no
+default). MEDIUM is vCPUs / 2 threads, LOW is vCPUs / 8, HIGH (the loader's default) is vCPUs and
+OVERSUBSCRIBE is vCPUs x 2
+(https://docs.aws.amazon.com/neptune/latest/userguide/load-api-reference-load.html). On a 2-vCPU
+writer MEDIUM is already one thread, and LOW cannot be fewer, so lowering it does not give a thread
+more memory; it was not HIGH or OVERSUBSCRIBE, so nothing changes. The comment above the setting
+("MEDIUM uses half of the writer's vCPUs (db.t4g.medium: 2)") stays true for db.r8g.large (also 2
+vCPUs); it is left unchanged so that the configuration object and the image stay byte-identical.
+
+**Fallback.** If the load still fails with `OUT_OF_MEMORY_ERROR` on db.r8g.large, a larger size
+of the same family does not help much: memory per thread grows only slightly with size, because
+vCPUs and memory grow together. The class with more memory per thread is db.x2g.large (2 vCPU,
+32 GiB, USD 0.5472/h, orderable for 1.4.8.1). That needs another reviewed diff (the validation
+list) and another graph reset (the failed load holds the generation-2 lock).
+
+#### After the load: scaling the writer back (a later human decision)
+
+Once the 10K graph is loaded and the runs that need a fast writer are done, the writer can return
+to db.t4g.medium without losing the graph (the data lives in the cluster volume, not in the
+instance):
+
+- **Change.** In `course.tfvars` set `neptune_instance_class = "db.t4g.medium"` (or remove the
+  line), keeping `neptune_cluster_generation = 2`. Expected plan: `aws_neptune_cluster_instance.graph[0]`
+  update in place (`instance_class` db.r8g.large -> db.t4g.medium), the routine changes of a new
+  commit, "stateful deletions or replacements: 0" (deploy.sh gate 6 passes, so deploy-engineer can
+  apply it after the usual approval), and "high-cost instance class changes (in place; the writer
+  restarts): 1" listing exactly `aws_neptune_cluster_instance.graph[0] instance_class
+  db.r8g.large -> db.t4g.medium`. `scripts/plan.sh` lists every in-place class change of a Neptune
+  instance in either direction (work order 76, review-report-27 finding 1), because an increase
+  such as db.t4g.medium -> db.r8g.large (about 3x the rate, a writer restart) is neither a creation
+  nor a count increase and was otherwise invisible in the summary. Any listed class change other
+  than the one the human intended: stop. The list is a review item; no deploy.sh gate reads it
+  (the human approves the plan checksum after reading the summary, and the approval record's
+  `cost_bound_usd` already carries the cost decision). The writer's identifier, endpoint and lock key do not change
+  (tftest `graph_reset_scale_back_class`).
+- **When it takes effect.** The instance has `apply_immediately = false`, so Neptune applies the
+  class change in the next maintenance window (`sun:08:30-sun:09:30` UTC), and db.r8g.large is
+  billed until then (up to about USD 46 for a week). Applying it at once needs a reviewed change
+  that makes `apply_immediately` configurable (not implemented). Either way the single writer
+  restarts on the new class: a short outage of Neptune (duration UNVERIFIED); graph-api is the only
+  Neptune reader.
+- **Effect.** Queries keep working on the loaded graph, but with a quarter of the buffer-pool cache
+  and thread memory; any later bulk load (a new graph run needs a new generation anyway) would hit
+  the same out-of-memory error, so a later reset sets db.r8g.large again with the new generation.
+- **Alternative.** If Neptune is no longer needed at all, turning it off ("Turning Neptune off
+  later") saves the whole instance rate instead.
 
 ## Human prerequisites (outside Terraform)
 
@@ -2594,6 +2728,7 @@ service alarms (5 and 6 metrics) exist only with `enable_services` and add 11 al
 | `enable_services`, all six at 1 task | USD 0.111 | USD 81.10 | plus Cloud Map hosted zone USD 0.50/month and Container Insights metrics (UNVERIFIED) |
 | `enable_ingress` (ALB) | USD 0.041 | USD 29.57 | USD 0.0225/h + at least 1 LCU at USD 0.008/h (Price List) + 2 public IPv4 at USD 0.005/h |
 | `enable_neptune`, db.t4g.medium writer | USD 0.093 | USD 67.89 | Standard (Price List); + storage USD 0.10/GB-month, I/O USD 0.20/million, backup and snapshot storage USD 0.021/GB-month (Price List, re-read 2026-11-19); CPU credits USD 0.15/vCPU-h above baseline (Price List row for db.t3; t4g UNVERIFIED) |
+| `enable_neptune`, db.r8g.large writer (graph reset generation 2, work order 74) | USD 0.276 | USD 201.48 | Standard (Price List, effective 2026-11-01, read 2026-11-26); not burstable (no CPU credits); same storage, I/O and snapshot rates; meant only for the load and the runs that need the graph, then scaled back ("After the load: scaling the writer back") |
 | `enable_neptune` with `neptune_serverless`, minimum 1 NCU | about USD 0.16 | about USD 117 | Standard NCU rate UNVERIFIED (the Price List page returned only I/O-Optimized, USD 0.217/NCU-h) |
 | `enable_emr` or one pipeline run: primary + 1 core m5.xlarge | USD 0.494 | USD 361 | 2 x (EC2 USD 0.192 + EMR USD 0.048) (Price List) + 2 x 64 GB gp3 at USD 0.08/GB-month (UNVERIFIED); at the maximum of 3 core/task nodes about USD 0.99/h |
 | Amazon Bedrock, services (Claude Haiku 4.5, US inference profile; D3) | per token | n/a | USD 1 per million input and USD 5 per million output tokens (list price, UNVERIFIED, not re-read). One model call is bounded by `ragRuntime.maxInputTokens` 24000 and `maxOutputTokens` 2048, about USD 0.034; with `operations.maxWorkflowRetries` 2, at most 3 calls per call site and question, about USD 0.10. Only while `enable_services` serves queries |

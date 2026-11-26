@@ -18,7 +18,8 @@
 #      are listed too, not only replacements (review-report-25 finding 3): a Neptune cluster
 #      ["delete"] (for example enable_neptune = false), a DynamoDB table ["create","delete"]
 #      (create before destroy) and a deposed object's ["delete"]; a stateless pure delete is not.
-#      Mutating scripts/lib/plan-summary.jq line 40 to `select(is_replace)` makes the pure-delete
+#      Mutating the stateful_deletions_or_replacements filter of scripts/lib/plan-summary.jq (line
+#      40 then, line 51 since work order 76) to `select(is_replace)` makes the pure-delete
 #      cases fail (checked by hand in work order 68, then restored byte-identical).
 #   S2 sc_stateful_gate: nothing to approve passes for any caller; the four replacements are
 #      refused (exit 21) without the record key, with a count of 3 or 5, with a non-numeric count,

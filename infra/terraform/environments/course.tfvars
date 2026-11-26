@@ -211,4 +211,25 @@ neptune_load_max_wait_seconds = 3600
 # waits 770 minutes by default, above it.
 pipeline_timeout_minutes = 750
 
+# Graph reset, PLAN A of two (Phase 15 work order 74, 2026-11-26; infra/terraform/README.md
+# "Replacing the graph: human procedure", step 1). Diagnostics run p15-10k-06-diag-01
+# (agent-report-101) found the root cause of the failed 10K load: OUT_OF_MEMORY_ERROR on the
+# db.t4g.medium writer while loading nodes/AuthorMention-00000.csv (parsingErrors 0). The human
+# decision is a larger writer class, created by plan B's cluster replacement. This line only lifts
+# the deletion protection of the Neptune cluster, in place and without an outage, so that plan B
+# can delete the generation-1 cluster (with its final snapshot). Expected plan: the cluster
+# updated in place (deletion_protection true -> false) plus the routine changes of a new commit;
+# stateful deletions or replacements: 0. The instance class is deliberately NOT changed here: a
+# class change of the generation-1 instance would resize (outage) an instance that plan B deletes.
+# loadParallelism stays MEDIUM (infra/config/scholarchain-config-course.yaml): on a 2-vCPU writer
+# MEDIUM is already one loader thread (vCPUs / 2), so lowering it does not reduce memory per thread.
+# Keep the window until plan B short: the cluster is unprotected.
+#
+# PLAN B (README step 2; not set yet): replace this block with exactly these three lines, so the
+# new cluster is created protected, on the larger class, with a new identifier and a free lock:
+#   neptune_cluster_generation  = 2
+#   neptune_instance_class      = "db.r8g.large"
+#   neptune_deletion_protection = true
+neptune_deletion_protection = false
+
 cleanup_mode = false

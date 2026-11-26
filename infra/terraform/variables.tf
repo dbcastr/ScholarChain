@@ -726,9 +726,14 @@ variable "neptune_serverless" {
 }
 
 variable "neptune_instance_class" {
-  description = "Provisioned instance class (db.t4g.medium: USD 0.093/h Standard, us-east-1 Price List; orderable for 1.4.8.1)."
+  description = "Provisioned instance class of the Neptune writer (and reader). Reviewed classes only, both orderable for engine 1.4.8.1 in us-east-1 (DescribeOrderableDBInstanceOptions, 2026-11-26), Standard storage configuration, us-east-1 Price List effective 2026-11-01: db.t4g.medium (default; 2 vCPU, 4 GiB; USD 0.093/h) and db.r8g.large (2 vCPU, 16 GiB; USD 0.276/h; Phase 15 work order 74, after the 10K bulk load failed with OUT_OF_MEMORY_ERROR on db.t4g.medium). Any other class is an expensive scale change: add it here in a reviewed diff with a cost estimate. A class change of an existing instance is a ModifyDBInstance (resize outage) deferred to the maintenance window because apply_immediately is false; the graph-reset procedure changes the class together with neptune_cluster_generation, so the new instance is created on it (README \"Replacing the graph\")."
   type        = string
   default     = "db.t4g.medium"
+
+  validation {
+    condition     = contains(["db.t4g.medium", "db.r8g.large"], var.neptune_instance_class)
+    error_message = "neptune_instance_class must be db.t4g.medium or db.r8g.large (the reviewed classes); any other class is an expensive scale change: add it to this list in a reviewed diff with a cost estimate."
+  }
 }
 
 variable "neptune_serverless_min_ncu" {

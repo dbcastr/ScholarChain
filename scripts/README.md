@@ -394,7 +394,18 @@ resolve. The tests cover:
   `plan.sh`'s `summary.json`, on a synthetic plan: counts, high-cost creations, and
   `high_cost_capacity_increases` (an ECS `desired_count` raised on update, a scalable target's
   `max_capacity` raised on create or update; not a decrease, an unchanged count or a 0/0
-  target), and that `plan.sh` uses the program and prints the list.
+  target), and that `plan.sh` uses the program and prints the list. Since work order 76
+  (review-report-27 finding 1) also `instance_class_changes`: an `aws_neptune_cluster_instance`
+  update whose `instance_class` differs (db.t4g.medium -> db.r8g.large, and a scale-back) is
+  listed, an update that keeps the class is not, and a created instance stays a high-cost creation
+  only; `plan.sh` prints "high-cost instance class changes (in place; the writer restarts): N".
+  Removing the filter, listing every update, or listing creations each fails a case. Since work
+  order 79 (review-report-28 finding 1) the per-entry lines are tested too: a grep checks each
+  entry print in `plan.sh`, and `plan.sh`'s jq print filter (extracted as text from the "plan
+  summary" step, found exactly once, holding no single quote; never run as shell) is run with jq
+  on the synthetic summary. The `  - <address> <attribute> <before> -> <after>` lines under
+  "high-cost capacity increases" and "high-cost instance class changes" must match exactly, so
+  deleting either entry print, or dropping a field, fails.
 - `scripts/lib/api-hostname.sh` (`test-api-hostname-lib.sh`), the code of `deploy.sh` gate 5 and
   `cleanup.sh` inventory T6: the base URL taken from the plan's `api_base_url`, exit 23 when that
   output is missing, exit 11 when `SCHOLARCHAIN_API_BASE_URL` differs or the key is missing, exit

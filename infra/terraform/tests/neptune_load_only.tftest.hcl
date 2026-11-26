@@ -55,6 +55,12 @@
 #   graph-reset unlock   neptune_deletion_protection = false lifts the cluster's protection and
 #                        changes nothing else of its identity;
 #   graph-reset refused  generation 0 and 2.5 are refused by the variable's validation.
+#   graph-reset class    (Phase 15 work order 74) plan B's lines (generation 2, db.r8g.large,
+#                        protection on) create the new writer <prefix>-graph-g2-0 on db.r8g.large
+#                        with the reused instance parameter group; generation 2 on db.t4g.medium
+#                        (the later scale-back) keeps the writer's identifier; a class outside
+#                        the reviewed list (db.r8g.xlarge) is refused by the variable's
+#                        validation.
 
 mock_provider "aws" {
   override_during = plan
@@ -403,4 +409,67 @@ run "graph_reset_generation_fraction_refused" {
     neptune_cluster_generation = 2.5
   }
   expect_failures = [var.neptune_cluster_generation]
+}
+
+# Plan B of the graph reset (work order 74): exactly the three course.tfvars lines of README
+# "Replacing the graph: human procedure", step 2.
+run "graph_reset_plan_b_class" {
+  command = plan
+
+  variables {
+    neptune_cluster_generation  = 2
+    neptune_instance_class      = "db.r8g.large"
+    neptune_deletion_protection = true
+    neptune_serverless          = false
+    neptune_reader_count        = 0
+  }
+
+  assert {
+    condition = (
+      length(aws_neptune_cluster_instance.graph) == 1 &&
+      aws_neptune_cluster_instance.graph[0].instance_class == "db.r8g.large" &&
+      aws_neptune_cluster_instance.graph[0].identifier == "${local.prefix}-graph-g2-0" &&
+      aws_neptune_cluster_instance.graph[0].neptune_parameter_group_name == aws_neptune_parameter_group.graph[0].name &&
+      aws_neptune_cluster_instance.graph[0].publicly_accessible == false &&
+      aws_neptune_cluster.graph[0].cluster_identifier == "${local.prefix}-graph-g2" &&
+      aws_neptune_cluster.graph[0].deletion_protection == true &&
+      aws_neptune_parameter_group.graph[0].family == var.neptune_parameter_group_family
+    )
+    error_message = "graph-reset class: plan B (generation 2, db.r8g.large, protection on) must create the single writer <prefix>-graph-g2-0 on db.r8g.large, private, with the reused instance parameter group, in a protected <prefix>-graph-g2 cluster"
+  }
+}
+
+# The later scale-back (README "After the load: scaling the writer back"): generation 2 on
+# db.t4g.medium keeps the writer's identity, so the class is an in-place modification, not a new
+# instance. (The variable's default, db.t4g.medium, is checked statically by
+# scripts/tests/test-terraform-neptune-load-only.sh, because after step 2 of "Replacing the graph"
+# (plan B) course.tfvars carries plan B's class, db.r8g.large; before it, the class there is unset.)
+run "graph_reset_scale_back_class" {
+  command = plan
+
+  variables {
+    neptune_cluster_generation  = 2
+    neptune_instance_class      = "db.t4g.medium"
+    neptune_deletion_protection = true
+    neptune_serverless          = false
+    neptune_reader_count        = 0
+  }
+
+  assert {
+    condition = (
+      aws_neptune_cluster_instance.graph[0].instance_class == "db.t4g.medium" &&
+      aws_neptune_cluster_instance.graph[0].identifier == "${local.prefix}-graph-g2-0" &&
+      aws_neptune_cluster_instance.graph[0].apply_immediately == false
+    )
+    error_message = "graph-reset class: generation 2 on db.t4g.medium must keep the writer <prefix>-graph-g2-0 (an in-place class change, applied in the maintenance window: apply_immediately false)"
+  }
+}
+
+run "graph_reset_class_refused" {
+  command = plan
+
+  variables {
+    neptune_instance_class = "db.r8g.xlarge"
+  }
+  expect_failures = [var.neptune_instance_class]
 }

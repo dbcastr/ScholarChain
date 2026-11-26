@@ -14,6 +14,17 @@
 #                                    Application Auto Scaling target whose max_capacity goes up
 #                                    (each extra task is billed while the autoscaler uses it).
 #                                    Each entry: {address, attribute, before, after}
+#   instance_class_changes           (Phase 15 work order 76, review-report-27 finding 1) an in-place
+#                                    update of an aws_neptune_cluster_instance whose instance_class
+#                                    differs before and after (for example db.t4g.medium ->
+#                                    db.r8g.large, about 3x the hourly rate). Neptune resizes the
+#                                    writer in place (a restart, an outage), and an update is not a
+#                                    creation, so neither list above shows it. Listed in either
+#                                    direction (the program does not rank classes), so a scale-back
+#                                    is listed too. A replacement is not listed here: its new
+#                                    instance is already a high-cost creation. A review item for the
+#                                    human reading the plan; no deployment gate reads it. Same entry
+#                                    shape as above.
 #   resource_types                   changed resources per type
 
 def acts: .change.actions;
@@ -58,5 +69,11 @@ def raised($attr):
              | if .type == "aws_ecs_service" and acts == ["update"] then raised("desired_count")
                elif .type == "aws_appautoscaling_target" then raised("max_capacity")
                else empty end],
+    instance_class_changes:
+      [$rc[] | select(.type == "aws_neptune_cluster_instance" and acts == ["update"])
+             | (.change.before // {} | .instance_class) as $b
+             | (.change.after // {} | .instance_class) as $a
+             | select($b != $a)
+             | {address, attribute: "instance_class", before: $b, after: $a}],
     resource_types: ([$rc[] | .type] | group_by(.) | map({(.[0]): length}) | add // {})
   }

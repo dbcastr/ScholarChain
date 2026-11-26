@@ -1,8 +1,10 @@
 package scholarchain.storage.loaders
 
 import java.lang.ref.WeakReference
-import java.util.concurrent.{ConcurrentHashMap, CountDownLatch, TimeUnit}
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.{ConcurrentHashMap, ConcurrentLinkedQueue, CountDownLatch, TimeUnit}
+import java.util.concurrent.atomic.{AtomicInteger, AtomicReference}
+
+import scala.jdk.CollectionConverters.*
 
 import scholarchain.core.ids.{Hashing, IdOrdering, ResearcherId}
 import scholarchain.core.json.CoreJson
@@ -194,11 +196,17 @@ class LoaderScaleSuite extends munit.FunSuite {
     )
 
   /**
-   * Records the most store calls in flight at once. The first `gate` calls wait (up to 2 s) until
-   * `gate` calls are in flight together, so a loader that keeps `gate` calls in flight reaches
-   * exactly that maximum, and a sequential one stays at 1.
+   * Records the most store calls in flight at once. The first `gate` calls wait (up to
+   * `waitMillis`) until `gate` calls are in flight together, so a loader that keeps `gate` calls in
+   * flight reaches exactly that maximum, and a sequential one stays at 1.
+   *
+   * The wait returns as soon as the gate is reached, so a parallel case uses a long wait that only
+   * a broken loader exhausts (work order 78: a short wait made the maximum depend on scheduling). A
+   * sequential case never reaches a gate of 2, waits out the short wait once, and stays at 1 either
+   * way.
    */
-  private final class InFlightStore(inner: DynamoStore, gate: Int) extends DynamoStore {
+  private final class InFlightStore(inner: DynamoStore, gate: Int, waitMillis: Long = 30000L)
+      extends DynamoStore {
     private val now = new AtomicInteger(0)
     val max = new AtomicInteger(0)
     private val latch = new CountDownLatch(gate)
@@ -207,7 +215,7 @@ class LoaderScaleSuite extends munit.FunSuite {
       max.accumulateAndGet(n, math.max): Unit
       try {
         latch.countDown()
-        latch.await(2, TimeUnit.SECONDS): Unit
+        latch.await(waitMillis, TimeUnit.MILLISECONDS): Unit
         Thread.sleep(1)
         op
       } finally now.decrementAndGet(): Unit
@@ -431,7 +439,7 @@ class LoaderScaleSuite extends munit.FunSuite {
     val parallel = new InFlightStore(new InMemoryDynamoStore, gate = 4)
     assert(writeMetrics(parallel, plan, conc(4)).isRight)
     assertEquals(parallel.max.get, 4)
-    val sequential = new InFlightStore(new InMemoryDynamoStore, gate = 2)
+    val sequential = new InFlightStore(new InMemoryDynamoStore, gate = 2, waitMillis = 2000L)
     assert(writeMetrics(sequential, plan, WriteConcurrency.Sequential).isRight)
     assertEquals(sequential.max.get, 1)
   }
@@ -634,24 +642,77 @@ class LoaderScaleSuite extends munit.FunSuite {
     }
   }
 
+  /**
+   * Brings BoundedParallel (one key per element, `concurrency` workers) to a stop at element
+   * `stopAt` at a controlled point, with no timing assumption (work order 78).
+   *
+   * Elements before `heldFrom` run freely. The `concurrency - 1` elements `heldFrom until stopAt`
+   * start and then wait inside their task, so they occupy every worker but one. Element `stopAt`
+   * therefore runs on the last free worker, and no element after it can be dispatched until a
+   * worker is free again. `stopAt` waits until the held elements are in flight and then ends its
+   * task (returning the stop result, or throwing). The held elements return only after the thread
+   * that ran `stopAt` has terminated (Thread.join: after it recorded the stop, with a
+   * happens-before edge). So every element after `stopAt` is dispatched after the stop is visible,
+   * and with a correct executor exactly the elements `0 to stopAt` start.
+   *
+   * An executor that ignores the stop keeps running elements after `stopAt` on that last worker
+   * (they are not held), so `started` grows past `stopAt` and the test fails without hanging. The
+   * waits are bounded only so that a broken executor fails instead of hanging; a timeout is
+   * recorded in `problems` and fails the test.
+   */
+  private final class StopGate(concurrency: Int, val stopAt: Int) {
+    val heldFrom: Int = stopAt - (concurrency - 1)
+    require(concurrency >= 2 && heldFrom >= 0)
+    private val waitSeconds = 30L
+    private val inFlight = new CountDownLatch(concurrency - 1)
+    private val stopperKnown = new CountDownLatch(1)
+    private val stopper = new AtomicReference[Thread](null)
+    val started: java.util.Set[Integer] = ConcurrentHashMap.newKeySet[Integer]()
+    val problems = new ConcurrentLinkedQueue[String]()
+
+    def task[B](i: Int)(result: => B): B = {
+      started.add(i): Unit
+      if (i >= heldFrom && i < stopAt) {
+        inFlight.countDown()
+        if (!stopperKnown.await(waitSeconds, TimeUnit.SECONDS))
+          problems.add(s"element $i: element $stopAt never started"): Unit
+        else {
+          val t = stopper.get
+          t.join(waitSeconds * 1000L)
+          if (t.isAlive)
+            problems.add(s"element $i: the worker of element $stopAt never ended"): Unit
+        }
+      } else if (i == stopAt) {
+        if (!inFlight.await(waitSeconds, TimeUnit.SECONDS))
+          problems.add(s"element $stopAt: the held elements were not all in flight"): Unit
+        stopper.set(Thread.currentThread())
+        stopperKnown.countDown()
+      }
+      result
+    }
+
+    def startedSet: Set[Int] = started.asScala.map(_.intValue).toSet
+  }
+
   test("BoundedParallel: no element starts after a stop result; sequential stops exactly there") {
+    val seqStarted = new AtomicInteger(0)
     val seq = BoundedParallel.run(
       (0 until 50).toVector,
       WriteConcurrency.Sequential,
-      (i: Int) =>
-        i.toString
-    )(identity)(_ == 10)
-    assertEquals(seq.flatten, (0 to 10).toVector)
-    val started = new AtomicInteger(0)
+      (i: Int) => i.toString
+    ) { i => seqStarted.incrementAndGet(); i }(_ == 10)
+    assertEquals(seq, (0 to 10).toVector.map(Some(_)) ++ Vector.fill(39)(None))
+    assertEquals(seqStarted.get, 11)
+    // Four workers: 0..16 run freely, 17..19 are in flight when element 20 produces the stop, and
+    // 21..499 are dispatched only after the stop is visible, so none of them may start.
+    val gate = new StopGate(concurrency = 4, stopAt = 20)
     val par = BoundedParallel.run((0 until 500).toVector, conc(4), (i: Int) => i.toString) { i =>
-      started.incrementAndGet()
-      Thread.sleep(1)
-      i
+      gate.task(i)(i)
     }(_ == 20)
-    assert(par(20).contains(20))
-    // At most the three other workers' elements in flight when the stop was seen, plus their next.
-    assert(started.get < 20 + 2 * 4 + 1, started.get.toString)
-    assert(par.drop(100).forall(_.isEmpty))
+    assert(gate.problems.isEmpty, gate.problems.toString)
+    assertEquals(gate.startedSet, (0 to 20).toSet)
+    // In-flight elements finish and keep their results; every element after the stop is None.
+    assertEquals(par, (0 to 20).toVector.map(Some(_)) ++ Vector.fill(479)(None))
   }
 
   test("BoundedParallel: a task that throws stops the run and the throwable reaches the caller") {
@@ -681,17 +742,17 @@ class LoaderScaleSuite extends munit.FunSuite {
   }
 
   test("BoundedParallel: a fatal Error in a worker reaches the caller; nothing starts after it") {
-    val started = new AtomicInteger(0)
+    // Four workers: 0..3 run freely, 4..6 are in flight when element 7 throws, and 8..399 are
+    // dispatched only after the failure is visible, so none of them may start.
+    val gate = new StopGate(concurrency = 4, stopAt = 7)
     val e = thrown[StackOverflowError] {
       BoundedParallel.run((0 until 400).toVector, conc(4), (i: Int) => i.toString) { i =>
-        started.incrementAndGet()
-        Thread.sleep(1)
-        if (i == 7) throw new StackOverflowError("synthetic") else i
+        gate.task(i)(if (i == 7) throw new StackOverflowError("synthetic") else i)
       }(_ => false)
     }
     assertEquals(e.getMessage, "synthetic")
-    // Seven before it, it, and at most the other workers' elements in flight and their next.
-    assert(started.get < 8 + 2 * 4 + 1, started.get.toString)
+    assert(gate.problems.isEmpty, gate.problems.toString)
+    assertEquals(gate.startedSet, (0 to 7).toSet)
   }
 
   /** Throws `fatal` from the put of the first item stored under a researcher in `doomed`. */
