@@ -1,0 +1,11 @@
+experiment_id: p16-spark-known-graphs
+manifest_path: experiments/p16-spark-known-graphs/manifest.json
+manifest_sha256: c8c9054a5a9aafc3077c29b00293edc5f375a0fc2c24ca21047dccc9fb1e6489
+git_sha: 5aada495aad80c75cc84235fa3114e4f0938bdf5
+environment: local
+region: none
+run_id: p16-spark-known-graphs-r1
+expires_utc: 2026-11-30T12:00:00Z
+cost_bound_usd: 0
+approved_by: Daniel
+experiment_run_approved: true
