@@ -1,0 +1,11 @@
+experiment_id: p16-repro-regen
+manifest_path: experiments/p16-repro-regen/manifest.json
+manifest_sha256: 6137d34b743ecda0a269fabff9cfb4fc2685d8cfb46f1d74ac3dc101e266b9bd
+git_sha: c51627436cfde89e97248a10868ee9d886a40b5b
+environment: local
+region: none
+run_id: p16-repro-regen-r1
+expires_utc: 2026-11-30T12:00:00Z
+cost_bound_usd: 0
+approved_by: Daniel
+experiment_run_approved: true
