@@ -1,0 +1,53 @@
+{
+  "costBoundUsd": 0,
+  "environment": "local",
+  "experimentId": "p16-spark-known-graphs",
+  "inputs": [
+    {
+      "id": "known-graphs",
+      "path": "modules/spark/src/test/scala/scholarchain/spark/KnownGraphs.scala",
+      "root": "repo",
+      "sha256": "3eb40b661127b876d8ead43feda25c702780560ce68677ff25bf562fde8c4af9"
+    },
+    {
+      "id": "algorithm-suite",
+      "path": "modules/spark/src/test/scala/scholarchain/spark/algorithms/AlgorithmSuite.scala",
+      "root": "repo",
+      "sha256": "87afab179556cf9762f107a347bd39800548ce1e6c8cb9a6bf723534e006e4f9"
+    },
+    {
+      "id": "metrics-suite",
+      "path": "modules/spark/src/test/scala/scholarchain/spark/metrics/MetricsSuite.scala",
+      "root": "repo",
+      "sha256": "1a0c43ee19397f6940210f9b4515696dab5934bfda3dbfce361e773356927f0f"
+    },
+    {
+      "id": "coauthor-graph-suite",
+      "path": "modules/spark/src/test/scala/scholarchain/spark/graph/CoauthorGraphSuite.scala",
+      "root": "repo",
+      "sha256": "cf3eb6a112505ab9b6c21bd336997159cf1cdb975d02a41e22812f264275a5dd"
+    },
+    {
+      "id": "temporal-suite",
+      "path": "modules/spark/src/test/scala/scholarchain/spark/analytics/TemporalSuite.scala",
+      "root": "repo",
+      "sha256": "15df32ce68f74f24c83852e12a21ecf87430676a18d6f644d42812e531b5a23f"
+    }
+  ],
+  "kind": "offline-test-capture",
+  "maxDurationMinutes": 45,
+  "notes": "DRAFT by experiment-engineer (Phase 16 work order 02); not approved. Offline, no AWS call, cost USD 0 (decision-01, D9). Runs only through python3 -I experiments/tools/offline_run.py --manifest <this file> --approval-record docs/agent-runs/phase-16/experiment-approval-<run_id>.md --work-dir <scratch outside the repo>, after the human commits that approval record. PLAN.md 3.3. sbt -batch \"sparkAnalytics/testOnly <suites>\" in the repository; the JUnit reports (fresh only) and the transcript go to raw. Owner tests (spark-engineer), cited, never re-labelled; caveat phase-06 review-report-02.md:75. Run ID p16-spark-known-graphs-r1. Tables: python3 -I experiments/tools/owner_test_tables.py experiments/p16-spark-known-graphs/raw/<run_id>.",
+  "parameters": {
+    "moduleDir": "modules/spark",
+    "sbtProject": "sparkAnalytics",
+    "suites": [
+      "scholarchain.spark.algorithms.AlgorithmSuite",
+      "scholarchain.spark.metrics.MetricsSuite",
+      "scholarchain.spark.graph.CoauthorGraphSuite",
+      "scholarchain.spark.analytics.TemporalSuite"
+    ]
+  },
+  "region": null,
+  "regionReason": "offline",
+  "schemaVersion": "scholarchain-offline-experiment-manifest-v1"
+}

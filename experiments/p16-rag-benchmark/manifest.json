@@ -1,0 +1,32 @@
+{
+  "costBoundUsd": 0,
+  "environment": "local",
+  "experimentId": "p16-rag-benchmark",
+  "inputs": [
+    {
+      "id": "benchmark-queries",
+      "path": "modules/rag/src/test/resources/scholarchain/rag/benchmark/benchmark-queries-v1.json",
+      "root": "repo",
+      "sha256": "90df242d3a1cec6aba5e1af276b7423484b5cc2ef7e5a34ee88b0cefa90aa152"
+    },
+    {
+      "id": "benchmark-suite",
+      "path": "modules/rag/src/test/scala/scholarchain/rag/workflow/BenchmarkSuite.scala",
+      "root": "repo",
+      "sha256": "96938695004a083a7878b2bb983798c05dc331069c2e407462b12465e2bbc0d9"
+    }
+  ],
+  "kind": "offline-test-capture",
+  "maxDurationMinutes": 45,
+  "notes": "DRAFT by experiment-engineer (Phase 16 work order 02); not approved. Offline, no AWS call, cost USD 0 (decision-01, D9). Runs only through python3 -I experiments/tools/offline_run.py --manifest <this file> --approval-record docs/agent-runs/phase-16/experiment-approval-<run_id>.md --work-dir <scratch outside the repo>, after the human commits that approval record. PLAN.md 5.3. Fixture evidence only (deterministic fake model), reported apart from real-data results and never pooled; the fixture groundedness figure is tautological (phase-09 review-report.md finding 12). Run ID p16-rag-benchmark-r1. Tables: python3 -I experiments/tools/owner_test_tables.py experiments/p16-rag-benchmark/raw/<run_id>.",
+  "parameters": {
+    "moduleDir": "modules/rag",
+    "sbtProject": "rag",
+    "suites": [
+      "scholarchain.rag.workflow.BenchmarkSuite"
+    ]
+  },
+  "region": null,
+  "regionReason": "offline",
+  "schemaVersion": "scholarchain-offline-experiment-manifest-v1"
+}

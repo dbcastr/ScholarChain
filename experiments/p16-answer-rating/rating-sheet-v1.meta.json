@@ -1,0 +1,58 @@
+{
+  "generator": {
+    "path": "experiments/tools/make_rating_sheet.py",
+    "sha256": "a90e5b86ce41bd14007a694e71bcf444524315e1a8ca68fed2909d52412edf41"
+  },
+  "items": 33,
+  "keySha256": "08284e62f460dfc67943b4d8d93753225ee4d05346f1517716ea14829954282c",
+  "ratingsFile": {
+    "columns": [
+      "item",
+      "usefulness",
+      "clarity",
+      "abstentionAppropriate",
+      "factualConcern",
+      "note"
+    ],
+    "filledBy": "the human only",
+    "path": "experiments/p16-answer-rating/ratings/<initials>-<YYYY-MM-DD>.csv"
+  },
+  "rerateFile": {
+    "columns": [
+      "item",
+      "usefulness",
+      "clarity",
+      "abstentionAppropriate",
+      "factualConcern",
+      "note"
+    ],
+    "path": "experiments/p16-answer-rating/ratings/<initials>-<YYYY-MM-DD>-rerate.csv",
+    "rule": "the rerateItems only, at least 24 h after the first pass"
+  },
+  "rerateItems": [
+    "R01",
+    "R04",
+    "R08",
+    "R13",
+    "R21",
+    "R24",
+    "R25",
+    "R29",
+    "R30",
+    "R33"
+  ],
+  "rubric": {
+    "abstentionAppropriate": "Y, N or NA (NA when the system answered)",
+    "clarity": "1-5. 5 is clear and well organised, with identifiers and caveats easy to follow; 3 is understandable with effort; 1 is confusing or misleading in form. For an abstention: the message",
+    "factualConcern": "Y or N",
+    "note": "free text",
+    "usefulness": "1-5. 5 answers the question fully with the needed specifics; 4 answers it with minor gaps; 3 partly answers it; 2 mostly fails to answer but gives something relevant; 1 does not help. For an abstention: does it explain why and what to try next"
+  },
+  "seed": 20261127,
+  "sheetSha256": "a2f0613b6a3fef53ed15e49bc1a950f9d3b6fbb52b8f4cb268a28eb4567c02b9",
+  "sources": {
+    "questionsSha256": "1aa548d99d3b307215fdd2834ce157acc207cd0d9e049fc69eeb98b6a9d0cc60",
+    "responsesSha256": "0ad6b5145df05aa60f8480999291757e5d261a39364a3685de322ffaaa351639"
+  },
+  "version": "rating-sheet-v1"
+}

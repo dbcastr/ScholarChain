@@ -1,0 +1,18 @@
+{
+  "costBoundUsd": 0,
+  "environment": "local",
+  "experimentId": "p16-clean-build",
+  "inputs": [],
+  "kind": "offline-repro-build",
+  "maxDurationMinutes": 90,
+  "notes": "DRAFT by experiment-engineer (Phase 16 work order 02); not approved. Offline, no AWS call, cost USD 0 (decision-01, D9). Runs only through python3 -I experiments/tools/offline_run.py --manifest <this file> --approval-record docs/agent-runs/phase-16/experiment-approval-<run_id>.md --work-dir <scratch outside the repo>, after the human commits that approval record. PLAN.md 8. git clone --no-hardlinks of this repository into the work directory, checkout --detach of the commit (1fe6f30, the ratified Phase 15 commit; to build the Phase 16 commit instead, change this value, which changes the manifest sha256), clean-status check, then sbt -batch check in the clone. Every attempt gets its own run ID (p16-clean-build-r1, -r2, ...); the QueryWorkerSuite timing flake (F7) may fail an attempt, and every attempt is reported. Same workstation and shared coursier and sbt caches. Tables: python3 -I experiments/tools/regen_check.py experiments/p16-clean-build/raw/<run_id>.",
+  "parameters": {
+    "commit": "1fe6f30cb6196cb8455b38641e89abaea9cc1c53",
+    "sbtCommand": [
+      "check"
+    ]
+  },
+  "region": null,
+  "regionReason": "offline",
+  "schemaVersion": "scholarchain-offline-experiment-manifest-v1"
+}

@@ -1,0 +1,20 @@
+{
+  "_template": "NOT A MANIFEST YET. Decision D6 (whether the human rates the 33 e0 answers) is open, and the rating sheet, key and ratings do not exist, so their sha256 values cannot be pinned. If the human chooses to rate: (1) experiment-engineer builds the sheet with python3 -I experiments/tools/make_rating_sheet.py --responses experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/responses.jsonl --questions experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/questions.json --seed 20261127 --sheet-dir experiments/p16-answer-rating --key-dir <scratch outside the repo>; (2) the human rates in experiments/p16-answer-rating/ratings/<initials>-<date>.csv (and the 10 rerateItems at least 24 h later), commits the ratings, then commits the key; (3) experiment-engineer turns this template into manifest.json with the sha256 of the five files, drops the _template key, and the human approves it. Ratings are human-only: no agent writes in ratings/.",
+  "costBoundUsd": 0,
+  "environment": "local",
+  "experimentId": "p16-answer-rating",
+  "inputs": [
+    {"id": "rating-sheet", "root": "repo", "path": "experiments/p16-answer-rating/rating-sheet-v1.csv", "sha256": "<after step 1>"},
+    {"id": "rating-sheet-meta", "root": "repo", "path": "experiments/p16-answer-rating/rating-sheet-v1.meta.json", "sha256": "<after step 1>"},
+    {"id": "rating-key", "root": "repo", "path": "experiments/p16-answer-rating/rating-key-v1.csv", "sha256": "<after step 2>"},
+    {"id": "ratings", "root": "repo", "path": "experiments/p16-answer-rating/ratings/<initials>-<date>.csv", "sha256": "<after step 2>"},
+    {"id": "rerate", "root": "repo", "path": "experiments/p16-answer-rating/ratings/<initials>-<date>-rerate.csv", "sha256": "<after step 2>"}
+  ],
+  "kind": "offline-ratings",
+  "maxDurationMinutes": 5,
+  "notes": "PLAN.md 5.4. Raw holds only the verified input list; tables: python3 -I experiments/tools/ratings_derive.py experiments/p16-answer-rating/raw/<run_id>.",
+  "parameters": {"ratingSheetVersion": "rating-sheet-v1", "seed": 20261127},
+  "region": null,
+  "regionReason": "offline",
+  "schemaVersion": "scholarchain-offline-experiment-manifest-v1"
+}

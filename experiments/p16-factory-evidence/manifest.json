@@ -1,0 +1,17 @@
+{
+  "costBoundUsd": 0,
+  "environment": "local",
+  "experimentId": "p16-factory-evidence",
+  "inputs": [],
+  "kind": "offline-factory-evidence",
+  "maxDurationMinutes": 10,
+  "notes": "DRAFT by experiment-engineer (Phase 16 work order 02, repair 04); not approved. Offline, no AWS call, cost USD 0 (decision-01, D9). Runs only through python3 -I experiments/tools/offline_run.py --manifest <this file> --approval-record docs/agent-runs/phase-16/experiment-approval-<run_id>.md --work-dir <scratch outside the repo>, after the human commits that approval record. PLAN.md 7 (factory-metrics-v3). Inputs are bound by the approved commit: docs/agent-runs/** (read only), reports/deployments/*/deployment.json and git log at HEAD. No transcript scan (decision-01, D5). Run ID p16-factory-evidence-r1. Tables: python3 -I experiments/tools/factory_metrics.py derive experiments/p16-factory-evidence/raw/<run_id>.",
+  "parameters": {
+    "deploymentsDir": "reports/deployments",
+    "evidenceRoot": "docs/agent-runs",
+    "seed": 20261127
+  },
+  "region": null,
+  "regionReason": "offline",
+  "schemaVersion": "scholarchain-offline-experiment-manifest-v1"
+}

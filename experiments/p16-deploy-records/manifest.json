@@ -1,0 +1,15 @@
+{
+  "costBoundUsd": 0,
+  "environment": "local",
+  "experimentId": "p16-deploy-records",
+  "inputs": [],
+  "kind": "offline-deploy-records",
+  "maxDurationMinutes": 5,
+  "notes": "DRAFT by experiment-engineer (Phase 16 work order 02); not approved. Offline, no AWS call, cost USD 0 (decision-01, D9). Runs only through python3 -I experiments/tools/offline_run.py --manifest <this file> --approval-record docs/agent-runs/phase-16/experiment-approval-<run_id>.md --work-dir <scratch outside the repo>, after the human commits that approval record. PLAN.md 8 (deploy-records-v1). Checks every committed deployment.json against its committed plan approval record and git; failed and rolled-back deployments stay in as negative results. A live re-deployment is out of scope (decision-01). Run ID p16-deploy-records-r1. Tables: python3 -I experiments/tools/deploy_records.py derive experiments/p16-deploy-records/raw/<run_id>.",
+  "parameters": {
+    "deploymentsDir": "reports/deployments"
+  },
+  "region": null,
+  "regionReason": "offline",
+  "schemaVersion": "scholarchain-offline-experiment-manifest-v1"
+}
