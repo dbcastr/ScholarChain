@@ -1,0 +1,11 @@
+experiment_id: p16-graph-integrity
+manifest_path: experiments/p16-graph-integrity/manifest.json
+manifest_sha256: d76330787e693449680e0b3f6ffddd08a86dfe362cb7bd48634e4987c8d4faf6
+git_sha: 4df714e3216c0ee628ea6021f936b06d6e1a6109
+environment: local
+region: none
+run_id: p16-graph-integrity-r1
+expires_utc: 2026-11-30T12:00:00Z
+cost_bound_usd: 0
+approved_by: Daniel
+experiment_run_approved: true
