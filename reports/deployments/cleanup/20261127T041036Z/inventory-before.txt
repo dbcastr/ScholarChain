@@ -1,0 +1,1496 @@
+# ScholarChain cleanup inventory: course 577638354140 us-east-1 2026-11-27T04:10:40Z
+## T1 Terraform state
+data.aws_availability_zones.available
+data.aws_caller_identity.current
+data.aws_elb_service_account.current
+data.aws_iam_policy_document.access_logs
+data.aws_iam_policy_document.alerts_topic
+data.aws_iam_policy_document.data_bucket["artifacts"]
+data.aws_iam_policy_document.data_bucket["curated"]
+data.aws_iam_policy_document.data_bucket["graph"]
+data.aws_iam_policy_document.data_bucket["logs"]
+data.aws_iam_policy_document.data_bucket["rag"]
+data.aws_iam_policy_document.data_bucket["raw"]
+data.aws_iam_policy_document.data_bucket["reports"]
+data.aws_iam_policy_document.deployer_trust
+data.aws_iam_policy_document.ec2_trust
+data.aws_iam_policy_document.ecs_execution
+data.aws_iam_policy_document.ecs_tasks_trust
+data.aws_iam_policy_document.emr_ec2
+data.aws_iam_policy_document.emr_service_inline
+data.aws_iam_policy_document.emr_service_trust
+data.aws_iam_policy_document.experiment_operator
+data.aws_iam_policy_document.kms_data
+data.aws_iam_policy_document.loader
+data.aws_iam_policy_document.neptune_bulk_load
+data.aws_iam_policy_document.neptune_trust
+data.aws_iam_policy_document.pipeline_operator
+data.aws_iam_policy_document.pipeline_states
+data.aws_iam_policy_document.queue_tls_only["embedding"]
+data.aws_iam_policy_document.queue_tls_only["embedding-dlq"]
+data.aws_iam_policy_document.queue_tls_only["query-job"]
+data.aws_iam_policy_document.queue_tls_only["query-job-dlq"]
+data.aws_iam_policy_document.release_deployer
+data.aws_iam_policy_document.service_rollback_states
+data.aws_iam_policy_document.service_rollback_trust
+data.aws_iam_policy_document.states_trust
+data.aws_iam_policy_document.task["evidence-api"]
+data.aws_iam_policy_document.task["explain-api"]
+data.aws_iam_policy_document.task["graph-api"]
+data.aws_iam_policy_document.task["jobs-api"]
+data.aws_iam_policy_document.task["query-api"]
+data.aws_iam_policy_document.task["query-worker"]
+data.aws_iam_policy_document.vector_bucket
+data.aws_partition.current
+data.aws_region.current
+data.aws_route53_zone.api[0]
+aws_acm_certificate.api[0]
+aws_acm_certificate_validation.api[0]
+aws_appautoscaling_policy.cpu["query-api"]
+aws_appautoscaling_policy.requests["query-api"]
+aws_appautoscaling_target.service["graph-api"]
+aws_appautoscaling_target.service["query-api"]
+aws_budgets_budget.monthly
+aws_cloudwatch_dashboard.main
+aws_cloudwatch_event_rule.alerts["ecs-deployment-failed"]
+aws_cloudwatch_event_rule.alerts["ecs-task-failed-to-start"]
+aws_cloudwatch_event_rule.alerts["emr-cluster-failed"]
+aws_cloudwatch_event_rule.alerts["pipeline-failed"]
+aws_cloudwatch_event_target.alerts["ecs-deployment-failed"]
+aws_cloudwatch_event_target.alerts["ecs-task-failed-to-start"]
+aws_cloudwatch_event_target.alerts["emr-cluster-failed"]
+aws_cloudwatch_event_target.alerts["pipeline-failed"]
+aws_cloudwatch_log_group.neptune["audit"]
+aws_cloudwatch_log_group.neptune["slowquery"]
+aws_cloudwatch_log_group.pipeline
+aws_cloudwatch_log_group.pipeline_task["embed-enqueue"]
+aws_cloudwatch_log_group.pipeline_task["embed-work"]
+aws_cloudwatch_log_group.pipeline_task["storage-loader"]
+aws_cloudwatch_log_group.service["evidence-api"]
+aws_cloudwatch_log_group.service["explain-api"]
+aws_cloudwatch_log_group.service["graph-api"]
+aws_cloudwatch_log_group.service["jobs-api"]
+aws_cloudwatch_log_group.service["query-api"]
+aws_cloudwatch_log_group.service["query-worker"]
+aws_cloudwatch_log_group.service_rollback
+aws_cloudwatch_log_metric_filter.service["evidence-api-4xx"]
+aws_cloudwatch_log_metric_filter.service["evidence-api-5xx"]
+aws_cloudwatch_log_metric_filter.service["evidence-api-latency"]
+aws_cloudwatch_log_metric_filter.service["evidence-api-startup-failed"]
+aws_cloudwatch_log_metric_filter.service["explain-api-4xx"]
+aws_cloudwatch_log_metric_filter.service["explain-api-5xx"]
+aws_cloudwatch_log_metric_filter.service["explain-api-latency"]
+aws_cloudwatch_log_metric_filter.service["explain-api-startup-failed"]
+aws_cloudwatch_log_metric_filter.service["graph-api-4xx"]
+aws_cloudwatch_log_metric_filter.service["graph-api-5xx"]
+aws_cloudwatch_log_metric_filter.service["graph-api-latency"]
+aws_cloudwatch_log_metric_filter.service["graph-api-startup-failed"]
+aws_cloudwatch_log_metric_filter.service["jobs-api-4xx"]
+aws_cloudwatch_log_metric_filter.service["jobs-api-5xx"]
+aws_cloudwatch_log_metric_filter.service["jobs-api-latency"]
+aws_cloudwatch_log_metric_filter.service["jobs-api-startup-failed"]
+aws_cloudwatch_log_metric_filter.service["query-api-4xx"]
+aws_cloudwatch_log_metric_filter.service["query-api-5xx"]
+aws_cloudwatch_log_metric_filter.service["query-api-job-rejected"]
+aws_cloudwatch_log_metric_filter.service["query-api-latency"]
+aws_cloudwatch_log_metric_filter.service["query-api-startup-failed"]
+aws_cloudwatch_log_metric_filter.service["query-worker-job-rejected"]
+aws_cloudwatch_log_metric_filter.service["query-worker-startup-failed"]
+aws_cloudwatch_metric_alarm.alb_unhealthy["evidence-api"]
+aws_cloudwatch_metric_alarm.alb_unhealthy["explain-api"]
+aws_cloudwatch_metric_alarm.alb_unhealthy["graph-api"]
+aws_cloudwatch_metric_alarm.alb_unhealthy["jobs-api"]
+aws_cloudwatch_metric_alarm.alb_unhealthy["query-api"]
+aws_cloudwatch_metric_alarm.api_5xx[0]
+aws_cloudwatch_metric_alarm.api_latency_p95["evidence-api"]
+aws_cloudwatch_metric_alarm.api_latency_p95["explain-api"]
+aws_cloudwatch_metric_alarm.api_latency_p95["graph-api"]
+aws_cloudwatch_metric_alarm.api_latency_p95["jobs-api"]
+aws_cloudwatch_metric_alarm.api_latency_p95["query-api"]
+aws_cloudwatch_metric_alarm.dlq_not_empty["embedding-dlq"]
+aws_cloudwatch_metric_alarm.dlq_not_empty["query-job-dlq"]
+aws_cloudwatch_metric_alarm.dynamodb_throttles["read"]
+aws_cloudwatch_metric_alarm.dynamodb_throttles["write"]
+aws_cloudwatch_metric_alarm.neptune_cpu[0]
+aws_cloudwatch_metric_alarm.pipeline_failed
+aws_cloudwatch_metric_alarm.query_job_age
+aws_cloudwatch_metric_alarm.startup_failures[0]
+aws_default_security_group.default
+aws_dynamodb_table.this["artifact-registry"]
+aws_dynamodb_table.this["entity-link-cache"]
+aws_dynamodb_table.this["evidence-bundle"]
+aws_dynamodb_table.this["idempotency"]
+aws_dynamodb_table.this["query-job"]
+aws_dynamodb_table.this["query-session"]
+aws_dynamodb_table.this["researcher-metric-cache"]
+aws_dynamodb_table.this["run-ledger"]
+aws_ecr_lifecycle_policy.services
+aws_ecr_repository.services
+aws_ecs_cluster.main
+aws_ecs_cluster_capacity_providers.main
+aws_ecs_service.scaled["graph-api"]
+aws_ecs_service.scaled["query-api"]
+aws_ecs_service.service["evidence-api"]
+aws_ecs_service.service["explain-api"]
+aws_ecs_service.service["jobs-api"]
+aws_ecs_service.service["query-worker"]
+aws_ecs_task_definition.pipeline["embed-enqueue"]
+aws_ecs_task_definition.pipeline["embed-work"]
+aws_ecs_task_definition.pipeline["storage-loader"]
+aws_ecs_task_definition.service["evidence-api"]
+aws_ecs_task_definition.service["explain-api"]
+aws_ecs_task_definition.service["graph-api"]
+aws_ecs_task_definition.service["jobs-api"]
+aws_ecs_task_definition.service["query-api"]
+aws_ecs_task_definition.service["query-worker"]
+aws_eip.nat[0]
+aws_emr_security_configuration.this
+aws_flow_log.vpc[0]
+aws_iam_instance_profile.emr_ec2
+aws_iam_role.ecs_execution
+aws_iam_role.emr_ec2
+aws_iam_role.emr_service
+aws_iam_role.experiment_operator
+aws_iam_role.loader
+aws_iam_role.neptune_bulk_load
+aws_iam_role.pipeline_operator
+aws_iam_role.pipeline_states
+aws_iam_role.release_deployer
+aws_iam_role.service_rollback_states
+aws_iam_role.task["evidence-api"]
+aws_iam_role.task["explain-api"]
+aws_iam_role.task["graph-api"]
+aws_iam_role.task["jobs-api"]
+aws_iam_role.task["query-api"]
+aws_iam_role.task["query-worker"]
+aws_iam_role_policy.ecs_execution
+aws_iam_role_policy.emr_ec2
+aws_iam_role_policy.emr_service_inline
+aws_iam_role_policy.experiment_operator
+aws_iam_role_policy.loader
+aws_iam_role_policy.neptune_bulk_load
+aws_iam_role_policy.pipeline_operator
+aws_iam_role_policy.pipeline_states
+aws_iam_role_policy.release_deployer
+aws_iam_role_policy.service_rollback_states
+aws_iam_role_policy.task["evidence-api"]
+aws_iam_role_policy.task["explain-api"]
+aws_iam_role_policy.task["graph-api"]
+aws_iam_role_policy.task["jobs-api"]
+aws_iam_role_policy.task["query-api"]
+aws_iam_role_policy.task["query-worker"]
+aws_iam_role_policy_attachment.emr_service_managed
+aws_internet_gateway.main
+aws_kms_alias.data
+aws_kms_key.data
+aws_lb.api[0]
+aws_lb_listener.https[0]
+aws_lb_listener_rule.api["evidence-api"]
+aws_lb_listener_rule.api["explain-api"]
+aws_lb_listener_rule.api["graph-api"]
+aws_lb_listener_rule.api["jobs-api"]
+aws_lb_listener_rule.api["query-api"]
+aws_lb_target_group.api["evidence-api"]
+aws_lb_target_group.api["explain-api"]
+aws_lb_target_group.api["graph-api"]
+aws_lb_target_group.api["jobs-api"]
+aws_lb_target_group.api["query-api"]
+aws_nat_gateway.main[0]
+aws_neptune_cluster.graph[0]
+aws_neptune_cluster_instance.graph[0]
+aws_neptune_cluster_parameter_group.graph[0]
+aws_neptune_parameter_group.graph[0]
+aws_neptune_subnet_group.graph[0]
+aws_route.app_nat[0]
+aws_route.public_internet
+aws_route53_record.api_alias[0]
+aws_route53_record.api_certificate_validation["api.scholarchaindcast24.click"]
+aws_route_table.app
+aws_route_table.data
+aws_route_table.public
+aws_route_table_association.app[0]
+aws_route_table_association.app[1]
+aws_route_table_association.data[0]
+aws_route_table_association.data[1]
+aws_route_table_association.public[0]
+aws_route_table_association.public[1]
+aws_s3_bucket.access_logs
+aws_s3_bucket.data["artifacts"]
+aws_s3_bucket.data["curated"]
+aws_s3_bucket.data["graph"]
+aws_s3_bucket.data["logs"]
+aws_s3_bucket.data["rag"]
+aws_s3_bucket.data["raw"]
+aws_s3_bucket.data["reports"]
+aws_s3_bucket_lifecycle_configuration.access_logs
+aws_s3_bucket_lifecycle_configuration.data["artifacts"]
+aws_s3_bucket_lifecycle_configuration.data["curated"]
+aws_s3_bucket_lifecycle_configuration.data["graph"]
+aws_s3_bucket_lifecycle_configuration.data["logs"]
+aws_s3_bucket_lifecycle_configuration.data["rag"]
+aws_s3_bucket_lifecycle_configuration.data["raw"]
+aws_s3_bucket_lifecycle_configuration.data["reports"]
+aws_s3_bucket_logging.data["artifacts"]
+aws_s3_bucket_logging.data["curated"]
+aws_s3_bucket_logging.data["graph"]
+aws_s3_bucket_logging.data["logs"]
+aws_s3_bucket_logging.data["rag"]
+aws_s3_bucket_logging.data["raw"]
+aws_s3_bucket_logging.data["reports"]
+aws_s3_bucket_notification.data["artifacts"]
+aws_s3_bucket_notification.data["curated"]
+aws_s3_bucket_notification.data["graph"]
+aws_s3_bucket_notification.data["logs"]
+aws_s3_bucket_notification.data["rag"]
+aws_s3_bucket_notification.data["raw"]
+aws_s3_bucket_notification.data["reports"]
+aws_s3_bucket_ownership_controls.access_logs
+aws_s3_bucket_ownership_controls.data["artifacts"]
+aws_s3_bucket_ownership_controls.data["curated"]
+aws_s3_bucket_ownership_controls.data["graph"]
+aws_s3_bucket_ownership_controls.data["logs"]
+aws_s3_bucket_ownership_controls.data["rag"]
+aws_s3_bucket_ownership_controls.data["raw"]
+aws_s3_bucket_ownership_controls.data["reports"]
+aws_s3_bucket_policy.access_logs
+aws_s3_bucket_policy.data["artifacts"]
+aws_s3_bucket_policy.data["curated"]
+aws_s3_bucket_policy.data["graph"]
+aws_s3_bucket_policy.data["logs"]
+aws_s3_bucket_policy.data["rag"]
+aws_s3_bucket_policy.data["raw"]
+aws_s3_bucket_policy.data["reports"]
+aws_s3_bucket_public_access_block.access_logs
+aws_s3_bucket_public_access_block.data["artifacts"]
+aws_s3_bucket_public_access_block.data["curated"]
+aws_s3_bucket_public_access_block.data["graph"]
+aws_s3_bucket_public_access_block.data["logs"]
+aws_s3_bucket_public_access_block.data["rag"]
+aws_s3_bucket_public_access_block.data["raw"]
+aws_s3_bucket_public_access_block.data["reports"]
+aws_s3_bucket_server_side_encryption_configuration.access_logs
+aws_s3_bucket_server_side_encryption_configuration.data["artifacts"]
+aws_s3_bucket_server_side_encryption_configuration.data["curated"]
+aws_s3_bucket_server_side_encryption_configuration.data["graph"]
+aws_s3_bucket_server_side_encryption_configuration.data["logs"]
+aws_s3_bucket_server_side_encryption_configuration.data["rag"]
+aws_s3_bucket_server_side_encryption_configuration.data["raw"]
+aws_s3_bucket_server_side_encryption_configuration.data["reports"]
+aws_s3_bucket_versioning.access_logs
+aws_s3_bucket_versioning.data["artifacts"]
+aws_s3_bucket_versioning.data["curated"]
+aws_s3_bucket_versioning.data["graph"]
+aws_s3_bucket_versioning.data["logs"]
+aws_s3_bucket_versioning.data["rag"]
+aws_s3_bucket_versioning.data["raw"]
+aws_s3_bucket_versioning.data["reports"]
+aws_s3_object.emr_bootstrap
+aws_s3_object.emr_stage
+aws_s3_object.pipeline_config
+aws_s3_object.pipeline_env
+aws_s3vectors_index.this["abstracts"]
+aws_s3vectors_index.this["communities"]
+aws_s3vectors_index.this["paths"]
+aws_s3vectors_index.this["researchers"]
+aws_s3vectors_index.this["topicInstitutions"]
+aws_s3vectors_index.voyage["abstracts"]
+aws_s3vectors_index.voyage["communities"]
+aws_s3vectors_index.voyage["paths"]
+aws_s3vectors_index.voyage["researchers"]
+aws_s3vectors_index.voyage["topicInstitutions"]
+aws_s3vectors_vector_bucket.semantic
+aws_s3vectors_vector_bucket_policy.semantic
+aws_secretsmanager_secret.api_keys_document
+aws_secretsmanager_secret.voyage_api_key
+aws_security_group.alb
+aws_security_group.api_tasks
+aws_security_group.emr_core
+aws_security_group.emr_primary
+aws_security_group.emr_service_access
+aws_security_group.endpoints
+aws_security_group.loader_tasks
+aws_security_group.neptune
+aws_security_group.worker_tasks
+aws_service_discovery_private_dns_namespace.internal[0]
+aws_service_discovery_service.api["evidence-api"]
+aws_service_discovery_service.api["explain-api"]
+aws_service_discovery_service.api["graph-api"]
+aws_service_discovery_service.api["jobs-api"]
+aws_service_discovery_service.api["query-api"]
+aws_sfn_state_machine.pipeline
+aws_sfn_state_machine.service_rollback
+aws_sns_topic.alerts
+aws_sns_topic_policy.alerts
+aws_sns_topic_subscription.alerts_email
+aws_sqs_queue.embedding
+aws_sqs_queue.embedding_dlq
+aws_sqs_queue.query_job
+aws_sqs_queue.query_job_dlq
+aws_sqs_queue_policy.tls_only["embedding"]
+aws_sqs_queue_policy.tls_only["embedding-dlq"]
+aws_sqs_queue_policy.tls_only["query-job"]
+aws_sqs_queue_policy.tls_only["query-job-dlq"]
+aws_sqs_queue_redrive_allow_policy.embedding_dlq
+aws_sqs_queue_redrive_allow_policy.query_job_dlq
+aws_subnet.app[0]
+aws_subnet.app[1]
+aws_subnet.data[0]
+aws_subnet.data[1]
+aws_subnet.public[0]
+aws_subnet.public[1]
+aws_vpc.main
+aws_vpc_endpoint.dynamodb
+aws_vpc_endpoint.s3
+aws_vpc_security_group_egress_rule.alb_to_api["evidence-api"]
+aws_vpc_security_group_egress_rule.alb_to_api["explain-api"]
+aws_vpc_security_group_egress_rule.alb_to_api["graph-api"]
+aws_vpc_security_group_egress_rule.alb_to_api["jobs-api"]
+aws_vpc_security_group_egress_rule.alb_to_api["query-api"]
+aws_vpc_security_group_egress_rule.emr["core-https-nat"]
+aws_vpc_security_group_egress_rule.emr["core-interface-endpoints"]
+aws_vpc_security_group_egress_rule.emr["core-s3"]
+aws_vpc_security_group_egress_rule.emr["core-service-access"]
+aws_vpc_security_group_egress_rule.emr["core-to-core"]
+aws_vpc_security_group_egress_rule.emr["core-to-primary"]
+aws_vpc_security_group_egress_rule.emr["primary-https-nat"]
+aws_vpc_security_group_egress_rule.emr["primary-interface-endpoints"]
+aws_vpc_security_group_egress_rule.emr["primary-s3"]
+aws_vpc_security_group_egress_rule.emr["primary-service-access"]
+aws_vpc_security_group_egress_rule.emr["primary-to-core"]
+aws_vpc_security_group_egress_rule.emr["primary-to-primary"]
+aws_vpc_security_group_egress_rule.neptune_s3_gateway
+aws_vpc_security_group_egress_rule.workload_gateway_endpoints["api-dynamodb"]
+aws_vpc_security_group_egress_rule.workload_gateway_endpoints["api-s3"]
+aws_vpc_security_group_egress_rule.workload_gateway_endpoints["loader-dynamodb"]
+aws_vpc_security_group_egress_rule.workload_gateway_endpoints["loader-s3"]
+aws_vpc_security_group_egress_rule.workload_gateway_endpoints["worker-dynamodb"]
+aws_vpc_security_group_egress_rule.workload_gateway_endpoints["worker-s3"]
+aws_vpc_security_group_egress_rule.workload_https_nat["api"]
+aws_vpc_security_group_egress_rule.workload_https_nat["loader"]
+aws_vpc_security_group_egress_rule.workload_https_nat["worker"]
+aws_vpc_security_group_egress_rule.workload_interface_endpoints["api"]
+aws_vpc_security_group_egress_rule.workload_interface_endpoints["loader"]
+aws_vpc_security_group_egress_rule.workload_interface_endpoints["worker"]
+aws_vpc_security_group_egress_rule.workload_neptune["api"]
+aws_vpc_security_group_egress_rule.workload_neptune["loader"]
+aws_vpc_security_group_egress_rule.workload_neptune["worker"]
+aws_vpc_security_group_ingress_rule.alb_https["(sensitive ingress CIDR)"]
+aws_vpc_security_group_ingress_rule.api_from_alb["evidence-api"]
+aws_vpc_security_group_ingress_rule.api_from_alb["explain-api"]
+aws_vpc_security_group_ingress_rule.api_from_alb["graph-api"]
+aws_vpc_security_group_ingress_rule.api_from_alb["jobs-api"]
+aws_vpc_security_group_ingress_rule.api_from_alb["query-api"]
+aws_vpc_security_group_ingress_rule.endpoint_clients["api"]
+aws_vpc_security_group_ingress_rule.endpoint_clients["emr_core"]
+aws_vpc_security_group_ingress_rule.endpoint_clients["emr_primary"]
+aws_vpc_security_group_ingress_rule.endpoint_clients["loader"]
+aws_vpc_security_group_ingress_rule.endpoint_clients["worker"]
+aws_vpc_security_group_ingress_rule.neptune_clients["api"]
+aws_vpc_security_group_ingress_rule.neptune_clients["loader"]
+aws_vpc_security_group_ingress_rule.neptune_clients["worker"]
+terraform_data.config_dates
+terraform_data.config_guards
+terraform_data.config_input_binding
+terraform_data.embedding_provider_binding
+terraform_data.tag_guards
+terraform_data.toggle_guards
+## T2 tagged resources (Project=scholarchain, Environment=course)
+arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-service-startup-failures
+arn:aws:ec2:us-east-1:577638354140:subnet/subnet-0efbb65c159d678ef
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:15
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:6
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:1
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:20
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:12
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:26
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:25
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:5
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:14
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:24
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:21
+arn:aws:kms:us-east-1:577638354140:key/d1e38f78-5340-4ce6-8d89-8f409c292bf8
+arn:aws:logs:us-east-1:577638354140:log-group:/aws/neptune/scholarchain-course-graph-g2/audit
+arn:aws:logs:us-east-1:577638354140:log-group:/aws/vendedlogs/states/scholarchain-course-service-rollback
+arn:aws:s3:::scholarchain-course-access-logs-577638354140
+arn:aws:s3:::scholarchain-course-graph-577638354140
+arn:aws:servicediscovery:us-east-1:577638354140:namespace/ns-3ijzjlmadvzmcqml
+arn:aws:acm:us-east-1:577638354140:certificate/465e0d60-fce6-4a5b-9acb-dd46e1de3176
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0607fd6523b34c2f0
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-00b9d3ef5505731ac
+arn:aws:ec2:us-east-1:577638354140:subnet/subnet-008bedaf4a663db22
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:15
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:12
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:2
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:2
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:3
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:9
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:10
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:19
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:12
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:13
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:14
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:24
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:15
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:20
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:26
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-074885233Q1MU7DSDLQR
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-07194472L2U9ITNWXK21
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-07286721K1F509HIM3J5
+arn:aws:logs:us-east-1:577638354140:log-group:/aws/neptune/scholarchain-course-graph-g2/slowquery
+arn:aws:rds:us-east-1:577638354140:cluster-snapshot:rds:scholarchain-course-graph-g2-2026-11-26-07-01
+arn:aws:secretsmanager:us-east-1:577638354140:secret:scholarchain/course/api-keys-document-j75ks8
+arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-graph-api-unhealthy-targets
+arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-explain-api-latency-p95
+arn:aws:ec2:us-east-1:577638354140:network-interface/eni-05f1becd160fce821
+arn:aws:ec2:us-east-1:577638354140:route-table/rtb-0f1469774b56cb49b
+arn:aws:ec2:us-east-1:577638354140:security-group/sg-0f22aa5dd78e50ca5
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0f87dc7502bdd7176
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0cf8d27b8a08c919f
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-035094be375f909ec
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-09094fc928ad2218c
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0fab4e4da7621c207
+arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/query-worker
+arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/jobs-api
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:1
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:5
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:7
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:9
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:14
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:26
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:22
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:18
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:20
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:25
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:11
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:18
+arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-06593701VZKBQVVVFXB5
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-0620580AK03PG4UZMZW
+arn:aws:events:us-east-1:577638354140:rule/scholarchain-course-ecs-task-failed-to-start
+arn:aws:logs:us-east-1:577638354140:log-group:/scholarchain/course/ecs/jobs-api
+arn:aws:logs:us-east-1:577638354140:log-group:/scholarchain/course/ecs/pipeline-embed-enqueue
+arn:aws:rds:us-east-1:577638354140:subgrp:scholarchain-course-graph
+arn:aws:s3:::scholarchain-course-curated-577638354140
+arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-explain-api-unhealthy-targets
+arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-evidence-api-latency-p95
+arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-jobs-api-latency-p95
+arn:aws:ec2:us-east-1:577638354140:elastic-ip/eipalloc-03980eb77650dd70b
+arn:aws:ec2:us-east-1:577638354140:security-group/sg-0ee23ce54efb84425
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-04d505511b131dfe7
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-079c2d5ccf2dbc507
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0efb6a6c129190ffe
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0fe2bb3983f9a7d7f
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0dd0577e1810eed88
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0fb2d7ca2fd5c670b
+arn:aws:ec2:us-east-1:577638354140:subnet/subnet-002e5cc3da7f526d9
+arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/query-api
+arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/graph-api
+arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/462c026c81e347e2b7034a5ed202ab61
+arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/d87bb98738da428997063e6a0adcefc9
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:8
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:12
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:9
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:23
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:4
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:18
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:3
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:25
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:7
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:12
+arn:aws:elasticloadbalancing:us-east-1:577638354140:listener/app/scholarchain-course-api/9fa59c46c13b7399/0045cd8c918fdee0
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-0201955WC9R4GSGG3Y3
+arn:aws:logs:us-east-1:577638354140:log-group:/scholarchain/course/ecs/explain-api
+arn:aws:servicediscovery:us-east-1:577638354140:service/srv-tc2ofwsd6xvmjev2
+arn:aws:sqs:us-east-1:577638354140:scholarchain-course-query-job-dlq
+arn:aws:sqs:us-east-1:577638354140:scholarchain-course-embedding-dlq
+arn:aws:application-autoscaling:us-east-1:577638354140:scalable-target/0ec56bf460403f4d47c8ba3de6de23ceb89c
+arn:aws:ec2:us-east-1:577638354140:network-interface/eni-06d61b187f01b0632
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0ba2e7dcf2f72adc1
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-003d0b85467e74eea
+arn:aws:ecr:us-east-1:577638354140:repository/scholarchain/course/services
+arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/711656f4d8d146869097a04c0d31a372
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:18
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:7
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:10
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:8
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:14
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:13
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:25
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:18
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:13
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:7
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:12
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:2
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:21
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:19
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:3
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:14
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:17
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:20
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:2
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:26
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:21
+arn:aws:elasticloadbalancing:us-east-1:577638354140:listener-rule/app/scholarchain-course-api/9fa59c46c13b7399/0045cd8c918fdee0/26dbc724250493ed
+arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-graph-api/299c747512b4cc5e
+arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-020841118FHF2H3D1AKQ
+arn:aws:logs:us-east-1:577638354140:log-group:/scholarchain/course/ecs/pipeline-storage-loader
+arn:aws:s3vectors:us-east-1:577638354140:bucket/scholarchain-course-vectors-577638354140/index/collaboration-community-v2
+arn:aws:servicediscovery:us-east-1:577638354140:service/srv-kpkh4ktxd4jha4ud
+arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-dynamodb-read-throttles
+arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-evidence-api-unhealthy-targets
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-02ae55eb67f6e4617
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0124bb2abd168c4e3
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-08f9f254547e19970
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-026af02bdfcdd4846
+arn:aws:ec2:us-east-1:577638354140:subnet/subnet-00c1a549f1b13d3b8
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:15
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:25
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:24
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:21
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:9
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:26
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:25
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:13
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:15
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:7
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:16
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:19
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:3
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:17
+arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-02316565MZMEGXIVN8S
+arn:aws:servicediscovery:us-east-1:577638354140:service/srv-eruvpcyyfhnyyq2u
+arn:aws:servicediscovery:us-east-1:577638354140:service/srv-n62fkueuya6f2kzj
+arn:aws:application-autoscaling:us-east-1:577638354140:scalable-target/0ec5ab99df458caa4ba7817910a4c01f5e1e
+arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-graph-api-latency-p95
+arn:aws:dynamodb:us-east-1:577638354140:table/scholarchain-course-researcher-metric-cache
+arn:aws:ec2:us-east-1:577638354140:network-interface/eni-0e46e4ff8913111f3
+arn:aws:ec2:us-east-1:577638354140:route-table/rtb-0507ea085797b51b7
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-038f10dbb1526437c
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0bac1327d4611f9aa
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-07a0694983118225f
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0a8321213a5342ec2
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0be952b332e63b9e7
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0075cfde95194b169
+arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/explain-api
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:12
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:4
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:7
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:1
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:11
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:6
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:10
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:5
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:6
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:17
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:21
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:16
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:11
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:5
+arn:aws:elasticloadbalancing:us-east-1:577638354140:listener-rule/app/scholarchain-course-api/9fa59c46c13b7399/0045cd8c918fdee0/242fd6642cee14e4
+arn:aws:logs:us-east-1:577638354140:log-group:/scholarchain/course/ecs/query-api
+arn:aws:logs:us-east-1:577638354140:log-group:/aws/vendedlogs/states/scholarchain-course-pipeline
+arn:aws:s3:::scholarchain-course-rag-577638354140
+arn:aws:s3vectors:us-east-1:577638354140:bucket/scholarchain-course-vectors-577638354140/index/collaboration-path-v2
+arn:aws:s3vectors:us-east-1:577638354140:bucket/scholarchain-course-vectors-577638354140/index/paper-abstract-v1
+arn:aws:s3vectors:us-east-1:577638354140:bucket/scholarchain-course-vectors-577638354140/index/collaboration-path-v1
+arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-query-job-dlq-not-empty
+arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-neptune-cpu
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-05c1810cb119636c6
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:14
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:16
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:23
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:16
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:16
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:7
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:2
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:4
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:22
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:14
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:23
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:3
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:18
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:26
+arn:aws:elasticloadbalancing:us-east-1:577638354140:listener-rule/app/scholarchain-course-api/9fa59c46c13b7399/0045cd8c918fdee0/249f3c818d82ee56
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-01640662XCU1YN84FVI8
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-02098181QFHZQX4M6CP8
+arn:aws:events:us-east-1:577638354140:rule/scholarchain-course-pipeline-failed
+arn:aws:rds:us-east-1:577638354140:cluster-pg:scholarchain-course-graph-cluster
+arn:aws:rds:us-east-1:577638354140:db:scholarchain-course-graph-g2-0
+arn:aws:s3:::scholarchain-course-reports-577638354140
+arn:aws:dynamodb:us-east-1:577638354140:table/scholarchain-course-entity-link-cache
+arn:aws:dynamodb:us-east-1:577638354140:table/scholarchain-course-query-job
+arn:aws:dynamodb:us-east-1:577638354140:table/scholarchain-course-idempotency
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0a81e16396a898ffb
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-02296267f2f07e4d9
+arn:aws:ec2:us-east-1:577638354140:subnet/subnet-024e8f1d826b0bdb3
+arn:aws:ec2:us-east-1:577638354140:vpc-endpoint/vpce-0aea97120b0e06015
+arn:aws:ecs:us-east-1:577638354140:cluster/scholarchain-course-cluster
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:9
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:5
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:5
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:4
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:8
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:23
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:10
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-0671282178RN1V9FG1DX
+arn:aws:rds:us-east-1:577638354140:cluster:scholarchain-course-graph-g2
+arn:aws:s3vectors:us-east-1:577638354140:bucket/scholarchain-course-vectors-577638354140/index/researcher-profile-v2
+arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-pipeline-failed
+arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-query-api-latency-p95
+arn:aws:ec2:us-east-1:577638354140:internet-gateway/igw-06b89297915617b39
+arn:aws:ec2:us-east-1:577638354140:network-interface/eni-0ecc5659f10cbdde6
+arn:aws:ec2:us-east-1:577638354140:security-group/sg-01057d51f967c6e5a
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0957074eddf462f1a
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-08c0a802f64ada6b1
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0fd06d598ce782911
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-064379899a7c42eca
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-04ab42adc97eda4df
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-073abeb3285067fa1
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:8
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:11
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:14
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:1
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:15
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:18
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:3
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:22
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:11
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:20
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:11
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:21
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:10
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:9
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:6
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:23
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:16
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:1
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:22
+arn:aws:elasticloadbalancing:us-east-1:577638354140:listener-rule/app/scholarchain-course-api/9fa59c46c13b7399/0045cd8c918fdee0/24eca601f443dc55
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-02386142XMME8IHXJHAQ
+arn:aws:s3vectors:us-east-1:577638354140:bucket/scholarchain-course-vectors-577638354140
+arn:aws:s3vectors:us-east-1:577638354140:bucket/scholarchain-course-vectors-577638354140/index/researcher-profile-v1
+arn:aws:ec2:us-east-1:577638354140:network-interface/eni-08df67b465f4052c7
+arn:aws:ec2:us-east-1:577638354140:route-table/rtb-0c992afc38f71cae3
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-095966e16c3ff8087
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0f617a3415ab30889
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-06df1898894962468
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-07dac7791817b4337
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:22
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:10
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:24
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:21
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:2
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:12
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:18
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:4
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:8
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:17
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:24
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:4
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:19
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:23
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:3
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:1
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:19
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:20
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:1
+arn:aws:events:us-east-1:577638354140:rule/scholarchain-course-emr-cluster-failed
+arn:aws:iam::577638354140:instance-profile/scholarchain-course-emr-ec2
+arn:aws:rds:us-east-1:577638354140:cluster:cluster-nx6njbleqmyz34ed5fvgvp7ada
+arn:aws:rds:us-east-1:577638354140:pg:scholarchain-course-graph-instance
+arn:aws:s3:::scholarchain-course-artifacts-577638354140
+arn:aws:s3:::scholarchain-course-raw-577638354140
+arn:aws:s3vectors:us-east-1:577638354140:bucket/scholarchain-course-vectors-577638354140/index/paper-abstract-v2
+arn:aws:sqs:us-east-1:577638354140:scholarchain-course-embedding
+arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-query-job-backlog-age
+arn:aws:dynamodb:us-east-1:577638354140:table/scholarchain-course-run-ledger
+arn:aws:ec2:us-east-1:577638354140:security-group/sg-04cffd6f9333bad2b
+arn:aws:ec2:us-east-1:577638354140:vpc-endpoint/vpce-01ea2a2f12bfbe21a
+arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/fa42bd7ea2b148e2ae085ca1a783b307
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:19
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:24
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:25
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:17
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:23
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:2
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:17
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:6
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:22
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:16
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:19
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:6
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:23
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:7
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:11
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:19
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:21
+arn:aws:elasticloadbalancing:us-east-1:577638354140:listener-rule/app/scholarchain-course-api/9fa59c46c13b7399/0045cd8c918fdee0/4b8a45c74a86d666
+arn:aws:logs:us-east-1:577638354140:log-group:/scholarchain/course/ecs/evidence-api
+arn:aws:s3:::scholarchain-course-logs-577638354140
+arn:aws:servicediscovery:us-east-1:577638354140:service/srv-slq5sxzepdvfhovb
+arn:aws:sns:us-east-1:577638354140:scholarchain-course-alerts
+arn:aws:sqs:us-east-1:577638354140:scholarchain-course-query-job
+arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-dynamodb-write-throttles
+arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-query-api-unhealthy-targets
+arn:aws:dynamodb:us-east-1:577638354140:table/scholarchain-course-evidence-bundle
+arn:aws:dynamodb:us-east-1:577638354140:table/scholarchain-course-query-session
+arn:aws:dynamodb:us-east-1:577638354140:table/scholarchain-course-artifact-registry
+arn:aws:ec2:us-east-1:577638354140:security-group/sg-0e41b67e4c41fda57
+arn:aws:ec2:us-east-1:577638354140:security-group/sg-0e1e996b99288fc01
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-031b227f2da2e3d38
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0b04d86d371c2d3aa
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0dae30c6b1f345a77
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-00e5fb0ffea664e99
+arn:aws:ec2:us-east-1:577638354140:vpc/vpc-0adb4d1ecef1b3511
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:16
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:22
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:17
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:5
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:9
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:8
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:9
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:4
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:2
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:26
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:26
+arn:aws:logs:us-east-1:577638354140:log-group:/scholarchain/course/ecs/pipeline-embed-work
+arn:aws:logs:us-east-1:577638354140:log-group:/scholarchain/course/ecs/query-worker
+arn:aws:budgets::577638354140:budget/scholarchain-course-monthly
+arn:aws:ec2:us-east-1:577638354140:natgateway/nat-07e966224cd244bbd
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0b2aba050a9c48e69
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0cd4f5f0c9dcff1f2
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-056c80664ca5031ca
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0c13a4dade21e1780
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:17
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:21
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:6
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:26
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:15
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:24
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:1
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:20
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:13
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:25
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:19
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:15
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:16
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:2
+arn:aws:events:us-east-1:577638354140:rule/scholarchain-course-ecs-deployment-failed
+arn:aws:s3vectors:us-east-1:577638354140:bucket/scholarchain-course-vectors-577638354140/index/topic-institution-summary-v1
+arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-embedding-dlq-not-empty
+arn:aws:ec2:us-east-1:577638354140:security-group/sg-0bd2d961f26979946
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0ac75e7baa200d0d0
+arn:aws:ec2:us-east-1:577638354140:vpc-flow-log/fl-019a7eb0acd3ad98e
+arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/evidence-api
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:8
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:20
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:8
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:12
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:6
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:22
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:11
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:3
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:9
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:25
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:5
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:11
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:10
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:17
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:23
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:10
+arn:aws:elasticloadbalancing:us-east-1:577638354140:loadbalancer/app/scholarchain-course-api/9fa59c46c13b7399
+arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-00212323SMBL2REWWGS3
+arn:aws:s3vectors:us-east-1:577638354140:bucket/scholarchain-course-vectors-577638354140/index/topic-institution-summary-v2
+arn:aws:secretsmanager:us-east-1:577638354140:secret:scholarchain/course/voyage-api-key-XCjqvi
+arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-jobs-api-unhealthy-targets
+arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-api-5xx
+arn:aws:ec2:us-east-1:577638354140:security-group/sg-0aa9a72d502ab99ed
+arn:aws:ec2:us-east-1:577638354140:security-group/sg-0b960f7e7e957d7c4
+arn:aws:ec2:us-east-1:577638354140:security-group/sg-0bc31bc2d137b5071
+arn:aws:ec2:us-east-1:577638354140:subnet/subnet-0e34c55f640099af0
+arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/8d0cfadebae84082bd3d469b17d67ed3
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:8
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:3
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:22
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:15
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:6
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:13
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:4
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:18
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:7
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:5
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:1
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:13
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:24
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:20
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:13
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:10
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:24
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:14
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:4
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:13
+arn:aws:logs:us-east-1:577638354140:log-group:/scholarchain/course/ecs/graph-api
+arn:aws:s3vectors:us-east-1:577638354140:bucket/scholarchain-course-vectors-577638354140/index/collaboration-community-v1
+arn:aws:states:us-east-1:577638354140:stateMachine:scholarchain-course-service-rollback
+arn:aws:states:us-east-1:577638354140:stateMachine:scholarchain-course-pipeline
+## T3 active EMR clusters and running pipeline executions
+arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/462c026c81e347e2b7034a5ed202ab61
+arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/711656f4d8d146869097a04c0d31a372
+arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/8d0cfadebae84082bd3d469b17d67ed3
+arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/d87bb98738da428997063e6a0adcefc9
+arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/fa42bd7ea2b148e2ae085ca1a783b307
+## T4 data that a destroy deletes (per bucket: current objects; all versions, current and noncurrent, with bytes; delete markers)
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2926758347 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=144920277 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=154489614 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=132239573 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=143654965 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=153385202 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=142009407 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=132535639 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=133593956 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=137509838 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=136067105 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=166312218 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=118689653 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=151038335 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=149538269 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=132500469 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=174002746 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=146022143 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=140374517 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=142211926 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=154427472 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=170320343 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=165229732 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=135476954 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=150554155 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=187415765 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=165416419 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=164947691 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=148263225 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=163332882 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=140788371 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=140882611 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=144860542 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=143612053 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=151171081 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=143216635 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=143556439 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=160980231 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=169357124 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=166445760 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=148358622 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=186222563 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=161209299 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=134703758 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=169722015 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=137579729 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=145142004 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=154983039 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=130513050 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=147170377 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=151617054 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=156768778 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=169551721 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=160561724 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=138171297 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=138791478 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=139152979 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=150120180 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=133065244 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=152106007 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=137376842 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=158695540 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=179163588 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=135232107 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=154925520 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=132407435 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=153433498 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=124611638 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=172276451 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=168735649 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=154699024 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=150162675 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=136878758 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=171555558 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=154154694 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=141784226 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=139204560 delete_markers=0
+scholarchain-course-raw-577638354140 current_objects=435 all_versions=435 all_versions_bytes=69883865 delete_markers=0
+scholarchain-course-curated-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=34566662074 delete_markers=0
+scholarchain-course-curated-577638354140 current_objects=189 all_versions=189 all_versions_bytes=2326382053 delete_markers=0
+scholarchain-course-graph-577638354140 current_objects=790 all_versions=880 all_versions_bytes=3785595550 delete_markers=120
+scholarchain-course-graph-577638354140 current_objects=338 all_versions=392 all_versions_bytes=1134264092 delete_markers=72
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=4088777 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=4161379 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=4160923 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=4159032 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=1969522 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=1709900 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=1717717 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=1714146 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=1714262 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2400806 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2479790 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2475163 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2474901 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2479413 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2457933 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2434879 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2461844 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2456001 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2467086 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2442441 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2450258 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2446528 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2457062 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2462554 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2457162 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2464980 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2442995 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2450128 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2448371 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2454844 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2464833 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2454704 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2465509 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2443335 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2450411 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2447447 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2478630 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2448005 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2499976 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2492800 delete_markers=0
+scholarchain-course-rag-577638354140 current_objects=227 all_versions=227 all_versions_bytes=572745 delete_markers=0
+scholarchain-course-reports-577638354140 current_objects=61 all_versions=73 all_versions_bytes=12289253 delete_markers=0
+scholarchain-course-logs-577638354140 current_objects=915 all_versions=1000 all_versions_bytes=6494382 delete_markers=0
+scholarchain-course-logs-577638354140 current_objects=914 all_versions=1000 all_versions_bytes=5289278 delete_markers=0
+scholarchain-course-logs-577638354140 current_objects=823 all_versions=1000 all_versions_bytes=13290873 delete_markers=0
+scholarchain-course-logs-577638354140 current_objects=799 all_versions=1000 all_versions_bytes=13777179 delete_markers=0
+scholarchain-course-logs-577638354140 current_objects=837 all_versions=1000 all_versions_bytes=12838962 delete_markers=0
+scholarchain-course-logs-577638354140 current_objects=892 all_versions=1000 all_versions_bytes=8728419 delete_markers=0
+scholarchain-course-logs-577638354140 current_objects=864 all_versions=1000 all_versions_bytes=10628209 delete_markers=0
+scholarchain-course-logs-577638354140 current_objects=940 all_versions=1000 all_versions_bytes=3392937 delete_markers=0
+scholarchain-course-logs-577638354140 current_objects=837 all_versions=1000 all_versions_bytes=10920695 delete_markers=0
+scholarchain-course-logs-577638354140 current_objects=476 all_versions=619 all_versions_bytes=10077087 delete_markers=0
+scholarchain-course-artifacts-577638354140 current_objects=64 all_versions=74 all_versions_bytes=408987470 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=1720433 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=7545751 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=10061178 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=12667159 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=7344235 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=5620554 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=5056223 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=4445319 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=3568138 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=4520174 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=4376625 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2114036 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=1888006 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=1913811 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=1722600 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=1677443 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=1982253 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=1675578 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2795504 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=7237897 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=6671265 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=2216217 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=1804364 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=1788269 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=1814411 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=33682111 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=84518047 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=123232458 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=105740168 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=1121871 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=1584849 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=7633060 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=7900848 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=8115187 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=1000 all_versions=1000 all_versions_bytes=9706801 delete_markers=0
+scholarchain-course-access-logs-577638354140 current_objects=751 all_versions=751 all_versions_bytes=6569148 delete_markers=0
+## vector bucket
+collaboration-community-v1
+collaboration-community-v2
+collaboration-path-v1
+collaboration-path-v2
+paper-abstract-v1
+paper-abstract-v2
+researcher-profile-v1
+researcher-profile-v2
+topic-institution-summary-v1
+topic-institution-summary-v2
+## T5 tagged resources by cleanup category (what cleanup does)
+### Ephemeral EMR resources: transient clusters terminated (X1); EMR configuration destroyed (X3): 13
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-074885233Q1MU7DSDLQR
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-07194472L2U9ITNWXK21
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-07286721K1F509HIM3J5
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-06593701VZKBQVVVFXB5
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-0620580AK03PG4UZMZW
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-0201955WC9R4GSGG3Y3
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-020841118FHF2H3D1AKQ
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-02316565MZMEGXIVN8S
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-01640662XCU1YN84FVI8
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-02098181QFHZQX4M6CP8
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-0671282178RN1V9FG1DX
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-02386142XMME8IHXJHAQ
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-00212323SMBL2REWWGS3
+### ECS services and tasks: pipeline tasks stopped (X1); services, task definitions, cluster destroyed (X3): 246
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:15
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:6
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:1
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:20
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:12
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:26
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:25
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:5
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:14
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:24
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:21
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:15
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:12
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:2
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:2
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:3
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:9
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:10
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:19
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:12
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:13
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:14
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:24
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:15
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:20
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:26
+  - arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/query-worker
+  - arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/jobs-api
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:1
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:5
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:7
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:9
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:14
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:26
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:22
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:18
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:20
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:25
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:11
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:18
+  - arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/query-api
+  - arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/graph-api
+  - arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/462c026c81e347e2b7034a5ed202ab61
+  - arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/d87bb98738da428997063e6a0adcefc9
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:8
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:12
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:9
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:23
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:4
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:18
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:3
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:25
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:7
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:12
+  - arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/711656f4d8d146869097a04c0d31a372
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:18
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:7
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:10
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:8
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:14
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:13
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:25
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:18
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:13
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:7
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:12
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:2
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:21
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:19
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:3
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:14
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:17
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:20
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:2
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:26
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:21
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:15
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:25
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:24
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:21
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:9
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:26
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:25
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:13
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:15
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:7
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:16
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:19
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:3
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:17
+  - arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/explain-api
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:12
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:4
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:7
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:1
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:11
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:6
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:10
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:5
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:6
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:17
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:21
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:16
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:11
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:5
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:14
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:16
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:23
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:16
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:16
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:7
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:2
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:4
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:22
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:14
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:23
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:3
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:18
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:26
+  - arn:aws:ecs:us-east-1:577638354140:cluster/scholarchain-course-cluster
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:9
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:5
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:5
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:4
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:8
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:23
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:10
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:8
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:11
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:14
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:1
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:15
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:18
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:3
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:22
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:11
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:20
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:11
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:21
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:10
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:9
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:6
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:23
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:16
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:1
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:22
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:22
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:10
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:24
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:21
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:2
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:12
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:18
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:4
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:8
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:17
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:24
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:4
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:19
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:23
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:3
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:1
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:19
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:20
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:1
+  - arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/fa42bd7ea2b148e2ae085ca1a783b307
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:19
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:24
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:25
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:17
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:23
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:2
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:17
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:6
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:22
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:16
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:19
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:6
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:23
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:7
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:11
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:19
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:21
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:16
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:22
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:17
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:5
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:9
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:8
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:9
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:4
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:2
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:26
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:26
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:17
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:21
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:6
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:26
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:15
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:24
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:1
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:20
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:13
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:25
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:19
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:15
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:16
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:2
+  - arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/evidence-api
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:8
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:20
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:8
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:12
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:6
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:22
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:11
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:3
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:9
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:25
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:5
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:11
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:10
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:17
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:23
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:10
+  - arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/8d0cfadebae84082bd3d469b17d67ed3
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:8
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:3
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:22
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:15
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:6
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:13
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:4
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:18
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:7
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:5
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:1
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:13
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:24
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:20
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:13
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:10
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:24
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:14
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:4
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:13
+### Load balancers and networking: ALB, target groups, VPC, subnets, NAT, endpoints destroyed (X3): 90
+  - arn:aws:ec2:us-east-1:577638354140:subnet/subnet-0efbb65c159d678ef
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0607fd6523b34c2f0
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-00b9d3ef5505731ac
+  - arn:aws:ec2:us-east-1:577638354140:subnet/subnet-008bedaf4a663db22
+  - arn:aws:ec2:us-east-1:577638354140:network-interface/eni-05f1becd160fce821
+  - arn:aws:ec2:us-east-1:577638354140:route-table/rtb-0f1469774b56cb49b
+  - arn:aws:ec2:us-east-1:577638354140:security-group/sg-0f22aa5dd78e50ca5
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0f87dc7502bdd7176
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0cf8d27b8a08c919f
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-035094be375f909ec
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-09094fc928ad2218c
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0fab4e4da7621c207
+  - arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-jobs-api/d178787f711b56b0
+  - arn:aws:ec2:us-east-1:577638354140:elastic-ip/eipalloc-03980eb77650dd70b
+  - arn:aws:ec2:us-east-1:577638354140:security-group/sg-0ee23ce54efb84425
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-04d505511b131dfe7
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-079c2d5ccf2dbc507
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0efb6a6c129190ffe
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0fe2bb3983f9a7d7f
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0dd0577e1810eed88
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0fb2d7ca2fd5c670b
+  - arn:aws:ec2:us-east-1:577638354140:subnet/subnet-002e5cc3da7f526d9
+  - arn:aws:elasticloadbalancing:us-east-1:577638354140:listener/app/scholarchain-course-api/9fa59c46c13b7399/0045cd8c918fdee0
+  - arn:aws:ec2:us-east-1:577638354140:network-interface/eni-06d61b187f01b0632
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0ba2e7dcf2f72adc1
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-003d0b85467e74eea
+  - arn:aws:elasticloadbalancing:us-east-1:577638354140:listener-rule/app/scholarchain-course-api/9fa59c46c13b7399/0045cd8c918fdee0/26dbc724250493ed
+  - arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-graph-api/299c747512b4cc5e
+  - arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-02ae55eb67f6e4617
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0124bb2abd168c4e3
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-08f9f254547e19970
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-026af02bdfcdd4846
+  - arn:aws:ec2:us-east-1:577638354140:subnet/subnet-00c1a549f1b13d3b8
+  - arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500
+  - arn:aws:ec2:us-east-1:577638354140:network-interface/eni-0e46e4ff8913111f3
+  - arn:aws:ec2:us-east-1:577638354140:route-table/rtb-0507ea085797b51b7
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-038f10dbb1526437c
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0bac1327d4611f9aa
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-07a0694983118225f
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0a8321213a5342ec2
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0be952b332e63b9e7
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0075cfde95194b169
+  - arn:aws:elasticloadbalancing:us-east-1:577638354140:listener-rule/app/scholarchain-course-api/9fa59c46c13b7399/0045cd8c918fdee0/242fd6642cee14e4
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-05c1810cb119636c6
+  - arn:aws:elasticloadbalancing:us-east-1:577638354140:listener-rule/app/scholarchain-course-api/9fa59c46c13b7399/0045cd8c918fdee0/249f3c818d82ee56
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0a81e16396a898ffb
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-02296267f2f07e4d9
+  - arn:aws:ec2:us-east-1:577638354140:subnet/subnet-024e8f1d826b0bdb3
+  - arn:aws:ec2:us-east-1:577638354140:vpc-endpoint/vpce-0aea97120b0e06015
+  - arn:aws:ec2:us-east-1:577638354140:internet-gateway/igw-06b89297915617b39
+  - arn:aws:ec2:us-east-1:577638354140:network-interface/eni-0ecc5659f10cbdde6
+  - arn:aws:ec2:us-east-1:577638354140:security-group/sg-01057d51f967c6e5a
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0957074eddf462f1a
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-08c0a802f64ada6b1
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0fd06d598ce782911
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-064379899a7c42eca
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-04ab42adc97eda4df
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-073abeb3285067fa1
+  - arn:aws:elasticloadbalancing:us-east-1:577638354140:listener-rule/app/scholarchain-course-api/9fa59c46c13b7399/0045cd8c918fdee0/24eca601f443dc55
+  - arn:aws:ec2:us-east-1:577638354140:network-interface/eni-08df67b465f4052c7
+  - arn:aws:ec2:us-east-1:577638354140:route-table/rtb-0c992afc38f71cae3
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-095966e16c3ff8087
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0f617a3415ab30889
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-06df1898894962468
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-07dac7791817b4337
+  - arn:aws:ec2:us-east-1:577638354140:security-group/sg-04cffd6f9333bad2b
+  - arn:aws:ec2:us-east-1:577638354140:vpc-endpoint/vpce-01ea2a2f12bfbe21a
+  - arn:aws:elasticloadbalancing:us-east-1:577638354140:listener-rule/app/scholarchain-course-api/9fa59c46c13b7399/0045cd8c918fdee0/4b8a45c74a86d666
+  - arn:aws:ec2:us-east-1:577638354140:security-group/sg-0e41b67e4c41fda57
+  - arn:aws:ec2:us-east-1:577638354140:security-group/sg-0e1e996b99288fc01
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-031b227f2da2e3d38
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0b04d86d371c2d3aa
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0dae30c6b1f345a77
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-00e5fb0ffea664e99
+  - arn:aws:ec2:us-east-1:577638354140:vpc/vpc-0adb4d1ecef1b3511
+  - arn:aws:ec2:us-east-1:577638354140:natgateway/nat-07e966224cd244bbd
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0b2aba050a9c48e69
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0cd4f5f0c9dcff1f2
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-056c80664ca5031ca
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0c13a4dade21e1780
+  - arn:aws:ec2:us-east-1:577638354140:security-group/sg-0bd2d961f26979946
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0ac75e7baa200d0d0
+  - arn:aws:ec2:us-east-1:577638354140:vpc-flow-log/fl-019a7eb0acd3ad98e
+  - arn:aws:elasticloadbalancing:us-east-1:577638354140:loadbalancer/app/scholarchain-course-api/9fa59c46c13b7399
+  - arn:aws:elasticloadbalancing:us-east-1:577638354140:targetgroup/scholarchain-course-query-api/edcc419fa245e895
+  - arn:aws:ec2:us-east-1:577638354140:security-group/sg-0aa9a72d502ab99ed
+  - arn:aws:ec2:us-east-1:577638354140:security-group/sg-0b960f7e7e957d7c4
+  - arn:aws:ec2:us-east-1:577638354140:security-group/sg-0bc31bc2d137b5071
+  - arn:aws:ec2:us-east-1:577638354140:subnet/subnet-0e34c55f640099af0
+### Neptune: deletion protection lifted (X2), cluster destroyed without a final snapshot (X3): 7
+  - arn:aws:rds:us-east-1:577638354140:cluster-snapshot:rds:scholarchain-course-graph-g2-2026-11-26-07-01
+  - arn:aws:rds:us-east-1:577638354140:subgrp:scholarchain-course-graph
+  - arn:aws:rds:us-east-1:577638354140:cluster-pg:scholarchain-course-graph-cluster
+  - arn:aws:rds:us-east-1:577638354140:db:scholarchain-course-graph-g2-0
+  - arn:aws:rds:us-east-1:577638354140:cluster:scholarchain-course-graph-g2
+  - arn:aws:rds:us-east-1:577638354140:cluster:cluster-nx6njbleqmyz34ed5fvgvp7ada
+  - arn:aws:rds:us-east-1:577638354140:pg:scholarchain-course-graph-instance
+### DynamoDB tables: deletion protection lifted (X2), tables destroyed (X3): 8
+  - arn:aws:dynamodb:us-east-1:577638354140:table/scholarchain-course-researcher-metric-cache
+  - arn:aws:dynamodb:us-east-1:577638354140:table/scholarchain-course-entity-link-cache
+  - arn:aws:dynamodb:us-east-1:577638354140:table/scholarchain-course-query-job
+  - arn:aws:dynamodb:us-east-1:577638354140:table/scholarchain-course-idempotency
+  - arn:aws:dynamodb:us-east-1:577638354140:table/scholarchain-course-run-ledger
+  - arn:aws:dynamodb:us-east-1:577638354140:table/scholarchain-course-evidence-bundle
+  - arn:aws:dynamodb:us-east-1:577638354140:table/scholarchain-course-query-session
+  - arn:aws:dynamodb:us-east-1:577638354140:table/scholarchain-course-artifact-registry
+### S3 Vectors indexes and vector bucket: deletion denial lifted (X2), destroyed (X3): 11
+  - arn:aws:s3vectors:us-east-1:577638354140:bucket/scholarchain-course-vectors-577638354140/index/collaboration-community-v2
+  - arn:aws:s3vectors:us-east-1:577638354140:bucket/scholarchain-course-vectors-577638354140/index/collaboration-path-v2
+  - arn:aws:s3vectors:us-east-1:577638354140:bucket/scholarchain-course-vectors-577638354140/index/paper-abstract-v1
+  - arn:aws:s3vectors:us-east-1:577638354140:bucket/scholarchain-course-vectors-577638354140/index/collaboration-path-v1
+  - arn:aws:s3vectors:us-east-1:577638354140:bucket/scholarchain-course-vectors-577638354140/index/researcher-profile-v2
+  - arn:aws:s3vectors:us-east-1:577638354140:bucket/scholarchain-course-vectors-577638354140
+  - arn:aws:s3vectors:us-east-1:577638354140:bucket/scholarchain-course-vectors-577638354140/index/researcher-profile-v1
+  - arn:aws:s3vectors:us-east-1:577638354140:bucket/scholarchain-course-vectors-577638354140/index/paper-abstract-v2
+  - arn:aws:s3vectors:us-east-1:577638354140:bucket/scholarchain-course-vectors-577638354140/index/topic-institution-summary-v1
+  - arn:aws:s3vectors:us-east-1:577638354140:bucket/scholarchain-course-vectors-577638354140/index/topic-institution-summary-v2
+  - arn:aws:s3vectors:us-east-1:577638354140:bucket/scholarchain-course-vectors-577638354140/index/collaboration-community-v1
+### Optional OpenSearch: not implemented in this stack: 0
+### ECR images: repository and images destroyed (X3): 1
+  - arn:aws:ecr:us-east-1:577638354140:repository/scholarchain/course/services
+### S3 buckets: emptied (all versions) and destroyed (X3) after the evidence is committed to Git: 8
+  - arn:aws:s3:::scholarchain-course-access-logs-577638354140
+  - arn:aws:s3:::scholarchain-course-graph-577638354140
+  - arn:aws:s3:::scholarchain-course-curated-577638354140
+  - arn:aws:s3:::scholarchain-course-rag-577638354140
+  - arn:aws:s3:::scholarchain-course-reports-577638354140
+  - arn:aws:s3:::scholarchain-course-artifacts-577638354140
+  - arn:aws:s3:::scholarchain-course-raw-577638354140
+  - arn:aws:s3:::scholarchain-course-logs-577638354140
+### Terraform state: kept (bootstrap module; never touched by cleanup): 0
+### KMS and Secrets Manager: key scheduled for deletion (7-day window, retained meanwhile); API-key secret deleted without recovery window (X3): 3
+  - arn:aws:kms:us-east-1:577638354140:key/d1e38f78-5340-4ce6-8d89-8f409c292bf8
+  - arn:aws:secretsmanager:us-east-1:577638354140:secret:scholarchain/course/api-keys-document-j75ks8
+  - arn:aws:secretsmanager:us-east-1:577638354140:secret:scholarchain/course/voyage-api-key-XCjqvi
+### ACM certificate of the API hostname: destroyed (X3) with its validation and alias records (listed in T6): 1
+  - arn:aws:acm:us-east-1:577638354140:certificate/465e0d60-fce6-4a5b-9acb-dd46e1de3176
+### Route 53 hosted zone or domain: human-owned, outside Terraform, never touched by cleanup (kept): 0
+### Other tagged resources (IAM, logs, alarms, queues, state machines, ...): destroyed (X3): 53
+  - arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-service-startup-failures
+  - arn:aws:logs:us-east-1:577638354140:log-group:/aws/neptune/scholarchain-course-graph-g2/audit
+  - arn:aws:logs:us-east-1:577638354140:log-group:/aws/vendedlogs/states/scholarchain-course-service-rollback
+  - arn:aws:servicediscovery:us-east-1:577638354140:namespace/ns-3ijzjlmadvzmcqml
+  - arn:aws:logs:us-east-1:577638354140:log-group:/aws/neptune/scholarchain-course-graph-g2/slowquery
+  - arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-graph-api-unhealthy-targets
+  - arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-explain-api-latency-p95
+  - arn:aws:events:us-east-1:577638354140:rule/scholarchain-course-ecs-task-failed-to-start
+  - arn:aws:logs:us-east-1:577638354140:log-group:/scholarchain/course/ecs/jobs-api
+  - arn:aws:logs:us-east-1:577638354140:log-group:/scholarchain/course/ecs/pipeline-embed-enqueue
+  - arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-explain-api-unhealthy-targets
+  - arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-evidence-api-latency-p95
+  - arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-jobs-api-latency-p95
+  - arn:aws:logs:us-east-1:577638354140:log-group:/scholarchain/course/ecs/explain-api
+  - arn:aws:servicediscovery:us-east-1:577638354140:service/srv-tc2ofwsd6xvmjev2
+  - arn:aws:sqs:us-east-1:577638354140:scholarchain-course-query-job-dlq
+  - arn:aws:sqs:us-east-1:577638354140:scholarchain-course-embedding-dlq
+  - arn:aws:application-autoscaling:us-east-1:577638354140:scalable-target/0ec56bf460403f4d47c8ba3de6de23ceb89c
+  - arn:aws:logs:us-east-1:577638354140:log-group:/scholarchain/course/ecs/pipeline-storage-loader
+  - arn:aws:servicediscovery:us-east-1:577638354140:service/srv-kpkh4ktxd4jha4ud
+  - arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-dynamodb-read-throttles
+  - arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-evidence-api-unhealthy-targets
+  - arn:aws:servicediscovery:us-east-1:577638354140:service/srv-eruvpcyyfhnyyq2u
+  - arn:aws:servicediscovery:us-east-1:577638354140:service/srv-n62fkueuya6f2kzj
+  - arn:aws:application-autoscaling:us-east-1:577638354140:scalable-target/0ec5ab99df458caa4ba7817910a4c01f5e1e
+  - arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-graph-api-latency-p95
+  - arn:aws:logs:us-east-1:577638354140:log-group:/scholarchain/course/ecs/query-api
+  - arn:aws:logs:us-east-1:577638354140:log-group:/aws/vendedlogs/states/scholarchain-course-pipeline
+  - arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-query-job-dlq-not-empty
+  - arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-neptune-cpu
+  - arn:aws:events:us-east-1:577638354140:rule/scholarchain-course-pipeline-failed
+  - arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-pipeline-failed
+  - arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-query-api-latency-p95
+  - arn:aws:events:us-east-1:577638354140:rule/scholarchain-course-emr-cluster-failed
+  - arn:aws:iam::577638354140:instance-profile/scholarchain-course-emr-ec2
+  - arn:aws:sqs:us-east-1:577638354140:scholarchain-course-embedding
+  - arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-query-job-backlog-age
+  - arn:aws:logs:us-east-1:577638354140:log-group:/scholarchain/course/ecs/evidence-api
+  - arn:aws:servicediscovery:us-east-1:577638354140:service/srv-slq5sxzepdvfhovb
+  - arn:aws:sns:us-east-1:577638354140:scholarchain-course-alerts
+  - arn:aws:sqs:us-east-1:577638354140:scholarchain-course-query-job
+  - arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-dynamodb-write-throttles
+  - arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-query-api-unhealthy-targets
+  - arn:aws:logs:us-east-1:577638354140:log-group:/scholarchain/course/ecs/pipeline-embed-work
+  - arn:aws:logs:us-east-1:577638354140:log-group:/scholarchain/course/ecs/query-worker
+  - arn:aws:budgets::577638354140:budget/scholarchain-course-monthly
+  - arn:aws:events:us-east-1:577638354140:rule/scholarchain-course-ecs-deployment-failed
+  - arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-embedding-dlq-not-empty
+  - arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-jobs-api-unhealthy-targets
+  - arn:aws:cloudwatch:us-east-1:577638354140:alarm:scholarchain-course-api-5xx
+  - arn:aws:logs:us-east-1:577638354140:log-group:/scholarchain/course/ecs/graph-api
+  - arn:aws:states:us-east-1:577638354140:stateMachine:scholarchain-course-service-rollback
+  - arn:aws:states:us-east-1:577638354140:stateMachine:scholarchain-course-pipeline
+## T6 API certificate and DNS records (destroyed by X3; the hosted zone and the domain are human-owned and kept)
+hostname api.scholarchaindcast24.click; zone scholarchaindcast24.click (human-owned, outside Terraform: kept)
+### ACM certificates for api.scholarchaindcast24.click (ARN, status, in use)
+arn:aws:acm:us-east-1:577638354140:certificate/465e0d60-fce6-4a5b-9acb-dd46e1de3176	ISSUED	true
+### records of api.scholarchaindcast24.click in scholarchaindcast24.click (name, type)
+zone id Z0575830390C9CIRGE45K (kept)
+api.scholarchaindcast24.click.	A
+_2c3665b5e6ba3df4dbcb82e285f5aa58.api.scholarchaindcast24.click.	CNAME
+## T7 VPC endpoints in the stack VPC (NOT-TERRAFORM ones, such as EMR's emr-service-vpce, are not removed by X3; listed only)
+### vpc-0adb4d1ecef1b3511 (scholarchain-course-vpc)
+vpce-0aea97120b0e06015	Gateway	available	com.amazonaws.us-east-1.s3	Name=scholarchain-course-s3	terraform
+vpce-01ea2a2f12bfbe21a	Gateway	available	com.amazonaws.us-east-1.dynamodb	Name=scholarchain-course-dynamodb	terraform
+endpoints: 2; not managed by Terraform: 0

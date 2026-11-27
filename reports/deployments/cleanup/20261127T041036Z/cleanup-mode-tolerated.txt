@@ -1,0 +1,9 @@
+aws_ecs_task_definition.pipeline["embed-enqueue"] delete/create
+aws_ecs_task_definition.pipeline["embed-work"] delete/create
+aws_ecs_task_definition.pipeline["storage-loader"] delete/create
+aws_ecs_task_definition.service["evidence-api"] delete/create
+aws_ecs_task_definition.service["explain-api"] delete/create
+aws_ecs_task_definition.service["graph-api"] delete/create
+aws_ecs_task_definition.service["jobs-api"] delete/create
+aws_ecs_task_definition.service["query-api"] delete/create
+aws_ecs_task_definition.service["query-worker"] delete/create
