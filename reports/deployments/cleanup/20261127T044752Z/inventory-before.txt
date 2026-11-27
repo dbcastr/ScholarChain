@@ -1,0 +1,694 @@
+# ScholarChain cleanup inventory: course 577638354140 us-east-1 2026-11-27T04:47:55Z
+## T1 Terraform state
+data.aws_caller_identity.current
+data.aws_iam_policy_document.kms_data
+data.aws_partition.current
+data.aws_region.current
+## T2 tagged resources (Project=scholarchain, Environment=course)
+arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/ab1b8c59083f4a6b9c993a9c9ddf0a6f
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:27
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:15
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:6
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:1
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:20
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:12
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:26
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:25
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:5
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:14
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:24
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:21
+arn:aws:kms:us-east-1:577638354140:key/d1e38f78-5340-4ce6-8d89-8f409c292bf8
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0607fd6523b34c2f0
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-00b9d3ef5505731ac
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:15
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:12
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:2
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:2
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:3
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:9
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:10
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:19
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:12
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:13
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:14
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:24
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:15
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:20
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:26
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-074885233Q1MU7DSDLQR
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-07194472L2U9ITNWXK21
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-07286721K1F509HIM3J5
+arn:aws:ec2:us-east-1:577638354140:security-group/sg-0f22aa5dd78e50ca5
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0f87dc7502bdd7176
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0cf8d27b8a08c919f
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-035094be375f909ec
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-09094fc928ad2218c
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0fab4e4da7621c207
+arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/query-worker
+arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/jobs-api
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:1
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:5
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:7
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:9
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:14
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:26
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:22
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:18
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:20
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:25
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:11
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:18
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-06593701VZKBQVVVFXB5
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-0620580AK03PG4UZMZW
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-04d505511b131dfe7
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-079c2d5ccf2dbc507
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0efb6a6c129190ffe
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0fe2bb3983f9a7d7f
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0dd0577e1810eed88
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0fb2d7ca2fd5c670b
+arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/query-api
+arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/graph-api
+arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/462c026c81e347e2b7034a5ed202ab61
+arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/d87bb98738da428997063e6a0adcefc9
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:8
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:12
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:9
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:23
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:4
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:18
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:3
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:25
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:7
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:12
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-0201955WC9R4GSGG3Y3
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0ba2e7dcf2f72adc1
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-003d0b85467e74eea
+arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/711656f4d8d146869097a04c0d31a372
+arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/3fe74048c9fd4e22a7136e1337f66b24
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:18
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:7
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:10
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:8
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:14
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:13
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:25
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:27
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:18
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:13
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:7
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:12
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:2
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:21
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:19
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:3
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:14
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:17
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:20
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:2
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:26
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:21
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-020841118FHF2H3D1AKQ
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-02ae55eb67f6e4617
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0124bb2abd168c4e3
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-08f9f254547e19970
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-026af02bdfcdd4846
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:15
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:25
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:24
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:21
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:9
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:26
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:25
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:13
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:15
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:7
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:16
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:19
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:3
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:17
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-02316565MZMEGXIVN8S
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-038f10dbb1526437c
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0bac1327d4611f9aa
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-07a0694983118225f
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0a8321213a5342ec2
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0be952b332e63b9e7
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0075cfde95194b169
+arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/explain-api
+arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/d8a4d6d0b5a24ad4bcb51f756f7cbce7
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:12
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:4
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:7
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:1
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:11
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:6
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:10
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:5
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:6
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:17
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:21
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:16
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:11
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:5
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-05c1810cb119636c6
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:14
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:27
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:16
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:23
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:16
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:16
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:7
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:2
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:4
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:22
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:14
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:23
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:3
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:18
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:26
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-01640662XCU1YN84FVI8
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-02098181QFHZQX4M6CP8
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0a81e16396a898ffb
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-02296267f2f07e4d9
+arn:aws:ec2:us-east-1:577638354140:vpc-endpoint/vpce-0aea97120b0e06015
+arn:aws:ecs:us-east-1:577638354140:cluster/scholarchain-course-cluster
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:9
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:5
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:5
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:4
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:8
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:23
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:10
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-0671282178RN1V9FG1DX
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0957074eddf462f1a
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-08c0a802f64ada6b1
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0fd06d598ce782911
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-064379899a7c42eca
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-04ab42adc97eda4df
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-073abeb3285067fa1
+arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/413b7c0ef7194d079c9c4b4039b5a87d
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:8
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:11
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:14
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:27
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:27
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:1
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:15
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:18
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:3
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:22
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:11
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:20
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:11
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:21
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:10
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:9
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:6
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:23
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:16
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:27
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:1
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:22
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-02386142XMME8IHXJHAQ
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-095966e16c3ff8087
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0f617a3415ab30889
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-06df1898894962468
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-07dac7791817b4337
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:22
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:10
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:24
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:21
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:2
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:12
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:27
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:18
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:4
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:8
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:17
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:24
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:4
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:19
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:23
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:3
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:1
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:19
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:20
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:1
+arn:aws:ec2:us-east-1:577638354140:vpc-endpoint/vpce-01ea2a2f12bfbe21a
+arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/fa42bd7ea2b148e2ae085ca1a783b307
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:19
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:24
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:27
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:25
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:17
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:23
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:2
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:17
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:6
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:22
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:16
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:19
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:6
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:23
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:7
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:11
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:19
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:21
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-031b227f2da2e3d38
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0b04d86d371c2d3aa
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0dae30c6b1f345a77
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-00e5fb0ffea664e99
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:16
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:22
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:17
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:5
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:9
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:8
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:9
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:4
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:2
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:26
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:26
+arn:aws:ec2:us-east-1:577638354140:natgateway/nat-07e966224cd244bbd
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0b2aba050a9c48e69
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0cd4f5f0c9dcff1f2
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-056c80664ca5031ca
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0c13a4dade21e1780
+arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/34ea22cade3e40d0b4697d9852cdf5c7
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:17
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:21
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:6
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:26
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:15
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:24
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:1
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:20
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:13
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:27
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:25
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:19
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:15
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:16
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:2
+arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0ac75e7baa200d0d0
+arn:aws:ec2:us-east-1:577638354140:vpc-flow-log/fl-019a7eb0acd3ad98e
+arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/evidence-api
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:8
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:20
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:8
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:12
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:6
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:22
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:11
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:3
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:9
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:25
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:5
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:11
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:10
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:17
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:23
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:10
+arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-00212323SMBL2REWWGS3
+arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/8d0cfadebae84082bd3d469b17d67ed3
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:8
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:3
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:22
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:15
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:6
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:13
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:4
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:18
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:7
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:5
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:1
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:13
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:24
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:20
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:13
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:10
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:24
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:14
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:4
+arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:13
+## T3 active EMR clusters and running pipeline executions
+(no state machine or no running execution)
+## T4 data that a destroy deletes (per bucket: current objects; all versions, current and noncurrent, with bytes; delete markers)
+scholarchain-course-raw-577638354140 (absent)
+scholarchain-course-curated-577638354140 (absent)
+scholarchain-course-graph-577638354140 (absent)
+scholarchain-course-rag-577638354140 (absent)
+scholarchain-course-reports-577638354140 (absent)
+scholarchain-course-logs-577638354140 (absent)
+scholarchain-course-artifacts-577638354140 (absent)
+scholarchain-course-access-logs-577638354140 (absent)
+## vector bucket
+scholarchain-course-vectors-577638354140 (absent)
+## T5 tagged resources by cleanup category (what cleanup does)
+### Ephemeral EMR resources: transient clusters terminated (X1); EMR configuration destroyed (X3): 13
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-074885233Q1MU7DSDLQR
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-07194472L2U9ITNWXK21
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-07286721K1F509HIM3J5
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-06593701VZKBQVVVFXB5
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-0620580AK03PG4UZMZW
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-0201955WC9R4GSGG3Y3
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-020841118FHF2H3D1AKQ
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-02316565MZMEGXIVN8S
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-01640662XCU1YN84FVI8
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-02098181QFHZQX4M6CP8
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-0671282178RN1V9FG1DX
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-02386142XMME8IHXJHAQ
+  - arn:aws:elasticmapreduce:us-east-1:577638354140:cluster/j-00212323SMBL2REWWGS3
+### ECS services and tasks: pipeline tasks stopped (X1); services, task definitions, cluster destroyed (X3): 260
+  - arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/ab1b8c59083f4a6b9c993a9c9ddf0a6f
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:27
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:15
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:6
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:1
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:20
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:12
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:26
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:25
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:5
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:14
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:24
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:21
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:15
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:12
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:2
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:2
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:3
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:9
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:10
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:19
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:12
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:13
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:14
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:24
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:15
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:20
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:26
+  - arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/query-worker
+  - arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/jobs-api
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:1
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:5
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:7
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:9
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:14
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:26
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:22
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:18
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:20
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:25
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:11
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:18
+  - arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/query-api
+  - arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/graph-api
+  - arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/462c026c81e347e2b7034a5ed202ab61
+  - arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/d87bb98738da428997063e6a0adcefc9
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:8
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:12
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:9
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:23
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:4
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:18
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:3
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:25
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:7
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:12
+  - arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/711656f4d8d146869097a04c0d31a372
+  - arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/3fe74048c9fd4e22a7136e1337f66b24
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:18
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:7
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:10
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:8
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:14
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:13
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:25
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:27
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:18
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:13
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:7
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:12
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:2
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:21
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:19
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:3
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:14
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:17
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:20
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:2
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:26
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:21
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:15
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:25
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:24
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:21
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:9
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:26
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:25
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:13
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:15
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:7
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:16
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:19
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:3
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:17
+  - arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/explain-api
+  - arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/d8a4d6d0b5a24ad4bcb51f756f7cbce7
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:12
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:4
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:7
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:1
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:11
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:6
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:10
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:5
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:6
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:17
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:21
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:16
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:11
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:5
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:14
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:27
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:16
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:23
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:16
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:16
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:7
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:2
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:4
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:22
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:14
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:23
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:3
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:18
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:26
+  - arn:aws:ecs:us-east-1:577638354140:cluster/scholarchain-course-cluster
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:9
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:5
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:5
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:4
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:8
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:23
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:10
+  - arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/413b7c0ef7194d079c9c4b4039b5a87d
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:8
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:11
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:14
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:27
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:27
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:1
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:15
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:18
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:3
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:22
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:11
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:20
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:11
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:21
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:10
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:9
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:6
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:23
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:16
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:27
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:1
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:22
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:22
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:10
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:24
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:21
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:2
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:12
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:27
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:18
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:4
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:8
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:17
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:24
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:4
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:19
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:23
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:3
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:1
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:19
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:20
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:1
+  - arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/fa42bd7ea2b148e2ae085ca1a783b307
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:19
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:24
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:27
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:25
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:17
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:23
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:2
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:17
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:6
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:22
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:16
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:19
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:6
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:23
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:7
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:11
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:19
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:21
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:16
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:22
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:17
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:5
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:9
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:8
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:9
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:4
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:2
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:26
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:26
+  - arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/34ea22cade3e40d0b4697d9852cdf5c7
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:17
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:21
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:6
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:26
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:15
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:24
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:1
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:20
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:13
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:27
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:25
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:19
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:15
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:16
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:2
+  - arn:aws:ecs:us-east-1:577638354140:service/scholarchain-course-cluster/evidence-api
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:8
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:20
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:8
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:12
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:6
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:22
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:11
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:3
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:9
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:25
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:5
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:11
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:10
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:17
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-work:23
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:10
+  - arn:aws:ecs:us-east-1:577638354140:task/scholarchain-course-cluster/8d0cfadebae84082bd3d469b17d67ed3
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:8
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-embed-enqueue:3
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:22
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-pipeline-storage-loader:15
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:6
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:13
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:4
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:18
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:7
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-worker:5
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-query-api:1
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-jobs-api:13
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:24
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:20
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:13
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-graph-api:10
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:24
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:14
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-evidence-api:4
+  - arn:aws:ecs:us-east-1:577638354140:task-definition/scholarchain-course-explain-api:13
+### Load balancers and networking: ALB, target groups, VPC, subnets, NAT, endpoints destroyed (X3): 52
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0607fd6523b34c2f0
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-00b9d3ef5505731ac
+  - arn:aws:ec2:us-east-1:577638354140:security-group/sg-0f22aa5dd78e50ca5
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0f87dc7502bdd7176
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0cf8d27b8a08c919f
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-035094be375f909ec
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-09094fc928ad2218c
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0fab4e4da7621c207
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-04d505511b131dfe7
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-079c2d5ccf2dbc507
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0efb6a6c129190ffe
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0fe2bb3983f9a7d7f
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0dd0577e1810eed88
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0fb2d7ca2fd5c670b
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0ba2e7dcf2f72adc1
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-003d0b85467e74eea
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-02ae55eb67f6e4617
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0124bb2abd168c4e3
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-08f9f254547e19970
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-026af02bdfcdd4846
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-038f10dbb1526437c
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0bac1327d4611f9aa
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-07a0694983118225f
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0a8321213a5342ec2
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0be952b332e63b9e7
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0075cfde95194b169
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-05c1810cb119636c6
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0a81e16396a898ffb
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-02296267f2f07e4d9
+  - arn:aws:ec2:us-east-1:577638354140:vpc-endpoint/vpce-0aea97120b0e06015
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0957074eddf462f1a
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-08c0a802f64ada6b1
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0fd06d598ce782911
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-064379899a7c42eca
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-04ab42adc97eda4df
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-073abeb3285067fa1
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-095966e16c3ff8087
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0f617a3415ab30889
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-06df1898894962468
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-07dac7791817b4337
+  - arn:aws:ec2:us-east-1:577638354140:vpc-endpoint/vpce-01ea2a2f12bfbe21a
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-031b227f2da2e3d38
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0b04d86d371c2d3aa
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0dae30c6b1f345a77
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-00e5fb0ffea664e99
+  - arn:aws:ec2:us-east-1:577638354140:natgateway/nat-07e966224cd244bbd
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0b2aba050a9c48e69
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0cd4f5f0c9dcff1f2
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-056c80664ca5031ca
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0c13a4dade21e1780
+  - arn:aws:ec2:us-east-1:577638354140:security-group-rule/sgr-0ac75e7baa200d0d0
+  - arn:aws:ec2:us-east-1:577638354140:vpc-flow-log/fl-019a7eb0acd3ad98e
+### Neptune: deletion protection lifted (X2), cluster destroyed without a final snapshot (X3): 0
+### DynamoDB tables: deletion protection lifted (X2), tables destroyed (X3): 0
+### S3 Vectors indexes and vector bucket: deletion denial lifted (X2), destroyed (X3): 0
+### Optional OpenSearch: not implemented in this stack: 0
+### ECR images: repository and images destroyed (X3): 0
+### S3 buckets: emptied (all versions) and destroyed (X3) after the evidence is committed to Git: 0
+### Terraform state: kept (bootstrap module; never touched by cleanup): 0
+### KMS and Secrets Manager: key scheduled for deletion (7-day window, retained meanwhile); API-key secret deleted without recovery window (X3): 1
+  - arn:aws:kms:us-east-1:577638354140:key/d1e38f78-5340-4ce6-8d89-8f409c292bf8
+### ACM certificate of the API hostname: destroyed (X3) with its validation and alias records (listed in T6): 0
+### Route 53 hosted zone or domain: human-owned, outside Terraform, never touched by cleanup (kept): 0
+### Other tagged resources (IAM, logs, alarms, queues, state machines, ...): destroyed (X3): 0
+## T6 API certificate and DNS records (destroyed by X3; the hosted zone and the domain are human-owned and kept)
+hostname api.scholarchaindcast24.click; zone scholarchaindcast24.click (human-owned, outside Terraform: kept)
+### ACM certificates for api.scholarchaindcast24.click (ARN, status, in use)
+### records of api.scholarchaindcast24.click in scholarchaindcast24.click (name, type)
+zone id Z0575830390C9CIRGE45K (kept)
+## T7 VPC endpoints in the stack VPC (NOT-TERRAFORM ones, such as EMR's emr-service-vpce, are not removed by X3; listed only)
+scholarchain-course-vpc (absent: no VPC, so no endpoint)
