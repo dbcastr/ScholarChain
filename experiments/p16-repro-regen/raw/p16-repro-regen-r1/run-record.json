@@ -1,0 +1,427 @@
+{
+  "approvalRecord": {
+    "approvedBy": "Daniel",
+    "expiresUtc": "2026-11-30T12:00:00Z",
+    "path": "docs/agent-runs/phase-16/experiment-approval-p16-repro-regen-r1.md",
+    "sha256": "df19676be6a962d227b4e09e7e2a14d19ab75519ead80390ceb45660ebccfa5d"
+  },
+  "collector": {
+    "commonSha256": "5257bfcf31d8a3d4ad2e0289b06a53cd9bbd5390f3db1fb8d7db2f12d0af3b20",
+    "path": "experiments/tools/offline_run.py",
+    "sha256": "6229229e23dfd2233a4d09b061d0bd9a4036f09878faa92fd3be5c4701ea591d",
+    "version": "scholarchain-offline-collector-v1"
+  },
+  "commitSha": "c51627436cfde89e97248a10868ee9d886a40b5b",
+  "costBoundUsd": 0,
+  "endedAt": "2026-11-27T22:50:50Z",
+  "environment": "local",
+  "experimentId": "p16-repro-regen",
+  "headSha": "36c98622d019652768e3ed75b9236612f3f3304f",
+  "inputRoots": {},
+  "inputs": [
+    {
+      "id": "derived-manifest-c-p15-10k-05-r1",
+      "path": "experiments/c-embedding-backlog/derived/c-p15-10k-05-r1/derived-manifest.json",
+      "root": "repo",
+      "sha256": "e869ac3f1cf012d018bb1f0739f9e41fedd8ac5933895caa201009d85a3bf71c",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "derived-manifest-c-p15-10k-05-r2",
+      "path": "experiments/c-embedding-backlog/derived/c-p15-10k-05-r2/derived-manifest.json",
+      "root": "repo",
+      "sha256": "0772d96ef0f44ab840104eb7a4d44c05d37597818ad4ded0060c8100b7152467",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "derived-manifest-a-p15-10k-07-r1",
+      "path": "experiments/a-pipeline-baseline/derived/a-p15-10k-07-r1/derived-manifest.json",
+      "root": "repo",
+      "sha256": "be21d8b22a97203a28a22af64db74348075990d75ce0502009be1571cd99216b",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "derived-manifest-d-query-load-p15-10k-07-r1",
+      "path": "experiments/d-query-load/derived/d-query-load-p15-10k-07-r1/derived-manifest.json",
+      "root": "repo",
+      "sha256": "af91524830fb386778458ce2ca1728e6e149bdd16ac5abf2379ce774eb76fed2",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "derived-manifest-f-p15-10k-07-r1",
+      "path": "experiments/f-failure-recovery/derived/f-p15-10k-07-r1/derived-manifest.json",
+      "root": "repo",
+      "sha256": "d46138778278af9909c823644757e3c1cca6c47255e9ed0d3029f509a4c2df99",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "derived-manifest-d-query-scaling-p15-10k-07-r1",
+      "path": "experiments/d-query-scaling/derived/d-query-scaling-p15-10k-07-r1/derived-manifest.json",
+      "root": "repo",
+      "sha256": "25f63c1c76e0751f65b6c47abb881fcda6ac310baa402d5305d6912d593758a7",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "derived-manifest-e0-fused-retrieval-p15-10k-07-r1",
+      "path": "experiments/e0-fused-retrieval/derived/e0-fused-retrieval-p15-10k-07-r1/derived-manifest.json",
+      "root": "repo",
+      "sha256": "4db696ae93bfc6bd42a27ec3ca12a77280a27d53aab862520d856f5c7d61cddd",
+      "verifiedBy": "manifest sha256"
+    }
+  ],
+  "kind": "offline-repro-regen",
+  "manifest": {
+    "content": {
+      "costBoundUsd": 0,
+      "environment": "local",
+      "experimentId": "p16-repro-regen",
+      "inputs": [
+        {
+          "id": "derived-manifest-c-p15-10k-05-r1",
+          "path": "experiments/c-embedding-backlog/derived/c-p15-10k-05-r1/derived-manifest.json",
+          "root": "repo",
+          "sha256": "e869ac3f1cf012d018bb1f0739f9e41fedd8ac5933895caa201009d85a3bf71c"
+        },
+        {
+          "id": "derived-manifest-c-p15-10k-05-r2",
+          "path": "experiments/c-embedding-backlog/derived/c-p15-10k-05-r2/derived-manifest.json",
+          "root": "repo",
+          "sha256": "0772d96ef0f44ab840104eb7a4d44c05d37597818ad4ded0060c8100b7152467"
+        },
+        {
+          "id": "derived-manifest-a-p15-10k-07-r1",
+          "path": "experiments/a-pipeline-baseline/derived/a-p15-10k-07-r1/derived-manifest.json",
+          "root": "repo",
+          "sha256": "be21d8b22a97203a28a22af64db74348075990d75ce0502009be1571cd99216b"
+        },
+        {
+          "id": "derived-manifest-d-query-load-p15-10k-07-r1",
+          "path": "experiments/d-query-load/derived/d-query-load-p15-10k-07-r1/derived-manifest.json",
+          "root": "repo",
+          "sha256": "af91524830fb386778458ce2ca1728e6e149bdd16ac5abf2379ce774eb76fed2"
+        },
+        {
+          "id": "derived-manifest-f-p15-10k-07-r1",
+          "path": "experiments/f-failure-recovery/derived/f-p15-10k-07-r1/derived-manifest.json",
+          "root": "repo",
+          "sha256": "d46138778278af9909c823644757e3c1cca6c47255e9ed0d3029f509a4c2df99"
+        },
+        {
+          "id": "derived-manifest-d-query-scaling-p15-10k-07-r1",
+          "path": "experiments/d-query-scaling/derived/d-query-scaling-p15-10k-07-r1/derived-manifest.json",
+          "root": "repo",
+          "sha256": "25f63c1c76e0751f65b6c47abb881fcda6ac310baa402d5305d6912d593758a7"
+        },
+        {
+          "id": "derived-manifest-e0-fused-retrieval-p15-10k-07-r1",
+          "path": "experiments/e0-fused-retrieval/derived/e0-fused-retrieval-p15-10k-07-r1/derived-manifest.json",
+          "root": "repo",
+          "sha256": "4db696ae93bfc6bd42a27ec3ca12a77280a27d53aab862520d856f5c7d61cddd"
+        }
+      ],
+      "kind": "offline-repro-regen",
+      "maxDurationMinutes": 30,
+      "notes": "DRAFT by experiment-engineer (Phase 16 work order 02); not approved. Offline, no AWS call, cost USD 0 (decision-01, D9). Runs only through python3 -I experiments/tools/offline_run.py --manifest <this file> --approval-record docs/agent-runs/phase-16/experiment-approval-<run_id>.md --work-dir <scratch outside the repo>, after the human commits that approval record. PLAN.md 8 and 12.1 step 1. Regenerates the 7 Phase 15 derived directories with the generator each one records (v10 b4ac442, v11 558745d, v12 d2eaf76, v13 495e374; sha256 checked against each derived-manifest.json), from the frozen raw directories, into the scratch work directory, and compares every file (derived-manifest.json as JSON with generator.path normalised). Writes only raw regen-results.jsonl and step logs. Run ID p16-repro-regen-r1. Tables: python3 -I experiments/tools/regen_check.py experiments/p16-repro-regen/raw/<run_id>.",
+      "parameters": {
+        "targets": [
+          {
+            "derivedDir": "experiments/c-embedding-backlog/derived/c-p15-10k-05-r1",
+            "generatorCommit": "b4ac4421c8a47572fe4b6b7b6281b5072f6e52e8",
+            "generatorPath": "experiments/tools/derive.py"
+          },
+          {
+            "derivedDir": "experiments/c-embedding-backlog/derived/c-p15-10k-05-r2",
+            "generatorCommit": "558745d91085a6c163cb2d9db98e62edd71447f7",
+            "generatorPath": "experiments/tools/derive.py"
+          },
+          {
+            "derivedDir": "experiments/a-pipeline-baseline/derived/a-p15-10k-07-r1",
+            "generatorCommit": "d2eaf760f82344c026194ce9d1893a5527105a16",
+            "generatorPath": "experiments/tools/derive.py"
+          },
+          {
+            "derivedDir": "experiments/d-query-load/derived/d-query-load-p15-10k-07-r1",
+            "generatorCommit": "d2eaf760f82344c026194ce9d1893a5527105a16",
+            "generatorPath": "experiments/tools/derive.py"
+          },
+          {
+            "derivedDir": "experiments/f-failure-recovery/derived/f-p15-10k-07-r1",
+            "generatorCommit": "d2eaf760f82344c026194ce9d1893a5527105a16",
+            "generatorPath": "experiments/tools/derive.py"
+          },
+          {
+            "derivedDir": "experiments/d-query-scaling/derived/d-query-scaling-p15-10k-07-r1",
+            "generatorCommit": "495e37454a6eaba13e2ce9c233b5cf922f4b0d22",
+            "generatorPath": "experiments/tools/derive.py"
+          },
+          {
+            "derivedDir": "experiments/e0-fused-retrieval/derived/e0-fused-retrieval-p15-10k-07-r1",
+            "generatorCommit": "495e37454a6eaba13e2ce9c233b5cf922f4b0d22",
+            "generatorPath": "experiments/tools/derive.py"
+          }
+        ]
+      },
+      "region": null,
+      "regionReason": "offline",
+      "schemaVersion": "scholarchain-offline-experiment-manifest-v1"
+    },
+    "path": "experiments/p16-repro-regen/manifest.json",
+    "sha256": "6137d34b743ecda0a269fabff9cfb4fc2685d8cfb46f1d74ac3dc101e266b9bd"
+  },
+  "metricLocations": {
+    "rawFiles": [
+      {
+        "path": "experiments/p16-repro-regen/raw/p16-repro-regen-r1/regen-results.jsonl",
+        "sha256": "0c4242dbed9a3d8921669b121a2502448c7ad12bb112acc4d8cb06843e7511c7"
+      },
+      {
+        "path": "experiments/p16-repro-regen/raw/p16-repro-regen-r1/steps/01-regen-01.log",
+        "sha256": "5a619cd6797408f02c9808e4803d36ae037fd14aaa04b23df557f27a496c8091"
+      },
+      {
+        "path": "experiments/p16-repro-regen/raw/p16-repro-regen-r1/steps/02-regen-02.log",
+        "sha256": "0c6a1aeaae88f7234add456afbb52c3c62aaf757afe35cfb62cf3fe4c38a20c1"
+      },
+      {
+        "path": "experiments/p16-repro-regen/raw/p16-repro-regen-r1/steps/03-regen-03.log",
+        "sha256": "e72d8456e824c7d310560b49ee1d4844b92c26d987bbae1ce54a599e1ffb183d"
+      },
+      {
+        "path": "experiments/p16-repro-regen/raw/p16-repro-regen-r1/steps/04-regen-04.log",
+        "sha256": "c795eee6da9477cc5f6cc4a8a64919103ca650529bd45c830348b26a300262e5"
+      },
+      {
+        "path": "experiments/p16-repro-regen/raw/p16-repro-regen-r1/steps/05-regen-05.log",
+        "sha256": "69a53850a9a235e4633740b4fce0a421271ea6c7bf5ae064fe020727ecad6986"
+      },
+      {
+        "path": "experiments/p16-repro-regen/raw/p16-repro-regen-r1/steps/06-regen-06.log",
+        "sha256": "a5840415130e39e65fe77248ab2580b0fffd54cf6db162ed582e28a2080b25f5"
+      },
+      {
+        "path": "experiments/p16-repro-regen/raw/p16-repro-regen-r1/steps/07-regen-07.log",
+        "sha256": "4566a84e34d7723d5dca33c918d6cefebf06f023eb53874b4fd470e3aa55e33a"
+      }
+    ]
+  },
+  "notes": [],
+  "reason": null,
+  "region": null,
+  "regionReason": "offline",
+  "resourceLimits": {
+    "maxDurationMinutes": 30,
+    "parameters": {
+      "targets": [
+        {
+          "derivedDir": "experiments/c-embedding-backlog/derived/c-p15-10k-05-r1",
+          "generatorCommit": "b4ac4421c8a47572fe4b6b7b6281b5072f6e52e8",
+          "generatorPath": "experiments/tools/derive.py"
+        },
+        {
+          "derivedDir": "experiments/c-embedding-backlog/derived/c-p15-10k-05-r2",
+          "generatorCommit": "558745d91085a6c163cb2d9db98e62edd71447f7",
+          "generatorPath": "experiments/tools/derive.py"
+        },
+        {
+          "derivedDir": "experiments/a-pipeline-baseline/derived/a-p15-10k-07-r1",
+          "generatorCommit": "d2eaf760f82344c026194ce9d1893a5527105a16",
+          "generatorPath": "experiments/tools/derive.py"
+        },
+        {
+          "derivedDir": "experiments/d-query-load/derived/d-query-load-p15-10k-07-r1",
+          "generatorCommit": "d2eaf760f82344c026194ce9d1893a5527105a16",
+          "generatorPath": "experiments/tools/derive.py"
+        },
+        {
+          "derivedDir": "experiments/f-failure-recovery/derived/f-p15-10k-07-r1",
+          "generatorCommit": "d2eaf760f82344c026194ce9d1893a5527105a16",
+          "generatorPath": "experiments/tools/derive.py"
+        },
+        {
+          "derivedDir": "experiments/d-query-scaling/derived/d-query-scaling-p15-10k-07-r1",
+          "generatorCommit": "495e37454a6eaba13e2ce9c233b5cf922f4b0d22",
+          "generatorPath": "experiments/tools/derive.py"
+        },
+        {
+          "derivedDir": "experiments/e0-fused-retrieval/derived/e0-fused-retrieval-p15-10k-07-r1",
+          "generatorCommit": "495e37454a6eaba13e2ce9c233b5cf922f4b0d22",
+          "generatorPath": "experiments/tools/derive.py"
+        }
+      ]
+    }
+  },
+  "runId": "p16-repro-regen-r1",
+  "schemaVersion": "scholarchain-offline-experiment-run-v1",
+  "startedAt": "2026-11-27T22:50:49Z",
+  "status": "SUCCEEDED",
+  "steps": [
+    {
+      "argv": [
+        "/home/linuxbrew/.linuxbrew/opt/python@3.15/bin/python3.15",
+        "-I",
+        "<work>/generators/344d01182a923d6bf69e601436195db234cf27a563596abfd271889219b5d702/derive.py",
+        "<repo>/experiments/c-embedding-backlog/raw/c-p15-10k-05-r1",
+        "--out",
+        "<work>/regen/01-c-p15-10k-05-r1",
+        "--usd-per-instance-hour",
+        "0.24",
+        "--usd-per-million-input-tokens",
+        "1.0",
+        "--usd-per-million-output-tokens",
+        "5.0"
+      ],
+      "cwd": "<repo>",
+      "endedAt": "2026-11-27T22:50:49Z",
+      "exitCode": 0,
+      "log": "steps/01-regen-01.log",
+      "name": "regen-01",
+      "seconds": 0.071,
+      "startedAt": "2026-11-27T22:50:49Z"
+    },
+    {
+      "argv": [
+        "/home/linuxbrew/.linuxbrew/opt/python@3.15/bin/python3.15",
+        "-I",
+        "<work>/generators/1c244bc1d1fbd754f4fa6932636961d8fcff2920052d3fa0734fe7b61ad74866/derive.py",
+        "<repo>/experiments/c-embedding-backlog/raw/c-p15-10k-05-r2",
+        "--out",
+        "<work>/regen/02-c-p15-10k-05-r2",
+        "--usd-per-instance-hour",
+        "0.24",
+        "--usd-per-million-input-tokens",
+        "1.0",
+        "--usd-per-million-output-tokens",
+        "5.0"
+      ],
+      "cwd": "<repo>",
+      "endedAt": "2026-11-27T22:50:49Z",
+      "exitCode": 0,
+      "log": "steps/02-regen-02.log",
+      "name": "regen-02",
+      "seconds": 0.111,
+      "startedAt": "2026-11-27T22:50:49Z"
+    },
+    {
+      "argv": [
+        "/home/linuxbrew/.linuxbrew/opt/python@3.15/bin/python3.15",
+        "-I",
+        "<work>/generators/3f69a1a1b6e457ba0e1cf5016b8a7a1c3e5c8749c045252ade1d78951473cb6d/derive.py",
+        "<repo>/experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1",
+        "--out",
+        "<work>/regen/03-a-p15-10k-07-r1",
+        "--usd-per-instance-hour",
+        "0.24",
+        "--usd-per-million-input-tokens",
+        "1.0",
+        "--usd-per-million-output-tokens",
+        "5.0"
+      ],
+      "cwd": "<repo>",
+      "endedAt": "2026-11-27T22:50:49Z",
+      "exitCode": 0,
+      "log": "steps/03-regen-03.log",
+      "name": "regen-03",
+      "seconds": 0.117,
+      "startedAt": "2026-11-27T22:50:49Z"
+    },
+    {
+      "argv": [
+        "/home/linuxbrew/.linuxbrew/opt/python@3.15/bin/python3.15",
+        "-I",
+        "<work>/generators/3f69a1a1b6e457ba0e1cf5016b8a7a1c3e5c8749c045252ade1d78951473cb6d/derive.py",
+        "<repo>/experiments/d-query-load/raw/d-query-load-p15-10k-07-r1",
+        "--out",
+        "<work>/regen/04-d-query-load-p15-10k-07-r1",
+        "--usd-per-instance-hour",
+        "0.24",
+        "--usd-per-million-input-tokens",
+        "1.0",
+        "--usd-per-million-output-tokens",
+        "5.0"
+      ],
+      "cwd": "<repo>",
+      "endedAt": "2026-11-27T22:50:50Z",
+      "exitCode": 0,
+      "log": "steps/04-regen-04.log",
+      "name": "regen-04",
+      "seconds": 0.078,
+      "startedAt": "2026-11-27T22:50:49Z"
+    },
+    {
+      "argv": [
+        "/home/linuxbrew/.linuxbrew/opt/python@3.15/bin/python3.15",
+        "-I",
+        "<work>/generators/3f69a1a1b6e457ba0e1cf5016b8a7a1c3e5c8749c045252ade1d78951473cb6d/derive.py",
+        "<repo>/experiments/f-failure-recovery/raw/f-p15-10k-07-r1",
+        "--out",
+        "<work>/regen/05-f-p15-10k-07-r1",
+        "--usd-per-instance-hour",
+        "0.24",
+        "--usd-per-million-input-tokens",
+        "1.0",
+        "--usd-per-million-output-tokens",
+        "5.0"
+      ],
+      "cwd": "<repo>",
+      "endedAt": "2026-11-27T22:50:50Z",
+      "exitCode": 0,
+      "log": "steps/05-regen-05.log",
+      "name": "regen-05",
+      "seconds": 0.103,
+      "startedAt": "2026-11-27T22:50:50Z"
+    },
+    {
+      "argv": [
+        "/home/linuxbrew/.linuxbrew/opt/python@3.15/bin/python3.15",
+        "-I",
+        "<work>/generators/4092c7b380dd97b8a83caf188d642a09edde8bfbfca01907171c17daa6df2fde/derive.py",
+        "<repo>/experiments/d-query-scaling/raw/d-query-scaling-p15-10k-07-r1",
+        "--out",
+        "<work>/regen/06-d-query-scaling-p15-10k-07-r1",
+        "--usd-per-instance-hour",
+        "0.24",
+        "--usd-per-million-input-tokens",
+        "1.0",
+        "--usd-per-million-output-tokens",
+        "5.0"
+      ],
+      "cwd": "<repo>",
+      "endedAt": "2026-11-27T22:50:50Z",
+      "exitCode": 0,
+      "log": "steps/06-regen-06.log",
+      "name": "regen-06",
+      "seconds": 0.098,
+      "startedAt": "2026-11-27T22:50:50Z"
+    },
+    {
+      "argv": [
+        "/home/linuxbrew/.linuxbrew/opt/python@3.15/bin/python3.15",
+        "-I",
+        "<work>/generators/4092c7b380dd97b8a83caf188d642a09edde8bfbfca01907171c17daa6df2fde/derive.py",
+        "<repo>/experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1",
+        "--out",
+        "<work>/regen/07-e0-fused-retrieval-p15-10k-07-r1",
+        "--usd-per-instance-hour",
+        "0.24",
+        "--usd-per-million-input-tokens",
+        "1.0",
+        "--usd-per-million-output-tokens",
+        "5.0",
+        "--labels",
+        "<repo>/experiments/e0-fused-retrieval/labels.json"
+      ],
+      "cwd": "<repo>",
+      "endedAt": "2026-11-27T22:50:50Z",
+      "exitCode": 0,
+      "log": "steps/07-regen-07.log",
+      "name": "regen-07",
+      "seconds": 0.21,
+      "startedAt": "2026-11-27T22:50:50Z"
+    }
+  ],
+  "tools": {
+    "git": "git version 2.53.0",
+    "python": "3.15.2"
+  },
+  "workDirectory": "outside the repository (not recorded; scratch, not evidence)"
+}

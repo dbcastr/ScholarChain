@@ -1,0 +1,8 @@
+derived_dir,generator_commit,generator_version,generator_sha256,status,exit_code,files_compared,files_equal,reason
+experiments/c-embedding-backlog/derived/c-p15-10k-05-r1,b4ac4421c8a47572fe4b6b7b6281b5072f6e52e8,scholarchain-experiment-derive-v10,344d01182a923d6bf69e601436195db234cf27a563596abfd271889219b5d702,IDENTICAL,0,9,9,
+experiments/c-embedding-backlog/derived/c-p15-10k-05-r2,558745d91085a6c163cb2d9db98e62edd71447f7,scholarchain-experiment-derive-v11,1c244bc1d1fbd754f4fa6932636961d8fcff2920052d3fa0734fe7b61ad74866,IDENTICAL,0,12,12,
+experiments/a-pipeline-baseline/derived/a-p15-10k-07-r1,d2eaf760f82344c026194ce9d1893a5527105a16,scholarchain-experiment-derive-v12,3f69a1a1b6e457ba0e1cf5016b8a7a1c3e5c8749c045252ade1d78951473cb6d,IDENTICAL,0,23,23,
+experiments/d-query-load/derived/d-query-load-p15-10k-07-r1,d2eaf760f82344c026194ce9d1893a5527105a16,scholarchain-experiment-derive-v12,3f69a1a1b6e457ba0e1cf5016b8a7a1c3e5c8749c045252ade1d78951473cb6d,IDENTICAL,0,21,21,
+experiments/f-failure-recovery/derived/f-p15-10k-07-r1,d2eaf760f82344c026194ce9d1893a5527105a16,scholarchain-experiment-derive-v12,3f69a1a1b6e457ba0e1cf5016b8a7a1c3e5c8749c045252ade1d78951473cb6d,IDENTICAL,0,15,15,
+experiments/d-query-scaling/derived/d-query-scaling-p15-10k-07-r1,495e37454a6eaba13e2ce9c233b5cf922f4b0d22,scholarchain-experiment-derive-v13,4092c7b380dd97b8a83caf188d642a09edde8bfbfca01907171c17daa6df2fde,IDENTICAL,0,21,21,
+experiments/e0-fused-retrieval/derived/e0-fused-retrieval-p15-10k-07-r1,495e37454a6eaba13e2ce9c233b5cf922f4b0d22,scholarchain-experiment-derive-v13,4092c7b380dd97b8a83caf188d642a09edde8bfbfca01907171c17daa6df2fde,IDENTICAL,0,11,11,

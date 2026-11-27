@@ -1,0 +1,39 @@
+{
+  "generatorVersion": "repro-tables-v1",
+  "generators": [
+    {
+      "path": "experiments/tools/regen_check.py",
+      "sha256": "15595adfc7a6888aa622c634acb0850d1039f25fc19e02a138c5e81c71befb9f"
+    },
+    {
+      "path": "experiments/tools/p16common.py",
+      "sha256": "5257bfcf31d8a3d4ad2e0289b06a53cd9bbd5390f3db1fb8d7db2f12d0af3b20"
+    }
+  ],
+  "inputs": [
+    {
+      "path": "experiments/p16-repro-regen/raw/p16-repro-regen-r1/regen-results.jsonl",
+      "sha256": "0c4242dbed9a3d8921669b121a2502448c7ad12bb112acc4d8cb06843e7511c7"
+    }
+  ],
+  "outputs": [
+    {
+      "path": "regen_files.csv",
+      "sha256": "caea90b20f2bcc6d7bfa9cedb384daa4556c239f63396aff62d6200e3838ab5b"
+    },
+    {
+      "path": "regen_targets.csv",
+      "sha256": "b95d33a8169677ebab3f66f11fcaa19a3c56aa95e3f07ec17ec4a399b11060c9"
+    },
+    {
+      "path": "summary.md",
+      "sha256": "570516ea18dbd959b8d754c2d985701792d7af91d2f00f9b2619da4c7f72babd"
+    }
+  ],
+  "parameters": {},
+  "schemaVersion": "scholarchain-offline-experiment-derived-v1",
+  "source": {
+    "rawDirectory": "experiments/p16-repro-regen/raw/p16-repro-regen-r1",
+    "runRecordSha256": "242af5c88a2bf8bcbe12f73dcd6eeb01a145a24f72f3f3534ed56c1706b8c373"
+  }
+}
