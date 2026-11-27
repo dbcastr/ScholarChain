@@ -1,0 +1,5564 @@
+{
+  "schemaVersion": "cloudwatch-export-v1",
+  "window": {
+    "start": "2026-11-26T23:38:31Z",
+    "end": "2026-11-26T23:55:17Z"
+  },
+  "queries": [
+    {
+      "Id": "m1",
+      "Label": "ecs evidence-api CPUUtilization",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ECS",
+          "MetricName": "CPUUtilization",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "evidence-api"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m2",
+      "Label": "ecs evidence-api MemoryUtilization",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ECS",
+          "MetricName": "MemoryUtilization",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "evidence-api"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m3",
+      "Label": "ecs evidence-api RunningTaskCount",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "ECS/ContainerInsights",
+          "MetricName": "RunningTaskCount",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "evidence-api"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m4",
+      "Label": "ecs evidence-api DesiredTaskCount",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "ECS/ContainerInsights",
+          "MetricName": "DesiredTaskCount",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "evidence-api"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m5",
+      "Label": "ecs explain-api CPUUtilization",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ECS",
+          "MetricName": "CPUUtilization",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "explain-api"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m6",
+      "Label": "ecs explain-api MemoryUtilization",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ECS",
+          "MetricName": "MemoryUtilization",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "explain-api"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m7",
+      "Label": "ecs explain-api RunningTaskCount",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "ECS/ContainerInsights",
+          "MetricName": "RunningTaskCount",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "explain-api"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m8",
+      "Label": "ecs explain-api DesiredTaskCount",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "ECS/ContainerInsights",
+          "MetricName": "DesiredTaskCount",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "explain-api"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m9",
+      "Label": "ecs graph-api CPUUtilization",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ECS",
+          "MetricName": "CPUUtilization",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "graph-api"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m10",
+      "Label": "ecs graph-api MemoryUtilization",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ECS",
+          "MetricName": "MemoryUtilization",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "graph-api"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m11",
+      "Label": "ecs graph-api RunningTaskCount",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "ECS/ContainerInsights",
+          "MetricName": "RunningTaskCount",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "graph-api"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m12",
+      "Label": "ecs graph-api DesiredTaskCount",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "ECS/ContainerInsights",
+          "MetricName": "DesiredTaskCount",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "graph-api"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m13",
+      "Label": "ecs jobs-api CPUUtilization",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ECS",
+          "MetricName": "CPUUtilization",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "jobs-api"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m14",
+      "Label": "ecs jobs-api MemoryUtilization",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ECS",
+          "MetricName": "MemoryUtilization",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "jobs-api"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m15",
+      "Label": "ecs jobs-api RunningTaskCount",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "ECS/ContainerInsights",
+          "MetricName": "RunningTaskCount",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "jobs-api"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m16",
+      "Label": "ecs jobs-api DesiredTaskCount",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "ECS/ContainerInsights",
+          "MetricName": "DesiredTaskCount",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "jobs-api"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m17",
+      "Label": "ecs query-api CPUUtilization",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ECS",
+          "MetricName": "CPUUtilization",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "query-api"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m18",
+      "Label": "ecs query-api MemoryUtilization",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ECS",
+          "MetricName": "MemoryUtilization",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "query-api"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m19",
+      "Label": "ecs query-api RunningTaskCount",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "ECS/ContainerInsights",
+          "MetricName": "RunningTaskCount",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "query-api"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m20",
+      "Label": "ecs query-api DesiredTaskCount",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "ECS/ContainerInsights",
+          "MetricName": "DesiredTaskCount",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "query-api"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m21",
+      "Label": "ecs query-worker CPUUtilization",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ECS",
+          "MetricName": "CPUUtilization",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "query-worker"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m22",
+      "Label": "ecs query-worker MemoryUtilization",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ECS",
+          "MetricName": "MemoryUtilization",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "query-worker"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m23",
+      "Label": "ecs query-worker RunningTaskCount",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "ECS/ContainerInsights",
+          "MetricName": "RunningTaskCount",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "query-worker"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m24",
+      "Label": "ecs query-worker DesiredTaskCount",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "ECS/ContainerInsights",
+          "MetricName": "DesiredTaskCount",
+          "Dimensions": [
+            {
+              "Name": "ClusterName",
+              "Value": "scholarchain-course-cluster"
+            },
+            {
+              "Name": "ServiceName",
+              "Value": "query-worker"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m25",
+      "Label": "alb evidence-api RequestCount",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "RequestCount",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m26",
+      "Label": "alb evidence-api HTTPCode_Target_5XX_Count",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "HTTPCode_Target_5XX_Count",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m27",
+      "Label": "alb evidence-api HTTPCode_Target_4XX_Count",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "HTTPCode_Target_4XX_Count",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m28",
+      "Label": "alb evidence-api TargetResponseTime p50",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "TargetResponseTime",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "p50"
+      }
+    },
+    {
+      "Id": "m29",
+      "Label": "alb evidence-api TargetResponseTime p95",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "TargetResponseTime",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "p95"
+      }
+    },
+    {
+      "Id": "m30",
+      "Label": "alb evidence-api TargetResponseTime p99",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "TargetResponseTime",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-evidence-api/ed9082ae293082c5"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "p99"
+      }
+    },
+    {
+      "Id": "m31",
+      "Label": "alb explain-api RequestCount",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "RequestCount",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m32",
+      "Label": "alb explain-api HTTPCode_Target_5XX_Count",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "HTTPCode_Target_5XX_Count",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m33",
+      "Label": "alb explain-api HTTPCode_Target_4XX_Count",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "HTTPCode_Target_4XX_Count",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m34",
+      "Label": "alb explain-api TargetResponseTime p50",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "TargetResponseTime",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "p50"
+      }
+    },
+    {
+      "Id": "m35",
+      "Label": "alb explain-api TargetResponseTime p95",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "TargetResponseTime",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "p95"
+      }
+    },
+    {
+      "Id": "m36",
+      "Label": "alb explain-api TargetResponseTime p99",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "TargetResponseTime",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-explain-api/70bf2ff8f2cd2500"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "p99"
+      }
+    },
+    {
+      "Id": "m37",
+      "Label": "alb graph-api RequestCount",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "RequestCount",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-graph-api/299c747512b4cc5e"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m38",
+      "Label": "alb graph-api HTTPCode_Target_5XX_Count",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "HTTPCode_Target_5XX_Count",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-graph-api/299c747512b4cc5e"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m39",
+      "Label": "alb graph-api HTTPCode_Target_4XX_Count",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "HTTPCode_Target_4XX_Count",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-graph-api/299c747512b4cc5e"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m40",
+      "Label": "alb graph-api TargetResponseTime p50",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "TargetResponseTime",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-graph-api/299c747512b4cc5e"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "p50"
+      }
+    },
+    {
+      "Id": "m41",
+      "Label": "alb graph-api TargetResponseTime p95",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "TargetResponseTime",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-graph-api/299c747512b4cc5e"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "p95"
+      }
+    },
+    {
+      "Id": "m42",
+      "Label": "alb graph-api TargetResponseTime p99",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "TargetResponseTime",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-graph-api/299c747512b4cc5e"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "p99"
+      }
+    },
+    {
+      "Id": "m43",
+      "Label": "alb jobs-api RequestCount",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "RequestCount",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-jobs-api/d178787f711b56b0"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m44",
+      "Label": "alb jobs-api HTTPCode_Target_5XX_Count",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "HTTPCode_Target_5XX_Count",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-jobs-api/d178787f711b56b0"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m45",
+      "Label": "alb jobs-api HTTPCode_Target_4XX_Count",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "HTTPCode_Target_4XX_Count",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-jobs-api/d178787f711b56b0"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m46",
+      "Label": "alb jobs-api TargetResponseTime p50",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "TargetResponseTime",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-jobs-api/d178787f711b56b0"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "p50"
+      }
+    },
+    {
+      "Id": "m47",
+      "Label": "alb jobs-api TargetResponseTime p95",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "TargetResponseTime",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-jobs-api/d178787f711b56b0"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "p95"
+      }
+    },
+    {
+      "Id": "m48",
+      "Label": "alb jobs-api TargetResponseTime p99",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "TargetResponseTime",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-jobs-api/d178787f711b56b0"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "p99"
+      }
+    },
+    {
+      "Id": "m49",
+      "Label": "alb query-api RequestCount",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "RequestCount",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-query-api/edcc419fa245e895"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m50",
+      "Label": "alb query-api HTTPCode_Target_5XX_Count",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "HTTPCode_Target_5XX_Count",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-query-api/edcc419fa245e895"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m51",
+      "Label": "alb query-api HTTPCode_Target_4XX_Count",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "HTTPCode_Target_4XX_Count",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-query-api/edcc419fa245e895"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m52",
+      "Label": "alb query-api TargetResponseTime p50",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "TargetResponseTime",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-query-api/edcc419fa245e895"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "p50"
+      }
+    },
+    {
+      "Id": "m53",
+      "Label": "alb query-api TargetResponseTime p95",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "TargetResponseTime",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-query-api/edcc419fa245e895"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "p95"
+      }
+    },
+    {
+      "Id": "m54",
+      "Label": "alb query-api TargetResponseTime p99",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/ApplicationELB",
+          "MetricName": "TargetResponseTime",
+          "Dimensions": [
+            {
+              "Name": "TargetGroup",
+              "Value": "targetgroup/scholarchain-course-query-api/edcc419fa245e895"
+            },
+            {
+              "Name": "LoadBalancer",
+              "Value": "app/scholarchain-course-api/9fa59c46c13b7399"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "p99"
+      }
+    },
+    {
+      "Id": "m55",
+      "Label": "sqs scholarchain-course-query-job ApproximateNumberOfMessagesVisible",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/SQS",
+          "MetricName": "ApproximateNumberOfMessagesVisible",
+          "Dimensions": [
+            {
+              "Name": "QueueName",
+              "Value": "scholarchain-course-query-job"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Maximum"
+      }
+    },
+    {
+      "Id": "m56",
+      "Label": "sqs scholarchain-course-query-job ApproximateNumberOfMessagesNotVisible",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/SQS",
+          "MetricName": "ApproximateNumberOfMessagesNotVisible",
+          "Dimensions": [
+            {
+              "Name": "QueueName",
+              "Value": "scholarchain-course-query-job"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Maximum"
+      }
+    },
+    {
+      "Id": "m57",
+      "Label": "sqs scholarchain-course-query-job ApproximateAgeOfOldestMessage",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/SQS",
+          "MetricName": "ApproximateAgeOfOldestMessage",
+          "Dimensions": [
+            {
+              "Name": "QueueName",
+              "Value": "scholarchain-course-query-job"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Maximum"
+      }
+    },
+    {
+      "Id": "m58",
+      "Label": "sqs scholarchain-course-query-job NumberOfMessagesSent",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/SQS",
+          "MetricName": "NumberOfMessagesSent",
+          "Dimensions": [
+            {
+              "Name": "QueueName",
+              "Value": "scholarchain-course-query-job"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m59",
+      "Label": "sqs scholarchain-course-query-job NumberOfMessagesReceived",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/SQS",
+          "MetricName": "NumberOfMessagesReceived",
+          "Dimensions": [
+            {
+              "Name": "QueueName",
+              "Value": "scholarchain-course-query-job"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m60",
+      "Label": "sqs scholarchain-course-query-job NumberOfMessagesDeleted",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/SQS",
+          "MetricName": "NumberOfMessagesDeleted",
+          "Dimensions": [
+            {
+              "Name": "QueueName",
+              "Value": "scholarchain-course-query-job"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m61",
+      "Label": "sqs scholarchain-course-query-job-dlq ApproximateNumberOfMessagesVisible",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/SQS",
+          "MetricName": "ApproximateNumberOfMessagesVisible",
+          "Dimensions": [
+            {
+              "Name": "QueueName",
+              "Value": "scholarchain-course-query-job-dlq"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Maximum"
+      }
+    },
+    {
+      "Id": "m62",
+      "Label": "sqs scholarchain-course-query-job-dlq ApproximateNumberOfMessagesNotVisible",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/SQS",
+          "MetricName": "ApproximateNumberOfMessagesNotVisible",
+          "Dimensions": [
+            {
+              "Name": "QueueName",
+              "Value": "scholarchain-course-query-job-dlq"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Maximum"
+      }
+    },
+    {
+      "Id": "m63",
+      "Label": "sqs scholarchain-course-query-job-dlq ApproximateAgeOfOldestMessage",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/SQS",
+          "MetricName": "ApproximateAgeOfOldestMessage",
+          "Dimensions": [
+            {
+              "Name": "QueueName",
+              "Value": "scholarchain-course-query-job-dlq"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Maximum"
+      }
+    },
+    {
+      "Id": "m64",
+      "Label": "sqs scholarchain-course-query-job-dlq NumberOfMessagesSent",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/SQS",
+          "MetricName": "NumberOfMessagesSent",
+          "Dimensions": [
+            {
+              "Name": "QueueName",
+              "Value": "scholarchain-course-query-job-dlq"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m65",
+      "Label": "sqs scholarchain-course-query-job-dlq NumberOfMessagesReceived",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/SQS",
+          "MetricName": "NumberOfMessagesReceived",
+          "Dimensions": [
+            {
+              "Name": "QueueName",
+              "Value": "scholarchain-course-query-job-dlq"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m66",
+      "Label": "sqs scholarchain-course-query-job-dlq NumberOfMessagesDeleted",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/SQS",
+          "MetricName": "NumberOfMessagesDeleted",
+          "Dimensions": [
+            {
+              "Name": "QueueName",
+              "Value": "scholarchain-course-query-job-dlq"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m67",
+      "Label": "dynamodb scholarchain-course-artifact-registry ReadThrottleEvents",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ReadThrottleEvents",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-artifact-registry"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m68",
+      "Label": "dynamodb scholarchain-course-artifact-registry WriteThrottleEvents",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "WriteThrottleEvents",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-artifact-registry"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m69",
+      "Label": "dynamodb scholarchain-course-artifact-registry ConsumedReadCapacityUnits",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ConsumedReadCapacityUnits",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-artifact-registry"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m70",
+      "Label": "dynamodb scholarchain-course-artifact-registry ConsumedWriteCapacityUnits",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ConsumedWriteCapacityUnits",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-artifact-registry"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m71",
+      "Label": "dynamodb scholarchain-course-entity-link-cache ReadThrottleEvents",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ReadThrottleEvents",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-entity-link-cache"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m72",
+      "Label": "dynamodb scholarchain-course-entity-link-cache WriteThrottleEvents",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "WriteThrottleEvents",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-entity-link-cache"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m73",
+      "Label": "dynamodb scholarchain-course-entity-link-cache ConsumedReadCapacityUnits",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ConsumedReadCapacityUnits",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-entity-link-cache"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m74",
+      "Label": "dynamodb scholarchain-course-entity-link-cache ConsumedWriteCapacityUnits",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ConsumedWriteCapacityUnits",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-entity-link-cache"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m75",
+      "Label": "dynamodb scholarchain-course-evidence-bundle ReadThrottleEvents",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ReadThrottleEvents",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-evidence-bundle"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m76",
+      "Label": "dynamodb scholarchain-course-evidence-bundle WriteThrottleEvents",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "WriteThrottleEvents",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-evidence-bundle"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m77",
+      "Label": "dynamodb scholarchain-course-evidence-bundle ConsumedReadCapacityUnits",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ConsumedReadCapacityUnits",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-evidence-bundle"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m78",
+      "Label": "dynamodb scholarchain-course-evidence-bundle ConsumedWriteCapacityUnits",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ConsumedWriteCapacityUnits",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-evidence-bundle"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m79",
+      "Label": "dynamodb scholarchain-course-idempotency ReadThrottleEvents",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ReadThrottleEvents",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-idempotency"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m80",
+      "Label": "dynamodb scholarchain-course-idempotency WriteThrottleEvents",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "WriteThrottleEvents",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-idempotency"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m81",
+      "Label": "dynamodb scholarchain-course-idempotency ConsumedReadCapacityUnits",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ConsumedReadCapacityUnits",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-idempotency"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m82",
+      "Label": "dynamodb scholarchain-course-idempotency ConsumedWriteCapacityUnits",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ConsumedWriteCapacityUnits",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-idempotency"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m83",
+      "Label": "dynamodb scholarchain-course-query-job ReadThrottleEvents",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ReadThrottleEvents",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-query-job"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m84",
+      "Label": "dynamodb scholarchain-course-query-job WriteThrottleEvents",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "WriteThrottleEvents",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-query-job"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m85",
+      "Label": "dynamodb scholarchain-course-query-job ConsumedReadCapacityUnits",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ConsumedReadCapacityUnits",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-query-job"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m86",
+      "Label": "dynamodb scholarchain-course-query-job ConsumedWriteCapacityUnits",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ConsumedWriteCapacityUnits",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-query-job"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m87",
+      "Label": "dynamodb scholarchain-course-query-session ReadThrottleEvents",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ReadThrottleEvents",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-query-session"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m88",
+      "Label": "dynamodb scholarchain-course-query-session WriteThrottleEvents",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "WriteThrottleEvents",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-query-session"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m89",
+      "Label": "dynamodb scholarchain-course-query-session ConsumedReadCapacityUnits",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ConsumedReadCapacityUnits",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-query-session"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m90",
+      "Label": "dynamodb scholarchain-course-query-session ConsumedWriteCapacityUnits",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ConsumedWriteCapacityUnits",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-query-session"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m91",
+      "Label": "dynamodb scholarchain-course-researcher-metric-cache ReadThrottleEvents",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ReadThrottleEvents",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-researcher-metric-cache"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m92",
+      "Label": "dynamodb scholarchain-course-researcher-metric-cache WriteThrottleEvents",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "WriteThrottleEvents",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-researcher-metric-cache"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m93",
+      "Label": "dynamodb scholarchain-course-researcher-metric-cache ConsumedReadCapacityUnits",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ConsumedReadCapacityUnits",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-researcher-metric-cache"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m94",
+      "Label": "dynamodb scholarchain-course-researcher-metric-cache ConsumedWriteCapacityUnits",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ConsumedWriteCapacityUnits",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-researcher-metric-cache"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m95",
+      "Label": "dynamodb scholarchain-course-run-ledger ReadThrottleEvents",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ReadThrottleEvents",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-run-ledger"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m96",
+      "Label": "dynamodb scholarchain-course-run-ledger WriteThrottleEvents",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "WriteThrottleEvents",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-run-ledger"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m97",
+      "Label": "dynamodb scholarchain-course-run-ledger ConsumedReadCapacityUnits",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ConsumedReadCapacityUnits",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-run-ledger"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m98",
+      "Label": "dynamodb scholarchain-course-run-ledger ConsumedWriteCapacityUnits",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/DynamoDB",
+          "MetricName": "ConsumedWriteCapacityUnits",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "scholarchain-course-run-ledger"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m99",
+      "Label": "bedrock synthesis Invocations",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Bedrock",
+          "MetricName": "Invocations",
+          "Dimensions": [
+            {
+              "Name": "ModelId",
+              "Value": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m100",
+      "Label": "bedrock synthesis InvocationThrottles",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Bedrock",
+          "MetricName": "InvocationThrottles",
+          "Dimensions": [
+            {
+              "Name": "ModelId",
+              "Value": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m101",
+      "Label": "bedrock synthesis InvocationClientErrors",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Bedrock",
+          "MetricName": "InvocationClientErrors",
+          "Dimensions": [
+            {
+              "Name": "ModelId",
+              "Value": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m102",
+      "Label": "bedrock synthesis InvocationServerErrors",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Bedrock",
+          "MetricName": "InvocationServerErrors",
+          "Dimensions": [
+            {
+              "Name": "ModelId",
+              "Value": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m103",
+      "Label": "bedrock synthesis InputTokenCount",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Bedrock",
+          "MetricName": "InputTokenCount",
+          "Dimensions": [
+            {
+              "Name": "ModelId",
+              "Value": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m104",
+      "Label": "bedrock synthesis OutputTokenCount",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Bedrock",
+          "MetricName": "OutputTokenCount",
+          "Dimensions": [
+            {
+              "Name": "ModelId",
+              "Value": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Sum"
+      }
+    },
+    {
+      "Id": "m105",
+      "Label": "bedrock synthesis InvocationLatency average",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Bedrock",
+          "MetricName": "InvocationLatency",
+          "Dimensions": [
+            {
+              "Name": "ModelId",
+              "Value": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m106",
+      "Label": "bedrock synthesis InvocationLatency p95",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Bedrock",
+          "MetricName": "InvocationLatency",
+          "Dimensions": [
+            {
+              "Name": "ModelId",
+              "Value": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "p95"
+      }
+    },
+    {
+      "Id": "m107",
+      "Label": "neptune CPUUtilization",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Neptune",
+          "MetricName": "CPUUtilization",
+          "Dimensions": [
+            {
+              "Name": "DBClusterIdentifier",
+              "Value": "scholarchain-course-graph-g2"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m108",
+      "Label": "neptune FreeableMemory",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Neptune",
+          "MetricName": "FreeableMemory",
+          "Dimensions": [
+            {
+              "Name": "DBClusterIdentifier",
+              "Value": "scholarchain-course-graph-g2"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m109",
+      "Label": "neptune BufferCacheHitRatio",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Neptune",
+          "MetricName": "BufferCacheHitRatio",
+          "Dimensions": [
+            {
+              "Name": "DBClusterIdentifier",
+              "Value": "scholarchain-course-graph-g2"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m110",
+      "Label": "neptune MainRequestQueuePendingRequests",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Neptune",
+          "MetricName": "MainRequestQueuePendingRequests",
+          "Dimensions": [
+            {
+              "Name": "DBClusterIdentifier",
+              "Value": "scholarchain-course-graph-g2"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m111",
+      "Label": "neptune TotalRequestsPerSec",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Neptune",
+          "MetricName": "TotalRequestsPerSec",
+          "Dimensions": [
+            {
+              "Name": "DBClusterIdentifier",
+              "Value": "scholarchain-course-graph-g2"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m112",
+      "Label": "neptune OpenCypherRequestsPerSec",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Neptune",
+          "MetricName": "OpenCypherRequestsPerSec",
+          "Dimensions": [
+            {
+              "Name": "DBClusterIdentifier",
+              "Value": "scholarchain-course-graph-g2"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m113",
+      "Label": "neptune TotalClientErrorsPerSec",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Neptune",
+          "MetricName": "TotalClientErrorsPerSec",
+          "Dimensions": [
+            {
+              "Name": "DBClusterIdentifier",
+              "Value": "scholarchain-course-graph-g2"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    },
+    {
+      "Id": "m114",
+      "Label": "neptune TotalServerErrorsPerSec",
+      "ReturnData": true,
+      "MetricStat": {
+        "Metric": {
+          "Namespace": "AWS/Neptune",
+          "MetricName": "TotalServerErrorsPerSec",
+          "Dimensions": [
+            {
+              "Name": "DBClusterIdentifier",
+              "Value": "scholarchain-course-graph-g2"
+            }
+          ]
+        },
+        "Period": 60,
+        "Stat": "Average"
+      }
+    }
+  ],
+  "results": [
+    {
+      "Id": "m1",
+      "Label": "ecs evidence-api CPUUtilization",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        0.48731022079785663,
+        0.45218045512835187,
+        3.9928160905838013,
+        1.3431493639945984,
+        4.515005131562551,
+        0.8094292879104614,
+        1.150906006495158,
+        1.6143010755379994,
+        1.340070645014445,
+        7.766716639200847,
+        5.963519791762034,
+        3.8011147677898407,
+        1.3523597518603008,
+        0.6475033064683279,
+        3.0135472317536673,
+        0.4883509675661723
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m2",
+      "Label": "ecs evidence-api MemoryUtilization",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        35.9375,
+        35.9375,
+        36.42578125,
+        36.71875,
+        36.71875,
+        36.9140625,
+        36.783854166666664,
+        36.71875,
+        36.9140625,
+        37.141927083333336,
+        37.59765625,
+        37.6953125,
+        37.662760416666664,
+        37.6953125,
+        37.890625,
+        37.890625
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m3",
+      "Label": "ecs evidence-api RunningTaskCount",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m4",
+      "Label": "ecs evidence-api DesiredTaskCount",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m5",
+      "Label": "ecs explain-api CPUUtilization",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        0.47740058104197186,
+        7.731645901997884,
+        2.7024815678596497,
+        3.037200649579366,
+        2.364639858404795,
+        1.0028765300909679,
+        0.6223755677541097,
+        1.90849107503891,
+        2.6905890107154846,
+        1.9928562343120575,
+        1.1531466643015544,
+        0.5318785011768341,
+        0.4986340602238973,
+        3.3331160048643746,
+        2.5984757939974465,
+        0.510928730169932
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m6",
+      "Label": "ecs explain-api MemoryUtilization",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        37.3046875,
+        37.532552083333336,
+        37.825520833333336,
+        37.79296875,
+        37.890625,
+        37.923177083333336,
+        38.0859375,
+        38.0859375,
+        38.0859375,
+        38.0859375,
+        38.0859375,
+        38.0859375,
+        38.0859375,
+        38.0859375,
+        38.151041666666664,
+        38.28125
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m7",
+      "Label": "ecs explain-api RunningTaskCount",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m8",
+      "Label": "ecs explain-api DesiredTaskCount",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m9",
+      "Label": "ecs graph-api CPUUtilization",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m10",
+      "Label": "ecs graph-api MemoryUtilization",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m11",
+      "Label": "ecs graph-api RunningTaskCount",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m12",
+      "Label": "ecs graph-api DesiredTaskCount",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m13",
+      "Label": "ecs jobs-api CPUUtilization",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        0.1518782377243042,
+        0.15628026922543845,
+        0.15403704345226288,
+        0.14920265475908914,
+        0.15144648651281992,
+        0.15039359529813132,
+        0.15565036237239838,
+        0.15736205379168192,
+        0.15131226181983948,
+        0.1496144781510035,
+        0.15514534711837769,
+        0.15502287447452545,
+        0.1524352878332138,
+        0.15274715920289358,
+        0.1518468608458837,
+        0.15628371636072794
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m14",
+      "Label": "ecs jobs-api MemoryUtilization",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        35.9375,
+        35.9375,
+        35.9375,
+        35.9375,
+        35.9375,
+        35.9375,
+        35.9375,
+        35.9375,
+        35.9375,
+        35.9375,
+        35.9375,
+        35.9375,
+        35.9375,
+        35.9375,
+        35.9375,
+        35.9375
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m15",
+      "Label": "ecs jobs-api RunningTaskCount",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m16",
+      "Label": "ecs jobs-api DesiredTaskCount",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m17",
+      "Label": "ecs query-api CPUUtilization",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        0.23316024243831635,
+        2.4616166601578393,
+        6.6369820435841875,
+        0.7488487660884857,
+        8.478275140126547,
+        1.8309544920921326,
+        2.9063470363616943,
+        4.515640338261922,
+        0.8105417688687643,
+        3.681471665700277,
+        1.7078312734762828,
+        1.217928409576416,
+        2.214897612730662,
+        3.6655389070510864,
+        2.3129453659057613,
+        0.5791524946689606
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m18",
+      "Label": "ecs query-api MemoryUtilization",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        31.4453125,
+        31.4453125,
+        31.624348958333332,
+        32.03125,
+        32.177734375,
+        32.975260416666664,
+        33.0078125,
+        33.024088541666664,
+        33.203125,
+        33.203125,
+        33.203125,
+        33.203125,
+        33.219401041666664,
+        33.284505208333336,
+        32.861328125,
+        32.91015625
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m19",
+      "Label": "ecs query-api RunningTaskCount",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m20",
+      "Label": "ecs query-api DesiredTaskCount",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m21",
+      "Label": "ecs query-worker CPUUtilization",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        0.25641950964927673,
+        0.36114147305488586,
+        0.263027290503184,
+        0.26493288079897565,
+        0.3201702336470286,
+        0.2535790304342906,
+        0.2592626710732778,
+        0.2614157299200694,
+        0.2613527675469716,
+        0.27659517526626587,
+        0.27253520488739014,
+        0.2596266567707062,
+        0.25718724230925244,
+        0.26169658700625104,
+        0.26468942562739056,
+        0.2703488866488139
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m22",
+      "Label": "ecs query-worker MemoryUtilization",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        26.3671875,
+        26.3671875,
+        26.3671875,
+        26.3671875,
+        26.3671875,
+        26.3671875,
+        26.3671875,
+        26.3671875,
+        26.3671875,
+        26.3671875,
+        26.3671875,
+        26.3671875,
+        26.3671875,
+        26.3671875,
+        26.3671875,
+        26.3671875
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m23",
+      "Label": "ecs query-worker RunningTaskCount",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m24",
+      "Label": "ecs query-worker DesiredTaskCount",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m25",
+      "Label": "alb evidence-api RequestCount",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        10.0,
+        17.0,
+        10.0,
+        26.0,
+        14.0,
+        4.0,
+        11.0,
+        7.0,
+        10.0,
+        21.0,
+        12.0,
+        10.0,
+        35.0,
+        11.0,
+        8.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m26",
+      "Label": "alb evidence-api HTTPCode_Target_5XX_Count",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m27",
+      "Label": "alb evidence-api HTTPCode_Target_4XX_Count",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m28",
+      "Label": "alb evidence-api TargetResponseTime p50",
+      "Timestamps": [
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        0.09229599817706406,
+        0.016264648314047548,
+        0.01346017266073893,
+        0.013420756900836654,
+        0.013396180685186887,
+        0.01247201092831684,
+        0.013503003711181537,
+        0.013080755416093534,
+        0.013170111314840591,
+        0.0111772481970353,
+        0.010914069713322285,
+        0.01208200249290185,
+        0.012651598046151211,
+        0.013883637108409256,
+        0.01247201092831684
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m29",
+      "Label": "alb evidence-api TargetResponseTime p95",
+      "Timestamps": [
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        0.35459940485094993,
+        0.2654227157701757,
+        0.07802776567952965,
+        0.03507899291522924,
+        0.027458196851339406,
+        0.013939402413360065,
+        0.017230329720817478,
+        0.017343878478441134,
+        0.01555105816022806,
+        0.01999080460374312,
+        0.06400062492564662,
+        0.016720686359142735,
+        0.022627718379984754,
+        0.017009314193366966,
+        0.014533094293425313
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m30",
+      "Label": "alb evidence-api TargetResponseTime p99",
+      "Timestamps": [
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        0.357918406844008,
+        0.27511430603254283,
+        0.07945669697024128,
+        0.09460946694563041,
+        0.02886119049221518,
+        0.013983862770745564,
+        0.01786952892383841,
+        0.01767439211139522,
+        0.01592906995988746,
+        0.08522874189973664,
+        0.06517345065862512,
+        0.01681766706199016,
+        0.04938715191219615,
+        0.01741903651086574,
+        0.014701575414023902
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m31",
+      "Label": "alb explain-api RequestCount",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        1.0,
+        2.0,
+        1.0,
+        2.0,
+        3.0,
+        3.0,
+        2.0,
+        3.0,
+        2.0,
+        2.0,
+        3.0,
+        1.0,
+        2.0,
+        2.0,
+        3.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m32",
+      "Label": "alb explain-api HTTPCode_Target_5XX_Count",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m33",
+      "Label": "alb explain-api HTTPCode_Target_4XX_Count",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m34",
+      "Label": "alb explain-api TargetResponseTime p50",
+      "Timestamps": [
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        0.747416,
+        0.4879842355343049,
+        0.426712,
+        0.4240976183724846,
+        0.17148862752541782,
+        0.09680085953880095,
+        0.09229599817706406,
+        0.15589875229583436,
+        0.057308553301167964,
+        0.03234918430760664,
+        0.11712904004194918,
+        0.129022,
+        0.197844668900135,
+        0.10152559799477046,
+        0.08800078139890993
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m35",
+      "Label": "alb explain-api TargetResponseTime p95",
+      "Timestamps": [
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        0.747416,
+        0.4946992108844684,
+        0.426712,
+        0.45170826582010076,
+        0.3687491613871526,
+        0.157140840108075,
+        0.12664562721582895,
+        0.2445485643614347,
+        0.14446573979332225,
+        0.28010634516225597,
+        0.2529701357454414,
+        0.129022,
+        0.2209759670935294,
+        0.17386541392475263,
+        0.1378986603016297
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m36",
+      "Label": "alb explain-api TargetResponseTime p99",
+      "Timestamps": [
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        0.747416,
+        0.49530055083353425,
+        0.426712,
+        0.45424787088789426,
+        0.37140185120497804,
+        0.15837895103247873,
+        0.12698900914294264,
+        0.24528543553951662,
+        0.14532610841697105,
+        0.28164820957672887,
+        0.25494809771579563,
+        0.129022,
+        0.2212759425337922,
+        0.17481723233834517,
+        0.13829399049432883
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m37",
+      "Label": "alb graph-api RequestCount",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m38",
+      "Label": "alb graph-api HTTPCode_Target_5XX_Count",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m39",
+      "Label": "alb graph-api HTTPCode_Target_4XX_Count",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m40",
+      "Label": "alb graph-api TargetResponseTime p50",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m41",
+      "Label": "alb graph-api TargetResponseTime p95",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m42",
+      "Label": "alb graph-api TargetResponseTime p99",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m43",
+      "Label": "alb jobs-api RequestCount",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m44",
+      "Label": "alb jobs-api HTTPCode_Target_5XX_Count",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m45",
+      "Label": "alb jobs-api HTTPCode_Target_4XX_Count",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m46",
+      "Label": "alb jobs-api TargetResponseTime p50",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m47",
+      "Label": "alb jobs-api TargetResponseTime p95",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m48",
+      "Label": "alb jobs-api TargetResponseTime p99",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m49",
+      "Label": "alb query-api RequestCount",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        1.0,
+        2.0,
+        1.0,
+        2.0,
+        3.0,
+        3.0,
+        2.0,
+        3.0,
+        2.0,
+        2.0,
+        3.0,
+        1.0,
+        2.0,
+        2.0,
+        3.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m50",
+      "Label": "alb query-api HTTPCode_Target_5XX_Count",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m51",
+      "Label": "alb query-api HTTPCode_Target_4XX_Count",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m52",
+      "Label": "alb query-api TargetResponseTime p50",
+      "Timestamps": [
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        9.934825,
+        5.930878160981223,
+        20.853621,
+        4.594972986357222,
+        0.15589875229583436,
+        0.18863749027795962,
+        0.3186308177103565,
+        0.14172613845075852,
+        0.16350799082655784,
+        0.09229599817706406,
+        0.14172613845075852,
+        13.160215,
+        11.918176537727234,
+        0.12284597357367227,
+        0.03161341448859509
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m53",
+      "Label": "alb query-api TargetResponseTime p95",
+      "Timestamps": [
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        9.934825,
+        5.963079318726569,
+        20.853621,
+        19.931010278753995,
+        2.8100682827788055,
+        0.2099862817614968,
+        5.590650708760925,
+        4.888548652640054,
+        4.941590756564068,
+        12.6340000705605,
+        9.307887667664664,
+        13.160215,
+        13.167512517677553,
+        5.311991558094347,
+        6.540126912268508
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m54",
+      "Label": "alb query-api TargetResponseTime p99",
+      "Timestamps": [
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        9.934825,
+        5.965950091008601,
+        20.853621,
+        19.99784446501386,
+        2.842028348234388,
+        0.2117593887920753,
+        5.593390773904165,
+        4.931478708417826,
+        4.973638613192419,
+        12.699672598067288,
+        9.358917809997267,
+        13.160215,
+        13.172637454224759,
+        5.33550771275902,
+        6.602341179448755
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m55",
+      "Label": "sqs scholarchain-course-query-job ApproximateNumberOfMessagesVisible",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m56",
+      "Label": "sqs scholarchain-course-query-job ApproximateNumberOfMessagesNotVisible",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m57",
+      "Label": "sqs scholarchain-course-query-job ApproximateAgeOfOldestMessage",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m58",
+      "Label": "sqs scholarchain-course-query-job NumberOfMessagesSent",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m59",
+      "Label": "sqs scholarchain-course-query-job NumberOfMessagesReceived",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m60",
+      "Label": "sqs scholarchain-course-query-job NumberOfMessagesDeleted",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m61",
+      "Label": "sqs scholarchain-course-query-job-dlq ApproximateNumberOfMessagesVisible",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m62",
+      "Label": "sqs scholarchain-course-query-job-dlq ApproximateNumberOfMessagesNotVisible",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m63",
+      "Label": "sqs scholarchain-course-query-job-dlq ApproximateAgeOfOldestMessage",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m64",
+      "Label": "sqs scholarchain-course-query-job-dlq NumberOfMessagesSent",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m65",
+      "Label": "sqs scholarchain-course-query-job-dlq NumberOfMessagesReceived",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m66",
+      "Label": "sqs scholarchain-course-query-job-dlq NumberOfMessagesDeleted",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m67",
+      "Label": "dynamodb scholarchain-course-artifact-registry ReadThrottleEvents",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m68",
+      "Label": "dynamodb scholarchain-course-artifact-registry WriteThrottleEvents",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m69",
+      "Label": "dynamodb scholarchain-course-artifact-registry ConsumedReadCapacityUnits",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m70",
+      "Label": "dynamodb scholarchain-course-artifact-registry ConsumedWriteCapacityUnits",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m71",
+      "Label": "dynamodb scholarchain-course-entity-link-cache ReadThrottleEvents",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m72",
+      "Label": "dynamodb scholarchain-course-entity-link-cache WriteThrottleEvents",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m73",
+      "Label": "dynamodb scholarchain-course-entity-link-cache ConsumedReadCapacityUnits",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        2.0,
+        0.0,
+        2.0,
+        6.0,
+        8.0,
+        8.0,
+        10.0,
+        6.0,
+        2.0,
+        4.0,
+        2.0,
+        3.0,
+        1.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m74",
+      "Label": "dynamodb scholarchain-course-entity-link-cache ConsumedWriteCapacityUnits",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m75",
+      "Label": "dynamodb scholarchain-course-evidence-bundle ReadThrottleEvents",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m76",
+      "Label": "dynamodb scholarchain-course-evidence-bundle WriteThrottleEvents",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m77",
+      "Label": "dynamodb scholarchain-course-evidence-bundle ConsumedReadCapacityUnits",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        28.0,
+        49.0,
+        29.0,
+        72.0,
+        43.0,
+        19.0,
+        35.0,
+        26.0,
+        33.0,
+        68.0,
+        38.0,
+        29.0,
+        97.0,
+        33.0,
+        27.0,
+        34.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m78",
+      "Label": "dynamodb scholarchain-course-evidence-bundle ConsumedWriteCapacityUnits",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        36.0,
+        62.0,
+        36.0,
+        87.0,
+        57.0,
+        26.0,
+        44.0,
+        35.0,
+        46.0,
+        88.0,
+        51.0,
+        31.0,
+        117.0,
+        39.0,
+        36.0,
+        42.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m79",
+      "Label": "dynamodb scholarchain-course-idempotency ReadThrottleEvents",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m80",
+      "Label": "dynamodb scholarchain-course-idempotency WriteThrottleEvents",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m81",
+      "Label": "dynamodb scholarchain-course-idempotency ConsumedReadCapacityUnits",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m82",
+      "Label": "dynamodb scholarchain-course-idempotency ConsumedWriteCapacityUnits",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m83",
+      "Label": "dynamodb scholarchain-course-query-job ReadThrottleEvents",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m84",
+      "Label": "dynamodb scholarchain-course-query-job WriteThrottleEvents",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m85",
+      "Label": "dynamodb scholarchain-course-query-job ConsumedReadCapacityUnits",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m86",
+      "Label": "dynamodb scholarchain-course-query-job ConsumedWriteCapacityUnits",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m87",
+      "Label": "dynamodb scholarchain-course-query-session ReadThrottleEvents",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m88",
+      "Label": "dynamodb scholarchain-course-query-session WriteThrottleEvents",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m89",
+      "Label": "dynamodb scholarchain-course-query-session ConsumedReadCapacityUnits",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        1.0,
+        2.0,
+        1.0,
+        2.0,
+        3.0,
+        3.0,
+        2.0,
+        3.0,
+        2.0,
+        2.0,
+        3.0,
+        1.0,
+        2.0,
+        2.0,
+        3.0,
+        1.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m90",
+      "Label": "dynamodb scholarchain-course-query-session ConsumedWriteCapacityUnits",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        7.0,
+        10.0,
+        3.0,
+        8.0,
+        11.0,
+        9.0,
+        7.0,
+        9.0,
+        8.0,
+        12.0,
+        13.0,
+        3.0,
+        12.0,
+        8.0,
+        9.0,
+        5.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m91",
+      "Label": "dynamodb scholarchain-course-researcher-metric-cache ReadThrottleEvents",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m92",
+      "Label": "dynamodb scholarchain-course-researcher-metric-cache WriteThrottleEvents",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m93",
+      "Label": "dynamodb scholarchain-course-researcher-metric-cache ConsumedReadCapacityUnits",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        12.0,
+        19.0,
+        24.0,
+        13.0,
+        13.0,
+        0.0,
+        4.0,
+        2.0,
+        8.0,
+        121.0,
+        12.0,
+        12.0,
+        12.0,
+        2.0,
+        13.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m94",
+      "Label": "dynamodb scholarchain-course-researcher-metric-cache ConsumedWriteCapacityUnits",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m95",
+      "Label": "dynamodb scholarchain-course-run-ledger ReadThrottleEvents",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m96",
+      "Label": "dynamodb scholarchain-course-run-ledger WriteThrottleEvents",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m97",
+      "Label": "dynamodb scholarchain-course-run-ledger ConsumedReadCapacityUnits",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m98",
+      "Label": "dynamodb scholarchain-course-run-ledger ConsumedWriteCapacityUnits",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m99",
+      "Label": "bedrock synthesis Invocations",
+      "Timestamps": [
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        1.0,
+        2.0,
+        2.0,
+        3.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        3.0,
+        2.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m100",
+      "Label": "bedrock synthesis InvocationThrottles",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m101",
+      "Label": "bedrock synthesis InvocationClientErrors",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m102",
+      "Label": "bedrock synthesis InvocationServerErrors",
+      "Timestamps": [],
+      "Values": [],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m103",
+      "Label": "bedrock synthesis InputTokenCount",
+      "Timestamps": [
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        7619.0,
+        14603.0,
+        15514.0,
+        26276.0,
+        8732.0,
+        11610.0,
+        5812.0,
+        14536.0,
+        20417.0,
+        7540.0,
+        40249.0,
+        32302.0,
+        14344.0,
+        11192.0,
+        9021.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m104",
+      "Label": "bedrock synthesis OutputTokenCount",
+      "Timestamps": [
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        2019.0,
+        1532.0,
+        4096.0,
+        4401.0,
+        300.0,
+        832.0,
+        726.0,
+        541.0,
+        1933.0,
+        1932.0,
+        2721.0,
+        3931.0,
+        526.0,
+        1068.0,
+        319.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m105",
+      "Label": "bedrock synthesis InvocationLatency average",
+      "Timestamps": [
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        9417.0,
+        4276.0,
+        10294.5,
+        7319.333333333333,
+        2223.0,
+        4181.0,
+        4412.0,
+        3877.0,
+        9855.0,
+        9149.0,
+        3780.3333333333335,
+        11105.0,
+        3966.0,
+        5062.0,
+        2843.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m106",
+      "Label": "bedrock synthesis InvocationLatency p95",
+      "Timestamps": [
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        9417.0,
+        5738.651303827566,
+        10392.64961935682,
+        9802.652787230338,
+        2223.0,
+        4181.0,
+        4412.0,
+        3877.0,
+        9855.0,
+        9149.0,
+        3811.7043711434258,
+        12102.951549332965,
+        3966.0,
+        5062.0,
+        2843.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m107",
+      "Label": "neptune CPUUtilization",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00"
+      ],
+      "Values": [
+        6.791553474108765,
+        7.241666666666667,
+        7.025,
+        8.709639779300229,
+        7.28175561961575,
+        7.250483365557704,
+        7.583333333333333,
+        7.6493625531205724,
+        7.792316026335528,
+        7.3583333333333325,
+        7.034388491607074,
+        7.965073651936279,
+        7.54204376885511,
+        7.207852809812678,
+        6.950463364224281,
+        6.991666666666667
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m108",
+      "Label": "neptune FreeableMemory",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        4931723264.0,
+        4931080192.0,
+        4869439488.0,
+        4888190976.0,
+        4878446592.0,
+        4873588736.0,
+        4847157248.0,
+        4853682176.0,
+        4865433600.0,
+        4870356992.0,
+        4865437696.0,
+        4862533632.0,
+        4863623168.0,
+        4868382720.0,
+        4858740736.0,
+        4860067840.0,
+        4864540672.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m109",
+      "Label": "neptune BufferCacheHitRatio",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m110",
+      "Label": "neptune MainRequestQueuePendingRequests",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m111",
+      "Label": "neptune TotalRequestsPerSec",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.016665000166650002,
+        0.0,
+        0.05001166938952423,
+        0.033332222259258026,
+        0.04999583368052662,
+        0.11666861114351905,
+        0.05000333355557037,
+        0.09997833802676087,
+        0.16668889185224697,
+        0.033340557120709484,
+        0.016665277893508874,
+        0.0,
+        0.016667777851856788,
+        0.016665833374997916,
+        0.01666722224074136
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m112",
+      "Label": "neptune OpenCypherRequestsPerSec",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.016665000166650002,
+        0.0,
+        0.05001166938952423,
+        0.033332222259258026,
+        0.04999583368052662,
+        0.11666861114351905,
+        0.05000333355557037,
+        0.09997833802676087,
+        0.16668889185224697,
+        0.033340557120709484,
+        0.016665277893508874,
+        0.0,
+        0.016667777851856788,
+        0.016665833374997916,
+        0.01666722224074136
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m113",
+      "Label": "neptune TotalClientErrorsPerSec",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.01666694444907415,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    },
+    {
+      "Id": "m114",
+      "Label": "neptune TotalServerErrorsPerSec",
+      "Timestamps": [
+        "2026-11-26T17:38:00-06:00",
+        "2026-11-26T17:39:00-06:00",
+        "2026-11-26T17:40:00-06:00",
+        "2026-11-26T17:41:00-06:00",
+        "2026-11-26T17:42:00-06:00",
+        "2026-11-26T17:43:00-06:00",
+        "2026-11-26T17:44:00-06:00",
+        "2026-11-26T17:45:00-06:00",
+        "2026-11-26T17:46:00-06:00",
+        "2026-11-26T17:47:00-06:00",
+        "2026-11-26T17:48:00-06:00",
+        "2026-11-26T17:49:00-06:00",
+        "2026-11-26T17:50:00-06:00",
+        "2026-11-26T17:51:00-06:00",
+        "2026-11-26T17:52:00-06:00",
+        "2026-11-26T17:53:00-06:00",
+        "2026-11-26T17:54:00-06:00"
+      ],
+      "Values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "StatusCode": "Complete"
+    }
+  ],
+  "messages": []
+}

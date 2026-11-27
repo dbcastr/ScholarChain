@@ -1,0 +1,95 @@
+{
+  "generator": {
+    "path": "experiments/tools/derive.py",
+    "sha256": "4092c7b380dd97b8a83caf188d642a09edde8bfbfca01907171c17daa6df2fde",
+    "usdPerInstanceHour": 0.24,
+    "usdPerMillionInputTokens": 1.0,
+    "usdPerMillionOutputTokens": 5.0,
+    "version": "scholarchain-experiment-derive-v13"
+  },
+  "inputs": [
+    {
+      "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/bedrock-quotas.json",
+      "sha256": "6ebe4e657175d4cc8485fa694f51e8470f8614b1c5274a8ec1deb84d33e0935d"
+    },
+    {
+      "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/cloudwatch.json",
+      "sha256": "1632bfc0b17ebc9ef103913beada59e6b00db5ab1503a1d8fdad9beb6d2e3479"
+    },
+    {
+      "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/evidence.jsonl",
+      "sha256": "7225a31f6e43f9bb0dc94ca2cda361f151779477a58f9cee44c83e0cdce9f749"
+    },
+    {
+      "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/explain.jsonl",
+      "sha256": "783c4bb00bd59c0f447ca42c330334f1a5e22aa876590f5a4cba27f579330b31"
+    },
+    {
+      "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/questions.json",
+      "sha256": "1aa548d99d3b307215fdd2834ce157acc207cd0d9e049fc69eeb98b6a9d0cc60"
+    },
+    {
+      "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/requests.csv",
+      "sha256": "850f546c236d4b7db61fb09c3bbfb09c110c9d5c3e28bcef123c218df7bb6782"
+    },
+    {
+      "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/responses.jsonl",
+      "sha256": "0ad6b5145df05aa60f8480999291757e5d261a39364a3685de322ffaaa351639"
+    }
+  ],
+  "labels": {
+    "path": "experiments/e0-fused-retrieval/labels.json",
+    "sha256": "560b11c4ce62c72338586544083e1276c99ee0729552517a83c0d0cdad22a42a"
+  },
+  "omittedOutputs": [],
+  "outputs": [
+    {
+      "path": "collection_errors.csv",
+      "sha256": "211fce9c6994f7014ede1a730251f2dc2be80a5ae86e5273d6fe573272a7a316"
+    },
+    {
+      "path": "metrics_by_category.csv",
+      "sha256": "600c2b297ced58b2c37679189898fbe100991c72086ba0fa7984a3a311171d3b"
+    },
+    {
+      "path": "metrics_long.csv",
+      "sha256": "07c0aae01a70675c152d2a6fc1fadd29937872da480743916b009fc1ee549376"
+    },
+    {
+      "path": "metrics_timeline.csv",
+      "sha256": "8fd15dd2a6d7befb6dbf5b0dc227ab4f99f407710c3cc6a8421140e71fddc1f6"
+    },
+    {
+      "path": "neptune.svg",
+      "sha256": "e0595db10654c551a18229beb6ff2d97d0109c346dfd8922248a69118ca32b5b"
+    },
+    {
+      "path": "questions.csv",
+      "sha256": "2a603d369033b517a3d18d24a0c1fd0cacb30b87216981d9a56bdad8a5e43398"
+    },
+    {
+      "path": "retrieval_at_k.csv",
+      "sha256": "45ec58bb44c0b0592d05d3ae47796a97d7a366b599dda98b11301e65fd4b3fa9"
+    },
+    {
+      "path": "series_summary.csv",
+      "sha256": "7940d16a184b6a7eb8886aa251947c0915d5ac2797e3b60e856b5fdf67d43da0"
+    },
+    {
+      "path": "summary.json",
+      "sha256": "fd1df8b16534580cbebdc96c9d7e486497cd6acbf3b006182234e1b63a2c70dc"
+    },
+    {
+      "path": "summary.md",
+      "sha256": "c9c0d208946bab9416fb866087844416e07a4c3f267ac95f1a0de468f307c9b6"
+    }
+  ],
+  "schemaVersion": "scholarchain-experiment-derived-v1",
+  "source": {
+    "kind": "query-set",
+    "rawDirectory": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1",
+    "runRecordSha256": "98e4d428b4b86fd6bc3bc292389e3da95c577fc6e4c08367a617630142de00b5",
+    "status": "SUCCEEDED"
+  },
+  "unlistedRawFiles": []
+}

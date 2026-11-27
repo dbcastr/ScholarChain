@@ -1,0 +1,115 @@
+label,namespace,metric,stat,period_s,status,datapoints,min,max,mean,sum,first_utc,last_utc
+alb evidence-api HTTPCode_Target_4XX_Count,AWS/ApplicationELB,HTTPCode_Target_4XX_Count,Sum,60,Complete,0,,,,,,
+alb evidence-api HTTPCode_Target_5XX_Count,AWS/ApplicationELB,HTTPCode_Target_5XX_Count,Sum,60,Complete,0,,,,,,
+alb evidence-api RequestCount,AWS/ApplicationELB,RequestCount,Sum,60,Complete,16,0,35,12.875,206,2026-11-26T23:38:00Z,2026-11-26T23:53:00Z
+alb evidence-api TargetResponseTime p50,AWS/ApplicationELB,TargetResponseTime,p50,60,Complete,15,0.010914,0.092296,0.018283,0.274244,2026-11-26T23:39:00Z,2026-11-26T23:53:00Z
+alb evidence-api TargetResponseTime p95,AWS/ApplicationELB,TargetResponseTime,p95,60,Complete,15,0.013939,0.354599,0.065302,0.979534,2026-11-26T23:39:00Z,2026-11-26T23:53:00Z
+alb evidence-api TargetResponseTime p99,AWS/ApplicationELB,TargetResponseTime,p99,60,Complete,15,0.013984,0.357918,0.076676,1.150145,2026-11-26T23:39:00Z,2026-11-26T23:53:00Z
+alb explain-api HTTPCode_Target_4XX_Count,AWS/ApplicationELB,HTTPCode_Target_4XX_Count,Sum,60,Complete,0,,,,,,
+alb explain-api HTTPCode_Target_5XX_Count,AWS/ApplicationELB,HTTPCode_Target_5XX_Count,Sum,60,Complete,0,,,,,,
+alb explain-api RequestCount,AWS/ApplicationELB,RequestCount,Sum,60,Complete,16,0,3,2,32,2026-11-26T23:38:00Z,2026-11-26T23:53:00Z
+alb explain-api TargetResponseTime p50,AWS/ApplicationELB,TargetResponseTime,p50,60,Complete,15,0.032349,0.747416,0.221725,3.325874,2026-11-26T23:39:00Z,2026-11-26T23:53:00Z
+alb explain-api TargetResponseTime p95,AWS/ApplicationELB,TargetResponseTime,p95,60,Complete,15,0.126646,0.747416,0.290462,4.356924,2026-11-26T23:39:00Z,2026-11-26T23:53:00Z
+alb explain-api TargetResponseTime p99,AWS/ApplicationELB,TargetResponseTime,p99,60,Complete,15,0.126989,0.747416,0.291404,4.371063,2026-11-26T23:39:00Z,2026-11-26T23:53:00Z
+alb graph-api HTTPCode_Target_4XX_Count,AWS/ApplicationELB,HTTPCode_Target_4XX_Count,Sum,60,Complete,0,,,,,,
+alb graph-api HTTPCode_Target_5XX_Count,AWS/ApplicationELB,HTTPCode_Target_5XX_Count,Sum,60,Complete,0,,,,,,
+alb graph-api RequestCount,AWS/ApplicationELB,RequestCount,Sum,60,Complete,0,,,,,,
+alb graph-api TargetResponseTime p50,AWS/ApplicationELB,TargetResponseTime,p50,60,Complete,0,,,,,,
+alb graph-api TargetResponseTime p95,AWS/ApplicationELB,TargetResponseTime,p95,60,Complete,0,,,,,,
+alb graph-api TargetResponseTime p99,AWS/ApplicationELB,TargetResponseTime,p99,60,Complete,0,,,,,,
+alb jobs-api HTTPCode_Target_4XX_Count,AWS/ApplicationELB,HTTPCode_Target_4XX_Count,Sum,60,Complete,0,,,,,,
+alb jobs-api HTTPCode_Target_5XX_Count,AWS/ApplicationELB,HTTPCode_Target_5XX_Count,Sum,60,Complete,0,,,,,,
+alb jobs-api RequestCount,AWS/ApplicationELB,RequestCount,Sum,60,Complete,16,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:53:00Z
+alb jobs-api TargetResponseTime p50,AWS/ApplicationELB,TargetResponseTime,p50,60,Complete,0,,,,,,
+alb jobs-api TargetResponseTime p95,AWS/ApplicationELB,TargetResponseTime,p95,60,Complete,0,,,,,,
+alb jobs-api TargetResponseTime p99,AWS/ApplicationELB,TargetResponseTime,p99,60,Complete,0,,,,,,
+alb query-api HTTPCode_Target_4XX_Count,AWS/ApplicationELB,HTTPCode_Target_4XX_Count,Sum,60,Complete,0,,,,,,
+alb query-api HTTPCode_Target_5XX_Count,AWS/ApplicationELB,HTTPCode_Target_5XX_Count,Sum,60,Complete,0,,,,,,
+alb query-api RequestCount,AWS/ApplicationELB,RequestCount,Sum,60,Complete,16,0,3,2,32,2026-11-26T23:38:00Z,2026-11-26T23:53:00Z
+alb query-api TargetResponseTime p50,AWS/ApplicationELB,TargetResponseTime,p50,60,Complete,15,0.031613,20.853621,4.516638,67.749571,2026-11-26T23:39:00Z,2026-11-26T23:53:00Z
+alb query-api TargetResponseTime p95,AWS/ApplicationELB,TargetResponseTime,p95,60,Complete,15,0.209986,20.853621,9.016341,135.245114,2026-11-26T23:39:00Z,2026-11-26T23:53:00Z
+alb query-api TargetResponseTime p99,AWS/ApplicationELB,TargetResponseTime,p99,60,Complete,15,0.211759,20.853621,9.042255,135.633828,2026-11-26T23:39:00Z,2026-11-26T23:53:00Z
+bedrock synthesis InputTokenCount,AWS/Bedrock,InputTokenCount,Sum,60,Complete,15,5812,40249,15984.466667,239767,2026-11-26T23:39:00Z,2026-11-26T23:54:00Z
+bedrock synthesis InvocationClientErrors,AWS/Bedrock,InvocationClientErrors,Sum,60,Complete,0,,,,,,
+bedrock synthesis InvocationLatency average,AWS/Bedrock,InvocationLatency,Average,60,Complete,15,2223,11105,6117.344444,91760.166667,2026-11-26T23:39:00Z,2026-11-26T23:54:00Z
+bedrock synthesis InvocationLatency p95,AWS/Bedrock,InvocationLatency,p95,60,Complete,15,2223,12102.951549,6455.573975,96833.609631,2026-11-26T23:39:00Z,2026-11-26T23:54:00Z
+bedrock synthesis InvocationServerErrors,AWS/Bedrock,InvocationServerErrors,Sum,60,Complete,0,,,,,,
+bedrock synthesis InvocationThrottles,AWS/Bedrock,InvocationThrottles,Sum,60,Complete,0,,,,,,
+bedrock synthesis Invocations,AWS/Bedrock,Invocations,Sum,60,Complete,15,1,3,1.466667,22,2026-11-26T23:39:00Z,2026-11-26T23:54:00Z
+bedrock synthesis OutputTokenCount,AWS/Bedrock,OutputTokenCount,Sum,60,Complete,15,300,4401,1791.8,26877,2026-11-26T23:39:00Z,2026-11-26T23:54:00Z
+dynamodb scholarchain-course-artifact-registry ConsumedReadCapacityUnits,AWS/DynamoDB,ConsumedReadCapacityUnits,Sum,60,Complete,7,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:44:00Z
+dynamodb scholarchain-course-artifact-registry ConsumedWriteCapacityUnits,AWS/DynamoDB,ConsumedWriteCapacityUnits,Sum,60,Complete,7,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:44:00Z
+dynamodb scholarchain-course-artifact-registry ReadThrottleEvents,AWS/DynamoDB,ReadThrottleEvents,Sum,60,Complete,0,,,,,,
+dynamodb scholarchain-course-artifact-registry WriteThrottleEvents,AWS/DynamoDB,WriteThrottleEvents,Sum,60,Complete,0,,,,,,
+dynamodb scholarchain-course-entity-link-cache ConsumedReadCapacityUnits,AWS/DynamoDB,ConsumedReadCapacityUnits,Sum,60,Complete,15,0,10,3.6,54,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+dynamodb scholarchain-course-entity-link-cache ConsumedWriteCapacityUnits,AWS/DynamoDB,ConsumedWriteCapacityUnits,Sum,60,Complete,7,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:44:00Z
+dynamodb scholarchain-course-entity-link-cache ReadThrottleEvents,AWS/DynamoDB,ReadThrottleEvents,Sum,60,Complete,0,,,,,,
+dynamodb scholarchain-course-entity-link-cache WriteThrottleEvents,AWS/DynamoDB,WriteThrottleEvents,Sum,60,Complete,0,,,,,,
+dynamodb scholarchain-course-evidence-bundle ConsumedReadCapacityUnits,AWS/DynamoDB,ConsumedReadCapacityUnits,Sum,60,Complete,17,0,97,38.823529,660,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+dynamodb scholarchain-course-evidence-bundle ConsumedWriteCapacityUnits,AWS/DynamoDB,ConsumedWriteCapacityUnits,Sum,60,Complete,17,0,117,49,833,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+dynamodb scholarchain-course-evidence-bundle ReadThrottleEvents,AWS/DynamoDB,ReadThrottleEvents,Sum,60,Complete,0,,,,,,
+dynamodb scholarchain-course-evidence-bundle WriteThrottleEvents,AWS/DynamoDB,WriteThrottleEvents,Sum,60,Complete,0,,,,,,
+dynamodb scholarchain-course-idempotency ConsumedReadCapacityUnits,AWS/DynamoDB,ConsumedReadCapacityUnits,Sum,60,Complete,7,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:44:00Z
+dynamodb scholarchain-course-idempotency ConsumedWriteCapacityUnits,AWS/DynamoDB,ConsumedWriteCapacityUnits,Sum,60,Complete,7,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:44:00Z
+dynamodb scholarchain-course-idempotency ReadThrottleEvents,AWS/DynamoDB,ReadThrottleEvents,Sum,60,Complete,0,,,,,,
+dynamodb scholarchain-course-idempotency WriteThrottleEvents,AWS/DynamoDB,WriteThrottleEvents,Sum,60,Complete,0,,,,,,
+dynamodb scholarchain-course-query-job ConsumedReadCapacityUnits,AWS/DynamoDB,ConsumedReadCapacityUnits,Sum,60,Complete,7,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:44:00Z
+dynamodb scholarchain-course-query-job ConsumedWriteCapacityUnits,AWS/DynamoDB,ConsumedWriteCapacityUnits,Sum,60,Complete,7,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:44:00Z
+dynamodb scholarchain-course-query-job ReadThrottleEvents,AWS/DynamoDB,ReadThrottleEvents,Sum,60,Complete,0,,,,,,
+dynamodb scholarchain-course-query-job WriteThrottleEvents,AWS/DynamoDB,WriteThrottleEvents,Sum,60,Complete,0,,,,,,
+dynamodb scholarchain-course-query-session ConsumedReadCapacityUnits,AWS/DynamoDB,ConsumedReadCapacityUnits,Sum,60,Complete,17,0,3,1.941176,33,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+dynamodb scholarchain-course-query-session ConsumedWriteCapacityUnits,AWS/DynamoDB,ConsumedWriteCapacityUnits,Sum,60,Complete,17,0,13,7.882353,134,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+dynamodb scholarchain-course-query-session ReadThrottleEvents,AWS/DynamoDB,ReadThrottleEvents,Sum,60,Complete,0,,,,,,
+dynamodb scholarchain-course-query-session WriteThrottleEvents,AWS/DynamoDB,WriteThrottleEvents,Sum,60,Complete,0,,,,,,
+dynamodb scholarchain-course-researcher-metric-cache ConsumedReadCapacityUnits,AWS/DynamoDB,ConsumedReadCapacityUnits,Sum,60,Complete,16,0,121,16.6875,267,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+dynamodb scholarchain-course-researcher-metric-cache ConsumedWriteCapacityUnits,AWS/DynamoDB,ConsumedWriteCapacityUnits,Sum,60,Complete,7,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:44:00Z
+dynamodb scholarchain-course-researcher-metric-cache ReadThrottleEvents,AWS/DynamoDB,ReadThrottleEvents,Sum,60,Complete,0,,,,,,
+dynamodb scholarchain-course-researcher-metric-cache WriteThrottleEvents,AWS/DynamoDB,WriteThrottleEvents,Sum,60,Complete,0,,,,,,
+dynamodb scholarchain-course-run-ledger ConsumedReadCapacityUnits,AWS/DynamoDB,ConsumedReadCapacityUnits,Sum,60,Complete,7,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:44:00Z
+dynamodb scholarchain-course-run-ledger ConsumedWriteCapacityUnits,AWS/DynamoDB,ConsumedWriteCapacityUnits,Sum,60,Complete,7,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:44:00Z
+dynamodb scholarchain-course-run-ledger ReadThrottleEvents,AWS/DynamoDB,ReadThrottleEvents,Sum,60,Complete,0,,,,,,
+dynamodb scholarchain-course-run-ledger WriteThrottleEvents,AWS/DynamoDB,WriteThrottleEvents,Sum,60,Complete,0,,,,,,
+ecs evidence-api CPUUtilization,AWS/ECS,CPUUtilization,Average,60,Complete,16,0.45218,7.766717,2.421143,38.738281,2026-11-26T23:38:00Z,2026-11-26T23:53:00Z
+ecs evidence-api DesiredTaskCount,ECS/ContainerInsights,DesiredTaskCount,Average,60,Complete,17,1,1,1,17,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+ecs evidence-api MemoryUtilization,AWS/ECS,MemoryUtilization,Average,60,Complete,16,35.9375,37.890625,37.040202,592.643229,2026-11-26T23:38:00Z,2026-11-26T23:53:00Z
+ecs evidence-api RunningTaskCount,ECS/ContainerInsights,RunningTaskCount,Average,60,Complete,17,1,1,1,17,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+ecs explain-api CPUUtilization,AWS/ECS,CPUUtilization,Average,60,Complete,16,0.477401,7.731646,2.072296,33.156737,2026-11-26T23:38:00Z,2026-11-26T23:53:00Z
+ecs explain-api DesiredTaskCount,ECS/ContainerInsights,DesiredTaskCount,Average,60,Complete,17,1,1,1,17,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+ecs explain-api MemoryUtilization,AWS/ECS,MemoryUtilization,Average,60,Complete,16,37.304688,38.28125,37.961833,607.389323,2026-11-26T23:38:00Z,2026-11-26T23:53:00Z
+ecs explain-api RunningTaskCount,ECS/ContainerInsights,RunningTaskCount,Average,60,Complete,17,1,1,1,17,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+ecs graph-api CPUUtilization,AWS/ECS,CPUUtilization,Average,60,Complete,0,,,,,,
+ecs graph-api DesiredTaskCount,ECS/ContainerInsights,DesiredTaskCount,Average,60,Complete,0,,,,,,
+ecs graph-api MemoryUtilization,AWS/ECS,MemoryUtilization,Average,60,Complete,0,,,,,,
+ecs graph-api RunningTaskCount,ECS/ContainerInsights,RunningTaskCount,Average,60,Complete,0,,,,,,
+ecs jobs-api CPUUtilization,AWS/ECS,CPUUtilization,Average,60,Complete,16,0.149203,0.157362,0.153166,2.450659,2026-11-26T23:38:00Z,2026-11-26T23:53:00Z
+ecs jobs-api DesiredTaskCount,ECS/ContainerInsights,DesiredTaskCount,Average,60,Complete,17,1,1,1,17,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+ecs jobs-api MemoryUtilization,AWS/ECS,MemoryUtilization,Average,60,Complete,16,35.9375,35.9375,35.9375,575,2026-11-26T23:38:00Z,2026-11-26T23:53:00Z
+ecs jobs-api RunningTaskCount,ECS/ContainerInsights,RunningTaskCount,Average,60,Complete,17,1,1,1,17,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+ecs query-api CPUUtilization,AWS/ECS,CPUUtilization,Average,60,Complete,16,0.23316,8.478275,2.750133,44.002132,2026-11-26T23:38:00Z,2026-11-26T23:53:00Z
+ecs query-api DesiredTaskCount,ECS/ContainerInsights,DesiredTaskCount,Average,60,Complete,17,1,1,1,17,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+ecs query-api MemoryUtilization,AWS/ECS,MemoryUtilization,Average,60,Complete,16,31.445312,33.284505,32.676188,522.81901,2026-11-26T23:38:00Z,2026-11-26T23:53:00Z
+ecs query-api RunningTaskCount,ECS/ContainerInsights,RunningTaskCount,Average,60,Complete,17,1,1,1,17,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+ecs query-worker CPUUtilization,AWS/ECS,CPUUtilization,Average,60,Complete,16,0.253579,0.361141,0.272749,4.363981,2026-11-26T23:38:00Z,2026-11-26T23:53:00Z
+ecs query-worker DesiredTaskCount,ECS/ContainerInsights,DesiredTaskCount,Average,60,Complete,17,1,1,1,17,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+ecs query-worker MemoryUtilization,AWS/ECS,MemoryUtilization,Average,60,Complete,16,26.367188,26.367188,26.367188,421.875,2026-11-26T23:38:00Z,2026-11-26T23:53:00Z
+ecs query-worker RunningTaskCount,ECS/ContainerInsights,RunningTaskCount,Average,60,Complete,17,1,1,1,17,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+neptune BufferCacheHitRatio,AWS/Neptune,BufferCacheHitRatio,Average,60,Complete,17,100,100,100,1700,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+neptune CPUUtilization,AWS/Neptune,CPUUtilization,Average,60,Complete,16,6.791553,8.70964,7.398433,118.374933,2026-11-26T23:38:00Z,2026-11-26T23:53:00Z
+neptune FreeableMemory,AWS/Neptune,FreeableMemory,Average,60,Complete,17,4847157248,4931723264,4873672101.647058,82852425728,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+neptune MainRequestQueuePendingRequests,AWS/Neptune,MainRequestQueuePendingRequests,Average,60,Complete,17,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+neptune OpenCypherRequestsPerSec,AWS/Neptune,OpenCypherRequestsPerSec,Average,60,Complete,17,0,0.166689,0.040197,0.683351,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+neptune TotalClientErrorsPerSec,AWS/Neptune,TotalClientErrorsPerSec,Average,60,Complete,17,0,0.016667,0.00098,0.016667,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+neptune TotalRequestsPerSec,AWS/Neptune,TotalRequestsPerSec,Average,60,Complete,17,0,0.166689,0.040197,0.683351,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+neptune TotalServerErrorsPerSec,AWS/Neptune,TotalServerErrorsPerSec,Average,60,Complete,17,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+sqs scholarchain-course-query-job ApproximateAgeOfOldestMessage,AWS/SQS,ApproximateAgeOfOldestMessage,Maximum,60,Complete,17,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+sqs scholarchain-course-query-job ApproximateNumberOfMessagesNotVisible,AWS/SQS,ApproximateNumberOfMessagesNotVisible,Maximum,60,Complete,17,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+sqs scholarchain-course-query-job ApproximateNumberOfMessagesVisible,AWS/SQS,ApproximateNumberOfMessagesVisible,Maximum,60,Complete,17,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+sqs scholarchain-course-query-job NumberOfMessagesDeleted,AWS/SQS,NumberOfMessagesDeleted,Sum,60,Complete,17,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+sqs scholarchain-course-query-job NumberOfMessagesReceived,AWS/SQS,NumberOfMessagesReceived,Sum,60,Complete,17,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+sqs scholarchain-course-query-job NumberOfMessagesSent,AWS/SQS,NumberOfMessagesSent,Sum,60,Complete,17,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+sqs scholarchain-course-query-job-dlq ApproximateAgeOfOldestMessage,AWS/SQS,ApproximateAgeOfOldestMessage,Maximum,60,Complete,17,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+sqs scholarchain-course-query-job-dlq ApproximateNumberOfMessagesNotVisible,AWS/SQS,ApproximateNumberOfMessagesNotVisible,Maximum,60,Complete,17,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+sqs scholarchain-course-query-job-dlq ApproximateNumberOfMessagesVisible,AWS/SQS,ApproximateNumberOfMessagesVisible,Maximum,60,Complete,17,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+sqs scholarchain-course-query-job-dlq NumberOfMessagesDeleted,AWS/SQS,NumberOfMessagesDeleted,Sum,60,Complete,17,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+sqs scholarchain-course-query-job-dlq NumberOfMessagesReceived,AWS/SQS,NumberOfMessagesReceived,Sum,60,Complete,17,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z
+sqs scholarchain-course-query-job-dlq NumberOfMessagesSent,AWS/SQS,NumberOfMessagesSent,Sum,60,Complete,17,0,0,0,0,2026-11-26T23:38:00Z,2026-11-26T23:54:00Z

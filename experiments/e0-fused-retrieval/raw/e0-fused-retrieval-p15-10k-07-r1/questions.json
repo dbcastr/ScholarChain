@@ -1,0 +1,137 @@
+{
+  "questions": [
+    {
+      "question": "Who are the top 10 researchers with the most distinct coauthors between 2015 and 2026?",
+      "questionId": "q01"
+    },
+    {
+      "question": "Who are the top 5 researchers by number of coauthors between 1936 and 2026?",
+      "questionId": "q02"
+    },
+    {
+      "question": "How many distinct coauthors does Neha Pawar have between 2015 and 2026?",
+      "questionId": "q03"
+    },
+    {
+      "question": "Who has the highest weighted degree between 2003 and 2014?",
+      "questionId": "q04"
+    },
+    {
+      "question": "Who worked on the largest team between 2015 and 2026?",
+      "questionId": "q05"
+    },
+    {
+      "question": "What is the largest team size Nick Jurgens has worked in between 2015 and 2026?",
+      "questionId": "q06"
+    },
+    {
+      "question": "What is the average team size of Zhiyuan Xu between 2015 and 2026?",
+      "questionId": "q07"
+    },
+    {
+      "question": "Who are the coauthors of Salima Benbernou between 2015 and 2026?",
+      "questionId": "q08"
+    },
+    {
+      "question": "Who are the coauthors of Subru Krishnan between 2015 and 2026?",
+      "questionId": "q09"
+    },
+    {
+      "question": "Has Xiaoen Ju coauthored with Julian Shun between 2015 and 2026?",
+      "questionId": "q10"
+    },
+    {
+      "question": "Who are the coauthors of sc-researcher:er-policy-v2:adb6b1fbb57ca9a54bece646fd226132c7a54423c5ef77072b4a29161b7b5e8a between 2015 and 2026?",
+      "questionId": "q11"
+    },
+    {
+      "question": "What is the shortest path between Bojan Karlas and Pouria Pirzadeh between 2015 and 2026?",
+      "questionId": "q12"
+    },
+    {
+      "question": "What is the shortest path between Bojan Karlas and Seunghyun Yoo between 2015 and 2026?",
+      "questionId": "q13"
+    },
+    {
+      "question": "Is there a coauthorship path between Sana Ebrahimi and Thomas Lively within 6 hops between 2015 and 2026?",
+      "questionId": "q14"
+    },
+    {
+      "question": "Which connected component is Mostafa Milani in between 2015 and 2026?",
+      "questionId": "q15"
+    },
+    {
+      "question": "Are Yooju Shin and Gongyu Shi in the same component between 2015 and 2026?",
+      "questionId": "q16"
+    },
+    {
+      "question": "Compare the communities of Cheng Wu and Chaokun Wang between 2015 and 2026.",
+      "questionId": "q17"
+    },
+    {
+      "question": "Compare the communities of Felix S. Campbell and Bahareh Sadat Arab between 2015 and 2026.",
+      "questionId": "q18"
+    },
+    {
+      "question": "How large is the community of Harshad Deshmukh between 2015 and 2026?",
+      "questionId": "q19"
+    },
+    {
+      "question": "Who are the top bridge researchers between 2015 and 2026?",
+      "questionId": "q20"
+    },
+    {
+      "question": "Is Shuhao Zhang a bridge researcher between 2015 and 2026?",
+      "questionId": "q21"
+    },
+    {
+      "question": "Who has the highest coreness between 2015 and 2026?",
+      "questionId": "q22"
+    },
+    {
+      "question": "How did the collaborations of Jock D. Mackinlay change between 2003-2014 and 2015-2026?",
+      "questionId": "q23"
+    },
+    {
+      "question": "Compare the coauthor counts of Raghav Kaushik in 2003-2014 and 2015-2026.",
+      "questionId": "q24"
+    },
+    {
+      "question": "Who works on embedded systems design techniques?",
+      "questionId": "q25"
+    },
+    {
+      "question": "Who has the most coauthors among researchers working on technology's impact on media between 2015 and 2026?",
+      "questionId": "q26"
+    },
+    {
+      "question": "Which researchers at Peking University have the most publications between 2015 and 2026?",
+      "questionId": "q27"
+    },
+    {
+      "question": "Describe the research of Technical University of Munich.",
+      "questionId": "q28"
+    },
+    {
+      "question": "Explain what Jarek Gryz researches.",
+      "questionId": "q29"
+    },
+    {
+      "question": "What does Dawei Gao work on?",
+      "questionId": "q30"
+    },
+    {
+      "question": "Who are the coauthors of Zorvath Quillenbeck?",
+      "questionId": "q31"
+    },
+    {
+      "question": "Who had the most publications between 2010 and 2014?",
+      "questionId": "q32"
+    },
+    {
+      "question": "How many distinct coauthors does sc-researcher:er-policy-v2:e9efe276737984af55dfd937c656720e51701ddabccca5f16db7c9f3e7af1fa9 have between 2015 and 2026?",
+      "questionId": "q33"
+    }
+  ],
+  "schemaVersion": "scholarchain-question-set-v1"
+}

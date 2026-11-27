@@ -1,0 +1,216 @@
+{
+  "schemaVersion": "scholarchain-experiment-run-v1",
+  "experimentId": "e0-fused-retrieval",
+  "kind": "query-set",
+  "runId": "e0-fused-retrieval-p15-10k-07-r1",
+  "status": "SUCCEEDED",
+  "reason": null,
+  "collectionErrors": [],
+  "commitSha": "495e37454a6eaba13e2ce9c233b5cf922f4b0d22",
+  "headSha": "a5942f2a49487a942153f26f99c92dbfd6f1c921",
+  "manifest": {
+    "path": "experiments/e0-fused-retrieval/manifest.json",
+    "sha256": "cd28d47d2a5c29412d6c80dee7ec7d2af1f397430262658bf0ff4336e0b4f858",
+    "content": {
+      "schemaVersion": "scholarchain-experiment-manifest-v1",
+      "experimentId": "e0-fused-retrieval",
+      "kind": "query-set",
+      "environment": "course",
+      "region": "us-east-1",
+      "costBoundUsd": 3.3,
+      "maxDurationMinutes": 75,
+      "parameters": {
+        "questionCount": 33,
+        "pauseBetweenQuestionsSeconds": 20,
+        "maxEvidenceReadsPerQuery": 250,
+        "evidenceReadsPerSecond": 5,
+        "metricPeriodSeconds": 60,
+        "questionsSha256": "1aa548d99d3b307215fdd2834ce157acc207cd0d9e049fc69eeb98b6a9d0cc60"
+      },
+      "notes": "Experiment E supplement, fused retrieval only (decisions 19 and 20, work order 118). DRAFT by experiment-engineer; not approved. 33 pre-registered questions (experiments/e0-fused-retrieval/questions.json, e0-questions-v1) covering the 11 categories of the spec minimum, asked one at a time on the services bound to p15-10k-07 (deploy 13). Labels: experiments/e0-fused-retrieval/labels.json (e0-labels-v1, bound by questionsSha256), built by experiments/tools/build_labels.py from the human-exported p15-10k-07 load exports (inputs/provenance.json, decision-17 deviation approved in decision-20) through experiments/tools/extract_inputs.py; automatic labels only, semantic Recall not measured. Bound 33 x USD 0.10 = USD 3.30 (runner formula); expected about USD 0.5. Pause 20 s keeps query starts near 2 per minute under the Haiku quota of 10. maxEvidenceReadsPerQuery 250 reads every graph and semantic item of answer.evidenceIds (at most 200 graph plus 45 semantic). Expected duration about 25 min, worst case about 61 min; 32 x 20 s = 640 s is below 4,500 s. Known planner defect (agent-report-133, decision-21: documented, not fixed); probe q11 is predicted to abstain because of it, against an expected answer; q33 is the no-cue control. Probes are reported apart from the means. Derive with python3 -I experiments/tools/derive.py experiments/e0-fused-retrieval/raw/RUN_ID (derive v13, kind query-set)."
+    }
+  },
+  "approvalRecord": "docs/agent-runs/phase-15/experiment-approval-e0-fused-retrieval-p15-10k-07-r1.md",
+  "approvalExpiresUtc": "2026-11-29T00:00:00Z",
+  "account": "577638354140",
+  "region": "us-east-1",
+  "environment": "course",
+  "costBoundUsd": 3.3,
+  "outputsFile": {
+    "path": "reports/deployments/20261126T075813Z-b4ac4421c8a4/outputs.json",
+    "sha256": "22a4ef3e9666a17eb0ff8474dcddd124d6fb9d1bb2f0f725a1869ca00ce2c0ab"
+  },
+  "pipelineRunManifest": null,
+  "configuration": {
+    "file": "infra/config/scholarchain-config-course.yaml",
+    "sha256": "b5803b330fd18eaa153043d7d89180d26958a50ad8f92518068deec893d63ddd"
+  },
+  "datasetSnapshots": {
+    "dblp": "2026-10-03",
+    "openalex": "2026-11-23",
+    "orcid": "2026-10-22",
+    "crossref": "2026-11-23"
+  },
+  "resourceLimits": {
+    "manifest": {
+      "maxDurationMinutes": 75,
+      "costBoundUsd": 3.3,
+      "parameters": {
+        "questionCount": 33,
+        "pauseBetweenQuestionsSeconds": 20,
+        "maxEvidenceReadsPerQuery": 250,
+        "evidenceReadsPerSecond": 5,
+        "metricPeriodSeconds": 60,
+        "questionsSha256": "1aa548d99d3b307215fdd2834ce157acc207cd0d9e049fc69eeb98b6a9d0cc60"
+      }
+    },
+    "deploymentToggles": {
+      "cleanup_mode": false,
+      "emr": false,
+      "ingress": true,
+      "interface_endpoints": false,
+      "nat": true,
+      "neptune": true,
+      "services": true
+    },
+    "serviceDesiredCounts": {
+      "evidence-api": 1,
+      "explain-api": 1,
+      "graph-api": 0,
+      "jobs-api": 1,
+      "query-api": 1,
+      "query-worker": 1
+    },
+    "serviceAutoscaling": {
+      "graph-api": {
+        "cpu_target": null,
+        "follows_load": false,
+        "max_tasks": 0,
+        "min_tasks": 0,
+        "policies": [],
+        "request_metric": null,
+        "request_target": null,
+        "scale_in_cooldown_sec": null,
+        "scale_out_cooldown_sec": null
+      },
+      "query-api": {
+        "cpu_target": 60,
+        "follows_load": true,
+        "max_tasks": 2,
+        "min_tasks": 1,
+        "policies": [
+          "scholarchain-course-query-api-requests",
+          "scholarchain-course-query-api-cpu"
+        ],
+        "request_metric": "FILL(AWS/ApplicationELB RequestCountPerTarget Sum per minute, 0)",
+        "request_target": 4,
+        "scale_in_cooldown_sec": 300,
+        "scale_out_cooldown_sec": 60
+      }
+    },
+    "requestTimeoutMs": 25000,
+    "clientMaxSeconds": 60,
+    "readClientMaxSeconds": 15,
+    "bedrockQuotas": [
+      {
+        "code": "L-CCA5DF70",
+        "name": "Cross-region model inference requests per minute for Anthropic Claude Haiku 4.5",
+        "value": 10.0,
+        "unit": "None",
+        "adjustable": true
+      }
+    ]
+  },
+  "runIds": {
+    "experimentRunId": "e0-fused-retrieval-p15-10k-07-r1",
+    "questionsFile": "experiments/e0-fused-retrieval/questions.json",
+    "questionsSha256": "1aa548d99d3b307215fdd2834ce157acc207cd0d9e049fc69eeb98b6a9d0cc60",
+    "querySet": {
+      "schemaVersion": "query-set-summary-v1",
+      "questionsPlanned": 33,
+      "questionsSent": 33,
+      "questionsNotSent": 0,
+      "notSentQuestionIds": [],
+      "deadlineReached": false,
+      "stoppedOnAuthFailure": false,
+      "queryHttp200": 33,
+      "explainRequested": 33,
+      "explainHttp200": 33,
+      "evidenceIdsListed": 218,
+      "evidenceReadsRequested": 218,
+      "evidenceHttp200": 218,
+      "evidenceSkippedByCap": 0,
+      "evidenceSkippedByDeadline": 0,
+      "evidenceSkippedMalformed": 0,
+      "bodiesWithApiHost": 0,
+      "hostPolicy": "api-host-relativized-v1",
+      "parameters": {
+        "pauseBetweenQuestionsSeconds": 20,
+        "maxEvidenceReadsPerQuery": 250,
+        "evidenceReadsPerSecond": 5,
+        "queryCurlMaxSeconds": 60,
+        "readCurlMaxSeconds": 15
+      }
+    },
+    "requestsSent": 33,
+    "requestOutcomes": {
+      "abstained": 21,
+      "abstentionCodes": {
+        "NO_EVIDENCE": 1,
+        "UNKNOWN": 20
+      },
+      "answered": 12,
+      "http200": 33,
+      "requests": 33
+    }
+  },
+  "startedAt": "2026-11-26T23:39:31Z",
+  "endedAt": "2026-11-26T23:55:19Z",
+  "metricLocations": {
+    "rawFiles": [
+      {
+        "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/bedrock-quotas.json",
+        "sha256": "6ebe4e657175d4cc8485fa694f51e8470f8614b1c5274a8ec1deb84d33e0935d"
+      },
+      {
+        "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/cloudwatch.json",
+        "sha256": "1632bfc0b17ebc9ef103913beada59e6b00db5ab1503a1d8fdad9beb6d2e3479"
+      },
+      {
+        "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/evidence.jsonl",
+        "sha256": "7225a31f6e43f9bb0dc94ca2cda361f151779477a58f9cee44c83e0cdce9f749"
+      },
+      {
+        "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/explain.jsonl",
+        "sha256": "783c4bb00bd59c0f447ca42c330334f1a5e22aa876590f5a4cba27f579330b31"
+      },
+      {
+        "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/questions.json",
+        "sha256": "1aa548d99d3b307215fdd2834ce157acc207cd0d9e049fc69eeb98b6a9d0cc60"
+      },
+      {
+        "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/requests.csv",
+        "sha256": "850f546c236d4b7db61fb09c3bbfb09c110c9d5c3e28bcef123c218df7bb6782"
+      },
+      {
+        "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/responses.jsonl",
+        "sha256": "0ad6b5145df05aa60f8480999291757e5d261a39364a3685de322ffaaa351639"
+      }
+    ],
+    "cloudwatch": {
+      "namespaces": [
+        "AWS/ApplicationELB",
+        "AWS/Bedrock",
+        "AWS/DynamoDB",
+        "AWS/ECS",
+        "AWS/Neptune",
+        "AWS/SQS",
+        "ECS/ContainerInsights"
+      ],
+      "window": {
+        "start": "2026-11-26T23:38:31Z",
+        "end": "2026-11-26T23:55:17Z"
+      }
+    }
+  }
+}
