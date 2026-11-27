@@ -1,0 +1,45 @@
+suite,test,seconds,status,measures
+scholarchain.spark.algorithms.AlgorithmSuite,connected components: two disjoint triangles are two components of size three,5.04,passed,component
+scholarchain.spark.algorithms.AlgorithmSuite,connected components: the collaboration fixture is one component of 7 plus a singleton,1.468,passed,component
+scholarchain.spark.algorithms.AlgorithmSuite,label propagation: disjoint triangles give exactly two communities,0.952,passed,community
+scholarchain.spark.algorithms.AlgorithmSuite,label propagation: two triangles joined by one edge stay two communities,1.274,passed,community
+scholarchain.spark.algorithms.AlgorithmSuite,label propagation: a single edge oscillates and is reported as not converged,1.019,passed,community
+scholarchain.spark.algorithms.AlgorithmSuite,label propagation is a deterministic function of the graph and the tie-break rule,3.54,passed,community
+scholarchain.spark.algorithms.AlgorithmSuite,k-core h-index: the 4-clique has coreness 3 everywhere,0.257,passed,k-core
+scholarchain.spark.algorithms.AlgorithmSuite,k-core h-index: a path has coreness 1 and a triangle with a pendant 2 and 1,0.558,passed,path;k-core
+scholarchain.spark.algorithms.AlgorithmSuite,k-core h-index: an isolated researcher has coreness 0 and the broker chain 2,0.292,passed,k-core
+scholarchain.spark.algorithms.AlgorithmSuite,k-core h-index: a duplicated undirected pair cannot change coreness,0.628,passed,k-core
+scholarchain.spark.algorithms.AlgorithmSuite,k-core h-index helper: the h-index of a neighbour histogram,0,passed,k-core
+scholarchain.spark.algorithms.AlgorithmSuite,bounded BFS: distances and a reconstructed path on the collaboration fixture,0.732,passed,path
+scholarchain.spark.algorithms.AlgorithmSuite,bounded BFS: the depth bound truncates instead of reporting a disconnection,0.401,passed,path
+scholarchain.spark.algorithms.AlgorithmSuite,sampled roots are reproducible from the seed alone,0.505,passed,
+scholarchain.spark.algorithms.AlgorithmSuite,distance statistics: mean distance and effective diameter of a path of four,0.783,passed,path
+scholarchain.spark.algorithms.AlgorithmSuite,"the recorded sample size is what the sample drew, never the configured bound",0.969,passed,
+scholarchain.spark.algorithms.AlgorithmSuite,sampled Brandes with every source is exact on a path of four,0.71,passed,path;bridge
+scholarchain.spark.algorithms.AlgorithmSuite,sampled Brandes with every source is exact on a star and on a clique,0.955,passed,bridge
+scholarchain.spark.algorithms.AlgorithmSuite,cross-community degree on two triangles joined by one edge,0.441,passed,degree;community;bridge
+scholarchain.spark.algorithms.AlgorithmSuite,cross-community degree is zero when the communities are disconnected,0.522,passed,degree;community;bridge
+scholarchain.spark.analytics.TemporalSuite,two disjoint windows of equal length are comparable and the deltas are exact,0.046,passed,
+scholarchain.spark.analytics.TemporalSuite,windows of different length or overlapping are reported as not comparable,0.037,passed,
+scholarchain.spark.analytics.TemporalSuite,"a researcher present in only one window is reported, not silently dropped",0.034,passed,
+scholarchain.spark.analytics.TemporalSuite,fewer than two windows produce no comparison,0.005,passed,
+scholarchain.spark.graph.CoauthorGraphSuite,"pair weights, first and last collaboration year, and canonical pair order",0.124,passed,
+scholarchain.spark.graph.CoauthorGraphSuite,configured windows select the edges and recompute the weights,0.17,passed,
+scholarchain.spark.graph.CoauthorGraphSuite,"duplicate pair rows are aggregated, not counted twice",0.082,passed,
+scholarchain.spark.graph.CoauthorGraphSuite,a self-pair created by identity resolution is dropped and written,0.121,passed,
+scholarchain.spark.graph.CoauthorGraphSuite,an unresolved mention excludes its pairs and is written as a violation,0.139,passed,
+scholarchain.spark.graph.CoauthorGraphSuite,"a pair without a year, and a pair outside every window, are written as violations",0.088,passed,
+scholarchain.spark.graph.CoauthorGraphSuite,the supporting-work reference names the window and the edge,0.078,passed,
+scholarchain.spark.graph.CoauthorGraphSuite,two windows sharing their representative works mint two graph-edge IDs,0.103,passed,
+scholarchain.spark.graph.CoauthorGraphSuite,"graph-edge IDs are unique across the whole graph, and a collision fails the run",0.153,passed,
+scholarchain.spark.graph.CoauthorGraphSuite,the configured graph policy label is an input to every coauthor and graph edge ID,0.181,passed,
+scholarchain.spark.metrics.MetricsSuite,"publication count, coauthor occurrences, maximum team and its works (full window)",0.092,passed,
+scholarchain.spark.metrics.MetricsSuite,team statistics are recomputed per window,0.094,passed,
+scholarchain.spark.metrics.MetricsSuite,"researcher metrics keep P, C, T, A, M, W and the works behind M visible",7.241,passed,
+scholarchain.spark.metrics.MetricsSuite,components: one component of seven researchers plus one singleton,0.034,passed,component
+scholarchain.spark.metrics.MetricsSuite,"k-core, community membership and the selected bridge measure reach the metric rows",0.063,passed,community;bridge;k-core
+scholarchain.spark.metrics.MetricsSuite,"bounded path evidence between benchmark pairs, with per-hop edge evidence",0.029,passed,path
+scholarchain.spark.metrics.MetricsSuite,every window's metrics are closed over that window's graph vertices,10.575,passed,
+scholarchain.spark.metrics.MetricsSuite,an edge endpoint without a publication in the window is excluded and named,3.61,passed,
+scholarchain.spark.metrics.MetricsSuite,an early window recomputes every measure over its own edges only,0.013,passed,
+scholarchain.spark.metrics.MetricsSuite,metric distributions are reported per window,0.001,passed,

@@ -1,0 +1,22 @@
+[info] welcome to sbt 1.12.15 (Ubuntu Java 17.0.21.1)
+[info] loading settings for project scholarchain-build from plugins.sbt...
+[info] loading project definition from /home/daniel/Projects/ScholarChain/project
+[info] loading settings for project scholarchain from build.sbt...
+[info] resolving key references (12721 settings) ...
+[info] set current project to scholarchain (in build file:/home/daniel/Projects/ScholarChain/)
+Test run [36mscholarchain.spark.algorithms.AlgorithmSuite[0m started
+[32mscholarchain.spark.algorithms.AlgorithmSuite[0m: finished [90m21.083s[0m
+Test run [36mscholarchain.spark.algorithms.AlgorithmSuite[0m finished: 0 failed, 0 ignored, 20 total [90m21.107s[0m
+Test run [36mscholarchain.spark.metrics.MetricsSuite[0m started
+[32mscholarchain.spark.metrics.MetricsSuite[0m: finished [90m21.754s[0m
+Test run [36mscholarchain.spark.metrics.MetricsSuite[0m finished: 0 failed, 0 ignored, 10 total [90m21.754s[0m
+Test run [36mscholarchain.spark.graph.CoauthorGraphSuite[0m started
+[32mscholarchain.spark.graph.CoauthorGraphSuite[0m: finished [90m1.24s[0m
+Test run [36mscholarchain.spark.graph.CoauthorGraphSuite[0m finished: 0 failed, 0 ignored, 10 total [90m1.24s[0m
+Test run [36mscholarchain.spark.analytics.TemporalSuite[0m started
+[32mscholarchain.spark.analytics.TemporalSuite[0m: finished [90m0.122s[0m
+Test run [36mscholarchain.spark.analytics.TemporalSuite[0m finished: 0 failed, 0 ignored, 4 total [90m0.123s[0m
+[info] Passed: Total 44, Failed 0, Errors 0, Passed 44
+[success] Total time: 47 s, completed Nov 27, 2026, 5:50:06 PM
+17:49:23 WARN Utils: Your hostname, DESKTOP-Q4G46TS, resolves to a loopback address: 127.0.1.1; using 10.255.255.254 instead (on interface lo)
+17:49:23 WARN Utils: Set SPARK_LOCAL_IP if you need to bind to another address

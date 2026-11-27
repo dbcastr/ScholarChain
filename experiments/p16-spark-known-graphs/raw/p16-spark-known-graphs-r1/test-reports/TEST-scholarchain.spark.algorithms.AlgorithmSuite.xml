@@ -1,0 +1,50 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<testsuite hostname="DESKTOP-Q4G46TS" name="scholarchain.spark.algorithms.AlgorithmSuite" tests="20" errors="0" failures="0" skipped="0" time="21.046" timestamp="2026-11-27T17:49:43">
+          <properties>
+      <property name="java.specification.version" value="17"/><property name="sun.jnu.encoding" value="UTF-8"/><property name="sun.arch.data.model" value="64"/><property name="java.vendor.url" value="https://ubuntu.com/"/><property name="sun.boot.library.path" value="/usr/lib/jvm/java-17-openjdk-amd64/lib"/><property name="sun.java.command" value="/home/daniel/.cache/sbt/boot/sbt-launch/2.0.11/sbt-launch-2.0.11.jar sparkAnalytics/testOnly scholarchain.spark.algorithms.AlgorithmSuite scholarchain.spark.metrics.MetricsSuite scholarchain.spark.graph.CoauthorGraphSuite scholarchain.spark.analytics.TemporalSuite"/><property name="jdk.debug" value="release"/><property name="java.specification.vendor" value="Oracle Corporation"/><property name="java.version.date" value="2026-11-17"/><property name="java.home" value="/usr/lib/jvm/java-17-openjdk-amd64"/><property name="file.separator" value="/"/><property name="java.vm.compressedOopsMode" value="32-bit"/><property name="line.separator" value="
+"/><property name="java.vm.specification.vendor" value="Oracle Corporation"/><property name="java.specification.name" value="Java Platform API Specification"/><property name="sun.management.compiler" value="HotSpot 64-Bit Tiered Compilers"/><property name="java.runtime.version" value="17.0.21.1+2-1-26.04.1-Ubuntu"/><property name="user.name" value="daniel"/><property name="log4j.ignoreTCL" value="true"/><property name="file.encoding" value="UTF-8"/><property name="jnidispatch.path" value="/home/daniel/.cache/JNA/temp/jna7159523479928054133.tmp"/><property name="jna.loaded" value="true"/><property name="java.io.tmpdir" value="/tmp"/><property name="java.version" value="17.0.21.1"/><property name="java.vm.specification.name" value="Java Virtual Machine Specification"/><property name="native.encoding" value="UTF-8"/><property name="java.library.path" value="/usr/java/packages/lib:/usr/lib/x86_64-linux-gnu/jni:/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:/usr/lib/jni:/lib:/usr/lib"/><property name="java.vendor" value="Ubuntu"/><property name="java.specification.maintenance.version" value="1"/><property name="scala.ext.dirs" value="/home/daniel/.sbt/1.0/java9-rt-ext-ubuntu_17_0_21_1"/><property name="sun.io.unicode.encoding" value="UnicodeLittle"/><property name="java.class.path" value="/home/daniel/.cache/sbt/boot/sbt-launch/2.0.11/sbt-launch-2.0.11.jar"/><property name="java.vm.vendor" value="Ubuntu"/><property name="jline.shutdownhook" value="false"/><property name="user.timezone" value="America/Chicago"/><property name="java.vm.specification.version" value="17"/><property name="os.name" value="Linux"/><property name="sun.java.launcher" value="SUN_STANDARD"/><property name="sun.cpu.endian" value="little"/><property name="user.home" value="/home/daniel"/><property name="user.language" value="en"/><property name="sbt.script" value="/usr/bin/sbt"/><property name="sbt.ipcsocket.tmpdir" value="/run/user/1000/.sbtd7a330ce/ipcsocket"/><property name="swoval.tmpdir" value="/run/user/1000/.sbtd7a330ce/swoval"/><property name="jline.esc.timeout" value="0"/><property name="path.separator" value=":"/><property name="os.version" value="6.18.58.1-microsoft-standard-WSL2"/><property name="jna.nosys" value="true"/><property name="java.runtime.name" value="OpenJDK Runtime Environment"/><property name="java.vm.name" value="OpenJDK 64-Bit Server VM"/><property name="jna.platform.library.path" value="/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu:/usr/lib64:/lib64:/usr/lib:/lib:/usr/lib/x86_64-linux-gnu/libfakeroot:/usr/lib/wsl/lib"/><property name="java.vendor.url.bug" value="https://bugs.launchpad.net/ubuntu/+source/openjdk-17"/><property name="user.dir" value="/home/daniel/Projects/ScholarChain"/><property name="os.arch" value="amd64"/><property name="java.vm.info" value="mixed mode, sharing"/><property name="java.vm.version" value="17.0.21.1+2-1-26.04.1-Ubuntu"/><property name="java.class.version" value="61.0"/>
+    </properties>
+          <testcase classname="scholarchain.spark.algorithms.AlgorithmSuite" name="connected components: two disjoint triangles are two components of size three" time="5.04">
+                      
+                    </testcase><testcase classname="scholarchain.spark.algorithms.AlgorithmSuite" name="connected components: the collaboration fixture is one component of 7 plus a singleton" time="1.468">
+                      
+                    </testcase><testcase classname="scholarchain.spark.algorithms.AlgorithmSuite" name="label propagation: disjoint triangles give exactly two communities" time="0.952">
+                      
+                    </testcase><testcase classname="scholarchain.spark.algorithms.AlgorithmSuite" name="label propagation: two triangles joined by one edge stay two communities" time="1.274">
+                      
+                    </testcase><testcase classname="scholarchain.spark.algorithms.AlgorithmSuite" name="label propagation: a single edge oscillates and is reported as not converged" time="1.019">
+                      
+                    </testcase><testcase classname="scholarchain.spark.algorithms.AlgorithmSuite" name="label propagation is a deterministic function of the graph and the tie-break rule" time="3.54">
+                      
+                    </testcase><testcase classname="scholarchain.spark.algorithms.AlgorithmSuite" name="k-core h-index: the 4-clique has coreness 3 everywhere" time="0.257">
+                      
+                    </testcase><testcase classname="scholarchain.spark.algorithms.AlgorithmSuite" name="k-core h-index: a path has coreness 1 and a triangle with a pendant 2 and 1" time="0.558">
+                      
+                    </testcase><testcase classname="scholarchain.spark.algorithms.AlgorithmSuite" name="k-core h-index: an isolated researcher has coreness 0 and the broker chain 2" time="0.292">
+                      
+                    </testcase><testcase classname="scholarchain.spark.algorithms.AlgorithmSuite" name="k-core h-index: a duplicated undirected pair cannot change coreness" time="0.628">
+                      
+                    </testcase><testcase classname="scholarchain.spark.algorithms.AlgorithmSuite" name="k-core h-index helper: the h-index of a neighbour histogram" time="0.0">
+                      
+                    </testcase><testcase classname="scholarchain.spark.algorithms.AlgorithmSuite" name="bounded BFS: distances and a reconstructed path on the collaboration fixture" time="0.732">
+                      
+                    </testcase><testcase classname="scholarchain.spark.algorithms.AlgorithmSuite" name="bounded BFS: the depth bound truncates instead of reporting a disconnection" time="0.401">
+                      
+                    </testcase><testcase classname="scholarchain.spark.algorithms.AlgorithmSuite" name="sampled roots are reproducible from the seed alone" time="0.505">
+                      
+                    </testcase><testcase classname="scholarchain.spark.algorithms.AlgorithmSuite" name="distance statistics: mean distance and effective diameter of a path of four" time="0.783">
+                      
+                    </testcase><testcase classname="scholarchain.spark.algorithms.AlgorithmSuite" name="the recorded sample size is what the sample drew, never the configured bound" time="0.969">
+                      
+                    </testcase><testcase classname="scholarchain.spark.algorithms.AlgorithmSuite" name="sampled Brandes with every source is exact on a path of four" time="0.71">
+                      
+                    </testcase><testcase classname="scholarchain.spark.algorithms.AlgorithmSuite" name="sampled Brandes with every source is exact on a star and on a clique" time="0.955">
+                      
+                    </testcase><testcase classname="scholarchain.spark.algorithms.AlgorithmSuite" name="cross-community degree on two triangles joined by one edge" time="0.441">
+                      
+                    </testcase><testcase classname="scholarchain.spark.algorithms.AlgorithmSuite" name="cross-community degree is zero when the communities are disconnected" time="0.522">
+                      
+                    </testcase>
+          <system-out><![CDATA[]]></system-out>
+          <system-err><![CDATA[]]></system-err>
+        </testsuite>

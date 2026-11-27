@@ -1,0 +1,184 @@
+{
+  "approvalRecord": {
+    "approvedBy": "Daniel",
+    "expiresUtc": "2026-11-30T12:00:00Z",
+    "path": "docs/agent-runs/phase-16/experiment-approval-p16-spark-known-graphs-r1.md",
+    "sha256": "126ac9c848a01c3db839d33bd9d48323afb08acf4c7ec5455a0eedb9f49afe28"
+  },
+  "collector": {
+    "commonSha256": "5257bfcf31d8a3d4ad2e0289b06a53cd9bbd5390f3db1fb8d7db2f12d0af3b20",
+    "path": "experiments/tools/offline_run.py",
+    "sha256": "6229229e23dfd2233a4d09b061d0bd9a4036f09878faa92fd3be5c4701ea591d",
+    "version": "scholarchain-offline-collector-v1"
+  },
+  "commitSha": "5aada495aad80c75cc84235fa3114e4f0938bdf5",
+  "costBoundUsd": 0,
+  "endedAt": "2026-11-27T23:50:07Z",
+  "environment": "local",
+  "experimentId": "p16-spark-known-graphs",
+  "headSha": "97633dc1ab74c33dcce1bba2b91511f6e86463ba",
+  "inputRoots": {},
+  "inputs": [
+    {
+      "id": "known-graphs",
+      "path": "modules/spark/src/test/scala/scholarchain/spark/KnownGraphs.scala",
+      "root": "repo",
+      "sha256": "3eb40b661127b876d8ead43feda25c702780560ce68677ff25bf562fde8c4af9",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "algorithm-suite",
+      "path": "modules/spark/src/test/scala/scholarchain/spark/algorithms/AlgorithmSuite.scala",
+      "root": "repo",
+      "sha256": "87afab179556cf9762f107a347bd39800548ce1e6c8cb9a6bf723534e006e4f9",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "metrics-suite",
+      "path": "modules/spark/src/test/scala/scholarchain/spark/metrics/MetricsSuite.scala",
+      "root": "repo",
+      "sha256": "1a0c43ee19397f6940210f9b4515696dab5934bfda3dbfce361e773356927f0f",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "coauthor-graph-suite",
+      "path": "modules/spark/src/test/scala/scholarchain/spark/graph/CoauthorGraphSuite.scala",
+      "root": "repo",
+      "sha256": "cf3eb6a112505ab9b6c21bd336997159cf1cdb975d02a41e22812f264275a5dd",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "temporal-suite",
+      "path": "modules/spark/src/test/scala/scholarchain/spark/analytics/TemporalSuite.scala",
+      "root": "repo",
+      "sha256": "15df32ce68f74f24c83852e12a21ecf87430676a18d6f644d42812e531b5a23f",
+      "verifiedBy": "manifest sha256"
+    }
+  ],
+  "kind": "offline-test-capture",
+  "manifest": {
+    "content": {
+      "costBoundUsd": 0,
+      "environment": "local",
+      "experimentId": "p16-spark-known-graphs",
+      "inputs": [
+        {
+          "id": "known-graphs",
+          "path": "modules/spark/src/test/scala/scholarchain/spark/KnownGraphs.scala",
+          "root": "repo",
+          "sha256": "3eb40b661127b876d8ead43feda25c702780560ce68677ff25bf562fde8c4af9"
+        },
+        {
+          "id": "algorithm-suite",
+          "path": "modules/spark/src/test/scala/scholarchain/spark/algorithms/AlgorithmSuite.scala",
+          "root": "repo",
+          "sha256": "87afab179556cf9762f107a347bd39800548ce1e6c8cb9a6bf723534e006e4f9"
+        },
+        {
+          "id": "metrics-suite",
+          "path": "modules/spark/src/test/scala/scholarchain/spark/metrics/MetricsSuite.scala",
+          "root": "repo",
+          "sha256": "1a0c43ee19397f6940210f9b4515696dab5934bfda3dbfce361e773356927f0f"
+        },
+        {
+          "id": "coauthor-graph-suite",
+          "path": "modules/spark/src/test/scala/scholarchain/spark/graph/CoauthorGraphSuite.scala",
+          "root": "repo",
+          "sha256": "cf3eb6a112505ab9b6c21bd336997159cf1cdb975d02a41e22812f264275a5dd"
+        },
+        {
+          "id": "temporal-suite",
+          "path": "modules/spark/src/test/scala/scholarchain/spark/analytics/TemporalSuite.scala",
+          "root": "repo",
+          "sha256": "15df32ce68f74f24c83852e12a21ecf87430676a18d6f644d42812e531b5a23f"
+        }
+      ],
+      "kind": "offline-test-capture",
+      "maxDurationMinutes": 45,
+      "notes": "DRAFT by experiment-engineer (Phase 16 work order 02); not approved. Offline, no AWS call, cost USD 0 (decision-01, D9). Runs only through python3 -I experiments/tools/offline_run.py --manifest <this file> --approval-record docs/agent-runs/phase-16/experiment-approval-<run_id>.md --work-dir <scratch outside the repo>, after the human commits that approval record. PLAN.md 3.3. sbt -batch \"sparkAnalytics/testOnly <suites>\" in the repository; the JUnit reports (fresh only) and the transcript go to raw. Owner tests (spark-engineer), cited, never re-labelled; caveat phase-06 review-report-02.md:75. Run ID p16-spark-known-graphs-r1. Tables: python3 -I experiments/tools/owner_test_tables.py experiments/p16-spark-known-graphs/raw/<run_id>.",
+      "parameters": {
+        "moduleDir": "modules/spark",
+        "sbtProject": "sparkAnalytics",
+        "suites": [
+          "scholarchain.spark.algorithms.AlgorithmSuite",
+          "scholarchain.spark.metrics.MetricsSuite",
+          "scholarchain.spark.graph.CoauthorGraphSuite",
+          "scholarchain.spark.analytics.TemporalSuite"
+        ]
+      },
+      "region": null,
+      "regionReason": "offline",
+      "schemaVersion": "scholarchain-offline-experiment-manifest-v1"
+    },
+    "path": "experiments/p16-spark-known-graphs/manifest.json",
+    "sha256": "c8c9054a5a9aafc3077c29b00293edc5f375a0fc2c24ca21047dccc9fb1e6489"
+  },
+  "metricLocations": {
+    "rawFiles": [
+      {
+        "path": "experiments/p16-spark-known-graphs/raw/p16-spark-known-graphs-r1/steps/01-sbt-testOnly.log",
+        "sha256": "877f6f89a8afb657eed36ed2a76617be8c4b7acf977204b343efa9cc5fc50a02"
+      },
+      {
+        "path": "experiments/p16-spark-known-graphs/raw/p16-spark-known-graphs-r1/test-reports/TEST-scholarchain.spark.algorithms.AlgorithmSuite.xml",
+        "sha256": "7ef3919a98521c23f2250ac903132fb4076602accda9f9b70f8b220176273ea3"
+      },
+      {
+        "path": "experiments/p16-spark-known-graphs/raw/p16-spark-known-graphs-r1/test-reports/TEST-scholarchain.spark.analytics.TemporalSuite.xml",
+        "sha256": "c7d6ba82e4b57a73576c68a688db9c8fea346b1d0eb52339ac41da7fcc02a27e"
+      },
+      {
+        "path": "experiments/p16-spark-known-graphs/raw/p16-spark-known-graphs-r1/test-reports/TEST-scholarchain.spark.graph.CoauthorGraphSuite.xml",
+        "sha256": "8cc5330dbabc815339bd340b93ea27d49c967199f6315065e10650c185350996"
+      },
+      {
+        "path": "experiments/p16-spark-known-graphs/raw/p16-spark-known-graphs-r1/test-reports/TEST-scholarchain.spark.metrics.MetricsSuite.xml",
+        "sha256": "d8eba055fb7bd33f9705d30abfcffe94df0c8eb550d9e3abc0dfb8dab89d4a2f"
+      }
+    ]
+  },
+  "notes": [],
+  "reason": null,
+  "region": null,
+  "regionReason": "offline",
+  "resourceLimits": {
+    "maxDurationMinutes": 45,
+    "parameters": {
+      "moduleDir": "modules/spark",
+      "sbtProject": "sparkAnalytics",
+      "suites": [
+        "scholarchain.spark.algorithms.AlgorithmSuite",
+        "scholarchain.spark.metrics.MetricsSuite",
+        "scholarchain.spark.graph.CoauthorGraphSuite",
+        "scholarchain.spark.analytics.TemporalSuite"
+      ]
+    }
+  },
+  "runId": "p16-spark-known-graphs-r1",
+  "schemaVersion": "scholarchain-offline-experiment-run-v1",
+  "startedAt": "2026-11-27T23:49:13Z",
+  "status": "SUCCEEDED",
+  "steps": [
+    {
+      "argv": [
+        "sbt",
+        "-batch",
+        "sparkAnalytics/testOnly scholarchain.spark.algorithms.AlgorithmSuite scholarchain.spark.metrics.MetricsSuite scholarchain.spark.graph.CoauthorGraphSuite scholarchain.spark.analytics.TemporalSuite"
+      ],
+      "cwd": "<repo>",
+      "endedAt": "2026-11-27T23:50:07Z",
+      "exitCode": 0,
+      "log": "steps/01-sbt-testOnly.log",
+      "name": "sbt-testOnly",
+      "seconds": 53.613,
+      "startedAt": "2026-11-27T23:49:13Z"
+    }
+  ],
+  "tools": {
+    "git": "git version 2.53.0",
+    "java": "openjdk version \"17.0.21.1\" 2026-11-17",
+    "python": "3.15.2",
+    "sbtScript": "2.0.11"
+  },
+  "workDirectory": "outside the repository (not recorded; scratch, not evidence)"
+}

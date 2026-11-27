@@ -1,0 +1,55 @@
+{
+  "generatorVersion": "test-inventory-v1",
+  "generators": [
+    {
+      "path": "experiments/tools/owner_test_tables.py",
+      "sha256": "37b6bdcffcc59f6bf2a996824a5a8182e859cc583639053bc1998720e3c381a7"
+    },
+    {
+      "path": "experiments/tools/p16common.py",
+      "sha256": "5257bfcf31d8a3d4ad2e0289b06a53cd9bbd5390f3db1fb8d7db2f12d0af3b20"
+    }
+  ],
+  "inputs": [
+    {
+      "path": "experiments/p16-spark-known-graphs/raw/p16-spark-known-graphs-r1/steps/01-sbt-testOnly.log",
+      "sha256": "877f6f89a8afb657eed36ed2a76617be8c4b7acf977204b343efa9cc5fc50a02"
+    },
+    {
+      "path": "experiments/p16-spark-known-graphs/raw/p16-spark-known-graphs-r1/test-reports/TEST-scholarchain.spark.algorithms.AlgorithmSuite.xml",
+      "sha256": "7ef3919a98521c23f2250ac903132fb4076602accda9f9b70f8b220176273ea3"
+    },
+    {
+      "path": "experiments/p16-spark-known-graphs/raw/p16-spark-known-graphs-r1/test-reports/TEST-scholarchain.spark.analytics.TemporalSuite.xml",
+      "sha256": "c7d6ba82e4b57a73576c68a688db9c8fea346b1d0eb52339ac41da7fcc02a27e"
+    },
+    {
+      "path": "experiments/p16-spark-known-graphs/raw/p16-spark-known-graphs-r1/test-reports/TEST-scholarchain.spark.graph.CoauthorGraphSuite.xml",
+      "sha256": "8cc5330dbabc815339bd340b93ea27d49c967199f6315065e10650c185350996"
+    },
+    {
+      "path": "experiments/p16-spark-known-graphs/raw/p16-spark-known-graphs-r1/test-reports/TEST-scholarchain.spark.metrics.MetricsSuite.xml",
+      "sha256": "d8eba055fb7bd33f9705d30abfcffe94df0c8eb550d9e3abc0dfb8dab89d4a2f"
+    }
+  ],
+  "outputs": [
+    {
+      "path": "measure_coverage.csv",
+      "sha256": "9bf1fd6883d81e855a73338f93f60017dfa0ae0417918e06277e01b59667399b"
+    },
+    {
+      "path": "summary.md",
+      "sha256": "33820b0902251caf41aafded6a6140c1e598f414c35ce8588506bdc9ac307a81"
+    },
+    {
+      "path": "test_inventory.csv",
+      "sha256": "a721ed3d38972281322f977f4c82b3532f59ab6bd48939208f3a57252b27ebb8"
+    }
+  ],
+  "parameters": {},
+  "schemaVersion": "scholarchain-offline-experiment-derived-v1",
+  "source": {
+    "rawDirectory": "experiments/p16-spark-known-graphs/raw/p16-spark-known-graphs-r1",
+    "runRecordSha256": "6235ce12c478cbb03af624f256a01729dc6a96fc781612c3ed59ac5a9cc9d8e1"
+  }
+}
