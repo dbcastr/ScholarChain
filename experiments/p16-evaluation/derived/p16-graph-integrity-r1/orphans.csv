@@ -1,0 +1,5 @@
+group,check,window,compared,passed,failed,pass_rate,cp_low,cp_high,wilson_low,wilson_high,descriptive,failing_ids_listed,capped,detail
+orphans,Researcher nodes with a RESOLVES_TO or an AUTHORED edge,,42633,41009,1624,0.961907,0.960047,0.963705,0.960048,0.963683,false,1000,true,{}
+orphans,Work nodes with an AUTHORED edge,,10633,10620,13,0.998777,0.99791,0.999349,0.997909,0.999285,false,13,false,{}
+orphans,AuthorMention nodes with a RESOLVES_TO edge,,139941,137980,1961,0.985987,0.985357,0.986596,0.985358,0.98659,false,1000,true,"{""sparkUnresolvedAuthorMentions"": 1961}"
+orphans,Researcher nodes with a metric row in some window,,42633,28347,14286,0.664907,0.660404,0.669388,0.660412,0.669373,false,1000,true,"{""sparkResearchersWithoutMetricsInAnyWindow"": 14286}"

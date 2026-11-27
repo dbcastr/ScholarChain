@@ -1,0 +1,7 @@
+group,check,window,compared,passed,failed,pass_rate,cp_low,cp_high,wilson_low,wilson_high,descriptive,failing_ids_listed,capped,detail
+support,jointPublicationCount equals the supporting works (teamSources filter),,242251,242251,0,1,0.999985,1,0.999984,1,false,0,false,"{""variant"": ""primary""}"
+support,representativeWorkIds are supporting works (teamSources filter),,242251,242251,0,1,0.999985,1,0.999984,1,false,0,false,"{""variant"": ""primary""}"
+support,at least one supporting work (teamSources filter),,242251,242251,0,1,0.999985,1,0.999984,1,false,0,false,"{""variant"": ""primary""}"
+support,jointPublicationCount equals the supporting works (no source filter),,242251,242251,0,1,0.999985,1,0.999984,1,false,0,false,"{""variant"": ""unfiltered""}"
+support,representativeWorkIds are supporting works (no source filter),,242251,242251,0,1,0.999985,1,0.999984,1,false,0,false,"{""variant"": ""unfiltered""}"
+support,at least one supporting work (no source filter),,242251,242251,0,1,0.999985,1,0.999984,1,false,0,false,"{""variant"": ""unfiltered""}"

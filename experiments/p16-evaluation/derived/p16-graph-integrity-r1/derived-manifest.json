@@ -1,0 +1,55 @@
+{
+  "generatorVersion": "graph-checks-v2",
+  "generators": [
+    {
+      "path": "experiments/tools/graph_checks.py",
+      "sha256": "0ff5c2ebd599a9ecadc924c3c22e118ee37a44c0e4195faf7aabfc48e525f182"
+    },
+    {
+      "path": "experiments/tools/p16common.py",
+      "sha256": "5257bfcf31d8a3d4ad2e0289b06a53cd9bbd5390f3db1fb8d7db2f12d0af3b20"
+    }
+  ],
+  "inputs": [
+    {
+      "path": "experiments/p16-graph-integrity/raw/p16-graph-integrity-r1/checks.jsonl",
+      "sha256": "8be18b2cf63d0460e72c125322cb195b1e5daf55c965520cd32f57a8a60a2eeb"
+    }
+  ],
+  "outputs": [
+    {
+      "path": "duplicates.csv",
+      "sha256": "3516affb97a6c6b388d35f1a1215dde69908f6e070e405f81fa4b31de0a17642"
+    },
+    {
+      "path": "edge_support.csv",
+      "sha256": "9e2046cf9333ad48d15b70cbfca54bc344bbfe25ac3cbd6fec776fdc31bbe64b"
+    },
+    {
+      "path": "integrity.csv",
+      "sha256": "266abfda789a393eb8abb0e783d62528624c022352b3174196efb3f7da2d9f74"
+    },
+    {
+      "path": "metric_recompute.csv",
+      "sha256": "7b6508be9dd61e7a64514de302f4c879ac8427b19b11aa4ff5a9b233d6f1ebb5"
+    },
+    {
+      "path": "orphans.csv",
+      "sha256": "d7b4266b59134ad7b04f821a0dfb54e5467ef9b8139fb144bb18a429115e8e22"
+    },
+    {
+      "path": "provenance_audit.csv",
+      "sha256": "06a52f59e07bec4f665031b5a97256505b71bb567adee9064e47caa126787692"
+    },
+    {
+      "path": "summary.md",
+      "sha256": "b3e11695ba34521d1bad12ee824f0949fa227f5b99a77126d90feb0b340721bc"
+    }
+  ],
+  "parameters": {},
+  "schemaVersion": "scholarchain-offline-experiment-derived-v1",
+  "source": {
+    "rawDirectory": "experiments/p16-graph-integrity/raw/p16-graph-integrity-r1",
+    "runRecordSha256": "b9e111d3f7658c4fe7032c7f2c72323fcf85e214659cda23e1a718cec8a15dd9"
+  }
+}

@@ -1,0 +1,14 @@
+group,check,window,compared,passed,failed,pass_rate,cp_low,cp_high,wilson_low,wilson_high,descriptive,failing_ids_listed,capped,detail
+provenance,sampled graph-nodes: provenance complete and bound to the graph run,,50,50,0,1,0.928878,1,0.928652,1,false,0,false,"{""contentHashNull"": 50, ""seed"": 20261127}"
+provenance,sampled graph-nodes: sourceRecordIds consistent with the node ID,,34,34,0,1,0.897182,1,0.898485,1,false,0,false,"{""notCoveredByRule"": {""Researcher"": 14, ""Work"": 2}, ""rule"": ""AuthorMention own record and source; Work dblp: or openalex: key"", ""seed"": 20261127}"
+provenance,sampled graph-edges: provenance complete and bound to the graph run,,50,50,0,1,0.928878,1,0.928652,1,false,0,false,"{""contentHashNull"": 50, ""seed"": 20261127}"
+provenance,sampled coauthor-edges: provenance complete and bound to the graph run,,50,50,0,1,0.928878,1,0.928652,1,false,0,false,"{""contentHashNull"": 50, ""seed"": 20261127}"
+provenance,sampled researcher-metrics: provenance complete and bound to the graph run,,50,50,0,1,0.928878,1,0.928652,1,false,0,false,"{""contentHashNull"": 50, ""seed"": 20261127}"
+provenance,e0 served METRIC_RECORD values equal the export row,,130,130,0,1,0.972023,1,0.971298,1,false,0,false,{}
+raw-source,sampled dblp Work: its dblp key is in the 10K dblp file,,50,50,0,1,0.928878,1,0.928652,1,false,0,false,{}
+raw-source,sampled dblp Work: title matches the dblp record,,50,50,0,1,0.928878,1,0.928652,1,false,0,false,{}
+raw-source,sampled dblp Work: year matches the dblp record,,50,50,0,1,0.928878,1,0.928652,1,false,0,false,{}
+raw-source,sampled dblp Work: author list matches (homonym number removed),,50,50,0,1,0.928878,1,0.928652,1,false,0,false,{}
+raw-source,sampled dblp Work: author list matches exactly,,50,50,0,1,0.928878,1,0.928652,1,false,0,false,{}
+raw-source,sampled DOI Work: its DOI is in the crossref or openalex 10K files,,50,50,0,1,0.928878,1,0.928652,1,false,0,false,{}
+raw-source,sampled DOI Work: crossref and openalex sourceRecordIds are in those files,,0,0,0,,,,,,true,0,false,{}

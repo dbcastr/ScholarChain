@@ -1,0 +1,16 @@
+group,check,window,compared,passed,failed,pass_rate,cp_low,cp_high,wilson_low,wilson_high,descriptive,failing_ids_listed,capped,detail
+integrity,AFFILIATED_WITH: both endpoints exist as nodes,,22598,22598,0,1,0.999837,1,0.99983,1,false,0,false,{}
+integrity,AFFILIATED_WITH: endpoint types as pre-registered,,22598,22598,0,1,0.999837,1,0.99983,1,false,0,false,"{""expected"": [[""AuthorMention"", ""Researcher""], [""Institution""]]}"
+integrity,AUTHORED: both endpoints exist as nodes,,49064,49064,0,1,0.999925,1,0.999922,1,false,0,false,{}
+integrity,AUTHORED: endpoint types as pre-registered,,49064,49064,0,1,0.999925,1,0.999922,1,false,0,false,"{""expected"": [[""AuthorMention"", ""Researcher""], [""Work""]]}"
+integrity,COAUTHORED_WITH: both endpoints exist as nodes,,242251,242251,0,1,0.999985,1,0.999984,1,false,0,false,{}
+integrity,COAUTHORED_WITH: endpoint types as pre-registered,,242251,242251,0,1,0.999985,1,0.999984,1,false,0,false,"{""expected"": [[""Researcher""], [""Researcher""]]}"
+integrity,HAS_TOPIC: both endpoints exist as nodes,,29349,29349,0,1,0.999874,1,0.999869,1,false,0,false,{}
+integrity,HAS_TOPIC: endpoint types as pre-registered,,29349,29349,0,1,0.999874,1,0.999869,1,false,0,false,"{""expected"": [[""Researcher"", ""Work""], [""Topic""]]}"
+integrity,PUBLISHED_IN: both endpoints exist as nodes,,10633,10633,0,1,0.999653,1,0.999639,1,false,0,false,{}
+integrity,PUBLISHED_IN: endpoint types as pre-registered,,10633,10633,0,1,0.999653,1,0.999639,1,false,0,false,"{""expected"": [[""Work""], [""Venue""]]}"
+integrity,RESOLVES_TO: both endpoints exist as nodes,,137980,137980,0,1,0.999973,1,0.999972,1,false,0,false,{}
+integrity,RESOLVES_TO: endpoint types as pre-registered,,137980,137980,0,1,0.999973,1,0.999972,1,false,0,false,"{""expected"": [[""AuthorMention""], [""Researcher""]]}"
+integrity,coauthor edge endpoints are Researcher nodes,,242251,242251,0,1,0.999985,1,0.999984,1,false,0,false,{}
+integrity,metric researcherId is a Researcher node,,58077,58077,0,1,0.999936,1,0.999934,1,false,0,false,{}
+integrity,export record counts (informational),,0,0,0,,,,,,true,0,false,"{""coauthorEdges"": 242251, ""edgeTypes"": {""AFFILIATED_WITH"": 22598, ""AUTHORED"": 49064, ""COAUTHORED_WITH"": 242251, ""HAS_TOPIC"": 29349, ""PUBLISHED_IN"": 10633, ""RESOLVES_TO"": 137980}, ""metricRows"": 58077, ""nodeTypes"": {""AuthorMention"": 139941, ""Institution"": 1397, ""Researcher"": 42633, ""Topic"": 419, ""Venue"": 468, ""Work"": 10633}}"

@@ -1,0 +1,9 @@
+group,check,window,compared,passed,failed,pass_rate,cp_low,cp_high,wilson_low,wilson_high,descriptive,failing_ids_listed,capped,detail
+duplicates,nodeId is unique,,195491,195491,0,1,0.999981,1,0.99998,1,false,0,false,{}
+duplicates,graph edgeId is unique,,491875,491875,0,1,0.999993,1,0.999992,1,false,0,false,{}
+duplicates,coauthor edgeId is unique,,242251,242251,0,1,0.999985,1,0.999984,1,false,0,false,{}
+duplicates,canonical pair is unique per window,,242251,242251,0,1,0.999985,1,0.999984,1,false,0,false,{}
+duplicates,no self-pair,,242251,242251,0,1,0.999985,1,0.999984,1,false,0,false,{}
+duplicates,canonical order researcherA < researcherB,,242251,242251,0,1,0.999985,1,0.999984,1,false,0,false,{}
+duplicates,edgeId follows the core CoauthorEdgeId formula,,242251,242251,0,1,0.999985,1,0.999984,1,false,0,false,{}
+duplicates,one metric row per researcher and window,,58077,58077,0,1,0.999936,1,0.999934,1,false,0,false,{}

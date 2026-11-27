@@ -1,0 +1,480 @@
+{
+  "approvalRecord": {
+    "approvedBy": "Daniel",
+    "expiresUtc": "2026-11-30T12:00:00Z",
+    "path": "docs/agent-runs/phase-16/experiment-approval-p16-graph-integrity-r1.md",
+    "sha256": "ef3c6356b3892b4cbb8879caa0d03f2fc280678916b3ba1660c8f3a84f8090bc"
+  },
+  "collector": {
+    "commonSha256": "5257bfcf31d8a3d4ad2e0289b06a53cd9bbd5390f3db1fb8d7db2f12d0af3b20",
+    "path": "experiments/tools/offline_run.py",
+    "sha256": "6229229e23dfd2233a4d09b061d0bd9a4036f09878faa92fd3be5c4701ea591d",
+    "version": "scholarchain-offline-collector-v1"
+  },
+  "commitSha": "4df714e3216c0ee628ea6021f936b06d6e1a6109",
+  "costBoundUsd": 0,
+  "endedAt": "2026-11-27T23:01:02Z",
+  "environment": "local",
+  "experimentId": "p16-graph-integrity",
+  "headSha": "f4b29deedffec59f33213d100e31395790e054b3",
+  "inputRoots": {
+    "dataset-cache": {
+      "how": "environment",
+      "path": "~/scholarchain-cache",
+      "variable": "SCHOLARCHAIN_DATASET_CACHE"
+    },
+    "export": {
+      "how": "default",
+      "path": "~/scholarchain-scratch/e0-fused-retrieval/inputs",
+      "variable": "SCHOLARCHAIN_P16_EXPORT_DIR"
+    }
+  },
+  "inputs": [
+    {
+      "id": "extract-manifest",
+      "path": "experiments/e0-fused-retrieval/inputs/extract/extract-manifest.json",
+      "root": "repo",
+      "sha256": "281d16331c2244b9646c046aa1e53219ed507c80c0ebf29f8e4b231e58712a22",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "extract-researchers",
+      "path": "experiments/e0-fused-retrieval/inputs/extract/researchers.jsonl.gz",
+      "root": "repo",
+      "sha256": "dd7e6acfdde4b337f5b3d5f1a37728c68d31df6ece65207bf2801f4ad0302dfb",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "extract-researcher-metrics",
+      "path": "experiments/e0-fused-retrieval/inputs/extract/researcher-metrics.jsonl.gz",
+      "root": "repo",
+      "sha256": "d45f4bd7e7fd4c56051b44228064a26f87b963a844c7ad314566d2dce6a1e3f7",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "extract-coauthor-edges",
+      "path": "experiments/e0-fused-retrieval/inputs/extract/coauthor-edges.jsonl.gz",
+      "root": "repo",
+      "sha256": "7e6dff25e01eb974c8b43b56cb0e20e093e4cbeb88f08be4970506a5f4a96b4e",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "extract-graph-edges",
+      "path": "experiments/e0-fused-retrieval/inputs/extract/graph-edges.jsonl.gz",
+      "root": "repo",
+      "sha256": "fdac999494035adb63755b616b34447e98363e85c5fcf5dd674d32892671807b",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "export-sums",
+      "path": "experiments/e0-fused-retrieval/inputs/SHA256SUMS",
+      "root": "repo",
+      "sha256": "55f31252a1b5fde553bf8184217d1c0eb4187bbb42a4b00d8b8390f8a8551aa0",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "export-manifest",
+      "path": "experiments/e0-fused-retrieval/inputs/_manifest.json",
+      "root": "repo",
+      "sha256": "464cf71fda780aba5cd6b9f71a6c014eff5f77e6844d3369936059437cf0630c",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "export-graph-nodes-0",
+      "path": "graph-nodes/part-00000.jsonl.gz",
+      "root": "export",
+      "sha256": "b8d252fcf86e7f15e11b5b44c539ff55d2335fe75254c846dbf9e45ad720b915",
+      "verifiedBy": "listed in export-sums"
+    },
+    {
+      "id": "export-graph-nodes-1",
+      "path": "graph-nodes/part-00001.jsonl.gz",
+      "root": "export",
+      "sha256": "ad47b3c287d662695cba95360ecf0b673b2e3cf88a9943cdf1191e47ada47fde",
+      "verifiedBy": "listed in export-sums"
+    },
+    {
+      "id": "export-graph-edges-0",
+      "path": "graph-edges/part-00000.jsonl.gz",
+      "root": "export",
+      "sha256": "d28f2258d9b6f6e48b421fa37e6b414da1a6c34d339b962738c20e6bfaf60795",
+      "verifiedBy": "listed in export-sums"
+    },
+    {
+      "id": "export-graph-edges-1",
+      "path": "graph-edges/part-00001.jsonl.gz",
+      "root": "export",
+      "sha256": "a769a649e9fb22beb372dd64b9e7ede156051bea3d73c7bac77a3acf8df99d77",
+      "verifiedBy": "listed in export-sums"
+    },
+    {
+      "id": "export-coauthor-edges-0",
+      "path": "coauthor-edges/part-00000.jsonl.gz",
+      "root": "export",
+      "sha256": "a986ad7fab0bcd888cd44794eb7a589a04b7d4f2095ca4603f97519b029070d9",
+      "verifiedBy": "listed in export-sums"
+    },
+    {
+      "id": "export-coauthor-edges-1",
+      "path": "coauthor-edges/part-00001.jsonl.gz",
+      "root": "export",
+      "sha256": "aac46729e3ab28383c61df886e3da93ca932a95f05cf25979057e06a33898ecc",
+      "verifiedBy": "listed in export-sums"
+    },
+    {
+      "id": "export-researcher-metrics-0",
+      "path": "researcher-metrics/part-00000.jsonl.gz",
+      "root": "export",
+      "sha256": "787aab48b8dd2fbc1e286fac2e4473952c4fd76e4472d88c11ca300a024a16f8",
+      "verifiedBy": "listed in export-sums"
+    },
+    {
+      "id": "export-researcher-metrics-1",
+      "path": "researcher-metrics/part-00001.jsonl.gz",
+      "root": "export",
+      "sha256": "f33157d70d6759b944f1c7b422bd37a253f2993e77bf2136589d76f6f42b727e",
+      "verifiedBy": "listed in export-sums"
+    },
+    {
+      "id": "a-spark-run-report",
+      "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/spark-run-report.json",
+      "root": "repo",
+      "sha256": "770c0cf178d700ec67db66d6e2406d49bdabcbbd58eb3f9f3c0d157c6f37a6ae",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "a-run-record",
+      "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/run-record.json",
+      "root": "repo",
+      "sha256": "ffa4e581c1492daa920a7a64d7735b9817158465e1c01b3ab30590c37fcbc373",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "e0-evidence",
+      "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/evidence.jsonl",
+      "root": "repo",
+      "sha256": "7225a31f6e43f9bb0dc94ca2cda361f151779477a58f9cee44c83e0cdce9f749",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "e0-labels",
+      "path": "experiments/e0-fused-retrieval/labels.json",
+      "root": "repo",
+      "sha256": "560b11c4ce62c72338586544083e1276c99ee0729552517a83c0d0cdad22a42a",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "dblp-sums",
+      "path": "subset-v2/upload/dblp/snapshot_date=2026-10-03/subset-v2-10k/meta/SHA256SUMS",
+      "root": "dataset-cache",
+      "sha256": "5d7e86b7afaa72734c498eb69d26b9d3aeb438207fde42dd28e3b2f4383fad75",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "dblp-xml",
+      "path": "subset-v2/upload/dblp/snapshot_date=2026-10-03/subset-v2-10k/dblp-subset-v2-10k.xml",
+      "root": "dataset-cache",
+      "sha256": "8f58a4032003c3d4b23a112cf748dbec8d7ce0c9cc60dae7c4d1f827e5b28e5f",
+      "verifiedBy": "listed in dblp-sums"
+    },
+    {
+      "id": "crossref-sums",
+      "path": "subset-v2/upload/crossref/snapshot_date=2026-11-23/subset-v2-10k/meta/SHA256SUMS",
+      "root": "dataset-cache",
+      "sha256": "0cd9b4559e2330167c8ea5c8c020ae419eacc6874ab2e50d0cb40da7f2084a3c",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "crossref-works-0",
+      "path": "subset-v2/upload/crossref/snapshot_date=2026-11-23/subset-v2-10k/works/works-00000.jsonl",
+      "root": "dataset-cache",
+      "sha256": "54e2635e359bbd93f6ab196a4d5aca64c9f9496d7465ab682657d23e041d3224",
+      "verifiedBy": "listed in crossref-sums"
+    },
+    {
+      "id": "crossref-works-1",
+      "path": "subset-v2/upload/crossref/snapshot_date=2026-11-23/subset-v2-10k/works/works-00001.jsonl",
+      "root": "dataset-cache",
+      "sha256": "ad5a6a7776f1e88716f1088e5fb056b5239549e3825cc793d62ca11ada0efce0",
+      "verifiedBy": "listed in crossref-sums"
+    },
+    {
+      "id": "openalex-sums",
+      "path": "subset-v2/upload/openalex/snapshot_date=2026-11-23/subset-v2-10k/meta/SHA256SUMS",
+      "root": "dataset-cache",
+      "sha256": "c027f85fdd5ec972124fa635f7e997a8bdeed0868b1caacca52b5509fc0071ae",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "openalex-works-0",
+      "path": "subset-v2/upload/openalex/snapshot_date=2026-11-23/subset-v2-10k/works/works-00000.jsonl",
+      "root": "dataset-cache",
+      "sha256": "92434fb0226dfbb2957f54c0f1a31af9ed0d9fc38c3d081146520a647489a987",
+      "verifiedBy": "listed in openalex-sums"
+    },
+    {
+      "id": "openalex-works-1",
+      "path": "subset-v2/upload/openalex/snapshot_date=2026-11-23/subset-v2-10k/works/works-00001.jsonl",
+      "root": "dataset-cache",
+      "sha256": "6b6bf24ab4e7e0d90c6a210167effd425626f37f64f6c1ce4bbec335eed4d19c",
+      "verifiedBy": "listed in openalex-sums"
+    },
+    {
+      "id": "openalex-works-2",
+      "path": "subset-v2/upload/openalex/snapshot_date=2026-11-23/subset-v2-10k/works/works-00002.jsonl",
+      "root": "dataset-cache",
+      "sha256": "3e09f33253be35302a2a73d7be9366df7a4745ffe7b183c2d6d00d5e5da10891",
+      "verifiedBy": "listed in openalex-sums"
+    }
+  ],
+  "kind": "offline-graph-integrity",
+  "manifest": {
+    "content": {
+      "costBoundUsd": 0,
+      "environment": "local",
+      "experimentId": "p16-graph-integrity",
+      "inputs": [
+        {
+          "id": "extract-manifest",
+          "path": "experiments/e0-fused-retrieval/inputs/extract/extract-manifest.json",
+          "root": "repo",
+          "sha256": "281d16331c2244b9646c046aa1e53219ed507c80c0ebf29f8e4b231e58712a22"
+        },
+        {
+          "id": "extract-researchers",
+          "path": "experiments/e0-fused-retrieval/inputs/extract/researchers.jsonl.gz",
+          "root": "repo",
+          "sha256": "dd7e6acfdde4b337f5b3d5f1a37728c68d31df6ece65207bf2801f4ad0302dfb"
+        },
+        {
+          "id": "extract-researcher-metrics",
+          "path": "experiments/e0-fused-retrieval/inputs/extract/researcher-metrics.jsonl.gz",
+          "root": "repo",
+          "sha256": "d45f4bd7e7fd4c56051b44228064a26f87b963a844c7ad314566d2dce6a1e3f7"
+        },
+        {
+          "id": "extract-coauthor-edges",
+          "path": "experiments/e0-fused-retrieval/inputs/extract/coauthor-edges.jsonl.gz",
+          "root": "repo",
+          "sha256": "7e6dff25e01eb974c8b43b56cb0e20e093e4cbeb88f08be4970506a5f4a96b4e"
+        },
+        {
+          "id": "extract-graph-edges",
+          "path": "experiments/e0-fused-retrieval/inputs/extract/graph-edges.jsonl.gz",
+          "root": "repo",
+          "sha256": "fdac999494035adb63755b616b34447e98363e85c5fcf5dd674d32892671807b"
+        },
+        {
+          "id": "export-sums",
+          "path": "experiments/e0-fused-retrieval/inputs/SHA256SUMS",
+          "root": "repo",
+          "sha256": "55f31252a1b5fde553bf8184217d1c0eb4187bbb42a4b00d8b8390f8a8551aa0"
+        },
+        {
+          "id": "export-manifest",
+          "path": "experiments/e0-fused-retrieval/inputs/_manifest.json",
+          "root": "repo",
+          "sha256": "464cf71fda780aba5cd6b9f71a6c014eff5f77e6844d3369936059437cf0630c"
+        },
+        {
+          "id": "export-graph-nodes-0",
+          "listedAs": "graph-nodes/part-00000.jsonl.gz",
+          "listedIn": "export-sums",
+          "path": "graph-nodes/part-00000.jsonl.gz",
+          "root": "export"
+        },
+        {
+          "id": "export-graph-nodes-1",
+          "listedAs": "graph-nodes/part-00001.jsonl.gz",
+          "listedIn": "export-sums",
+          "path": "graph-nodes/part-00001.jsonl.gz",
+          "root": "export"
+        },
+        {
+          "id": "export-graph-edges-0",
+          "listedAs": "graph-edges/part-00000.jsonl.gz",
+          "listedIn": "export-sums",
+          "path": "graph-edges/part-00000.jsonl.gz",
+          "root": "export"
+        },
+        {
+          "id": "export-graph-edges-1",
+          "listedAs": "graph-edges/part-00001.jsonl.gz",
+          "listedIn": "export-sums",
+          "path": "graph-edges/part-00001.jsonl.gz",
+          "root": "export"
+        },
+        {
+          "id": "export-coauthor-edges-0",
+          "listedAs": "coauthor-edges/part-00000.jsonl.gz",
+          "listedIn": "export-sums",
+          "path": "coauthor-edges/part-00000.jsonl.gz",
+          "root": "export"
+        },
+        {
+          "id": "export-coauthor-edges-1",
+          "listedAs": "coauthor-edges/part-00001.jsonl.gz",
+          "listedIn": "export-sums",
+          "path": "coauthor-edges/part-00001.jsonl.gz",
+          "root": "export"
+        },
+        {
+          "id": "export-researcher-metrics-0",
+          "listedAs": "researcher-metrics/part-00000.jsonl.gz",
+          "listedIn": "export-sums",
+          "path": "researcher-metrics/part-00000.jsonl.gz",
+          "root": "export"
+        },
+        {
+          "id": "export-researcher-metrics-1",
+          "listedAs": "researcher-metrics/part-00001.jsonl.gz",
+          "listedIn": "export-sums",
+          "path": "researcher-metrics/part-00001.jsonl.gz",
+          "root": "export"
+        },
+        {
+          "id": "a-spark-run-report",
+          "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/spark-run-report.json",
+          "root": "repo",
+          "sha256": "770c0cf178d700ec67db66d6e2406d49bdabcbbd58eb3f9f3c0d157c6f37a6ae"
+        },
+        {
+          "id": "a-run-record",
+          "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/run-record.json",
+          "root": "repo",
+          "sha256": "ffa4e581c1492daa920a7a64d7735b9817158465e1c01b3ab30590c37fcbc373"
+        },
+        {
+          "id": "e0-evidence",
+          "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/evidence.jsonl",
+          "root": "repo",
+          "sha256": "7225a31f6e43f9bb0dc94ca2cda361f151779477a58f9cee44c83e0cdce9f749"
+        },
+        {
+          "id": "e0-labels",
+          "path": "experiments/e0-fused-retrieval/labels.json",
+          "root": "repo",
+          "sha256": "560b11c4ce62c72338586544083e1276c99ee0729552517a83c0d0cdad22a42a"
+        },
+        {
+          "description": "= datasets/dataset-manifest.yaml:190 sha256sums_sha256",
+          "id": "dblp-sums",
+          "path": "subset-v2/upload/dblp/snapshot_date=2026-10-03/subset-v2-10k/meta/SHA256SUMS",
+          "root": "dataset-cache",
+          "sha256": "5d7e86b7afaa72734c498eb69d26b9d3aeb438207fde42dd28e3b2f4383fad75"
+        },
+        {
+          "id": "dblp-xml",
+          "listedAs": "dblp-subset-v2-10k.xml",
+          "listedIn": "dblp-sums",
+          "path": "subset-v2/upload/dblp/snapshot_date=2026-10-03/subset-v2-10k/dblp-subset-v2-10k.xml",
+          "root": "dataset-cache"
+        },
+        {
+          "description": "= datasets/dataset-manifest.yaml:898",
+          "id": "crossref-sums",
+          "path": "subset-v2/upload/crossref/snapshot_date=2026-11-23/subset-v2-10k/meta/SHA256SUMS",
+          "root": "dataset-cache",
+          "sha256": "0cd9b4559e2330167c8ea5c8c020ae419eacc6874ab2e50d0cb40da7f2084a3c"
+        },
+        {
+          "id": "crossref-works-0",
+          "listedAs": "works/works-00000.jsonl",
+          "listedIn": "crossref-sums",
+          "path": "subset-v2/upload/crossref/snapshot_date=2026-11-23/subset-v2-10k/works/works-00000.jsonl",
+          "root": "dataset-cache"
+        },
+        {
+          "id": "crossref-works-1",
+          "listedAs": "works/works-00001.jsonl",
+          "listedIn": "crossref-sums",
+          "path": "subset-v2/upload/crossref/snapshot_date=2026-11-23/subset-v2-10k/works/works-00001.jsonl",
+          "root": "dataset-cache"
+        },
+        {
+          "description": "= datasets/dataset-manifest.yaml:427",
+          "id": "openalex-sums",
+          "path": "subset-v2/upload/openalex/snapshot_date=2026-11-23/subset-v2-10k/meta/SHA256SUMS",
+          "root": "dataset-cache",
+          "sha256": "c027f85fdd5ec972124fa635f7e997a8bdeed0868b1caacca52b5509fc0071ae"
+        },
+        {
+          "id": "openalex-works-0",
+          "listedAs": "works/works-00000.jsonl",
+          "listedIn": "openalex-sums",
+          "path": "subset-v2/upload/openalex/snapshot_date=2026-11-23/subset-v2-10k/works/works-00000.jsonl",
+          "root": "dataset-cache"
+        },
+        {
+          "id": "openalex-works-1",
+          "listedAs": "works/works-00001.jsonl",
+          "listedIn": "openalex-sums",
+          "path": "subset-v2/upload/openalex/snapshot_date=2026-11-23/subset-v2-10k/works/works-00001.jsonl",
+          "root": "dataset-cache"
+        },
+        {
+          "id": "openalex-works-2",
+          "listedAs": "works/works-00002.jsonl",
+          "listedIn": "openalex-sums",
+          "path": "subset-v2/upload/openalex/snapshot_date=2026-11-23/subset-v2-10k/works/works-00002.jsonl",
+          "root": "dataset-cache"
+        }
+      ],
+      "kind": "offline-graph-integrity",
+      "maxDurationMinutes": 60,
+      "notes": "DRAFT by experiment-engineer (Phase 16 work order 02, repair 03); not approved. Offline, no AWS call, cost USD 0 (decision-01, D9). Runs only through python3 -I experiments/tools/offline_run.py --manifest <this file> --approval-record docs/agent-runs/phase-16/experiment-approval-<run_id>.md --work-dir <scratch outside the repo>, after the human commits that approval record. PLAN.md 3.2-3.5 (graph-checks-v2). Needs SCHOLARCHAIN_P16_EXPORT_DIR (default $HOME/scholarchain-scratch/e0-fused-retrieval/inputs, the human's copy of the full export) and SCHOLARCHAIN_DATASET_CACHE (the dataset cache holding subset-v2/upload/). Off-repo files are pinned through the committed export SHA256SUMS and the subset meta/SHA256SUMS files, whose own sha256 is the dataset-manifest value. ORCID is not read. Before the run, code-reviewer confirms the cloud teams.sources value and the EXPECTED_ENDPOINTS table. Run ID p16-graph-integrity-r1. Tables: python3 -I experiments/tools/graph_checks.py derive experiments/p16-graph-integrity/raw/<run_id>.",
+      "parameters": {
+        "failingIdCap": 1000,
+        "pathPairSample": 200,
+        "provenanceSamplePerDataset": 50,
+        "rawSourceSample": 50,
+        "seed": 20261127,
+        "teamSources": [
+          "dblp"
+        ],
+        "workYearSource": "work-node"
+      },
+      "region": null,
+      "regionReason": "offline",
+      "schemaVersion": "scholarchain-offline-experiment-manifest-v1"
+    },
+    "path": "experiments/p16-graph-integrity/manifest.json",
+    "sha256": "d76330787e693449680e0b3f6ffddd08a86dfe362cb7bd48634e4987c8d4faf6"
+  },
+  "metricLocations": {
+    "rawFiles": [
+      {
+        "path": "experiments/p16-graph-integrity/raw/p16-graph-integrity-r1/checks.jsonl",
+        "sha256": "8be18b2cf63d0460e72c125322cb195b1e5daf55c965520cd32f57a8a60a2eeb"
+      }
+    ]
+  },
+  "notes": [],
+  "reason": null,
+  "region": null,
+  "regionReason": "offline",
+  "resourceLimits": {
+    "maxDurationMinutes": 60,
+    "parameters": {
+      "failingIdCap": 1000,
+      "pathPairSample": 200,
+      "provenanceSamplePerDataset": 50,
+      "rawSourceSample": 50,
+      "seed": 20261127,
+      "teamSources": [
+        "dblp"
+      ],
+      "workYearSource": "work-node"
+    }
+  },
+  "runId": "p16-graph-integrity-r1",
+  "schemaVersion": "scholarchain-offline-experiment-run-v1",
+  "startedAt": "2026-11-27T23:00:39Z",
+  "status": "SUCCEEDED",
+  "steps": [],
+  "tools": {
+    "git": "git version 2.53.0",
+    "python": "3.15.2"
+  },
+  "workDirectory": "outside the repository (not recorded; scratch, not evidence)"
+}
