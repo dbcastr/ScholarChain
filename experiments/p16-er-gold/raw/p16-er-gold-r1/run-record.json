@@ -1,0 +1,389 @@
+{
+  "approvalRecord": {
+    "approvedBy": "Daniel",
+    "expiresUtc": "2026-11-30T12:00:00Z",
+    "path": "docs/agent-runs/phase-16/experiment-approval-p16-er-gold-r1.md",
+    "sha256": "d88c16f981d1186c4e72eb68fc98c0dcc49102b44df2c55f6c5b9049e3f8a40b"
+  },
+  "collector": {
+    "commonSha256": "5257bfcf31d8a3d4ad2e0289b06a53cd9bbd5390f3db1fb8d7db2f12d0af3b20",
+    "path": "experiments/tools/offline_run.py",
+    "sha256": "6229229e23dfd2233a4d09b061d0bd9a4036f09878faa92fd3be5c4701ea591d",
+    "version": "scholarchain-offline-collector-v1"
+  },
+  "commitSha": "2f78350675c41184faad7b9eb197f41e352189f5",
+  "costBoundUsd": 0,
+  "endedAt": "2026-11-27T22:56:05Z",
+  "environment": "local",
+  "experimentId": "p16-er-gold",
+  "headSha": "732aebac6325065ebfb882b67134736d55e6d6ed",
+  "inputRoots": {},
+  "inputs": [
+    {
+      "id": "er-queue",
+      "path": "modules/entity-resolution/review-queue/review-queue-er-gold-v1.jsonl",
+      "root": "repo",
+      "sha256": "7925eb13fcb0dbaabc3b0d9171677fff427ffad5d99f85c18f2e5e8e9bd37dac",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "er-labels",
+      "path": "modules/entity-resolution/gold/labels/DC-2026-10-26.jsonl",
+      "root": "repo",
+      "sha256": "06c901f18cb2c1e53fd0448fe885d3da2eabbc3c784c28c1dbb8531aae415b91",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "hadoop-config",
+      "path": "modules/hadoop/config/hadoop-local-er-gold.yaml",
+      "root": "repo",
+      "sha256": "47f73fe8fa3233c339eb88a42c7f6824821c5de5ed1e361476face071c3b2ef5",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "er-config",
+      "path": "modules/entity-resolution/config/er-local.yaml",
+      "root": "repo",
+      "sha256": "c18bcfda0ca4af7599bce42ec51903249e834969055f7f5bd19e71d5fdfd0762",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "a-spark-run-report",
+      "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/spark-run-report.json",
+      "root": "repo",
+      "sha256": "770c0cf178d700ec67db66d6e2406d49bdabcbbd58eb3f9f3c0d157c6f37a6ae",
+      "verifiedBy": "manifest sha256"
+    }
+  ],
+  "kind": "offline-er-gold",
+  "manifest": {
+    "content": {
+      "costBoundUsd": 0,
+      "environment": "local",
+      "experimentId": "p16-er-gold",
+      "inputs": [
+        {
+          "id": "er-queue",
+          "path": "modules/entity-resolution/review-queue/review-queue-er-gold-v1.jsonl",
+          "root": "repo",
+          "sha256": "7925eb13fcb0dbaabc3b0d9171677fff427ffad5d99f85c18f2e5e8e9bd37dac"
+        },
+        {
+          "id": "er-labels",
+          "path": "modules/entity-resolution/gold/labels/DC-2026-10-26.jsonl",
+          "root": "repo",
+          "sha256": "06c901f18cb2c1e53fd0448fe885d3da2eabbc3c784c28c1dbb8531aae415b91"
+        },
+        {
+          "id": "hadoop-config",
+          "path": "modules/hadoop/config/hadoop-local-er-gold.yaml",
+          "root": "repo",
+          "sha256": "47f73fe8fa3233c339eb88a42c7f6824821c5de5ed1e361476face071c3b2ef5"
+        },
+        {
+          "id": "er-config",
+          "path": "modules/entity-resolution/config/er-local.yaml",
+          "root": "repo",
+          "sha256": "c18bcfda0ca4af7599bce42ec51903249e834969055f7f5bd19e71d5fdfd0762"
+        },
+        {
+          "id": "a-spark-run-report",
+          "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/spark-run-report.json",
+          "root": "repo",
+          "sha256": "770c0cf178d700ec67db66d6e2406d49bdabcbbd58eb3f9f3c0d157c6f37a6ae"
+        }
+      ],
+      "kind": "offline-er-gold",
+      "maxDurationMinutes": 60,
+      "notes": "DRAFT by experiment-engineer (Phase 16 work order 02); not approved. Offline, no AWS call, cost USD 0 (decision-01, D9). Runs only through python3 -I experiments/tools/offline_run.py --manifest <this file> --approval-record docs/agent-runs/phase-16/experiment-approval-<run_id>.md --work-dir <scratch outside the repo>, after the human commits that approval record. PLAN.md 2.2-2.4. The unchanged harness chain, twice (determinism, run IDs masked): sbt -batch export of the hadoop and entityResolution Test classpaths, then java PipelineDriver (-Xmx2g, local raw zone), ResolveCli (-Xmx1g, --adjudicator none, the production setting, fixed --decided-at) and EvaluationCli --require-gold true. The rest of datasets/samples and the local raw zone are bound by the approved commit (clean tree). LLM path n = 0 (no adjudicator exists). Run ID p16-er-gold-r1. Tables: python3 -I experiments/tools/er_gold_derive.py experiments/p16-er-gold/raw/<run_id> (strata, 329/202 weighting, work-clustered bootstrap with the census fixed).",
+      "parameters": {
+        "adjudicator": "none",
+        "dblpSnapshot": "2026-10-03",
+        "decidedAt": "2026-11-22T00:00:00Z",
+        "determinismRuns": 2,
+        "erConfig": "modules/entity-resolution/config/er-local.yaml",
+        "erHeap": "1g",
+        "hadoopConfig": "modules/hadoop/config/hadoop-local-er-gold.yaml",
+        "hadoopHeap": "2g",
+        "labelsDir": "modules/entity-resolution/gold/labels",
+        "localRawZone": "modules/hadoop/local-raw-zone",
+        "queue": "modules/entity-resolution/review-queue/review-queue-er-gold-v1.jsonl",
+        "samples": "datasets/samples"
+      },
+      "region": null,
+      "regionReason": "offline",
+      "schemaVersion": "scholarchain-offline-experiment-manifest-v1"
+    },
+    "path": "experiments/p16-er-gold/manifest.json",
+    "sha256": "63542bd410f41936b983db2d306f3a010819c5ee3a1b1814a17313292813ccdd"
+  },
+  "metricLocations": {
+    "rawFiles": [
+      {
+        "path": "experiments/p16-er-gold/raw/p16-er-gold-r1/determinism.json",
+        "sha256": "ed407c6c6e82b7508d71ca6e6c16d2fb16fafb0b79e4c506bd9e0ee8f987168e"
+      },
+      {
+        "path": "experiments/p16-er-gold/raw/p16-er-gold-r1/er-evaluation-report.json",
+        "sha256": "54fa8b17d972616b7b04961ed54d9e1c4edda7246a948a798908bb68d7741b0d"
+      },
+      {
+        "path": "experiments/p16-er-gold/raw/p16-er-gold-r1/er/er-run-report.json",
+        "sha256": "dfe70fd4851db5a971725871dddc3381417b4e79793fc61c14b792feb02bfaef"
+      },
+      {
+        "path": "experiments/p16-er-gold/raw/p16-er-gold-r1/er/pair-decisions.jsonl",
+        "sha256": "868ac4def16394785290964c78399cb24eecbb98586cf81df506b8ec0f7a53de"
+      },
+      {
+        "path": "experiments/p16-er-gold/raw/p16-er-gold-r1/er/run-manifest.json",
+        "sha256": "e114fff21f698d2c66e3bc888614cac3bff418c3d2d6ff62e2c52759b0599010"
+      },
+      {
+        "path": "experiments/p16-er-gold/raw/p16-er-gold-r1/hadoop/graph-export-manifest.json",
+        "sha256": "9e66706342cb990c9be27bbdb4061dff2aaa034f38659d09b9caf92f7067d00e"
+      },
+      {
+        "path": "experiments/p16-er-gold/raw/p16-er-gold-r1/hadoop/pipeline-report.json",
+        "sha256": "d9e274e5d807f297cff9282860424f2fd4bd5231ff5e4d3a6ecea9ab1b6ba408"
+      },
+      {
+        "path": "experiments/p16-er-gold/raw/p16-er-gold-r1/steps/01-classpath.log",
+        "sha256": "2c8234ed3ad0f09000c885fb32a96d582fdeb0b7ad9deee4a8f6d4a9624660e1"
+      },
+      {
+        "path": "experiments/p16-er-gold/raw/p16-er-gold-r1/steps/02-hadoop-1.log",
+        "sha256": "2ec8484c391aa10ec8fda78d9e866eb17ef7ef2c59cb73268dfc39933a29ec9d"
+      },
+      {
+        "path": "experiments/p16-er-gold/raw/p16-er-gold-r1/steps/03-resolve-1.log",
+        "sha256": "5d1d0da9cb531ec4e0a13ae1fe186a7a6a190c97ef2e1500852bdbcd6c31d00f"
+      },
+      {
+        "path": "experiments/p16-er-gold/raw/p16-er-gold-r1/steps/04-evaluate-1.log",
+        "sha256": "28c61f783f41f713f10ae8e660222a358385c156fb401d6134d64b0bd8b3e9d4"
+      },
+      {
+        "path": "experiments/p16-er-gold/raw/p16-er-gold-r1/steps/05-hadoop-2.log",
+        "sha256": "ec0eb16a82f4f73a6760e103b7442f80d69252a4cd404bf85abdc84b4b2839b9"
+      },
+      {
+        "path": "experiments/p16-er-gold/raw/p16-er-gold-r1/steps/06-resolve-2.log",
+        "sha256": "d1469c8326c246e017697f524dca70f1773bec640179bece0969c4b7e40405c1"
+      },
+      {
+        "path": "experiments/p16-er-gold/raw/p16-er-gold-r1/steps/07-evaluate-2.log",
+        "sha256": "be3ef7aeb7d0ac32e40627780d17f1e0efc712cc7fc8a3a67c2a8d5dcafc034c"
+      }
+    ]
+  },
+  "notes": [],
+  "reason": null,
+  "region": null,
+  "regionReason": "offline",
+  "resourceLimits": {
+    "maxDurationMinutes": 60,
+    "parameters": {
+      "adjudicator": "none",
+      "dblpSnapshot": "2026-10-03",
+      "decidedAt": "2026-11-22T00:00:00Z",
+      "determinismRuns": 2,
+      "erConfig": "modules/entity-resolution/config/er-local.yaml",
+      "erHeap": "1g",
+      "hadoopConfig": "modules/hadoop/config/hadoop-local-er-gold.yaml",
+      "hadoopHeap": "2g",
+      "labelsDir": "modules/entity-resolution/gold/labels",
+      "localRawZone": "modules/hadoop/local-raw-zone",
+      "queue": "modules/entity-resolution/review-queue/review-queue-er-gold-v1.jsonl",
+      "samples": "datasets/samples"
+    }
+  },
+  "runId": "p16-er-gold-r1",
+  "schemaVersion": "scholarchain-offline-experiment-run-v1",
+  "startedAt": "2026-11-27T22:54:57Z",
+  "status": "SUCCEEDED",
+  "steps": [
+    {
+      "argv": [
+        "sbt",
+        "-batch",
+        "export hadoop/Test/fullClasspath",
+        "export entityResolution/Test/fullClasspath"
+      ],
+      "cwd": "<repo>",
+      "endedAt": "2026-11-27T22:55:05Z",
+      "exitCode": 0,
+      "log": "steps/01-classpath.log",
+      "name": "classpath",
+      "seconds": 7.776,
+      "startedAt": "2026-11-27T22:54:57Z"
+    },
+    {
+      "argv": [
+        "java",
+        "-Xmx2g",
+        "-cp",
+        "<repo>/modules/hadoop/target/scala-3.3.8/test-classes:<repo>/modules/hadoop/target/scala-3.3.8/classes:<repo>/modules/core/target/jvm-3/classes:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scala-lang/scala3-library_3/3.3.8/scala3-library_3-3.3.8.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scalameta/munit_3/1.3.6/munit_3-1.3.6.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/apache/hadoop/hadoop-client-api/3.4.2/hadoop-client-api-3.4.2.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/apache/hadoop/hadoop-client-runtime/3.4.2/hadoop-client-runtime-3.4.2.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/slf4j/slf4j-simple/1.7.36/slf4j-simple-1.7.36.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upickle_3/4.4.3/upickle_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scala-lang/scala-library/2.13.18/scala-library-2.13.18.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scalameta/munit-diff_3/1.3.6/munit-diff_3-1.3.6.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scalameta/junit-interface/1.3.6/junit-interface-1.3.6.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/portable-scala/portable-scala-reflect_2.13/1.1.3/portable-scala-reflect_2.13-1.1.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/junit/junit/4.13.2/junit-4.13.2.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/xerial/snappy/snappy-java/1.1.10.4/snappy-java-1.1.10.4.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/slf4j/slf4j-api/1.7.36/slf4j-api-1.7.36.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/commons-logging/commons-logging/1.3.0/commons-logging-1.3.0.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/google/code/findbugs/jsr305/3.0.2/jsr305-3.0.2.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/ujson_3/4.4.3/ujson_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upack_3/4.4.3/upack_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upickle-implicits_3/4.4.3/upickle-implicits_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scala-sbt/test-interface/1.0/test-interface-1.0.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upickle-core_3/4.4.3/upickle-core_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/geny_3/1.1.1/geny_3-1.1.1.jar",
+        "scholarchain.hadoop.pipeline.PipelineDriver",
+        "--config",
+        "modules/hadoop/config/hadoop-local-er-gold.yaml",
+        "--code-version",
+        "732aebac6325065ebfb882b67134736d55e6d6ed",
+        "--attempt",
+        "1"
+      ],
+      "cwd": "<repo>",
+      "endedAt": "2026-11-27T22:55:33Z",
+      "exitCode": 0,
+      "log": "steps/02-hadoop-1.log",
+      "name": "hadoop-1",
+      "seconds": 27.682,
+      "startedAt": "2026-11-27T22:55:05Z"
+    },
+    {
+      "argv": [
+        "java",
+        "-Xmx1g",
+        "-cp",
+        "<repo>/modules/entity-resolution/target/scala-3.3.8/test-classes:<repo>/modules/entity-resolution/target/scala-3.3.8/classes:<repo>/modules/core/target/jvm-3/classes:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scala-lang/scala3-library_3/3.3.8/scala3-library_3-3.3.8.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scalameta/munit_3/1.3.6/munit_3-1.3.6.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upickle_3/4.4.3/upickle_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scala-lang/scala-library/2.13.18/scala-library-2.13.18.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scalameta/munit-diff_3/1.3.6/munit-diff_3-1.3.6.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scalameta/junit-interface/1.3.6/junit-interface-1.3.6.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/portable-scala/portable-scala-reflect_2.13/1.1.3/portable-scala-reflect_2.13-1.1.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/junit/junit/4.13.2/junit-4.13.2.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/ujson_3/4.4.3/ujson_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upack_3/4.4.3/upack_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upickle-implicits_3/4.4.3/upickle-implicits_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scala-sbt/test-interface/1.0/test-interface-1.0.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upickle-core_3/4.4.3/upickle-core_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/geny_3/1.1.1/geny_3-1.1.1.jar",
+        "scholarchain.er.pipeline.ResolveCli",
+        "--export",
+        "<work>/hadoop-1/run=run-49b295cf7a6a949f0e0d8acbf2b4ad086b99f4fe1bbf6b574381b4552e799a91/snapshot=crossref-2026-10-21_dblp-2026-10-03_openalex-2026-10-14_opencitations-2026-09-08_orcid-2025-10-20",
+        "--config",
+        "modules/entity-resolution/config/er-local.yaml",
+        "--out",
+        "<work>/er-1",
+        "--code-version",
+        "732aebac6325065ebfb882b67134736d55e6d6ed",
+        "--attempt",
+        "1",
+        "--adjudicator",
+        "none",
+        "--decided-at",
+        "2026-11-22T00:00:00Z"
+      ],
+      "cwd": "<repo>",
+      "endedAt": "2026-11-27T22:55:34Z",
+      "exitCode": 0,
+      "log": "steps/03-resolve-1.log",
+      "name": "resolve-1",
+      "seconds": 1.768,
+      "startedAt": "2026-11-27T22:55:33Z"
+    },
+    {
+      "argv": [
+        "java",
+        "-Xmx1g",
+        "-cp",
+        "<repo>/modules/entity-resolution/target/scala-3.3.8/test-classes:<repo>/modules/entity-resolution/target/scala-3.3.8/classes:<repo>/modules/core/target/jvm-3/classes:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scala-lang/scala3-library_3/3.3.8/scala3-library_3-3.3.8.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scalameta/munit_3/1.3.6/munit_3-1.3.6.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upickle_3/4.4.3/upickle_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scala-lang/scala-library/2.13.18/scala-library-2.13.18.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scalameta/munit-diff_3/1.3.6/munit-diff_3-1.3.6.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scalameta/junit-interface/1.3.6/junit-interface-1.3.6.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/portable-scala/portable-scala-reflect_2.13/1.1.3/portable-scala-reflect_2.13-1.1.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/junit/junit/4.13.2/junit-4.13.2.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/ujson_3/4.4.3/ujson_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upack_3/4.4.3/upack_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upickle-implicits_3/4.4.3/upickle-implicits_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scala-sbt/test-interface/1.0/test-interface-1.0.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upickle-core_3/4.4.3/upickle-core_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/geny_3/1.1.1/geny_3-1.1.1.jar",
+        "scholarchain.er.evaluation.EvaluationCli",
+        "--run",
+        "<work>/er-1/run=run-9422bfcc1f6492109f9cce7fc9f38d11900488b9d6adc6131e56ec4d2d704b74",
+        "--queue",
+        "modules/entity-resolution/review-queue/review-queue-er-gold-v1.jsonl",
+        "--labels",
+        "modules/entity-resolution/gold/labels",
+        "--samples",
+        "datasets/samples",
+        "--require-gold",
+        "true",
+        "--out",
+        "<work>/er-evaluation-report-1.json"
+      ],
+      "cwd": "<repo>",
+      "endedAt": "2026-11-27T22:55:35Z",
+      "exitCode": 0,
+      "log": "steps/04-evaluate-1.log",
+      "name": "evaluate-1",
+      "seconds": 0.757,
+      "startedAt": "2026-11-27T22:55:34Z"
+    },
+    {
+      "argv": [
+        "java",
+        "-Xmx2g",
+        "-cp",
+        "<repo>/modules/hadoop/target/scala-3.3.8/test-classes:<repo>/modules/hadoop/target/scala-3.3.8/classes:<repo>/modules/core/target/jvm-3/classes:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scala-lang/scala3-library_3/3.3.8/scala3-library_3-3.3.8.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scalameta/munit_3/1.3.6/munit_3-1.3.6.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/apache/hadoop/hadoop-client-api/3.4.2/hadoop-client-api-3.4.2.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/apache/hadoop/hadoop-client-runtime/3.4.2/hadoop-client-runtime-3.4.2.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/slf4j/slf4j-simple/1.7.36/slf4j-simple-1.7.36.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upickle_3/4.4.3/upickle_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scala-lang/scala-library/2.13.18/scala-library-2.13.18.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scalameta/munit-diff_3/1.3.6/munit-diff_3-1.3.6.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scalameta/junit-interface/1.3.6/junit-interface-1.3.6.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/portable-scala/portable-scala-reflect_2.13/1.1.3/portable-scala-reflect_2.13-1.1.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/junit/junit/4.13.2/junit-4.13.2.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/xerial/snappy/snappy-java/1.1.10.4/snappy-java-1.1.10.4.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/slf4j/slf4j-api/1.7.36/slf4j-api-1.7.36.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/commons-logging/commons-logging/1.3.0/commons-logging-1.3.0.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/google/code/findbugs/jsr305/3.0.2/jsr305-3.0.2.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/ujson_3/4.4.3/ujson_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upack_3/4.4.3/upack_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upickle-implicits_3/4.4.3/upickle-implicits_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scala-sbt/test-interface/1.0/test-interface-1.0.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upickle-core_3/4.4.3/upickle-core_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/geny_3/1.1.1/geny_3-1.1.1.jar",
+        "scholarchain.hadoop.pipeline.PipelineDriver",
+        "--config",
+        "modules/hadoop/config/hadoop-local-er-gold.yaml",
+        "--code-version",
+        "732aebac6325065ebfb882b67134736d55e6d6ed",
+        "--attempt",
+        "1"
+      ],
+      "cwd": "<repo>",
+      "endedAt": "2026-11-27T22:56:03Z",
+      "exitCode": 0,
+      "log": "steps/05-hadoop-2.log",
+      "name": "hadoop-2",
+      "seconds": 27.626,
+      "startedAt": "2026-11-27T22:55:35Z"
+    },
+    {
+      "argv": [
+        "java",
+        "-Xmx1g",
+        "-cp",
+        "<repo>/modules/entity-resolution/target/scala-3.3.8/test-classes:<repo>/modules/entity-resolution/target/scala-3.3.8/classes:<repo>/modules/core/target/jvm-3/classes:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scala-lang/scala3-library_3/3.3.8/scala3-library_3-3.3.8.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scalameta/munit_3/1.3.6/munit_3-1.3.6.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upickle_3/4.4.3/upickle_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scala-lang/scala-library/2.13.18/scala-library-2.13.18.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scalameta/munit-diff_3/1.3.6/munit-diff_3-1.3.6.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scalameta/junit-interface/1.3.6/junit-interface-1.3.6.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/portable-scala/portable-scala-reflect_2.13/1.1.3/portable-scala-reflect_2.13-1.1.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/junit/junit/4.13.2/junit-4.13.2.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/ujson_3/4.4.3/ujson_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upack_3/4.4.3/upack_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upickle-implicits_3/4.4.3/upickle-implicits_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scala-sbt/test-interface/1.0/test-interface-1.0.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upickle-core_3/4.4.3/upickle-core_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/geny_3/1.1.1/geny_3-1.1.1.jar",
+        "scholarchain.er.pipeline.ResolveCli",
+        "--export",
+        "<work>/hadoop-2/run=run-870246922ae2c6ccd341ca4722d4736b60440b2aca60b2af14f073effea2200f/snapshot=crossref-2026-10-21_dblp-2026-10-03_openalex-2026-10-14_opencitations-2026-09-08_orcid-2025-10-20",
+        "--config",
+        "modules/entity-resolution/config/er-local.yaml",
+        "--out",
+        "<work>/er-2",
+        "--code-version",
+        "732aebac6325065ebfb882b67134736d55e6d6ed",
+        "--attempt",
+        "1",
+        "--adjudicator",
+        "none",
+        "--decided-at",
+        "2026-11-22T00:00:00Z"
+      ],
+      "cwd": "<repo>",
+      "endedAt": "2026-11-27T22:56:05Z",
+      "exitCode": 0,
+      "log": "steps/06-resolve-2.log",
+      "name": "resolve-2",
+      "seconds": 1.774,
+      "startedAt": "2026-11-27T22:56:03Z"
+    },
+    {
+      "argv": [
+        "java",
+        "-Xmx1g",
+        "-cp",
+        "<repo>/modules/entity-resolution/target/scala-3.3.8/test-classes:<repo>/modules/entity-resolution/target/scala-3.3.8/classes:<repo>/modules/core/target/jvm-3/classes:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scala-lang/scala3-library_3/3.3.8/scala3-library_3-3.3.8.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scalameta/munit_3/1.3.6/munit_3-1.3.6.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upickle_3/4.4.3/upickle_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scala-lang/scala-library/2.13.18/scala-library-2.13.18.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scalameta/munit-diff_3/1.3.6/munit-diff_3-1.3.6.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scalameta/junit-interface/1.3.6/junit-interface-1.3.6.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/portable-scala/portable-scala-reflect_2.13/1.1.3/portable-scala-reflect_2.13-1.1.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/junit/junit/4.13.2/junit-4.13.2.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/ujson_3/4.4.3/ujson_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upack_3/4.4.3/upack_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upickle-implicits_3/4.4.3/upickle-implicits_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scala-sbt/test-interface/1.0/test-interface-1.0.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/upickle-core_3/4.4.3/upickle-core_3-4.4.3.jar:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/com/lihaoyi/geny_3/1.1.1/geny_3-1.1.1.jar",
+        "scholarchain.er.evaluation.EvaluationCli",
+        "--run",
+        "<work>/er-2/run=run-0a72d5792cc3c02740276e0cd2cba4c538d4abf26432aa56c7406c8825545742",
+        "--queue",
+        "modules/entity-resolution/review-queue/review-queue-er-gold-v1.jsonl",
+        "--labels",
+        "modules/entity-resolution/gold/labels",
+        "--samples",
+        "datasets/samples",
+        "--require-gold",
+        "true",
+        "--out",
+        "<work>/er-evaluation-report-2.json"
+      ],
+      "cwd": "<repo>",
+      "endedAt": "2026-11-27T22:56:05Z",
+      "exitCode": 0,
+      "log": "steps/07-evaluate-2.log",
+      "name": "evaluate-2",
+      "seconds": 0.592,
+      "startedAt": "2026-11-27T22:56:05Z"
+    }
+  ],
+  "tools": {
+    "git": "git version 2.53.0",
+    "java": "openjdk version \"17.0.21.1\" 2026-11-17",
+    "python": "3.15.2",
+    "sbtScript": "2.0.11"
+  },
+  "workDirectory": "outside the repository (not recorded; scratch, not evidence)"
+}

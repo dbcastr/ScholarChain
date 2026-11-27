@@ -1,0 +1,141 @@
+entity-resolution run run-0a72d5792cc3c02740276e0cd2cba4c538d4abf26432aa56c7406c8825545742 -> /home/daniel/scholarchain-scratch/p16-work/p16-er-gold-r1/er-2/run=run-0a72d5792cc3c02740276e0cd2cba4c538d4abf26432aa56c7406c8825545742
+{
+  "schemaVersion": "er-run-report-v1",
+  "runId": "run-0a72d5792cc3c02740276e0cd2cba4c538d4abf26432aa56c7406c8825545742",
+  "inputRunId": "run-870246922ae2c6ccd341ca4722d4736b60440b2aca60b2af14f073effea2200f",
+  "policyVersion": "er-policy-v2",
+  "featurePolicyVersion": "er-features-v2",
+  "normalizationPolicyVersion": "er-normalization-v1",
+  "exactIdPolicyVersion": "er-exact-ids-v1",
+  "nameCompatibilityVersion": "er-name-compat-v1",
+  "thresholds": {
+    "acceptThreshold": 0.9,
+    "rejectThreshold": 0.15,
+    "llmBandMin": 0.35,
+    "llmBandMax": 0.85,
+    "source": "configuration (entityResolution.*)",
+    "configHash": "sha256:00778f23941fd0d3f61c1d1a0d967ec1a01de79c1e31f309e48ab36bfccdb01f"
+  },
+  "adjudication": {
+    "modelVersion": null,
+    "promptVersion": "er-adjudication-prompt-v1",
+    "promptTemplateHash": "sha256:1092ef108368c6e2dda9e8eee16c1aaed0dacfe4792c9b109d701ac538bd048d",
+    "responseSchemaHash": "sha256:141bcfec72a3109e092b5c25f44d555834ff01f84a127a080f103edf4ec69c41",
+    "requests": 0,
+    "cacheHits": 0,
+    "byOutcome": {
+      "ACCEPT": 0,
+      "REJECT": 0,
+      "ABSTAIN": 0,
+      "INVALID": 0
+    }
+  },
+  "researcher": {
+    "candidates": 395,
+    "byOutcome": {
+      "ACCEPTED": 337,
+      "REJECTED": 38,
+      "UNRESOLVED": 15,
+      "CONFLICT": 5
+    },
+    "byPathAndOutcome": {
+      "EXACT_ID": {
+        "ACCEPTED": 36,
+        "REJECTED": 3,
+        "UNRESOLVED": 0,
+        "CONFLICT": 4
+      },
+      "DETERMINISTIC_BIBLIOGRAPHIC": {
+        "ACCEPTED": 288,
+        "REJECTED": 11,
+        "UNRESOLVED": 0,
+        "CONFLICT": 0
+      },
+      "PROBABILISTIC": {
+        "ACCEPTED": 13,
+        "REJECTED": 24,
+        "UNRESOLVED": 15,
+        "CONFLICT": 1
+      },
+      "LLM_ADJUDICATED": {
+        "ACCEPTED": 0,
+        "REJECTED": 0,
+        "UNRESOLVED": 0,
+        "CONFLICT": 0
+      }
+    },
+    "unresolvedRate": 0.0379746835443038,
+    "inAdjudicationBand": 12
+  },
+  "work": {
+    "candidates": 0,
+    "byOutcome": {
+      "ACCEPTED": 0,
+      "REJECTED": 0,
+      "UNRESOLVED": 0,
+      "CONFLICT": 0
+    },
+    "byPathAndOutcome": {
+      "EXACT_ID": {
+        "ACCEPTED": 0,
+        "REJECTED": 0,
+        "UNRESOLVED": 0,
+        "CONFLICT": 0
+      },
+      "DETERMINISTIC_BIBLIOGRAPHIC": {
+        "ACCEPTED": 0,
+        "REJECTED": 0,
+        "UNRESOLVED": 0,
+        "CONFLICT": 0
+      },
+      "PROBABILISTIC": {
+        "ACCEPTED": 0,
+        "REJECTED": 0,
+        "UNRESOLVED": 0,
+        "CONFLICT": 0
+      },
+      "LLM_ADJUDICATED": {
+        "ACCEPTED": 0,
+        "REJECTED": 0,
+        "UNRESOLVED": 0,
+        "CONFLICT": 0
+      }
+    },
+    "unresolvedRate": null,
+    "inAdjudicationBand": 0
+  },
+  "clustering": {
+    "mentions": 382,
+    "researchers": 152,
+    "singletons": 26,
+    "maxClusterSize": 6,
+    "orcidResearchers": 83,
+    "transitiveConflicts": 1,
+    "contestedOrcidGroups": 2,
+    "clustersWithInternalConflict": 0,
+    "assignmentsByOutcome": {
+      "ACCEPTED": 377,
+      "REJECTED": 0,
+      "UNRESOLVED": 0,
+      "CONFLICT": 5
+    },
+    "assignmentsCappedByUnresolvedLink": 19,
+    "acceptedAssignmentsBelowAcceptThreshold": 19
+  },
+  "inputs": {
+    "recordCounts": {
+      "author-mentions": 382,
+      "citations": 134,
+      "match-candidates": 395,
+      "researcher-profile-evidence": 7,
+      "works": 180
+    },
+    "invalidRecords": 0,
+    "invalidRecordsByDataset": {},
+    "candidatesNotEvaluated": 0,
+    "candidatesNotEvaluatedByReason": {},
+    "mentionsWithoutWork": 0
+  }
+}
+entity-resolution: memory preflight er-memory-preflight-v2: candidates=395 mentions=382 liveFloor=0.00 GiB recommendedXmx=0.01 GiB maxHeap=1.00 GiB verdict=OK
+entity-resolution: resources candidates=395 mentions=382 readMs=521 resolveMs=725 writeMs=137 maxHeapBytes=1073741824

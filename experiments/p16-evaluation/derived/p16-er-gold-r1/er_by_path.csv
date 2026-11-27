@@ -1,0 +1,6 @@
+match_path,n,tp,fp,precision,recall,f1,coverage,harness_sufficiency,descriptive_n_below_10
+DETERMINISTIC_BIBLIOGRAPHIC,180,173,0,1,0.994253,0.997118,1,GOLD,false
+EXACT_ID,17,14,0,1,0.823529,0.903226,0.823529,INSUFFICIENT_FOR_GOLD,false
+LLM_ADJUDICATED,0,0,0,,,,,INSUFFICIENT_FOR_GOLD,true
+PROBABILISTIC,28,2,0,1,0.25,0.4,0.928571,INSUFFICIENT_FOR_GOLD,false
+LLM,0,0,0,,,,,NOT-FEASIBLE: no LLM adjudicator exists (ResolveCli accepts none or fake only),true

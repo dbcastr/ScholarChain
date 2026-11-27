@@ -1,0 +1,25 @@
+scope,gold,predicted,count
+all (unweighted),MATCH,ACCEPTED,189
+all (unweighted),MATCH,REJECTED,5
+all (unweighted),MATCH,UNRESOLVED,2
+all (unweighted),MATCH,CONFLICT,3
+all (unweighted),NON_MATCH,ACCEPTED,0
+all (unweighted),NON_MATCH,REJECTED,26
+all (unweighted),NON_MATCH,UNRESOLVED,0
+all (unweighted),NON_MATCH,CONFLICT,0
+non-obvious,MATCH,ACCEPTED,0
+non-obvious,MATCH,REJECTED,1
+non-obvious,MATCH,UNRESOLVED,1
+non-obvious,MATCH,CONFLICT,2
+non-obvious,NON_MATCH,ACCEPTED,0
+non-obvious,NON_MATCH,REJECTED,22
+non-obvious,NON_MATCH,UNRESOLVED,0
+non-obvious,NON_MATCH,CONFLICT,0
+same-work,MATCH,ACCEPTED,189
+same-work,MATCH,REJECTED,4
+same-work,MATCH,UNRESOLVED,1
+same-work,MATCH,CONFLICT,1
+same-work,NON_MATCH,ACCEPTED,0
+same-work,NON_MATCH,REJECTED,4
+same-work,NON_MATCH,UNRESOLVED,0
+same-work,NON_MATCH,CONFLICT,0

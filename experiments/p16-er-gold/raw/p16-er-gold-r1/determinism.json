@@ -1,0 +1,6 @@
+{
+  "evaluationReportIdentical": true,
+  "pairDecisionsIdentical": true,
+  "policy": "run IDs (run-<64 hex>) masked; the Hadoop run ID depends on the output root (config hash)",
+  "runs": 2
+}

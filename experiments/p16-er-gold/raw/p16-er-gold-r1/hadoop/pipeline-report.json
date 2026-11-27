@@ -1,0 +1,135 @@
+{
+  "schemaVersion": "hadoop-pipeline-report-v1",
+  "runId": "run-49b295cf7a6a949f0e0d8acbf2b4ad086b99f4fe1bbf6b574381b4552e799a91",
+  "dblpRecordBoundary": {
+    "truncatedRecords": 0,
+    "oversizeRecords": 0,
+    "truncatedRecordRejects": 0,
+    "maxRecordBytes": 1048576,
+    "escalation": "none"
+  },
+  "rejectReconciliation": {
+    "emitted": 14,
+    "written": 14,
+    "duplicatesCollapsed": 0,
+    "reconciled": true
+  },
+  "stages": [
+    {
+      "stage": "normalize",
+      "status": "RAN",
+      "counters": {
+        "scholarchain.normalize/crossref.ACCEPTED": 57,
+        "scholarchain.normalize/crossref.INPUT_RECORDS": 57,
+        "scholarchain.normalize/dblp.ACCEPTED": 67,
+        "scholarchain.normalize/dblp.INPUT_RECORDS": 76,
+        "scholarchain.normalize/dblp.INVALID_IDENTIFIER": 1,
+        "scholarchain.normalize/dblp.MISSING_REQUIRED_FIELD": 3,
+        "scholarchain.normalize/dblp.REJECTED": 9,
+        "scholarchain.normalize/dblp.UNSUPPORTED_RECORD": 6,
+        "scholarchain.normalize/institution.DUPLICATE": 35,
+        "scholarchain.normalize/openalex.ACCEPTED": 65,
+        "scholarchain.normalize/openalex.INPUT_RECORDS": 65,
+        "scholarchain.normalize/opencitations.ACCEPTED": 134,
+        "scholarchain.normalize/opencitations.INPUT_RECORDS": 134,
+        "scholarchain.normalize/opencitations.INVALID_IDENTIFIER": 2,
+        "scholarchain.normalize/orcid.ACCEPTED": 5,
+        "scholarchain.normalize/orcid.INPUT_RECORDS": 7,
+        "scholarchain.normalize/orcid.INPUT_SPLITS": 1,
+        "scholarchain.normalize/orcid.MISSING_REQUIRED_FIELD": 1,
+        "scholarchain.normalize/orcid.REJECTED": 2,
+        "scholarchain.normalize/orcid.UNSUPPORTED_RECORD": 1,
+        "scholarchain.normalize/reject.EMITTED": 14,
+        "scholarchain.normalize/topic.DUPLICATE": 39,
+        "scholarchain.normalize/venue.DUPLICATE": 93,
+        "scholarchain.normalize/written.citations": 134,
+        "scholarchain.normalize/written.institutions": 62,
+        "scholarchain.normalize/written.mentions": 382,
+        "scholarchain.normalize/written.profiles": 7,
+        "scholarchain.normalize/written.rejects": 14,
+        "scholarchain.normalize/written.topics": 132,
+        "scholarchain.normalize/written.venues": 87,
+        "scholarchain.normalize/written.works": 180
+      }
+    },
+    {
+      "stage": "identifiers",
+      "status": "RAN",
+      "counters": {
+        "scholarchain.identifiers/GROUPS": 96,
+        "scholarchain.identifiers/INPUT_RECORDS": 321,
+        "scholarchain.identifiers/REPEATED_MEMBER": 387,
+        "scholarchain.identifiers/SINGLETON_KEY": 708
+      }
+    },
+    {
+      "stage": "blocking",
+      "status": "RAN",
+      "counters": {
+        "scholarchain.blocking/BLOCKS": 357,
+        "scholarchain.blocking/CANDIDATE_DRAFTS": 754,
+        "scholarchain.blocking/EXACT_ID_PAIR_SKIPPED": 163,
+        "scholarchain.blocking/INPUT_RECORDS": 180,
+        "scholarchain.blocking/SINGLETON_BLOCK": 51
+      }
+    },
+    {
+      "stage": "candidates",
+      "status": "RAN",
+      "counters": {
+        "scholarchain.candidates/DUPLICATE": 359,
+        "scholarchain.candidates/INPUT_RECORDS": 754,
+        "scholarchain.candidates/RESEARCHER.MATCH_CANDIDATES": 395
+      }
+    },
+    {
+      "stage": "teams",
+      "status": "RAN",
+      "counters": {
+        "scholarchain.teams/AUTHORSHIPS": 132,
+        "scholarchain.teams/EMITTED_PAIR": 202,
+        "scholarchain.teams/INPUT_RECORDS": 180,
+        "scholarchain.teams/LARGE_AUTHOR_TEAM": 2,
+        "scholarchain.teams/SINGLE_AUTHOR_TEAM": 41,
+        "scholarchain.teams/SKIPPED_NON_TEAM_SOURCE": 113,
+        "scholarchain.teams/TEAMS": 67,
+        "scholarchain.teams/TEAM_SIZE_1": 41,
+        "scholarchain.teams/TEAM_SIZE_11-20": 2,
+        "scholarchain.teams/TEAM_SIZE_2": 11,
+        "scholarchain.teams/TEAM_SIZE_3-5": 13
+      }
+    }
+  ],
+  "stats": [
+    {
+      "name": "largestBlock",
+      "value": 7,
+      "witness": "R|ilsa|v"
+    },
+    {
+      "name": "largestExpandedBlock",
+      "value": 7,
+      "witness": "R|ilsa|v"
+    },
+    {
+      "name": "largestIdGroup",
+      "value": 6,
+      "witness": "orcid:0000-0000-0000-001X"
+    },
+    {
+      "name": "largestPairExpansion",
+      "value": 66,
+      "witness": "doi:10.1007/978-3-319-18164-6_30"
+    },
+    {
+      "name": "largestPotentialPairExpansion",
+      "value": 66,
+      "witness": "doi:10.1007/978-3-319-18164-6_30"
+    },
+    {
+      "name": "maxTeamSize",
+      "value": 12,
+      "witness": "doi:10.1007/978-3-319-18164-6_30"
+    }
+  ]
+}

@@ -1,0 +1,184 @@
+{
+  "schemaVersion": "graph-export-manifest-v1",
+  "runId": "run-49b295cf7a6a949f0e0d8acbf2b4ad086b99f4fe1bbf6b574381b4552e799a91",
+  "partitionPolicy": "partition-sha256-v1",
+  "partitionKeySyntax": "partition-key-template-v1",
+  "format": "JSON Lines (UTF-8), one record per line, files part-r-NNNNN",
+  "datasets": [
+    {
+      "name": "works",
+      "path": "normalize/works",
+      "schemaVersion": "work-v2",
+      "partitionKey": "work\t{source}|{sourceRecordId}",
+      "reducers": 4,
+      "files": [
+        "part-r-00000",
+        "part-r-00001",
+        "part-r-00002",
+        "part-r-00003"
+      ]
+    },
+    {
+      "name": "author-mentions",
+      "path": "normalize/mentions",
+      "schemaVersion": "author-mention-v1",
+      "partitionKey": "work\t{source}|{sourceRecordId}",
+      "reducers": 4,
+      "files": [
+        "part-r-00000",
+        "part-r-00001",
+        "part-r-00002",
+        "part-r-00003"
+      ]
+    },
+    {
+      "name": "venues",
+      "path": "normalize/venues",
+      "schemaVersion": "venue-v1",
+      "partitionKey": "venue\t{venueId}",
+      "reducers": 4,
+      "files": [
+        "part-r-00000",
+        "part-r-00001",
+        "part-r-00002",
+        "part-r-00003"
+      ]
+    },
+    {
+      "name": "institutions",
+      "path": "normalize/institutions",
+      "schemaVersion": "institution-v1",
+      "partitionKey": "institution\t{institutionId}",
+      "reducers": 4,
+      "files": [
+        "part-r-00000",
+        "part-r-00001",
+        "part-r-00002",
+        "part-r-00003"
+      ]
+    },
+    {
+      "name": "topics",
+      "path": "normalize/topics",
+      "schemaVersion": "topic-v1",
+      "partitionKey": "topic\t{topicId}",
+      "reducers": 4,
+      "files": [
+        "part-r-00000",
+        "part-r-00001",
+        "part-r-00002",
+        "part-r-00003"
+      ]
+    },
+    {
+      "name": "researcher-profile-evidence",
+      "path": "normalize/profiles",
+      "schemaVersion": "researcher-profile-evidence-v1",
+      "partitionKey": "profile\t{source}|{sourceRecordId}",
+      "reducers": 4,
+      "files": [
+        "part-r-00000",
+        "part-r-00001",
+        "part-r-00003"
+      ]
+    },
+    {
+      "name": "citations",
+      "path": "normalize/citations",
+      "schemaVersion": "citation-link-v1",
+      "partitionKey": "citation\t{oci}",
+      "reducers": 4,
+      "files": [
+        "part-r-00000",
+        "part-r-00001",
+        "part-r-00002",
+        "part-r-00003"
+      ]
+    },
+    {
+      "name": "abstracts",
+      "path": "normalize/abstracts",
+      "schemaVersion": "work-abstract-v1",
+      "partitionKey": "abstract\t{source}|{sourceRecordId}",
+      "reducers": 4,
+      "files": []
+    },
+    {
+      "name": "publication-teams",
+      "path": "teams/teams",
+      "schemaVersion": "publication-team-v1",
+      "partitionKey": "{workId}",
+      "reducers": 4,
+      "files": [
+        "part-r-00000",
+        "part-r-00001",
+        "part-r-00002",
+        "part-r-00003"
+      ]
+    },
+    {
+      "name": "authorships",
+      "path": "teams/authorships",
+      "schemaVersion": "authorship-v1",
+      "partitionKey": "{workId}",
+      "reducers": 4,
+      "files": [
+        "part-r-00000",
+        "part-r-00001",
+        "part-r-00002",
+        "part-r-00003"
+      ]
+    },
+    {
+      "name": "coauthor-pair-candidates",
+      "path": "teams/pairs",
+      "schemaVersion": "coauthor-pair-candidate-v1",
+      "partitionKey": "{workId}",
+      "reducers": 4,
+      "files": [
+        "part-r-00000",
+        "part-r-00001",
+        "part-r-00002",
+        "part-r-00003"
+      ]
+    },
+    {
+      "name": "oversize-teams",
+      "path": "teams/oversize-teams",
+      "schemaVersion": "oversize-team-v1",
+      "partitionKey": "{workId}",
+      "reducers": 4,
+      "files": []
+    },
+    {
+      "name": "exact-id-groups",
+      "path": "identifiers/groups",
+      "schemaVersion": "exact-id-group-v1",
+      "partitionKey": "{idKey}",
+      "reducers": 2,
+      "files": [
+        "part-r-00000",
+        "part-r-00001"
+      ]
+    },
+    {
+      "name": "match-candidates",
+      "path": "candidates/match-candidates",
+      "schemaVersion": "match-candidate-v1",
+      "partitionKey": "{entityKind}|{a.id}|{a.source}|{a.sourceRecordId}|{b.id}|{b.source}|{b.sourceRecordId}",
+      "reducers": 2,
+      "files": [
+        "part-r-00000",
+        "part-r-00001"
+      ]
+    },
+    {
+      "name": "oversize-blocks",
+      "path": "blocking/oversize-blocks",
+      "schemaVersion": "oversize-block-v1",
+      "partitionKey": "{blockKey}",
+      "reducers": 4,
+      "files": []
+    }
+  ]
+}

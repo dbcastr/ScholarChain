@@ -1,0 +1,11 @@
+estimate,metric,value,low,high,method
+unweighted (harness definition),precision,1,,,point estimate; see er_by_stratum for Wilson and Clopper-Pearson (assumes independent pairs)
+weighted (same-work x 1.62871),precision,1,,,bootstrap degenerate or undefined: not reported
+unweighted (harness definition),recall,0.949749,,,point estimate; see er_by_stratum for Wilson and Clopper-Pearson (assumes independent pairs)
+weighted (same-work x 1.62871),recall,0.957176,0.91034,0.988218,"same-work cluster bootstrap (workId), census fixed, 2000 resamples, seed 20261127"
+unweighted (harness definition),f1,0.974227,,,point estimate; see er_by_stratum for Wilson and Clopper-Pearson (assumes independent pairs)
+weighted (same-work x 1.62871),f1,0.978119,0.953066,0.994074,"same-work cluster bootstrap (workId), census fixed, 2000 resamples, seed 20261127"
+unweighted (harness definition),coverage,0.977778,,,point estimate; see er_by_stratum for Wilson and Clopper-Pearson (assumes independent pairs)
+weighted (same-work x 1.62871),coverage,0.982127,0.963856,0.99226,"same-work cluster bootstrap (workId), census fixed, 2000 resamples, seed 20261127"
+unweighted (harness definition),unresolvedRate,0.008889,,,point estimate; see er_by_stratum for Wilson and Clopper-Pearson (assumes independent pairs)
+weighted (same-work x 1.62871),unresolvedRate,0.007508,0.00258,0.016657,"same-work cluster bootstrap (workId), census fixed, 2000 resamples, seed 20261127"

@@ -1,0 +1,71 @@
+{
+  "generatorVersion": "er-gold-derive-v1",
+  "generators": [
+    {
+      "path": "experiments/tools/er_gold_derive.py",
+      "sha256": "e2072a39041e9a30518d72b3638344d6016e2b659cce26581605131623a0f63f"
+    },
+    {
+      "path": "experiments/tools/p16common.py",
+      "sha256": "5257bfcf31d8a3d4ad2e0289b06a53cd9bbd5390f3db1fb8d7db2f12d0af3b20"
+    }
+  ],
+  "inputs": [
+    {
+      "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/spark-run-report.json",
+      "sha256": "770c0cf178d700ec67db66d6e2406d49bdabcbbd58eb3f9f3c0d157c6f37a6ae"
+    },
+    {
+      "path": "experiments/p16-er-gold/raw/p16-er-gold-r1/er-evaluation-report.json",
+      "sha256": "54fa8b17d972616b7b04961ed54d9e1c4edda7246a948a798908bb68d7741b0d"
+    },
+    {
+      "path": "experiments/p16-er-gold/raw/p16-er-gold-r1/er/pair-decisions.jsonl",
+      "sha256": "868ac4def16394785290964c78399cb24eecbb98586cf81df506b8ec0f7a53de"
+    },
+    {
+      "path": "modules/entity-resolution/gold/labels/DC-2026-10-26.jsonl",
+      "sha256": "06c901f18cb2c1e53fd0448fe885d3da2eabbc3c784c28c1dbb8531aae415b91"
+    },
+    {
+      "path": "modules/entity-resolution/review-queue/review-queue-er-gold-v1.jsonl",
+      "sha256": "7925eb13fcb0dbaabc3b0d9171677fff427ffad5d99f85c18f2e5e8e9bd37dac"
+    }
+  ],
+  "outputs": [
+    {
+      "path": "er_10k_coverage.csv",
+      "sha256": "3668a8a881b1a198910a194a984d85ce159d0aeda39c75171224510f0cc81dd7"
+    },
+    {
+      "path": "er_by_path.csv",
+      "sha256": "dd0d6eac791d959ffa16e2fb10c8e441ebeada6d98b34e8781baa80acaa06d44"
+    },
+    {
+      "path": "er_by_stratum.csv",
+      "sha256": "ebb87e8bbe5840fc3515223a3103a14a716cdf5163286a0904a0cbbac278e853"
+    },
+    {
+      "path": "er_confusion.csv",
+      "sha256": "3d1de60edf6546066e8c9a3c2811b6f84de077ba9dfe2edf9bb11228d885316a"
+    },
+    {
+      "path": "er_intervals.csv",
+      "sha256": "fea96ddc134283182aa7c052a24268b5f3627cb4becc1eb4608655a97a82db59"
+    },
+    {
+      "path": "summary.md",
+      "sha256": "b8c445000514e0fa5dcc4cce1fcb58861fedf00a6cf079a05c86d0ac3d44dcff"
+    }
+  ],
+  "parameters": {
+    "resamples": 2000,
+    "sameWorkWeight": 1.6287128712871286,
+    "seed": 20261127
+  },
+  "schemaVersion": "scholarchain-offline-experiment-derived-v1",
+  "source": {
+    "rawDirectory": "experiments/p16-er-gold/raw/p16-er-gold-r1",
+    "runRecordSha256": "3ea7def1e75d915752381d0d45b1283346b102cca8eded186ba7605af7bf89cc"
+  }
+}

@@ -1,0 +1,653 @@
+{
+  "schemaVersion": "er-evaluation-report-v3",
+  "mode": "GOLD",
+  "modeReason": "RESEARCHER: 225 eligible human-labeled pairs (minimum 200), 395 queue items; WORK: 0 eligible human-labeled pairs (minimum 200), 0 queue items",
+  "minimumGoldSlicePairs": 30,
+  "runId": "run-9422bfcc1f6492109f9cce7fc9f38d11900488b9d6adc6131e56ec4d2d704b74",
+  "policyVersion": "er-policy-v2",
+  "labels": {
+    "read": 230,
+    "rejected": 0,
+    "joined": 230,
+    "eligibleHumanGold": 225,
+    "syntheticFixture": 0,
+    "ambiguousForArchitect": 5,
+    "issues": [],
+    "ambiguousItems": [
+      "cand-0d874862eae07a6ecf1db66dd5cefc955e95aef5da50308bf15ac788d859a3f6",
+      "cand-3d4e6ec5138caa6efcd45465c553687ff939a625ec300d6a04111d72bce186df",
+      "cand-42d2e3672a8920ecfe9f36ce7476ed1c9388e5b0e9bfc099a42a52a501a3f5b8",
+      "cand-9fb2ef3e94fb2efb346be04a930ecdfd5febd51e78a1f56e4aad9c7285f0562c",
+      "cand-dff0e01696898b74013366b5f56b8d0ec27601061b1bff55ee068175537d1af1"
+    ]
+  },
+  "queue": {
+    "items": 395,
+    "researcherItems": 395,
+    "workItems": 0,
+    "itemsWithSyntheticRecord": 38,
+    "unlabeled": 165
+  },
+  "metrics": {
+    "RESEARCHER": {
+      "mode": "GOLD",
+      "thresholdSensitivity": {
+        "method": "Probabilistic pairs are re-decided from their recorded score with the thresholds below, without LLM adjudication; rule-decided pairs keep their outcome. Report only: nothing here changes configuration.",
+        "configured": {
+          "acceptThreshold": 0.9,
+          "rejectThreshold": 0.15,
+          "precision": 1,
+          "recall": 0.949748743718593,
+          "coverage": 0.9777777777777777,
+          "accepted": 189
+        },
+        "acceptSweep": [
+          {
+            "acceptThreshold": 0.7,
+            "rejectThreshold": 0.15,
+            "precision": 1,
+            "recall": 0.949748743718593,
+            "coverage": 0.9777777777777777,
+            "accepted": 189
+          },
+          {
+            "acceptThreshold": 0.75,
+            "rejectThreshold": 0.15,
+            "precision": 1,
+            "recall": 0.949748743718593,
+            "coverage": 0.9777777777777777,
+            "accepted": 189
+          },
+          {
+            "acceptThreshold": 0.8,
+            "rejectThreshold": 0.15,
+            "precision": 1,
+            "recall": 0.949748743718593,
+            "coverage": 0.9777777777777777,
+            "accepted": 189
+          },
+          {
+            "acceptThreshold": 0.85,
+            "rejectThreshold": 0.15,
+            "precision": 1,
+            "recall": 0.949748743718593,
+            "coverage": 0.9777777777777777,
+            "accepted": 189
+          },
+          {
+            "acceptThreshold": 0.9,
+            "rejectThreshold": 0.15,
+            "precision": 1,
+            "recall": 0.949748743718593,
+            "coverage": 0.9777777777777777,
+            "accepted": 189
+          },
+          {
+            "acceptThreshold": 0.95,
+            "rejectThreshold": 0.15,
+            "precision": 1,
+            "recall": 0.949748743718593,
+            "coverage": 0.9777777777777777,
+            "accepted": 189
+          },
+          {
+            "acceptThreshold": 0.97,
+            "rejectThreshold": 0.15,
+            "precision": 1,
+            "recall": 0.949748743718593,
+            "coverage": 0.9777777777777777,
+            "accepted": 189
+          }
+        ],
+        "rejectSweep": [
+          {
+            "acceptThreshold": 0.9,
+            "rejectThreshold": 0.05,
+            "precision": 1,
+            "recall": 0.949748743718593,
+            "coverage": 0.96,
+            "accepted": 189
+          },
+          {
+            "acceptThreshold": 0.9,
+            "rejectThreshold": 0.1,
+            "precision": 1,
+            "recall": 0.949748743718593,
+            "coverage": 0.9688888888888889,
+            "accepted": 189
+          },
+          {
+            "acceptThreshold": 0.9,
+            "rejectThreshold": 0.15,
+            "precision": 1,
+            "recall": 0.949748743718593,
+            "coverage": 0.9777777777777777,
+            "accepted": 189
+          },
+          {
+            "acceptThreshold": 0.9,
+            "rejectThreshold": 0.2,
+            "precision": 1,
+            "recall": 0.949748743718593,
+            "coverage": 0.9777777777777777,
+            "accepted": 189
+          },
+          {
+            "acceptThreshold": 0.9,
+            "rejectThreshold": 0.25,
+            "precision": 1,
+            "recall": 0.949748743718593,
+            "coverage": 0.9777777777777777,
+            "accepted": 189
+          },
+          {
+            "acceptThreshold": 0.9,
+            "rejectThreshold": 0.3,
+            "precision": 1,
+            "recall": 0.949748743718593,
+            "coverage": 0.9777777777777777,
+            "accepted": 189
+          },
+          {
+            "acceptThreshold": 0.9,
+            "rejectThreshold": 0.35,
+            "precision": 1,
+            "recall": 0.949748743718593,
+            "coverage": 0.9777777777777777,
+            "accepted": 189
+          },
+          {
+            "acceptThreshold": 0.9,
+            "rejectThreshold": 0.4,
+            "precision": 1,
+            "recall": 0.949748743718593,
+            "coverage": 0.9777777777777777,
+            "accepted": 189
+          },
+          {
+            "acceptThreshold": 0.9,
+            "rejectThreshold": 0.45,
+            "precision": 1,
+            "recall": 0.949748743718593,
+            "coverage": 0.9777777777777777,
+            "accepted": 189
+          }
+        ]
+      },
+      "minimumGoldPairs": 200,
+      "eligibleHumanGold": 225,
+      "overall": {
+        "n": 225,
+        "goldMatches": 199,
+        "goldNonMatches": 26,
+        "confusionMatrix": {
+          "MATCH": {
+            "ACCEPTED": 189,
+            "REJECTED": 5,
+            "UNRESOLVED": 2,
+            "CONFLICT": 3
+          },
+          "NON_MATCH": {
+            "ACCEPTED": 0,
+            "REJECTED": 26,
+            "UNRESOLVED": 0,
+            "CONFLICT": 0
+          }
+        },
+        "precision": 1,
+        "recall": 0.949748743718593,
+        "f1": 0.9742268041237113,
+        "coverage": 0.9777777777777777,
+        "unresolvedRate": 0.008888888888888889,
+        "conflictRate": 0.013333333333333334,
+        "sufficiency": "GOLD"
+      },
+      "errors": {
+        "falsePositives": 0,
+        "falseNegatives": 5,
+        "matchesNotDecided": 5,
+        "falsePositiveExamples": [],
+        "falseNegativeExamples": [
+          {
+            "candidateId": "cand-5b66256fcc7806986a948baebc3fbe75089e723d11034b00e7beb93a035b1754",
+            "entityKind": "RESEARCHER",
+            "gold": "MATCH",
+            "predicted": "REJECTED",
+            "matchPath": "PROBABILISTIC",
+            "score": 0.10303020411923665,
+            "rulesFired": [
+              "WEIGHTED_SCORE",
+              "TERM:name.exact",
+              "TERM:name.jaroWinkler",
+              "TERM:name.familyEqual",
+              "TERM:name.orderSwapped",
+              "TERM:name.givenCompatible",
+              "TERM:name.fullGivenConflict",
+              "TERM:name.initialsEqual",
+              "TERM:work.sameWork",
+              "TERM:order.positionEqual",
+              "TERM:order.counterpartsOnOtherRecord",
+              "TERM:source.reliabilityMin"
+            ],
+            "reasonCodes": [
+              "SCORE_BELOW_REJECT_THRESHOLD"
+            ],
+            "a": {
+              "id": "mention:crossref:10.1007/978-3-540-93905-4_50#1",
+              "sourceRecordId": "10.1007/978-3-540-93905-4_50",
+              "name": "Rafał Henryk Kartaszyǹski"
+            },
+            "b": {
+              "id": "mention:dblp:series/asc/KartaszynskiM09#1",
+              "sourceRecordId": "series/asc/KartaszynskiM09",
+              "name": "Rafal Henryk Kartaszynski"
+            },
+            "labelEvidence": "Same person: same name and same work"
+          },
+          {
+            "candidateId": "cand-601bfcb7f4c723fe1de09d79530a921819f96b0b00c572eccaab12c5dcd09553",
+            "entityKind": "RESEARCHER",
+            "gold": "MATCH",
+            "predicted": "REJECTED",
+            "matchPath": "PROBABILISTIC",
+            "score": 0.08595939205179226,
+            "rulesFired": [
+              "WEIGHTED_SCORE",
+              "TERM:name.exact",
+              "TERM:name.jaroWinkler",
+              "TERM:name.familyEqual",
+              "TERM:name.orderSwapped",
+              "TERM:name.givenCompatible",
+              "TERM:name.fullGivenConflict",
+              "TERM:name.initialsEqual",
+              "TERM:work.sameWork",
+              "TERM:order.positionEqual",
+              "TERM:order.counterpartsOnOtherRecord",
+              "TERM:source.reliabilityMin"
+            ],
+            "reasonCodes": [
+              "SCORE_BELOW_REJECT_THRESHOLD"
+            ],
+            "a": {
+              "id": "mention:dblp:series/asc/KartaszynskiM09#1",
+              "sourceRecordId": "series/asc/KartaszynskiM09",
+              "name": "Rafal Henryk Kartaszynski"
+            },
+            "b": {
+              "id": "mention:openalex:W1020914783#1",
+              "sourceRecordId": "W1020914783",
+              "name": "Rafał Henryk Kartaszyǹski"
+            },
+            "labelEvidence": "Same person: same name and same work"
+          },
+          {
+            "candidateId": "cand-728ce640dfb242f468b06720a271196307f48f088a660fc02512e0f620cd3c39",
+            "entityKind": "RESEARCHER",
+            "gold": "MATCH",
+            "predicted": "REJECTED",
+            "matchPath": "DETERMINISTIC_BIBLIOGRAPHIC",
+            "score": null,
+            "rulesFired": [
+              "SAME_RECORD"
+            ],
+            "reasonCodes": [
+              "SAME_RECORD"
+            ],
+            "a": {
+              "id": "mention:crossref:10.1007/978-0-387-09766-4_29#13",
+              "sourceRecordId": "10.1007/978-0-387-09766-4_29",
+              "name": "Robert Geijn"
+            },
+            "b": {
+              "id": "mention:crossref:10.1007/978-0-387-09766-4_29#19",
+              "sourceRecordId": "10.1007/978-0-387-09766-4_29",
+              "name": "Robert A. Geijn"
+            },
+            "labelEvidence": "Same person because their full name is Robert A. van de Geijn"
+          },
+          {
+            "candidateId": "cand-789cf67ad6b03859e5ff95160f3d6b530b0a14134a45acc6b6426f8f1a9928ea",
+            "entityKind": "RESEARCHER",
+            "gold": "MATCH",
+            "predicted": "REJECTED",
+            "matchPath": "PROBABILISTIC",
+            "score": 0.0706865695214578,
+            "rulesFired": [
+              "WEIGHTED_SCORE",
+              "TERM:name.exact",
+              "TERM:name.jaroWinkler",
+              "TERM:name.familyEqual",
+              "TERM:name.orderSwapped",
+              "TERM:name.givenCompatible",
+              "TERM:name.fullGivenConflict",
+              "TERM:name.initialsEqual",
+              "TERM:work.sameWork",
+              "TERM:order.positionEqual",
+              "TERM:order.counterpartsOnOtherRecord",
+              "TERM:source.reliabilityMin"
+            ],
+            "reasonCodes": [
+              "SCORE_BELOW_REJECT_THRESHOLD"
+            ],
+            "a": {
+              "id": "mention:crossref:10.1007/978-0-387-09766-4_29#13",
+              "sourceRecordId": "10.1007/978-0-387-09766-4_29",
+              "name": "Robert Geijn"
+            },
+            "b": {
+              "id": "mention:dblp:reference/parallel/TraffG11b#2",
+              "sourceRecordId": "reference/parallel/TraffG11b",
+              "name": "Robert A. van de Geijn"
+            },
+            "labelEvidence": "Same person same work and unique name in author list. Also their full name is Robert A. van de Geijn"
+          },
+          {
+            "candidateId": "cand-818678066570e199289e02f3438ac5402dec05f783875473d71bf0407fe00f4d",
+            "entityKind": "RESEARCHER",
+            "gold": "MATCH",
+            "predicted": "REJECTED",
+            "matchPath": "PROBABILISTIC",
+            "score": 0.1014740596240999,
+            "rulesFired": [
+              "WEIGHTED_SCORE",
+              "TERM:name.exact",
+              "TERM:name.jaroWinkler",
+              "TERM:name.familyEqual",
+              "TERM:name.orderSwapped",
+              "TERM:name.givenCompatible",
+              "TERM:name.fullGivenConflict",
+              "TERM:name.initialsEqual",
+              "TERM:work.sameWork",
+              "TERM:order.positionEqual",
+              "TERM:order.counterpartsOnOtherRecord",
+              "TERM:source.reliabilityMin"
+            ],
+            "reasonCodes": [
+              "SCORE_BELOW_REJECT_THRESHOLD"
+            ],
+            "a": {
+              "id": "mention:crossref:10.1007/978-0-387-09766-4_29#19",
+              "sourceRecordId": "10.1007/978-0-387-09766-4_29",
+              "name": "Robert A. Geijn"
+            },
+            "b": {
+              "id": "mention:dblp:reference/parallel/TraffG11b#2",
+              "sourceRecordId": "reference/parallel/TraffG11b",
+              "name": "Robert A. van de Geijn"
+            },
+            "labelEvidence": "Same person same work and unique name in author list. Also their full name is Robert A. van de Geijn"
+          }
+        ],
+        "matchesNotDecidedExamples": [
+          {
+            "candidateId": "cand-08636dbe8bc41c9b9d79924be7ed87e43740591fe7029446aeb665e0a1a16d40",
+            "entityKind": "RESEARCHER",
+            "gold": "MATCH",
+            "predicted": "CONFLICT",
+            "matchPath": "EXACT_ID",
+            "score": null,
+            "rulesFired": [
+              "SAME_RECORD_ORCID_EQUAL"
+            ],
+            "reasonCodes": [
+              "SAME_RECORD_ORCID_EQUAL",
+              "ORCID_GROUP_CONTESTED"
+            ],
+            "a": {
+              "id": "mention:openalex:W4256019171#8",
+              "sourceRecordId": "W4256019171",
+              "name": "Srinivas Aluru"
+            },
+            "b": {
+              "id": "mention:openalex:W4256019171#9",
+              "sourceRecordId": "W4256019171",
+              "name": "Srinivas Aluru"
+            },
+            "labelEvidence": "Same person because they have the same ORCID"
+          },
+          {
+            "candidateId": "cand-415b8b3d1bcd087c728441dafe624814c9d1118078c8c5751744d7a697c1b473",
+            "entityKind": "RESEARCHER",
+            "gold": "MATCH",
+            "predicted": "UNRESOLVED",
+            "matchPath": "PROBABILISTIC",
+            "score": 0.521415461526724,
+            "rulesFired": [
+              "WEIGHTED_SCORE",
+              "TERM:name.exact",
+              "TERM:name.jaroWinkler",
+              "TERM:name.familyEqual",
+              "TERM:name.orderSwapped",
+              "TERM:name.givenCompatible",
+              "TERM:name.fullGivenConflict",
+              "TERM:name.initialsEqual",
+              "TERM:work.sameWork",
+              "TERM:order.positionEqual",
+              "TERM:order.counterpartsOnOtherRecord",
+              "TERM:source.reliabilityMin"
+            ],
+            "reasonCodes": [
+              "SCORE_IN_ADJUDICATION_BAND",
+              "LLM_NOT_CONFIGURED"
+            ],
+            "a": {
+              "id": "mention:crossref:10.1007/978-0-387-09766-4_29#19",
+              "sourceRecordId": "10.1007/978-0-387-09766-4_29",
+              "name": "Robert A. Geijn"
+            },
+            "b": {
+              "id": "mention:openalex:W4256019171#13",
+              "sourceRecordId": "W4256019171",
+              "name": "Robert Geijn"
+            },
+            "labelEvidence": "Same person because same name and same work. Also unique in authorNames"
+          },
+          {
+            "candidateId": "cand-7931501d35afe36fa10f48142e0ed0d6fd1a23217e35c64be78838f31d44f749",
+            "entityKind": "RESEARCHER",
+            "gold": "MATCH",
+            "predicted": "CONFLICT",
+            "matchPath": "EXACT_ID",
+            "score": null,
+            "rulesFired": [
+              "ORCID_EQUAL",
+              "ORCID_GROUP_GUARD"
+            ],
+            "reasonCodes": [
+              "ORCID_EQUAL",
+              "ORCID_GROUP_CONTESTED"
+            ],
+            "a": {
+              "id": "mention:dblp:reference/parallel/TraffG11b#2",
+              "sourceRecordId": "reference/parallel/TraffG11b",
+              "name": "Robert A. van de Geijn"
+            },
+            "b": {
+              "id": "mention:openalex:W4256019171#13",
+              "sourceRecordId": "W4256019171",
+              "name": "Robert Geijn"
+            },
+            "labelEvidence": "Same person: same ORCID and same work"
+          },
+          {
+            "candidateId": "cand-7d51f57cd6a92ca65e43c9aa4bbc7a2cd54de28e4b4aaa223845f56edd611e09",
+            "entityKind": "RESEARCHER",
+            "gold": "MATCH",
+            "predicted": "CONFLICT",
+            "matchPath": "EXACT_ID",
+            "score": null,
+            "rulesFired": [
+              "SAME_RECORD_ORCID_EQUAL"
+            ],
+            "reasonCodes": [
+              "SAME_RECORD_ORCID_EQUAL",
+              "ORCID_GROUP_CONTESTED"
+            ],
+            "a": {
+              "id": "mention:openalex:W4256019171#13",
+              "sourceRecordId": "W4256019171",
+              "name": "Robert Geijn"
+            },
+            "b": {
+              "id": "mention:openalex:W4256019171#19",
+              "sourceRecordId": "W4256019171",
+              "name": "Robert A. Geijn"
+            },
+            "labelEvidence": "Same person because same orcid and same openAlexAuthorId"
+          },
+          {
+            "candidateId": "cand-9b7a123adfd4d61276ddaf91783563f804b5272a3482be639eb1ef5c7678d30d",
+            "entityKind": "RESEARCHER",
+            "gold": "MATCH",
+            "predicted": "UNRESOLVED",
+            "matchPath": "PROBABILISTIC",
+            "score": 0.6456563062257956,
+            "rulesFired": [
+              "WEIGHTED_SCORE",
+              "TERM:name.exact",
+              "TERM:name.jaroWinkler",
+              "TERM:name.familyEqual",
+              "TERM:name.orderSwapped",
+              "TERM:name.givenCompatible",
+              "TERM:name.fullGivenConflict",
+              "TERM:name.initialsEqual",
+              "TERM:work.sameWork",
+              "TERM:title.tokenJaccard",
+              "TERM:year.gap",
+              "TERM:venue.equal",
+              "TERM:source.reliabilityMin"
+            ],
+            "reasonCodes": [
+              "SCORE_IN_ADJUDICATION_BAND",
+              "LLM_NOT_CONFIGURED"
+            ],
+            "a": {
+              "id": "mention:dblp:reference/crypt/Kaliski11w#1",
+              "sourceRecordId": "reference/crypt/Kaliski11w",
+              "name": "Burt Kaliski"
+            },
+            "b": {
+              "id": "mention:openalex:W4254617379#1",
+              "sourceRecordId": "W4254617379",
+              "name": "Burt Kaliski"
+            },
+            "labelEvidence": "Same person because same name and is cited multiple times in different areas of Encyclopedia of Cryptography, and Security"
+          }
+        ]
+      },
+      "byMatchPath": {
+        "EXACT_ID": {
+          "n": 17,
+          "goldMatches": 17,
+          "goldNonMatches": 0,
+          "confusionMatrix": {
+            "MATCH": {
+              "ACCEPTED": 14,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "CONFLICT": 3
+            },
+            "NON_MATCH": {
+              "ACCEPTED": 0,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "CONFLICT": 0
+            }
+          },
+          "precision": 1,
+          "recall": 0.8235294117647058,
+          "f1": 0.9032258064516129,
+          "coverage": 0.8235294117647058,
+          "unresolvedRate": 0,
+          "conflictRate": 0.17647058823529413,
+          "sufficiency": "INSUFFICIENT_FOR_GOLD"
+        },
+        "DETERMINISTIC_BIBLIOGRAPHIC": {
+          "n": 180,
+          "goldMatches": 174,
+          "goldNonMatches": 6,
+          "confusionMatrix": {
+            "MATCH": {
+              "ACCEPTED": 173,
+              "REJECTED": 1,
+              "UNRESOLVED": 0,
+              "CONFLICT": 0
+            },
+            "NON_MATCH": {
+              "ACCEPTED": 0,
+              "REJECTED": 6,
+              "UNRESOLVED": 0,
+              "CONFLICT": 0
+            }
+          },
+          "precision": 1,
+          "recall": 0.9942528735632183,
+          "f1": 0.9971181556195965,
+          "coverage": 1,
+          "unresolvedRate": 0,
+          "conflictRate": 0,
+          "sufficiency": "GOLD"
+        },
+        "PROBABILISTIC": {
+          "n": 28,
+          "goldMatches": 8,
+          "goldNonMatches": 20,
+          "confusionMatrix": {
+            "MATCH": {
+              "ACCEPTED": 2,
+              "REJECTED": 4,
+              "UNRESOLVED": 2,
+              "CONFLICT": 0
+            },
+            "NON_MATCH": {
+              "ACCEPTED": 0,
+              "REJECTED": 20,
+              "UNRESOLVED": 0,
+              "CONFLICT": 0
+            }
+          },
+          "precision": 1,
+          "recall": 0.25,
+          "f1": 0.4,
+          "coverage": 0.9285714285714286,
+          "unresolvedRate": 0.07142857142857142,
+          "conflictRate": 0,
+          "sufficiency": "INSUFFICIENT_FOR_GOLD"
+        },
+        "LLM_ADJUDICATED": {
+          "n": 0,
+          "goldMatches": 0,
+          "goldNonMatches": 0,
+          "confusionMatrix": {
+            "MATCH": {
+              "ACCEPTED": 0,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "CONFLICT": 0
+            },
+            "NON_MATCH": {
+              "ACCEPTED": 0,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "CONFLICT": 0
+            }
+          },
+          "precision": null,
+          "recall": null,
+          "f1": null,
+          "coverage": null,
+          "unresolvedRate": null,
+          "conflictRate": null,
+          "sufficiency": "INSUFFICIENT_FOR_GOLD"
+        }
+      }
+    },
+    "WORK": {
+      "mode": "NOT_EVALUATED",
+      "note": "no labeled pairs of this kind",
+      "minimumGoldPairs": 200,
+      "eligibleHumanGold": 0,
+      "n": 0
+    }
+  }
+}

@@ -1,0 +1,4 @@
+scope,n_decided,tp,fp,gold_matches,precision,precision_wilson_low,precision_wilson_high,precision_cp_low,precision_cp_high,recall,recall_wilson_low,recall_wilson_high,recall_cp_low,recall_cp_high,f1,coverage,unresolved_rate,conflict_rate,descriptive_n_below_10,eligible_in_queue,labelled_incl_ambiguous
+all (unweighted),225,189,0,199,1,0.98008,1,0.980671,1,0.949749,0.909984,0.972479,0.90953,0.975643,0.974227,0.977778,0.008889,0.013333,false,,
+non-obvious,26,0,0,4,,,,,,0,,,0,0.602365,,0.884615,0.038462,0.076923,true,28,28
+same-work,199,189,0,195,1,0.98008,1,0.980671,1,0.969231,0.934508,0.985823,0.934234,0.988626,0.984375,0.98995,0.005025,0.005025,false,329,202
