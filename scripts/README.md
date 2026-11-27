@@ -1071,6 +1071,24 @@ resolve. The tests cover:
   `+4`, ` 4`, `4.0` and others), and from a non-interactive caller; they pass only with the exact
   count and an interactive caller. deploy.sh (read only)
   runs the gate before the evidence directory, the image push and `terraform apply`.
+- `scripts/lib/x2-gate.sh` (`test-x2-gate-lib.sh`, Phase 15 work order 128, offline): the X2 gate
+  of `cleanup.sh --execute`, on synthetic plans. The cleanup-mode plan may only lift protections:
+  every change whose actions contain `delete` is refused (exit 80, nothing applied), except a
+  replacement (`["delete","create"]` or `["create","delete"]`) of a managed, non-deposed
+  `aws_ecs_task_definition`, which is tolerated and listed (`cleanup-mode-tolerated.txt`). ECS
+  returns defaults the configuration omits (empty `capabilities.add`, `systemControls`,
+  `volumesFrom`, `portMappings`; `hostPort` equal to the container port), so a re-plan of an
+  unchanged stack can replace every task definition (ECS normalization drift, the refusal of the
+  2026-11-27 cleanup run); a task definition holds no data and its old revision stays registered
+  (`skip_destroy`). The test covers the observed plan (nine tolerated, nothing refused), a task
+  definition delete-only, a deposed object and a non-managed entry (refused), replacements and
+  deletes of Neptune, S3, DynamoDB, S3 Vectors and KMS resources (refused), mixes (the other type
+  refused, the task definitions still listed), a task definition replacement whose `mode` is
+  missing or null (refused: only `managed` is tolerated), and unreadable plans (failure, so the
+  script exits 30): empty input, which `terraform show` exiting 0 with no output would produce,
+  non-objects, an object without a string `format_version`, a `resource_changes` that is not an
+  array, and more than one JSON value (work order 130). `cleanup.sh` (read only) classifies, prints the tolerated list through the CIDR filter, and
+  refuses before the X2 apply.
 - `test-terraform-neptune-load-only.sh` (Phase 15 work order 66):
   `infra/terraform/tests/neptune_load_only.tftest.hcl` passes with `course.tfvars` (6 runs: the
   load-only states and their isolation from every EMR, record, loader and embedding state, the

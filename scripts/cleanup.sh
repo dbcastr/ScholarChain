@@ -68,7 +68,16 @@
 #      protection; full plan printed) and REFUSES (exit 80, nothing applied) if that plan would
 #      delete or replace anything: X2 may only lift protections. A delete in X2 means the variable
 #      files differ from the deployed ones (for example a tier enabled by another var file); pass
-#      them with --var-file. Only then is the X2 plan applied;
+#      them with --var-file. One exception is tolerated and listed (cleanup-mode-tolerated.txt):
+#      a replacement of an aws_ecs_task_definition. ECS returns defaults that the configuration
+#      omits (empty capabilities.add, systemControls, volumesFrom, portMappings; hostPort equal to
+#      the container port), so a re-plan of an unchanged stack can replace every task definition
+#      (ECS normalization drift). A task definition holds no data, its old revision stays
+#      registered (skip_destroy), and X3 removes it from the state anyway. A delete-only action
+#      of any type, and a replace or delete of any other type, is still refused
+#      (scripts/lib/x2-gate.sh). Only then is the X2 plan applied. The applied replacements
+#      register a new revision per family and move the services to it (a rolling deployment that
+#      X3 then ends by destroying the services);
 #   X3 plans and applies a destroy with cleanup_mode=true (full plan printed);
 #   X4 lists what remains (after inventory), including what cleanup deliberately keeps:
 #      the remote-state bucket (bootstrap module), the KMS key during its 7-day deletion window,
@@ -76,8 +85,9 @@
 #      is not removed by any step; if X3 fails on DependencyViolation, the T7 list names the cause.
 #
 # Allowed client CIDRs (Phase 14 repairs 27 and 28; scripts/lib/ingress.sh): the ALB client rule's
-# state address carries the operator's CIDR, so the T1 state list, the X2 refusal list and the
-# X2/X3 plan and apply output pass through sc_redact_ingress before they are printed or written to
+# state address carries the operator's CIDR, so the T1 state list, the X2 refusal list, the X2
+# tolerated list and the X2/X3 plan and apply output pass through sc_redact_ingress before they are
+# printed or written to
 # the evidence files (both modes; the dry run needs no input for it). The filter hides every IPv4
 # literal on alb_https lines, on `# (because key [...]` reason lines and inside alb_https plan
 # blocks, so the deployed value is hidden even when the variable is unset or different. On every
@@ -102,6 +112,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/api-hostname.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/lib/vpc-endpoints.sh"
 # shellcheck source=scripts/lib/ingress.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/ingress.sh"
+# shellcheck source=scripts/lib/x2-gate.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/x2-gate.sh"
 
 usage() { sc_usage "${BASH_SOURCE[0]}"; }
 
@@ -332,10 +344,15 @@ sc_info "variable files: ${env_tfvars#"$SC_REPO_ROOT"/} ${extra_var_files[*]:-}"
 sc_step "X2 lift deletion protection (cleanup_mode=true); full plan follows (allowed client CIDR redacted)"
 sc_tf plan -input=false -no-color "${var_args[@]}" -var cleanup_mode=true -out="$evidence/cleanup-mode.tfplan" 2>&1 |
   sc_redact_ingress | tee "$evidence/cleanup-mode-plan.log" || sc_die 30 "cleanup-mode plan failed"
-sc_step "X2 gate: the cleanup-mode plan may only lift protections (no delete, no replace)"
-x2_deletes="$(sc_tf show -json "$evidence/cleanup-mode.tfplan" |
-  jq -r '.resource_changes[]? | select(.change.actions | index("delete")) | "\(.address) \(.change.actions | join("/"))"')" ||
+sc_step "X2 gate: the cleanup-mode plan may only lift protections (no delete, no replace except task definitions)"
+x2_changes="$(sc_tf show -json "$evidence/cleanup-mode.tfplan" | sc_x2_classify)" ||
   sc_die 30 "could not read the cleanup-mode plan"
+x2_tolerated="$(sc_x2_select tolerate "$x2_changes")"
+x2_deletes="$(sc_x2_select refuse "$x2_changes")"
+if [[ -n "$x2_tolerated" ]]; then
+  sc_info "tolerated in X2 (aws_ecs_task_definition replacements: ECS normalization drift; no data; X3 removes them from the state):"
+  printf '%s\n' "$x2_tolerated" | sc_redact_ingress | tee "$evidence/cleanup-mode-tolerated.txt" | sed 's/^/    tolerated replacement: /'
+fi
 if [[ -n "$x2_deletes" ]]; then
   printf '%s\n' "$x2_deletes" | sc_redact_ingress | tee "$evidence/cleanup-mode-refused.txt" >&2
   sc_die 80 "the cleanup-mode plan would delete or replace the resources above, so the variable files differ from the deployed ones; nothing was applied. Re-run with the deployment's --var-file(s), or review the destroy separately"
