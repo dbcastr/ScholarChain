@@ -1,0 +1,11 @@
+experiment_id: p16-er-gold
+manifest_path: experiments/p16-er-gold/manifest.json
+manifest_sha256: 63542bd410f41936b983db2d306f3a010819c5ee3a1b1814a17313292813ccdd
+git_sha: 2f78350675c41184faad7b9eb197f41e352189f5
+environment: local
+region: none
+run_id: p16-er-gold-r1
+expires_utc: 2026-11-30T12:00:00Z
+cost_bound_usd: 0
+approved_by: Daniel
+experiment_run_approved: true
