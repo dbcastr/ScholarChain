@@ -1,0 +1,11 @@
+experiment_id: p16-rag-benchmark
+manifest_path: experiments/p16-rag-benchmark/manifest.json
+manifest_sha256: 3971615d1f3073cf0f8269cdd7180c627e6aa644bff8af459112842f58e93ef5
+git_sha: 7f16e59bcbc8c7a8eae56eb467078e8affdf2d24
+environment: local
+region: none
+run_id: p16-rag-benchmark-r1
+expires_utc: 2026-11-30T12:00:00Z
+cost_bound_usd: 0
+approved_by: Daniel
+experiment_run_approved: true
