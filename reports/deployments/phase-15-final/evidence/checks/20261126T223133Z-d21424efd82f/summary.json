@@ -1,0 +1,99 @@
+{
+  "schemaVersion": "scholarchain-check-v1",
+  "gitSha": "d21424efd82ff5ca4fa672f46fa724afe3ede425",
+  "treeDirty": true,
+  "finishedAt": "2026-11-26T23:04:25Z",
+  "tools": {
+    "terraform": "1.17.1",
+    "shellcheck": "0.11.0",
+    "java": "openjdk version \"17.0.21.1\" 2026-11-17",
+    "bash": "5.3.9(1)-release"
+  },
+  "passed": true,
+  "gates": [
+    {
+      "gate": "G1",
+      "name": "agent constitution (validate-agent-files.sh)",
+      "passed": true,
+      "exitCode": 0,
+      "seconds": 6
+    },
+    {
+      "gate": "G2",
+      "name": "hook regression cases (test-hooks.sh)",
+      "passed": true,
+      "exitCode": 0,
+      "seconds": 94
+    },
+    {
+      "gate": "G3",
+      "name": "JSON configuration parse",
+      "passed": true,
+      "exitCode": 0,
+      "seconds": 1
+    },
+    {
+      "gate": "G4",
+      "name": "hook syntax (bash -n)",
+      "passed": true,
+      "exitCode": 0,
+      "seconds": 0
+    },
+    {
+      "gate": "G5",
+      "name": "sbt check (format, build policy, compile, tests, contract tests, markTestRun)",
+      "passed": true,
+      "exitCode": 0,
+      "seconds": 666
+    },
+    {
+      "gate": "G6",
+      "name": "dataset validation (offline)",
+      "passed": true,
+      "exitCode": 0,
+      "seconds": 88
+    },
+    {
+      "gate": "G7",
+      "name": "shell syntax (bash -n) of scripts/, stubs and infra/emr/",
+      "passed": true,
+      "exitCode": 0,
+      "seconds": 1
+    },
+    {
+      "gate": "G8",
+      "name": "shellcheck -x -P SCRIPTDIR -S style",
+      "passed": true,
+      "exitCode": 0,
+      "seconds": 25
+    },
+    {
+      "gate": "G9",
+      "name": "script self-tests (stub aws and curl; registry access only for an uncached pinned provider)",
+      "passed": true,
+      "exitCode": 0,
+      "seconds": 1082
+    },
+    {
+      "gate": "G10",
+      "name": "terraform fmt -recursive -check",
+      "passed": true,
+      "exitCode": 0,
+      "seconds": 0
+    },
+    {
+      "gate": "G11",
+      "name": "terraform init -backend=false and validate",
+      "passed": true,
+      "exitCode": 0,
+      "seconds": 8
+    },
+    {
+      "gate": "G12",
+      "name": "experiment derivation and label self-tests (test_derive.py, test_build_labels.py, python3 -I)",
+      "passed": true,
+      "exitCode": 0,
+      "seconds": 1
+    }
+  ]
+}

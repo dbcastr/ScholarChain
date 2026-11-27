@@ -1,0 +1,80 @@
+{
+  "schemaVersion": "scholarchain-evidence-archive-v1",
+  "kind": "deployment",
+  "archiveId": "phase-15-final",
+  "experimentId": null,
+  "destination": "reports/deployments/phase-15-final/evidence",
+  "gitSha": "9167b318169f940a6ed59594b66babf8c5a55dcf",
+  "treeDirty": true,
+  "createdAt": "2026-11-27T00:18:17Z",
+  "items": [
+    {
+      "source": "target/check/20261126T223133Z-d21424efd82f/summary.json",
+      "archivedAs": "checks/20261126T223133Z-d21424efd82f/summary.json",
+      "sha256": "23e415b8670636bc8f51c0188ff6a01c6cdd2c0cdd1bd05b7fdcb70c0a15723b",
+      "bytes": 2305
+    },
+    {
+      "source": "target/check/20261126T223133Z-d21424efd82f/check.log",
+      "archivedAs": "checks/20261126T223133Z-d21424efd82f/check.log",
+      "sha256": "284fd16bc7a8841e65688ebc959f9d6add0fb9455af7a08ca38f801132650e9b",
+      "bytes": 303240
+    },
+    {
+      "source": "reports/deployments/20261126T075813Z-b4ac4421c8a4/deployment.json",
+      "archivedAs": "deployments/20261126T075813Z-b4ac4421c8a4/deployment.json",
+      "sha256": "ed3863819c9b86c74e1a55ac90a4ad90391ba308c4b3900a3971ceddf6431be7",
+      "bytes": 606
+    },
+    {
+      "source": "reports/deployments/20261126T075813Z-b4ac4421c8a4/pre-deploy-state.json",
+      "archivedAs": "deployments/20261126T075813Z-b4ac4421c8a4/pre-deploy-state.json",
+      "sha256": "dd24b66c2a5b995f378c28f168e10949c984a1e123cba501bbdddfc43df351eb",
+      "bytes": 1038
+    },
+    {
+      "source": "reports/deployments/20261126T075813Z-b4ac4421c8a4/outputs.json",
+      "archivedAs": "deployments/20261126T075813Z-b4ac4421c8a4/outputs.json",
+      "sha256": "22a4ef3e9666a17eb0ff8474dcddd124d6fb9d1bb2f0f725a1869ca00ce2c0ab",
+      "bytes": 23282
+    },
+    {
+      "source": "reports/deployments/20261126T075813Z-b4ac4421c8a4/deployed-images.json",
+      "archivedAs": "deployments/20261126T075813Z-b4ac4421c8a4/deployed-images.json",
+      "sha256": "5ba50b8f59d5c365a0eb5901b9ff6f0ff340b95ee24648671bd2b83217e89a19",
+      "bytes": 6829
+    },
+    {
+      "source": "reports/deployments/20261126T075813Z-b4ac4421c8a4/smoke-test.json",
+      "archivedAs": "deployments/20261126T075813Z-b4ac4421c8a4/smoke-test.json",
+      "sha256": "99a31c0e0b104f066134cbe7137cab3948d5ea9e02c7c68a994bbf66d43b3581",
+      "bytes": 12873
+    },
+    {
+      "source": "reports/deployments/pipeline-runs/20261126T055103Z-0825c30b1f1f-p15-10k-07/run-manifest.json",
+      "archivedAs": "pipeline-runs/20261126T055103Z-0825c30b1f1f-p15-10k-07/run-manifest.json",
+      "sha256": "6f7674d2b786d0f6dd75f641194bfb1e7133601cfe2725c9ba54dadcf6ad522f",
+      "bytes": 10745
+    },
+    {
+      "source": "reports/deployments/pipeline-runs/20261125T064433Z-1948e70bdbdb-p15-10k-05/run-manifest.json",
+      "archivedAs": "pipeline-runs/20261125T064433Z-1948e70bdbdb-p15-10k-05/run-manifest.json",
+      "sha256": "0886a49cc9d23479168a1ca0708538bf81d8825641297c5a98d6aa1268fb60aa",
+      "bytes": 10920
+    },
+    {
+      "source": "cloudwatch:GetMetricData",
+      "archivedAs": "metrics/cloudwatch.json",
+      "sha256": "abe49ec674db03f7aef6c385e5f33e52a1aa37f6446d8bdb77ce7569f9a90ab4",
+      "bytes": 23597989
+    }
+  ],
+  "referencedFiles": [],
+  "metricsWindow": {
+    "start": "2026-11-24T00:00:00Z",
+    "end": "2026-11-27T01:00:00Z",
+    "outputsFile": "reports/deployments/20261126T075813Z-b4ac4421c8a4/outputs.json",
+    "period": 60
+  },
+  "excluded": "plan.tfplan files, Terraform state, environment, key and credential files are never archived"
+}
