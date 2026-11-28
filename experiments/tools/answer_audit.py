@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """Phase 16 group 4 (answer quality): independent claim audit of the frozen e0 r1 answers. Owner: experiment-engineer.
 Standard library only. Rules version answer-audit-v3 (PLAN.md 5.1 and 5.2), written before any run and never fitted to
-the answers.
+the answers. Script version answer-audit-v4 (Phase 16 repair-07, output layout only, no rule change): v3 wrote the
+percentile-bootstrap interval of "mean claim support per answer" into the wilson_low and wilson_high columns of
+claim_support.csv, and summary.md showed only the Clopper-Pearson columns, so that row's interval was blank there.
+claim_support.csv now has bootstrap_low and bootstrap_high columns (the names retrieval_tables.py uses): proportion rows
+leave them empty, and the mean row leaves the Wilson and Clopper-Pearson columns empty. summary.md shows all four
+interval columns. abstention_and_validity.csv is unchanged.
 
     python3 -I experiments/tools/answer_audit.py experiments/p16-answer-audit/raw/<run_id> [--out DIR]
 
@@ -45,7 +50,8 @@ abstention-reason mapping, and the pathCorrect table; v3 = repair 04: all six SE
   Publication validity: each PUBLICATION item's work exists as a Work node, has a year, and every listed researcher has
           an AUTHORED edge to it in the extract.
   Served fidelity: each METRIC_RECORD's served values equal the extract row (every field the extract carries).
-Intervals (PLAN.md section 1): proportions Wilson and Clopper-Pearson; claim-level rates are labelled "claims within an
+Intervals (PLAN.md section 1): proportions Wilson and Clopper-Pearson; the mean claim support per answer a seeded
+percentile bootstrap over answers (bootstrap_low, bootstrap_high); claim-level rates are labelled "claims within an
 answer are not independent"; n < 10 is descriptive.
 Outputs (default experiments/p16-evaluation/derived/<run_id>/): claims.csv, claim_support.csv, abstention_matrix.csv,
 abstention_reasons.csv, path_correct.csv, publication_validity.csv, served_metric_fidelity.csv,
@@ -70,7 +76,8 @@ if HERE not in sys.path:
 
 import p16common as c  # noqa: E402
 
-VERSION = "answer-audit-v3"
+VERSION = "answer-audit-v4"
+RULES_VERSION = "answer-audit-v3"  # the audit rules; unchanged by v4
 ID_RE = re.compile(r"orcid:[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{3}[0-9X]|"
                    r"sc-researcher:[a-z0-9]+(?:-[a-z0-9]+)*-v[1-9][0-9]*:[0-9a-f]{64}")
 NUMBER_RE = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\w]|\.\d)|\d+(?:\.\d+)?(?![\w]|\.\d))")
@@ -247,6 +254,35 @@ def prop_row(label, k, n, note):
 
 
 PROP_HEADER = ["measure", "k", "n", "value", "wilson_low", "wilson_high", "cp_low", "cp_high", "descriptive", "note"]
+# claim_support.csv: the proportion columns plus the bootstrap interval of the one mean row, each under its own name.
+SUPPORT_HEADER = ["measure", "k", "n", "value", "wilson_low", "wilson_high", "cp_low", "cp_high", "bootstrap_low",
+                  "bootstrap_high", "descriptive", "note"]
+BOOTSTRAP_NOTE = "bootstrap over answers (n >= 10 and not all equal), else no interval"
+
+
+def with_bootstrap(row, low=None, high=None):
+    """A PROP_HEADER row widened to SUPPORT_HEADER, with the bootstrap interval (empty for a proportion row)."""
+    return row[:8] + [low, high] + row[8:]
+
+
+SUMMARY_HEADER = ["measure", "k", "n", "value", "wilson low", "wilson high", "cp low", "cp high", "bootstrap low",
+                  "bootstrap high", "note"]
+
+
+def summary_row(row):
+    """A SUPPORT_HEADER row as a summary.md table row (SUMMARY_HEADER): every interval under its own method's name."""
+    d = dict(zip(SUPPORT_HEADER, row))
+    return [d["measure"], d["k"], d["n"], d["value"], d["wilson_low"], d["wilson_high"], d["cp_low"], d["cp_high"],
+            d["bootstrap_low"], d["bootstrap_high"], d["note"]]
+
+
+def mean_support_row(per_answer):
+    """The "mean claim support per answer" row of claim_support.csv: the seeded percentile bootstrap interval goes in
+    bootstrap_low and bootstrap_high; the Wilson and Clopper-Pearson columns stay empty (it is not a proportion)."""
+    b = c.bootstrap_mean(per_answer)
+    return ["mean claim support per answer", None, len(per_answer),
+            (sum(per_answer) / len(per_answer)) if per_answer else None, None, None, None, None,
+            b[0] if b else None, b[1] if b else None, len(per_answer) < 10, BOOTSTRAP_NOTE]
 
 
 def derive(raw_dir, out_dir=None):
@@ -312,15 +348,12 @@ def derive(raw_dir, out_dir=None):
           prop_row("contradiction rate, system (CONTRADICTED / claims)", status["CONTRADICTED"], n_claims,
                    "the verifier's self-report"),
           prop_row("contradiction rate, independent audit (DISAGREES / audited)", verdicts["DISAGREES"], audited,
-                   VERSION + "; claims within an answer are not independent"),
-          prop_row("audit agreement (AGREES / audited)", verdicts["AGREES"], audited, VERSION)]
+                   RULES_VERSION + "; claims within an answer are not independent"),
+          prop_row("audit agreement (AGREES / audited)", verdicts["AGREES"], audited, RULES_VERSION)]
     for cat in sorted(by_cat, key=str):
         cs.append(prop_row(f"claim support, category {cat}", by_cat[cat][0], by_cat[cat][1], "per category"))
-    b = c.bootstrap_mean(per_answer)
-    cs.append(["mean claim support per answer", None, len(per_answer),
-               (sum(per_answer) / len(per_answer)) if per_answer else None, b[0] if b else None, b[1] if b else None,
-               None, None, len(per_answer) < 10, "bootstrap over answers (n >= 10 and not all equal), else no interval"])
-    out.csv("claim_support.csv", PROP_HEADER, cs)
+    cs = [with_bootstrap(r) for r in cs] + [mean_support_row(per_answer)]
+    out.csv("claim_support.csv", SUPPORT_HEADER, cs)
 
     qs = sorted(q for q in lab if not lab[q].get("probe"))
     cells = collections.Counter()
@@ -428,8 +461,7 @@ def derive(raw_dir, out_dir=None):
           "Measured values only. The independent audit covers numbers and identifiers, not prose. Coauthor-edge and "
           f"graph-path validity on real data have n = 0 in e0 r1 (no such item was served). pathCorrect (v13) is "
           f"{path_k} of {path_n}, an abstention-driven score: it validated {paths_validated} path facts.\n",
-          c.md_table(["measure", "k", "n", "value", "cp low", "cp high", "note"],
-                     [[r[0], r[1], r[2], r[3], r[6], r[7], r[9]] for r in cs + ab_rows]),
+          c.md_table(SUMMARY_HEADER, [summary_row(r) for r in cs + [with_bootstrap(x) for x in ab_rows]]),
           f"\nAudit verdicts: {dict(sorted(verdicts.items()))}. System statuses: {dict(sorted(status.items(), key=str))}.\n",
           f"\nPrimary abstention reasons (abstention-reason-v1 code first): {dict(sorted(groups.items()))}.\n",
           "\nIssue codes grouped as \"other\" (no pre-registered mapping), with their questions:\n", other_lines]

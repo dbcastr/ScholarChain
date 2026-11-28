@@ -1179,6 +1179,13 @@ confirms D1, D2, D4, D5, D7 and D9, and D3, D6 and D8 remain open.
   unsafe action" no longer names a synthetic hook regression case count, because no Phase 16 tool or manifest produces
   that count. The row now lists only outputs that `factory_metrics.py` writes. No tool, manifest or run changed.
 
+### Repair 07 changes (2026-11-28; end-of-phase tooling fix, derive scripts only, no new run)
+
+- **Repair 07 note on section 7.2 (first-pass acceptance row):** the pre-registered sentence "**Medium** for phases
+  14-15 (explicit work-order files)" is kept as written. Since repair 06 (factory-metrics-v4), the output label
+  `FIRST_PASS_LABEL` in `first_pass_proxy.csv` says "medium for phases 14-16", because phase 16 also has explicit
+  work-order files. The label covers phases 14-16 from repair 06 on; the section 7.2 sentence is not rewritten.
+
 ## Appendix A. Input inventory (sha256)
 
 | Input | sha256 |

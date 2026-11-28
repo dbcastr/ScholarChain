@@ -16,6 +16,9 @@ ZoneHandling (perf-tables-v2, repair-05): T0 = 2026-11-26T19:00:00Z. With -06:00
 minutes 7 and 8, T1 = 19:07:00Z and T2 = 19:09:00Z: before 70 requests (p50 = 35th = 1034), transition 20, after 10;
 the A-shaped EMR series yield the episode limitation line. A CloudWatch file without zones is refused, and an empty
 before segment fails the derivation.
+RepairSeven (perf-tables-v3, repair-07): an empty after segment fails the derivation (RunningTaskCount reaches the new
+level at minute 12, so T2 = T0+780 s is after the last request at T0+594 s); the left-censoring line appears when the
+first ContainerPending sample is already > 0 (both fixtures above) and not when an earlier sample is 0.
 """
 
 import csv
@@ -56,12 +59,15 @@ def no_zone(t):
     return dt.datetime.fromtimestamp(t, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
 
 
-def cw(series, stamp=iso):
+def cw(series, stamp=iso, window=None):
     q, r = [], []
     for n, (label, period, pts) in enumerate(series):
         q.append({"Id": f"m{n}", "Label": label, "MetricStat": {"Period": period, "Metric": {}}})
         r.append({"Id": f"m{n}", "Label": label, "Timestamps": [stamp(t) for t, _ in pts], "Values": [v for _, v in pts]})
-    return json.dumps({"schemaVersion": "cloudwatch-export-v1", "queries": q, "results": r}).encode()
+    d = {"schemaVersion": "cloudwatch-export-v1", "queries": q, "results": r}
+    if window:
+        d["window"] = window
+    return json.dumps(d).encode()
 
 
 def reqcsv(rows):
@@ -106,7 +112,7 @@ def build(stamp=iso, desired_up=5, running_up=6, req_start=T0, emr_phase15=False
         acw = cw([("emr ContainerPending", 300, [(five(k), v) for k, v in enumerate((85.0, 75.0, 38.0, 0.0, 0.0, 8.0))]),
                   ("emr TotalNodesRequested", 300, [(five(k), v) for k, v in enumerate((3.0, 3.0, 3.0, 3.0, 1.0, 3.0))]),
                   ("emr TotalNodesRunning", 300, [(five(k), v) for k, v in enumerate((1.0, 3.0, 3.0, 3.0, 1.0, 1.0))])],
-                 stamp)
+                 stamp, window={"start": iso(T0 - 580), "end": iso(T0 + 3600)})
     else:
         acw = cw([("emr ContainerPending", 300, [(T0, 4.0), (T0 + 300, 4.0)]),
                   ("emr TotalNodesRequested", 300, [(T0, 1.0), (T0 + 300, 1.0), (T0 + 600, 3.0)]),
@@ -232,6 +238,39 @@ class ZoneHandling(unittest.TestCase):
         raw = build(req_start=T0 + 400)
         with self.assertRaisesRegex(c.P16Error, "'before' segment is empty"):
             pt.derive(raw)
+
+
+class RepairSeven(unittest.TestCase):
+    """perf-tables-v3 (repair-07). Each test fails against perf-tables-v2."""
+
+    def test_empty_after_segment_fails(self):
+        raw = build(running_up=12)
+        with self.assertRaisesRegex(c.P16Error, r"'after' segment is empty \(T2 2026-11-26T19:13:00Z, last request "
+                                                r"2026-11-26T19:09:54Z\)"):
+            pt.derive(raw)
+        self.assertEqual(pt.main([raw]), 3)
+
+    def test_censor_line_when_trigger_is_first_sample(self):
+        out = pt.derive(build(stamp=local_minus6, desired_up=7, running_up=8, emr_phase15=True))
+        md = kit.read(os.path.join(out, "summary.md"))
+        self.assertIn("the EMR trigger (ContainerPending > 0, value 85 at 2026-11-26T19:00:00Z) is the first "
+                      "ContainerPending sample of the export (export window start 2026-11-26T18:50:20Z)", md)
+        self.assertIn("left-censored", md)
+        # the default fixture: ContainerPending is 4 at its first sample T0, and the export has no window record
+        md0 = kit.read(os.path.join(pt.derive(build()), "summary.md"))
+        self.assertIn("value 4 at 2026-11-26T19:00:00Z) is the first ContainerPending sample of the export (export "
+                      "window start not recorded)", md0)
+        # the table is unchanged: the delays are still measured from the first > 0 period
+        s = kit.read_csv(os.path.join(out, "scaling_delays.csv"))
+        self.assertTrue(all(r["trigger_period_utc"] == "2026-11-26T19:00:00Z" for r in s if r["system"] == "EMR (A)"))
+
+    def test_no_censor_line_when_an_earlier_sample_is_zero(self):
+        acw = {"emr ContainerPending": {"period": 300, "points": [(T0, 0.0), (T0 + 300, 5.0), (T0 + 600, 0.0)]}}
+        self.assertIsNone(pt.emr_trigger_censor_note(acw, {"start": iso(T0 - 60)}))
+        self.assertIsNone(pt.emr_trigger_censor_note({"emr ContainerPending": {"points": [(T0, 0.0)]}}))
+        self.assertIsNone(pt.emr_trigger_censor_note({}))
+        first = {"emr ContainerPending": {"period": 300, "points": [(T0, 2.0), (T0 + 300, 0.0)]}}
+        self.assertIn("left-censored", pt.emr_trigger_censor_note(first, {"start": iso(T0 - 60)}))
 
 
 if __name__ == "__main__":

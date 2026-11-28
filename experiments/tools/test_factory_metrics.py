@@ -22,6 +22,9 @@ the word-bounded context, the hook names and the sbt check lines.
 Repair 06 (factory-metrics-v4, class FactoryV4): the cadence rule on real subject forms and on a synthetic repository
 whose "phase 5: ..." commit must be listed outside the cadence; first_pass_proxy.csv with the Wilson interval beside
 Clopper-Pearson (9 of 10), the descriptive flag (1 of 1) and a reliability label covering phases 14-16.
+Repair 07 (factory-metrics-v5, class FactoryV5): wording only. The cadence rule text no longer says every approval
+commit is outside the cadence; approval subjects that start with "phase-NN" are in the cadence, and CADENCE_RE is
+unchanged.
 Deployments: one record bound to its committed approval (all checks true), one whose plan checksum differs, one with an
 unknown commit and no approval record.
 """
@@ -172,7 +175,9 @@ class Factory(unittest.TestCase):
 
 class FactoryV4(unittest.TestCase):
     """Repair 06 (factory-metrics-v4): the phase-cadence rule, the Wilson and descriptive columns of
-    first_pass_proxy.csv and its reliability label. Each assertion fails against factory-metrics-v3."""
+    first_pass_proxy.csv and its reliability label. Each test fails against factory-metrics-v3 (re-checked in repair
+    07: 4 of 4 tests fail). Not every assertion does: subject forms that v3 already classified the same way (for
+    example "phase-01: evidence", "fix typo") are kept as regression guards."""
 
     SUBJECTS = ("phase-01: evidence", "phase 5: add human reviewed gold labels", "human-gate: phase 01",
                 "phase-02 build-engineer: skeleton", " phase-03 deploy-engineer: leading space", "plan approval 7",
@@ -247,6 +252,38 @@ class FactoryV4(unittest.TestCase):
         for row in fp:
             self.assertIn("medium for phases 14-16", row["label"])
             self.assertNotIn("(14-15)", row["label"])
+
+
+class FactoryV5(unittest.TestCase):
+    """Repair 07 (factory-metrics-v5): the cadence rule text matches the rule. The text tests fail against
+    factory-metrics-v4, whose rule text said "approval commits" were outside the cadence without qualification."""
+
+    REAL_PHASE_APPROVALS = ("phase-15: plan approval 2", "phase-15: pipeline approval p15-10k-01")  # 8ecbb5d, 6b77e8d
+    REAL_OUTSIDE_APPROVALS = ("experiment-approval-p16-factory-evidence-r1", "pipeline-approval-p15-10k-07",
+                              "plan approval 7")
+
+    def test_phase_approval_subjects_are_in_cadence(self):
+        for subject in self.REAL_PHASE_APPROVALS:
+            with self.subTest(subject=subject):
+                self.assertTrue(fm.in_cadence(subject))
+        for subject in self.REAL_OUTSIDE_APPROVALS:
+            with self.subTest(subject=subject):
+                self.assertFalse(fm.in_cadence(subject))
+
+    def test_rule_text_does_not_claim_all_approval_commits_are_outside(self):
+        rule = fm.CADENCE_RULE
+        self.assertIn('approval commits whose subject does not start with "phase-NN"', rule)
+        self.assertNotIn("approval commits and", rule)
+        self.assertIn('"phase N: ..."', rule)
+        self.assertEqual(fm.VERSION, "factory-metrics-v5")
+
+    def test_rule_unchanged(self):
+        """CADENCE_RE is the v4 pattern, byte for byte."""
+        self.assertEqual(fm.CADENCE_RE.pattern, r"^(?:phase-\d{2}(?=[:\s])|human-gate:\s*phase\s+\d{2}\b)")
+
+    def test_module_docstring_names_current_version(self):
+        self.assertIn("Version " + fm.VERSION + " ", fm.__doc__)
+        self.assertNotIn("Version factory-metrics-v3 ", fm.__doc__)
 
 
 class Disclosure(unittest.TestCase):

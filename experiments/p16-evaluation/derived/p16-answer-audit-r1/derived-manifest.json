@@ -1,9 +1,9 @@
 {
-  "generatorVersion": "answer-audit-v3",
+  "generatorVersion": "answer-audit-v4",
   "generators": [
     {
       "path": "experiments/tools/answer_audit.py",
-      "sha256": "7cfacaeef6e1307192bf258d5e22f6a8147e204641feee09def0c7cb1e2b16ce"
+      "sha256": "f8db2235eadc5e66ecd326dce1fd4687a436910f5defebe9a3bd3eede8f53da3"
     },
     {
       "path": "experiments/tools/p16common.py",
@@ -71,7 +71,7 @@
     },
     {
       "path": "claim_support.csv",
-      "sha256": "936e114f32d23fdab9fa74998c58ac61a9f42172d83487300e107f5208c9da32"
+      "sha256": "5753635b6b884a931587161dd1261a33ec373bab4eab5ad26216db007393dbd6"
     },
     {
       "path": "claims.csv",
@@ -95,7 +95,7 @@
     },
     {
       "path": "summary.md",
-      "sha256": "3da96890b0ae99d9c536f9e60cde16b923780b3d942ebc5d03abea599dab8341"
+      "sha256": "4e0e69431007ddcf23626c375e36ef3639f5438fd5066a4a186249c47e602585"
     }
   ],
   "parameters": {

@@ -1,4 +1,4 @@
-# Performance tables (perf-tables-v2), run p16-perf-tables-r1
+# Performance tables (perf-tables-v3), run p16-perf-tables-r1
 
 Measured values only; one run of each experiment, so there is no run-to-run variability.
 
@@ -18,3 +18,5 @@ e0: 3 negative-latency rows listed in e0_latency.csv (raw rows unchanged).
 Spark totals of experiment A are reported from the raw run report (decision-02).
 
 EMR (A) limitation: TotalNodesRequested was already 3 at the first sample (2026-11-26T04:34:00Z), so the TotalNodesRunning increase row (2026-11-26T04:39:00Z, 1 to 3) and the TotalNodesRequested increase row (2026-11-26T04:59:00Z, 1 to 3) in scaling_delays.csv come from different episodes. The selection rule (first increase in each series) is unchanged; it was not altered after seeing the data.
+
+EMR (A) trigger limitation (left-censored delays): the EMR trigger (ContainerPending > 0, value 85 at 2026-11-26T04:34:00Z) is the first ContainerPending sample of the export (export window start 2026-11-26T04:24:20Z), so the EMR delays in scaling_delays.csv measured from it are left-censored: the true trigger may precede the first sample, and the true delays may then be longer than delay_low_s and delay_high_s.

@@ -1,9 +1,9 @@
 {
-  "generatorVersion": "test-inventory-v1",
+  "generatorVersion": "test-inventory-v2",
   "generators": [
     {
       "path": "experiments/tools/owner_test_tables.py",
-      "sha256": "37b6bdcffcc59f6bf2a996824a5a8182e859cc583639053bc1998720e3c381a7"
+      "sha256": "807dc2648aef749eeba4bd7e81cb68fb3cb8c367eaaf09d4f36b13c3061ae458"
     },
     {
       "path": "experiments/tools/p16common.py",
@@ -39,7 +39,7 @@
     },
     {
       "path": "summary.md",
-      "sha256": "33820b0902251caf41aafded6a6140c1e598f414c35ce8588506bdc9ac307a81"
+      "sha256": "06b63aaf393048859d057a714c5e664cca385af8015f06dc647e7124a110ecb1"
     },
     {
       "path": "test_inventory.csv",

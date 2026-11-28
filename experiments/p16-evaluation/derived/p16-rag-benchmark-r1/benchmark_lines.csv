@@ -5,10 +5,10 @@ DETERMINISTIC GRAPH RETRIEVAL,plan operations (expected subset of planned): 100.
 DETERMINISTIC GRAPH RETRIEVAL,ranking metric: 100.0%; window: 100.0%,,,
 DETERMINISTIC GRAPH RETRIEVAL,identity resolution outcome: 100.0%; abstention: 100.0%,,,
 DETERMINISTIC GRAPH RETRIEVAL,graph evidence recall: 66/66 keys (100.0%) over 36 questions; questions fully recalled: 100.0%,66/66,,
-DETERMINISTIC GRAPH RETRIEVAL,SEMANTIC RETRIEVAL (descriptive context only),,,
-DETERMINISTIC GRAPH RETRIEVAL,expected documents in context: 27/27 (100.0%) over 25 questions,27/27,,
-DETERMINISTIC GRAPH RETRIEVAL,MRR of the first expected document: 0.715,,,
-DETERMINISTIC GRAPH RETRIEVAL,work-level context (semantic-query-plan-v2): 4/5 questions asking for it got work-level items (15 items); questions not asking for it with work-level items: 0,4/5,,
+SEMANTIC RETRIEVAL,SEMANTIC RETRIEVAL (descriptive context only),,,
+SEMANTIC RETRIEVAL,expected documents in context: 27/27 (100.0%) over 25 questions,27/27,,
+SEMANTIC RETRIEVAL,MRR of the first expected document: 0.715,,,
+SEMANTIC RETRIEVAL,work-level context (semantic-query-plan-v2): 4/5 questions asking for it got work-level items (15 items); questions not asking for it with work-level items: 0,4/5,,
 GROUNDEDNESS,"claims: 244; VERIFIED 238, PARTIALLY_SUPPORTED 6, UNSUPPORTED 0, CONFLICTING 0",,VERIFIED=238;PARTIALLY_SUPPORTED=6;UNSUPPORTED=0;CONFLICTING=0,"tautological fixture figure (phase-09 review-report.md finding 12): a pipeline consistency check, not a measured groundedness rate"
 GROUNDEDNESS,claim support rate (VERIFIED / all): 97.5%; non-verified claims labelled: 100.0% of answers,,,"tautological fixture figure (phase-09 review-report.md finding 12): a pipeline consistency check, not a measured groundedness rate"
 GROUNDEDNESS,numeric VERIFIED claims citing graph evidence: 100.0% of answers,,,"tautological fixture figure (phase-09 review-report.md finding 12): a pipeline consistency check, not a measured groundedness rate"

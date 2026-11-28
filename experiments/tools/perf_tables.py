@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Phase 16 group 5 (performance and elasticity): derivations from the frozen Phase 15 raw results. Owner:
-experiment-engineer. Standard library only. Version perf-tables-v2 (PLAN.md 6.2 and 6.3 with repair 02; decision-02;
-Phase 16 repair-05). No new raw data: the p16-perf-tables run (kind offline-perf-tables) only records its verified inputs.
+experiment-engineer. Standard library only. Version perf-tables-v3 (PLAN.md 6.2 and 6.3 with repair 02; decision-02;
+Phase 16 repair-05 and repair-07). No new raw data: the p16-perf-tables run (kind offline-perf-tables) only records its
+verified inputs.
 v2 changes: ISO-8601 timestamps honour their zone ('Z' or an offset; the Phase 15 CloudWatch exports use -06:00) and a
 timestamp without a zone is refused; an empty D-scaling "before" segment fails the derivation; summary.md carries a
 factual EMR episode limitation line when it applies. The EMR episode selection rule is unchanged from v1.
+v3 changes (repair-07): an empty D-scaling "after" segment also fails the derivation; summary.md carries a factual
+left-censoring line when the EMR trigger (the first ContainerPending > 0 period) is the first ContainerPending sample of
+the export, because the true trigger may precede it. No table, rule or interval changes.
 
     python3 -I experiments/tools/perf_tables.py experiments/p16-perf-tables/raw/<run_id> [--out DIR]
 
@@ -36,7 +40,8 @@ Outputs (default experiments/p16-evaluation/derived/<run_id>/):
                        from the RunningTaskCount integral, per run (D-load, D-scaling, e0)
   spark_totals.csv     experiment A's Spark task and shuffle totals from spark-run-report.json .spark.totals
                        (decision-02 corrects Phase 15 decision-18 item 2: they were collected)
-  summary.md, derived-manifest.json (summary.md adds the EMR episode limitation line when it applies)
+  summary.md, derived-manifest.json (summary.md adds the EMR episode limitation line and the EMR trigger
+                       left-censoring line when they apply)
 Latency rows count only complete replies: HTTP 200, curl exit 0, latency_ms an integer string; a negative latency is
 listed, never silently dropped.
 """
@@ -59,7 +64,7 @@ if HERE not in sys.path:
 
 import p16common as c  # noqa: E402
 
-VERSION = "perf-tables-v2"
+VERSION = "perf-tables-v3"
 
 
 def parse_time(s):
@@ -155,6 +160,11 @@ def dscale_rows(reqs, cw, params):
         first = iso(reqs[0]["start"] / 1000) if reqs else None
         raise c.P16Error(f"D-scaling: the 'before' segment is empty (T1 {iso(t1)}, first request {first}); the "
                          "before/after split needs requests before the scale-out, so check the timestamp zones")
+    if not seg["after"]:
+        last = iso(reqs[-1]["start"] / 1000) if reqs else None
+        raise c.P16Error(f"D-scaling: the 'after' segment is empty (T2 {iso(t2)}, last request {last}); the "
+                         "before/after split needs requests after the new task level is running, so check the "
+                         "timestamp zones and the RunningTaskCount series")
     rows = []
     for name in ("before", "transition", "after"):
         vs = seg[name]
@@ -270,6 +280,23 @@ def emr_episode_note(acw):
             "altered after seeing the data.\n")
 
 
+def emr_trigger_censor_note(acw, window=None):
+    """A factual limitation line for summary.md, or None (perf-tables-v3, repair-07). scaling_rows measures the EMR
+    delays from the first ContainerPending > 0 period. When that period is the first ContainerPending sample of the
+    export, no earlier sample shows the value at or below 0, so the true trigger may precede it and the delays measured
+    from it are left-censored. window is the export's {"start", "end"} record, shown when present."""
+    pend = (acw.get("emr ContainerPending") or {}).get("points", [])
+    ptrig = next((t for t, v in pend if v > 0), None)
+    if ptrig is None or ptrig != pend[0][0]:
+        return None
+    start = (window or {}).get("start")
+    where = f"export window start {start}" if start else "export window start not recorded"
+    return (f"EMR (A) trigger limitation (left-censored delays): the EMR trigger (ContainerPending > 0, value {c.fmt(pend[0][1])} at "
+            f"{iso(ptrig)}) is the first ContainerPending sample of the export ({where}), so the EMR delays in "
+            "scaling_delays.csv measured from it are left-censored: the true trigger may precede the first sample, and "
+            "the true delays may then be longer than delay_low_s and delay_high_s.\n")
+
+
 def recovery_rows(obs_path):
     per = collections.defaultdict(list)
     with open(obs_path, encoding="utf-8") as f:
@@ -375,6 +402,9 @@ def derive(raw_dir, out_dir=None):
     note = emr_episode_note(acw)
     if note:
         md.append(note)
+    censor = emr_trigger_censor_note(acw, c.load_json(inp["a-cloudwatch"]).get("window"))
+    if censor:
+        md.append(censor)
     out.text("summary.md", "\n".join(md))
     rec_sha = c.sha256_file(os.path.join(os.path.realpath(raw_dir), "run-record.json"))
     out.json("derived-manifest.json", c.derived_manifest(out, [__file__, os.path.join(HERE, "p16common.py")], VERSION,

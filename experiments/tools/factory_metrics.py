@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Phase 16 group 6 (agentic software factory): deterministic parse of the committed phase evidence. Owner:
-experiment-engineer. Standard library only. Version factory-metrics-v3 (PLAN.md section 7; v2 = repair 03: approval
+experiment-engineer. Standard library only. Version factory-metrics-v5 (PLAN.md section 7; v2 = repair 03: approval
 files classified by key line, manual-reading list; v3 = repair 04: hook-block and failing-sbt-check lines are CANDIDATES
 for a human to read, never counted as disclosures, with pre-registered negation exclusions, a word-bounded guard/hook
 context, double-quoted spans skipped, and the hook named per line; v4 = repair 06: the phase-cadence rule matches only
 the project's phase-commit and human-gate subject forms, so "phase 5: ..." is outside the cadence, and
 first_pass_proxy.csv carries the Wilson interval beside Clopper-Pearson, a descriptive flag for n < 10 and a
-reliability label covering phases 14-16).
+reliability label covering phases 14-16; v5 = repair 07, wording only: CADENCE_RULE and summary.md no longer say that
+every approval commit is outside the cadence, because an approval commit whose subject starts with "phase-NN" (for
+example 8ecbb5d "phase-15: plan approval 2" and 6b77e8d "phase-15: pipeline approval p15-10k-01") matches the rule and
+is in the cadence; the rule itself, CADENCE_RE, is unchanged).
 
 Two modes:
   - collect (offline_run.py, kind offline-factory-evidence): reads, at the run's commit, every file under
@@ -83,7 +86,7 @@ if HERE not in sys.path:
 
 import p16common as c  # noqa: E402
 
-VERSION = "factory-metrics-v4"
+VERSION = "factory-metrics-v5"
 KIND_RULES = (
     ("agent-report", re.compile(r"^agent-report")), ("review-report", re.compile(r"^review-report")),
     ("test-report", re.compile(r"^test-report")), ("repair", re.compile(r"^repair-")),
@@ -364,11 +367,15 @@ def parse_git_log(text):
 # Phase cadence (factory-metrics-v4, repair 06). The project's phase commits start "phase-NN" (hyphen, two digits)
 # followed by ":" or whitespace ("phase-15: ...", "phase-15 deploy-engineer: ...", "phase-00 Create ..."), and its
 # gate commits are "human-gate: phase NN". Every other subject is outside the cadence for the human to classify,
-# including "phase 5: ..." (space, no hyphen; v3 matched it), approval commits and a subject with leading whitespace.
+# including "phase 5: ..." (space, no hyphen; v3 matched it), approval commits whose subject does not start with
+# "phase-NN" (such as "experiment-approval-..."), and a subject with leading whitespace. An approval commit whose subject
+# starts with "phase-NN" ("phase-15: plan approval 2") is in the cadence; v4's rule text wrongly said every approval
+# commit was outside (wording fixed in v5, repair 07; CADENCE_RE unchanged).
 CADENCE_RE = re.compile(r"^(?:phase-\d{2}(?=[:\s])|human-gate:\s*phase\s+\d{2}\b)", re.I)
 CADENCE_RULE = ('a commit is in the phase cadence only if its subject starts with "phase-NN" (hyphen, two digits) '
                 'followed by ":" or whitespace, or with "human-gate: phase NN"; every other subject (including '
-                '"phase N: ...", approval commits and a subject with leading whitespace) is listed in '
+                '"phase N: ...", approval commits whose subject does not start with "phase-NN", and a subject with '
+                'leading whitespace) is listed in '
                 "commits_outside_cadence.csv for the human to classify")
 FIRST_PASS_LABEL = ("PROXY: report-level COMPLETE share, not item-level first-pass acceptance; reliability low for "
                     "phases 01-13 (items inferred from file order) to medium for phases 14-16 (explicit work-order "

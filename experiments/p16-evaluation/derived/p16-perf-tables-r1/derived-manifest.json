@@ -1,9 +1,9 @@
 {
-  "generatorVersion": "perf-tables-v2",
+  "generatorVersion": "perf-tables-v3",
   "generators": [
     {
       "path": "experiments/tools/perf_tables.py",
-      "sha256": "ac4d909683f63fc73e13391d6d975eff0975229bd7f54a566313c787aa984be8"
+      "sha256": "7313189466f4c62274e67aceae505b6daf1fd59f5cfa2985100172b30214b8b0"
     },
     {
       "path": "experiments/tools/p16common.py",
@@ -83,7 +83,7 @@
     },
     {
       "path": "summary.md",
-      "sha256": "3acac43d9241a96205a5b77cedb072e3a09f252f20c4ede5598462d84a33e3df"
+      "sha256": "37ef058697e9de946062c3c8b8fd6030f6eecc6b5ed9e90bc67480e0368f9b97"
     }
   ],
   "parameters": {

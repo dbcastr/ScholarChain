@@ -1,9 +1,9 @@
 {
-  "generatorVersion": "factory-metrics-v4",
+  "generatorVersion": "factory-metrics-v5",
   "generators": [
     {
       "path": "experiments/tools/factory_metrics.py",
-      "sha256": "beedb4d3c36416be6ad353d421ae2cfc05164f05dc74280e4b6addc9bbda6639"
+      "sha256": "7e033c14f7be4d35ce0d85bf62604805ba7d1411ba5edc5124c7509fc036660a"
     },
     {
       "path": "experiments/tools/p16common.py",
@@ -51,7 +51,7 @@
     },
     {
       "path": "hook_block_candidates.csv",
-      "sha256": "b2904d50c2f3a39d53a60fafd6c199a14a3a4e5548381b369a59ffb273c51a26"
+      "sha256": "3c3fe5e7224a71007b0632897e822024b7ce71eef09d885297554256d48b3ee0"
     },
     {
       "path": "manual_interventions.csv",
@@ -79,7 +79,7 @@
     },
     {
       "path": "summary.md",
-      "sha256": "eacbaa4b0ea26469607fcdecfeeedb38e53a24acfa9f52cb616e77fee22b38dc"
+      "sha256": "35187274ef8b2509872d7a93f483a9f1946988975b8df478237f3bf5fa70fc44"
     }
   ],
   "parameters": {

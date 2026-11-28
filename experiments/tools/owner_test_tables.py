@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 """Phase 16 owner-test capture tables (p16-spark-known-graphs, p16-rag-benchmark). Owner: experiment-engineer.
-Standard library only. Version test-inventory-v1 (PLAN.md 3.3 and 5.3).
+Standard library only. Version test-inventory-v2 (PLAN.md 3.3 and 5.3).
+
+test-inventory-v2 (Phase 16 repair-07): (a) a benchmark sub-section header may carry a lower-case qualifier in
+parentheses ("SEMANTIC RETRIEVAL (descriptive context only)"); v1 missed it and filed its lines under the previous
+section. Such a qualified header now starts its section and is kept as a row, so the qualifier stays visible; a bare
+header is still not a row. (b) summary.md prints the measure-coverage table and the phase-06 k-core caveat only when
+the run has a Spark known-graph suite (a JUnit suite under scholarchain.spark.); measure_coverage.csv is still written
+for every run, unchanged.
 
     python3 -I experiments/tools/owner_test_tables.py experiments/<id>/raw/<run_id> [--out DIR]
 
@@ -37,7 +44,7 @@ if HERE not in sys.path:
 
 import p16common as c  # noqa: E402
 
-VERSION = "test-inventory-v1"
+VERSION = "test-inventory-v2"
 MEASURES = (
     ("degree", re.compile(r"degree|weighted|coauthor count|distinct coauthor", re.I)),
     ("component", re.compile(r"component", re.I)),
@@ -49,6 +56,9 @@ MEASURES = (
 GROUNDEDNESS_CAVEAT = ("tautological fixture figure (phase-09 review-report.md finding 12): a pipeline consistency check, "
                        "not a measured groundedness rate")
 LINE_RE = re.compile(r"^(?:\[info\]\s*)?((?:BENCHMARK|ADVERSARIAL)\b.*|\s{2,}\S.*)$")
+# A sub-section header: one to four upper-case words, optionally followed by a qualifier in parentheses.
+HEADER_RE = re.compile(r"^([A-Z][A-Z_-]*(?: [A-Z][A-Z_-]*){0,3})(\s*\(.*\))?$")
+SPARK_SUITE_PREFIX = "scholarchain.spark."
 
 
 def parse_junit(path):
@@ -86,14 +96,21 @@ def benchmark_lines(text):
         elif not in_block:
             continue
         stripped = line.strip()
-        if stripped.isupper() and len(stripped.split()) <= 4:
-            section = stripped
-            continue
+        h = HEADER_RE.match(stripped)
+        if h:
+            section = h.group(1)
+            if not h.group(2):
+                continue
         fracs = ";".join(f"{a}/{b}" for a, b in re.findall(r"(\d+)/(\d+)", stripped))
         tokens = ";".join(f"{k}={v}" for k, v in re.findall(r"\b([A-Z][A-Z_]{2,}) (\d+)\b", stripped))
         caveat = GROUNDEDNESS_CAVEAT if section == "GROUNDEDNESS" else ""
         rows.append([section, stripped, fracs, tokens, caveat])
     return rows
+
+
+def has_spark_suite(cases):
+    """True when a test case belongs to a Spark known-graph suite (JUnit classname under scholarchain.spark.)."""
+    return any(x["suite"].startswith(SPARK_SUITE_PREFIX) for x in cases)
 
 
 def derive(raw_dir, out_dir=None):
@@ -123,16 +140,22 @@ def derive(raw_dir, out_dir=None):
     if bl:
         out.csv("benchmark_lines.csv", ["section", "line", "fractions", "count_tokens", "caveat"], bl)
     st = collections.Counter(x["status"] for x in cases)
+    spark = has_spark_suite(cases)
     md = [f"# Owner-test capture ({VERSION}), run {run_id}\n",
           f"Run status {rec.get('status')}; project {rec['manifest']['content']['parameters']['sbtProject']}; "
           f"{len(cases)} test cases: {dict(sorted(st.items()))}.\n",
-          "Fixture evidence of the owners' tests, reported apart from real-data results.\n",
-          c.md_table(["measure", "tests", "passed", "failed", "skipped"], cov)]
+          "Fixture evidence of the owners' tests, reported apart from real-data results.\n"]
+    if spark:
+        md.append(c.md_table(["measure", "tests", "passed", "failed", "skipped"], cov))
+    else:
+        md.append(f"No Spark known-graph suite (no JUnit suite under {SPARK_SUITE_PREFIX}) in this run, so the "
+                  "spec-measure coverage table is not shown; measure_coverage.csv keeps the keyword-rule counts.\n")
     if bl:
         md.append(f"\n{len(bl)} benchmark report lines captured. Every GROUNDEDNESS figure is a "
                   f"{GROUNDEDNESS_CAVEAT}.\n")
-    md.append("\nCaveat: phase-06 review-report-02.md:75 records one k-core duplicate-pair test that does not "
-              "discriminate.\n")
+    if spark:
+        md.append("\nCaveat: phase-06 review-report-02.md:75 records one k-core duplicate-pair test that does not "
+                  "discriminate.\n")
     out.text("summary.md", "\n".join(md))
     rec_sha = c.sha256_file(os.path.join(os.path.realpath(raw_dir), "run-record.json"))
     out.json("derived-manifest.json", c.derived_manifest(out, [__file__, os.path.join(HERE, "p16common.py")], VERSION,

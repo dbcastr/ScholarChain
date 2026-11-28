@@ -19,6 +19,8 @@ tables: proportions as k of n, a continuous mean with n >= 10 gets a bootstrap i
 the identity stratification is labelled exploratory.
 Repair 04 addition: every SEMANTIC_* code of the rag source, and an unknown SEMANTIC_ code through the ^SEMANTIC_
 prefix rule, is "semantic retrieval", never "other".
+Repair 07 addition (answer-audit-v4): the bootstrap interval of "mean claim support per answer" is in bootstrap_low and
+bootstrap_high, never under a Wilson or Clopper-Pearson name, and summary.md shows the same values under the same names.
 """
 
 import csv
@@ -190,6 +192,49 @@ class Audit(unittest.TestCase):
         self.assertEqual(a.primary_reason(["SEMANTIC_DISABLED", "NO_EVIDENCE"]),
                          ("NO_EVIDENCE", "not found", "abstention-reason code"))
         self.assertEqual(a.primary_reason(["SEMANTIC_CONTEXT_TRUNCATED"])[1], "semantic retrieval")
+
+    def test_bootstrap_interval_columns(self):
+        """Fails against answer-audit-v3, which put the bootstrap interval in wilson_low and wilson_high."""
+        vals = [1.0, 1.0, 0.5, 0.75, 1.0, 0.0, 1.0, 0.8, 1.0, 0.6, 1.0, 0.9]
+        row = dict(zip(a.SUPPORT_HEADER, a.mean_support_row(vals)))
+        b = c.bootstrap_mean(vals)
+        self.assertIsNotNone(b)
+        self.assertEqual((row["bootstrap_low"], row["bootstrap_high"]), b)
+        for k in ("wilson_low", "wilson_high", "cp_low", "cp_high"):
+            self.assertIsNone(row[k], k)
+        self.assertEqual((row["n"], row["descriptive"]), (12, False))
+        # n < 10: no interval in any column
+        short = dict(zip(a.SUPPORT_HEADER, a.mean_support_row(vals[:5])))
+        for k in ("wilson_low", "wilson_high", "cp_low", "cp_high", "bootstrap_low", "bootstrap_high"):
+            self.assertIsNone(short[k], k)
+        # the derived CSV: proportion rows have no bootstrap value, the mean row no proportion interval
+        out = a.derive(build())
+        rows = kit.read_csv(os.path.join(out, "claim_support.csv"))
+        self.assertEqual(list(rows[0].keys()), a.SUPPORT_HEADER)
+        sup = next(r for r in rows if r["measure"].startswith("claim support (VERIFIED"))
+        self.assertNotEqual(sup["cp_low"], "")
+        self.assertEqual((sup["bootstrap_low"], sup["bootstrap_high"]), ("", ""))
+        self.assertIn("answer-audit-v3", next(r for r in rows if r["measure"].startswith("audit agreement"))["note"])
+        av = kit.read_csv(os.path.join(out, "abstention_and_validity.csv"))
+        self.assertEqual(list(av[0].keys()), a.PROP_HEADER)
+        summary = kit.read(os.path.join(out, "summary.md"))
+        self.assertIn("| measure | k | n | value | wilson low | wilson high | cp low | cp high | bootstrap low | "
+                      "bootstrap high | note |", summary)
+
+    def test_bootstrap_value_reaches_summary(self):
+        """The mean row with n >= 10: its bootstrap pair is under the bootstrap columns of the summary.md table."""
+        vals = [1.0, 1.0, 0.5, 0.75, 1.0, 0.0, 1.0, 0.8, 1.0, 0.6, 1.0, 0.9]
+        cells = dict(zip(a.SUMMARY_HEADER, a.summary_row(a.mean_support_row(vals))))
+        b = c.bootstrap_mean(vals)
+        self.assertEqual((cells["bootstrap low"], cells["bootstrap high"]), b)
+        for k in ("wilson low", "wilson high", "cp low", "cp high"):
+            self.assertIsNone(cells[k], k)
+        self.assertEqual(cells["note"], a.BOOTSTRAP_NOTE)
+        # a proportion row keeps its Wilson and Clopper-Pearson values under their names and no bootstrap value
+        p = dict(zip(a.SUMMARY_HEADER, a.summary_row(a.with_bootstrap(a.prop_row("x", 6, 12, "n")))))
+        cells_p = c.proportion_cells(6, 12)
+        self.assertEqual((p["wilson low"], p["cp high"]), (cells_p["wilsonLow"], cells_p["cpHigh"]))
+        self.assertEqual((p["bootstrap low"], p["bootstrap high"]), (None, None))
 
     def test_retrieval_tables(self):
         raw = build()

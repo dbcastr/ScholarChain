@@ -1,4 +1,4 @@
-# Owner-test capture (test-inventory-v1), run p16-spark-known-graphs-r1
+# Owner-test capture (test-inventory-v2), run p16-spark-known-graphs-r1
 
 Run status SUCCEEDED; project sparkAnalytics; 44 test cases: {'passed': 44}.
 
