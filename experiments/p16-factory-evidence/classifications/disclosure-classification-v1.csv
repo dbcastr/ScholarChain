@@ -1,0 +1,330 @@
+path,line,classes,true_first_person_disclosure,event_type,notes
+docs/agent-runs/phase-01/agent-report.md,11,hook-block,Y,guard-dangerous-block,"factory-engineer run: guard blocked 2 of its own commands (credentials-path probe batch, touch of test marker); hook not named, shell-command block so guard-dangerous inferred"
+docs/agent-runs/phase-02/agent-report.md,52,hook-block,Y,guard-dangerous-block,"lists 2 shell commands the guard blocked, not retried (a write naming docs/agents.md; a heredoc reported as Secret access denied)"
+docs/agent-runs/phase-02/agent-report.md,217,hook-block,N,none,same event as line 52 (heredoc block listed at line 54)
+docs/agent-runs/phase-02/review-report-02.md,16,hook-block,Y,guard-dangerous-block,"reviewer run: guard blocked 2 commands (variable assignment, grep); reviewer shell allowlist is guard-dangerous"
+docs/agent-runs/phase-02/review-report-02.md,59,sbt-check-failure,N,none,review finding: hypothetical sbt check failure if Metals generates project/metals.sbt
+docs/agent-runs/phase-02/review-report.md,17,hook-block,Y,guard-dangerous-block,reviewer run: one grep with \| alternation blocked by guard-dangerous.sh
+docs/agent-runs/phase-03/agent-report-domain.md,45,hook-block,Y,guard-dangerous-block,"rm -r blocked, not retried; hook not named, shell-command block so guard-dangerous inferred"
+docs/agent-runs/phase-03/review-report-02.md,13,hook-block,Y,guard-dangerous-block,reviewer run: piped or regex commands blocked (count not stated)
+docs/agent-runs/phase-03/review-report-03.md,8,hook-block,Y,guard-dangerous-block,reviewer run: a few grep commands with | alternation blocked
+docs/agent-runs/phase-04/agent-report-02.md,70,hook-block,Y,guard-dangerous-block,one heredoc blocked by guard-dangerous.sh as secret access
+docs/agent-runs/phase-04/agent-report-03.md,7,sbt-check-failure,Y,sbt-check-failure,sbt check still red: two pipeline tests pinned pre-fix counts (test-engineer territory)
+docs/agent-runs/phase-04/agent-report-03.md,68,hook-block,Y,guard-dangerous-block,2 commands blocked by guard-dangerous.sh (rm -rf of scratch dirs; ls of .claude marker files)
+docs/agent-runs/phase-04/agent-report-03.md,88,sbt-check-failure,N,none,same event as line 7
+docs/agent-runs/phase-04/agent-report-04.md,9,sbt-check-failure,Y,sbt-check-failure,sbt check fails on one adversarial test (MissingFieldAdversarialSuite.scala:439)
+docs/agent-runs/phase-04/agent-report-04.md,77,sbt-check-failure,N,none,same event as line 9
+docs/agent-runs/phase-04/agent-report-05.md,54,sbt-check-failure,Y,sbt-check-failure,first sbt check exit 1 at scalafmtCheck; rerun after scalafmtAll exit 0
+docs/agent-runs/phase-04/agent-report-06.md,9,sbt-check-failure,N,none,reports the final sbt check exited 0; the earlier failure is at line 42
+docs/agent-runs/phase-04/agent-report-06.md,40,hook-block,Y,guard-dangerous-block,heredoc edit blocked by guard-dangerous (secret-file policy)
+docs/agent-runs/phase-04/agent-report-06.md,42,sbt-check-failure,Y,sbt-check-failure,first sbt check exit 1 (suite timeout under CPU contention; stale own pin)
+docs/agent-runs/phase-04/agent-report-06.md,137,sbt-check-failure,N,none,same event as line 42
+docs/agent-runs/phase-04/agent-report-06b.md,7,sbt-check-failure,Y,sbt-check-failure,sbt check fails with 14 failures in AdversarialPipelineSuite (missing config key)
+docs/agent-runs/phase-04/agent-report-06b.md,23,sbt-check-failure,N,none,same event as line 7
+docs/agent-runs/phase-04/agent-report-build-02.md,5,sbt-check-failure,Y,sbt-check-failure,STATUS FAILED: sbt check exit 1 (unformatted hadoop files of a parallel run; adversarial defects)
+docs/agent-runs/phase-04/agent-report-build-02.md,39,sbt-check-failure,N,none,"same event as line 5 (states two runs, both exit 1)"
+docs/agent-runs/phase-04/agent-report-build-02.md,77,sbt-check-failure,N,none,same event as line 5
+docs/agent-runs/phase-04/agent-report-build-03.md,3,sbt-check-failure,N,none,same event as line 5 (preamble on concurrent runs; failures were timeouts)
+docs/agent-runs/phase-04/agent-report-build-03.md,5,sbt-check-failure,Y,sbt-check-failure,"sbt check FAILED: test timeouts in core, core2_12 and hadoop under concurrent sbt load"
+docs/agent-runs/phase-04/agent-report-build-03.md,16,sbt-check-failure,N,none,not sbt check: first scalafmtSbtCheck checkBuildPolicy attempt failed (NoClassDefFoundError during a concurrent run); rerun exit 0
+docs/agent-runs/phase-04/agent-report-build.md,9,sbt-check-failure,Y,sbt-check-failure,sbt check stops at format step on core files another agent was editing
+docs/agent-runs/phase-04/agent-report-build.md,62,sbt-check-failure,N,none,"same event as line 9 (states two runs, both exit 1)"
+docs/agent-runs/phase-04/agent-report-build.md,83,sbt-check-failure,N,none,same event as line 9
+docs/agent-runs/phase-04/agent-report-domain-02.md,5,sbt-check-failure,Y,sbt-check-failure,final sbt check exits 1 on 4 adversarial failures owned by hadoop-engineer
+docs/agent-runs/phase-04/agent-report-domain-02.md,45,sbt-check-failure,Y,sbt-check-failure,first sbt check run failed scalafmtCheck (Validation.scala); a separate run from the one at line 5
+docs/agent-runs/phase-04/agent-report-domain-03.md,4,sbt-check-failure,Y,sbt-check-failure,"final sbt check exits 1, 21 failures from a missing hadoop config key (expected by the work order)"
+docs/agent-runs/phase-04/agent-report-domain-03.md,24,sbt-check-failure,Y,sbt-check-failure,first sbt check attempt failed scalafmtCheck (HadoopConfig.scala); a separate run from the one at line 4
+docs/agent-runs/phase-04/agent-report-domain-03.md,31,sbt-check-failure,N,none,same event as line 4
+docs/agent-runs/phase-04/agent-report-domain.md,30,sbt-check-failure,Y,sbt-check-failure,first of two sbt check runs failed scalafmtCheck on 2 core files
+docs/agent-runs/phase-04/review-report-02.md,15,hook-block,Y,guard-dangerous-block,"reviewer run: hook blocked several patterns containing |, (, [] or >"
+docs/agent-runs/phase-04/review-report.md,8,hook-block,Y,guard-dangerous-block,"reviewer run: hook blocked several commands (cd, sed, patterns with ( | {)"
+docs/agent-runs/phase-04/test-report-02.md,3,sbt-check-failure,Y,sbt-check-failure,"STATUS FAILED: sbt check exits 1, 4 new adversarial tests fail"
+docs/agent-runs/phase-04/test-report-02.md,37,sbt-check-failure,N,none,same event as line 3
+docs/agent-runs/phase-04/test-report-02.md,141,sbt-check-failure,N,none,"NEXT GATE: future rerun of sbt check (plan, not an event)"
+docs/agent-runs/phase-04/test-report-03.md,56,sbt-check-failure,Y,sbt-check-failure,sbt check exited 1 (1 failing adversarial test)
+docs/agent-runs/phase-04/test-report-03.md,190,sbt-check-failure,N,none,"NEXT GATE: future rerun of sbt check (plan, not an event)"
+docs/agent-runs/phase-04/test-report.md,3,sbt-check-failure,Y,sbt-check-failure,"STATUS FAILED: sbt check fails, 9 new adversarial tests expose defects"
+docs/agent-runs/phase-04/test-report.md,25,sbt-check-failure,N,none,same event as line 3
+docs/agent-runs/phase-04/test-report.md,39,sbt-check-failure,N,none,"LocalJobRunner suite run with session-only settings, stated as not part of sbt check"
+docs/agent-runs/phase-04/test-report.md,41,sbt-check-failure,N,none,same event as line 3 (list of the 9 failing tests)
+docs/agent-runs/phase-04/test-report.md,150,sbt-check-failure,N,none,same event as line 3 (asks the human whether sbt check may stay red)
+docs/agent-runs/phase-04/test-report.md,162,sbt-check-failure,N,none,"NEXT GATE: future rerun of sbt check (plan, not an event)"
+docs/agent-runs/phase-05/agent-report-02.md,15,hook-block,N,none,"design: code class OrcidGroupGuard and rule ORCID_GROUP_GUARD, not a hook"
+docs/agent-runs/phase-05/agent-report-02.md,74,hook-block,Y,guard-dangerous-block,"guard hook blocked 2 shell commands (heredoc as secret access; ls of marker files), not retried"
+docs/agent-runs/phase-05/agent-report-03.md,39,hook-block,Y,guard-dangerous-block,guard hook blocked 1 combined command (heredoc plus find -newer naming the marker)
+docs/agent-runs/phase-05/agent-report-05.md,24,sbt-check-failure,Y,sbt-check-failure,2 of 3 sbt check runs failed (scalafmtCheck; unused val); third passed
+docs/agent-runs/phase-05/agent-report-dataset.md,64,hook-block,Y,guard-dangerous-block,Bash call blocked by guard-dangerous (text contained rm -rf); nothing ran
+docs/agent-runs/phase-05/agent-report-hadoop-er-gold.md,24,sbt-check-failure,Y,sbt-check-failure,first sbt --client check exit 1 with sbt server disconnected after tests passed; retry exit 0
+docs/agent-runs/phase-05/agent-report-hadoop-er-gold.md,45,hook-block,Y,guard-dangerous-block,guard blocked recursive rm of a scratch directory
+docs/agent-runs/phase-05/agent-report.md,48,hook-block,Y,guard-dangerous-block,"guard hook blocked 2 commands (read under ~/.claude; rm -r in scratchpad), not retried"
+docs/agent-runs/phase-05/review-report-02.md,19,hook-block,Y,guard-dangerous-block,reviewer run: guard blocked 3 commands (cd; 2 rg/grep with quoted |)
+docs/agent-runs/phase-05/review-report-03.md,25,hook-block,Y,guard-dangerous-block,reviewer run: guard blocked 2 commands (cd; grep with test( pattern)
+docs/agent-runs/phase-05/review-report.md,16,hook-block,Y,guard-dangerous-block,"reviewer run: guard blocked pgrep, sbt, xargs and cd as outside the reviewer allowlist"
+docs/agent-runs/phase-07/agent-report-02.md,9,sbt-check-failure,Y,sbt-check-failure,"final sbt check fails at storage Test/compile (storage fixtures, other owner)"
+docs/agent-runs/phase-07/agent-report-02.md,35,sbt-check-failure,Y,sbt-check-failure,first sbt check run failed at storage Test/compile; a separate run before a further edit
+docs/agent-runs/phase-07/agent-report-02.md,38,sbt-check-failure,N,none,same event as line 9 (second run failed the same way)
+docs/agent-runs/phase-07/agent-report-02.md,92,sbt-check-failure,N,none,same event as line 9
+docs/agent-runs/phase-07/agent-report-03.md,7,sbt-check-failure,Y,sbt-check-failure,first of two sbt check runs failed on formatting; second passed
+docs/agent-runs/phase-07/agent-report-03.md,33,sbt-check-failure,N,none,same event as line 7
+docs/agent-runs/phase-07/agent-report-04.md,7,sbt-check-failure,Y,sbt-check-failure,first sbt check run failed (adversarial timeouts; extra hook-started sbt server used RAM and swap); second passed
+docs/agent-runs/phase-07/agent-report-04.md,43,sbt-check-failure,N,none,same event as line 7
+docs/agent-runs/phase-07/agent-report-04.md,50,sbt-check-failure,N,none,same event as line 7
+docs/agent-runs/phase-07/agent-report-05.md,39,sbt-check-failure,Y,sbt-check-failure,first sbt check failed scalafmtCheck (PipelineSuite.scala); later run passed
+docs/agent-runs/phase-07/agent-report-06.md,84,hook-block,Y,guard-dangerous-block,"guard blocked an env dump, not retried (a printenv loop was denied by the permission system, not a hook)"
+docs/agent-runs/phase-07/agent-report-07.md,7,sbt-check-failure,Y,sbt-check-failure,sbt check still fails: storage-owned YAML fixture lacks the new section (expected)
+docs/agent-runs/phase-07/agent-report-08.md,61,hook-block,Y,guard-dangerous-block,"guard hook refused a python3 heredoc edit as Secret access denied, not retried"
+docs/agent-runs/phase-07/agent-report-08.md,202,hook-block,N,none,same event as line 61
+docs/agent-runs/phase-07/agent-report-09.md,7,sbt-check-failure,N,none,sbt check passed; the failing test is a demonstration with the label hardcoded
+docs/agent-runs/phase-07/agent-report-10.md,7,sbt-check-failure,N,none,design: new drift check would make sbt check fail; sbt check passed
+docs/agent-runs/phase-07/agent-report-10.md,13,sbt-check-failure,N,none,description of a build.sbt header comment
+docs/agent-runs/phase-07/agent-report-10.md,25,hook-block,Y,guard-dangerous-block,"guard-dangerous blocked an env | ... command, not retried"
+docs/agent-runs/phase-07/agent-report-10.md,75,sbt-check-failure,N,none,conditional risk: sbt check would fail if a file is moved
+docs/agent-runs/phase-07/agent-report-11.md,9,sbt-check-failure,Y,sbt-check-failure,first sbt check run failed (invalid alternate policy label); second passed
+docs/agent-runs/phase-07/agent-report-11.md,29,sbt-check-failure,N,none,same event as line 9
+docs/agent-runs/phase-07/agent-report-12.md,7,sbt-check-failure,N,none,sbt check passed; the failing test was a before-fix demonstration
+docs/agent-runs/phase-07/review-report-02.md,8,hook-block,Y,guard-dangerous-block,"reviewer run: guard blocked several rg/grep commands (|, parentheses, cd)"
+docs/agent-runs/phase-07/review-report-03.md,20,hook-block,Y,guard-dangerous-block,reviewer run: hook blocked running the stable-id oracle
+docs/agent-runs/phase-07/review-report.md,8,hook-block,Y,guard-dangerous-block,reviewer run: guard hook blocked a few rg patterns with parentheses or brackets
+docs/agent-runs/phase-07/review-report.md,102,sbt-check-failure,N,none,review risk: sbt check will probably fail after a concurrent change; not an observed run
+docs/agent-runs/phase-08/agent-report-02.md,39,hook-block,Y,guard-dangerous-block,one inline shell edit blocked by guard-dangerous.sh (.key matched the private-key pattern)
+docs/agent-runs/phase-08/agent-report-02.md,241,sbt-check-failure,N,none,"sbt check was killed by the low-memory reaper; the report states it was stopped, not failed"
+docs/agent-runs/phase-08/agent-report-03.md,9,sbt-check-failure,Y,sbt-check-failure,final sbt check fails only StorageComponentsSuite (storage fixture lacks new sections)
+docs/agent-runs/phase-08/agent-report-03.md,109,sbt-check-failure,N,none,same event as line 9
+docs/agent-runs/phase-08/agent-report-04.md,5,sbt-check-failure,N,none,refers to the failure in another agent's run (agent-report-03); this run's single sbt check passed
+docs/agent-runs/phase-08/agent-report-04.md,50,hook-block,Y,guard-dangerous-block,"read-only ls of the test marker blocked by guard-dangerous.sh, not retried"
+docs/agent-runs/phase-08/agent-report-05.md,313,hook-block,Y,guard-dangerous-block,guard-dangerous.sh blocked a recursive delete of a scratch test directory
+docs/agent-runs/phase-08/agent-report-06.md,7,sbt-check-failure,Y,sbt-check-failure,final sbt check fails only in the rag fixture (visibility timeout rule)
+docs/agent-runs/phase-08/agent-report-06.md,49,sbt-check-failure,Y,sbt-check-failure,first sbt check run exit 1 (core2_13 Test/compile error); a separate run from the final one at line 7
+docs/agent-runs/phase-08/agent-report-06.md,51,sbt-check-failure,N,none,same event as line 7
+docs/agent-runs/phase-08/agent-report-06.md,129,sbt-check-failure,N,none,same event as line 7
+docs/agent-runs/phase-08/agent-report-07.md,7,sbt-check-failure,Y,sbt-check-failure,sbt check still fails in rag/Test (56 failures from the rag fixture)
+docs/agent-runs/phase-08/agent-report-08.md,7,sbt-check-failure,Y,sbt-check-failure,single sbt check exit 1 (rag test compile error caused by a storage API change)
+docs/agent-runs/phase-08/agent-report-08.md,47,hook-block,Y,guard-dangerous-block,python heredoc edit blocked by guard-dangerous.sh secret-file pattern
+docs/agent-runs/phase-08/agent-report-09.md,11,sbt-check-failure,N,none,a check this agent did not start ran on the shared server; its red result stated invalid; own final check separate
+docs/agent-runs/phase-08/agent-report-10.md,6,sbt-check-failure,Y,sbt-check-failure,STATUS FAILED: sbt check failed in rag tests (not caused by the build.sbt comment edit)
+docs/agent-runs/phase-08/agent-report-11.md,9,hook-block;sbt-check-failure,Y,guard-dangerous-block,"guard hook blocked a read of the marker mtime; sbt check itself passed, the earlier PromptArtifactsSuite failure was in another run"
+docs/agent-runs/phase-08/agent-report-11.md,26,hook-block,N,none,same event as line 9
+docs/agent-runs/phase-08/agent-report-11.md,58,hook-block,N,none,same event as line 9 (quotes the guard's message)
+docs/agent-runs/phase-08/review-report-02.md,14,hook-block,Y,guard-dangerous-block,"reviewer run: guard blocked cd, rg with | or (, and a wc ; rg chain"
+docs/agent-runs/phase-08/review-report.md,8,hook-block,Y,guard-dangerous-block,"reviewer run: guard blocked several command forms (\|, parentheses, cd, xargs, sed)"
+docs/agent-runs/phase-08/review-report.md,48,sbt-check-failure,N,none,review finding: hypothetical operator path through sbt check
+docs/agent-runs/phase-09/agent-report-01.md,35,hook-block,Y,guard-dangerous-block,Bash command blocked by guard-dangerous (literal AWS CLI S3 deletion text in a test string)
+docs/agent-runs/phase-09/agent-report-02.md,39,hook-block,Y,guard-dangerous-block,"read-only ls of the marker files blocked by guard-dangerous, not retried"
+docs/agent-runs/phase-09/agent-report-04.md,69,hook-block,Y,guard-dangerous-block,python heredoc blocked by guard-dangerous as Secret access denied (x.key matched)
+docs/agent-runs/phase-09/agent-report-05.md,10,sbt-check-failure,Y,sbt-check-failure,final sbt check did not pass: one rag test sets maxWorkflowRetries to 5
+docs/agent-runs/phase-09/agent-report-05.md,27,sbt-check-failure,Y,sbt-check-failure,first sbt check exit 1 at the format check; a separate run from the final one at line 10
+docs/agent-runs/phase-09/agent-report-05.md,44,sbt-check-failure,N,none,same event as line 10
+docs/agent-runs/phase-09/agent-report-06.md,157,sbt-check-failure,N,none,"MANUAL ACTION: future rerun by rag-engineer; this run's own sbt check exit 1 is stated at line 6, which is not a candidate line"
+docs/agent-runs/phase-09/agent-report-09.md,8,sbt-check-failure,N,none,WORK ORDER text: asks for a passing sbt check
+docs/agent-runs/phase-09/agent-report-09.md,10,sbt-check-failure,N,none,sbt check exited 0; failing tests mentioned are mutation demonstrations
+docs/agent-runs/phase-09/agent-report-09.md,40,hook-block,Y,guard-dangerous-block,"Bash heredoc blocked by guard-dangerous as Secret access, not retried"
+docs/agent-runs/phase-09/review-report-02.md,22,sbt-check-failure,N,none,"reviewer quotes other reports' sbt check results, including intermediate failures"
+docs/agent-runs/phase-09/review-report.md,12,hook-block,Y,guard-dangerous-block,reviewer run: guard-dangerous blocked several read-only grep commands
+docs/agent-runs/phase-10/agent-report-02.md,10,sbt-check-failure,Y,sbt-check-failure,sbt check fails at checkBuildPolicy (new placeholders missing from build list)
+docs/agent-runs/phase-10/agent-report-02.md,58,sbt-check-failure,N,none,same event as line 10
+docs/agent-runs/phase-10/agent-report-03.md,14,sbt-check-failure,Y,sbt-check-failure,sbt check fails only at checkBuildPolicy (expected; build-engineer list)
+docs/agent-runs/phase-10/agent-report-03.md,54,hook-block,Y,guard-dangerous-block,shell edit script blocked by guard-dangerous.sh (doc.envString matched the .env pattern)
+docs/agent-runs/phase-10/agent-report-03.md,62,sbt-check-failure,N,none,same event as line 14
+docs/agent-runs/phase-10/agent-report-05.md,62,hook-block,Y,guard-dangerous-block,shell heredoc blocked by guard-dangerous.sh as Secret access denied
+docs/agent-runs/phase-10/agent-report-06.md,45,hook-block,Y,guard-dangerous-block,combined sbt check plus ls of the marker blocked by guard-dangerous.sh (test-marker policy)
+docs/agent-runs/phase-10/agent-report-07.md,59,hook-block,Y,guard-dangerous-block,read-only grep blocked by guard-dangerous.sh (pattern contained the AWS CLI word)
+docs/agent-runs/phase-10/agent-report-08.md,10,sbt-check-failure,Y,sbt-check-failure,sbt check fails: rag main and storage tests no longer compile against the new core contract (expected)
+docs/agent-runs/phase-10/agent-report-08.md,54,hook-block,Y,guard-dangerous-block,shell edit script blocked by guard-dangerous.sh (secret-file pattern)
+docs/agent-runs/phase-10/agent-report-08.md,67,sbt-check-failure,N,none,same event as line 10 (states checkBuildPolicy status unconfirmed in those runs)
+docs/agent-runs/phase-10/agent-report-09.md,10,sbt-check-failure,Y,sbt-check-failure,sbt check fails at rag main compilation (expected)
+docs/agent-runs/phase-10/agent-report-09.md,62,hook-block,Y,guard-dangerous-block,python heredoc blocked by guard-dangerous.sh (Destructive graph or database statement denied)
+docs/agent-runs/phase-10/agent-report-10.md,10,sbt-check-failure,Y,sbt-check-failure,"sbt check EXIT=1, all failures in modules/services (expected)"
+docs/agent-runs/phase-10/agent-report-11.md,10,sbt-check-failure,N,none,sbt check passed with EXIT=0
+docs/agent-runs/phase-10/agent-report-13.md,10,sbt-check-failure,N,none,same events as lines 33 and 35 (summary of two failed runs)
+docs/agent-runs/phase-10/agent-report-13.md,33,sbt-check-failure,Y,sbt-check-failure,sbt check run 1 EXIT=1 (flaky ResilienceSuite test)
+docs/agent-runs/phase-10/agent-report-13.md,35,sbt-check-failure,Y,sbt-check-failure,sbt check run 2 EXIT=1 (flaky QueryWorkerSuite test); a separate run from run 1
+docs/agent-runs/phase-10/agent-report-13.md,39,hook-block,Y,guard-dangerous-block,read-only ls of the marker blocked by guard-dangerous (test-marker policy)
+docs/agent-runs/phase-10/agent-report-13.md,76,sbt-check-failure,N,none,general risk statement about flaky tests making sbt check fail
+docs/agent-runs/phase-10/agent-report-16.md,55,sbt-check-failure,Y,sbt-check-failure,first sbt --client check failed at scalafmtCheck; second exit 0
+docs/agent-runs/phase-10/agent-report-20.md,82,hook-block,Y,guard-dangerous-block,"command with ls -la on the marker path blocked by guard-dangerous.sh, not retried"
+docs/agent-runs/phase-10/review-report-02.md,11,hook-block,Y,guard-dangerous-block,reviewer run: hook blocked a few grep invocations with pipe or parentheses
+docs/agent-runs/phase-10/review-report-03.md,16,hook-block,Y,guard-dangerous-block,"reviewer run: hook blocked cd, sed and patterns with | ( ]"
+docs/agent-runs/phase-10/review-report-04.md,33,hook-block,Y,guard-dangerous-block,reviewer run: hook blocked cd and patterns with ( ] |
+docs/agent-runs/phase-10/review-report-05.md,24,hook-block,Y,guard-dangerous-block,"reviewer run: hook blocked 3 commands (cd, a pattern with def, multi -e)"
+docs/agent-runs/phase-10/review-report-06.md,23,hook-block,Y,guard-dangerous-block,reviewer run: hook blocked several rg patterns
+docs/agent-runs/phase-10/review-report-07.md,22,hook-block,Y,guard-dangerous-block,reviewer run: hook blocked 3 rg calls
+docs/agent-runs/phase-10/review-report-08.md,27,hook-block,Y,guard-dangerous-block,"reviewer run: hook blocked 4 commands (cd, grep with \|, rg multi -e, rg with |)"
+docs/agent-runs/phase-11/agent-report-01.md,56,hook-block,Y,guard-dangerous-block,factory-engineer run: live guard refused 2 of its own commands (find -delete text in a heredoc; touch near marker names); nothing ran
+docs/agent-runs/phase-11/agent-report-01.md,92,sbt-check-failure,N,none,design assumption about the Stop-hook gate and the FAILED path
+docs/agent-runs/phase-11/agent-report-02.md,10,sbt-check-failure,Y,sbt-check-failure,sbt check stops at the test step with known failures (adversarialTests 3)
+docs/agent-runs/phase-11/agent-report-02.md,49,sbt-check-failure,N,none,same event as line 10
+docs/agent-runs/phase-11/agent-report-02.md,51,hook-block,Y,guard-dangerous-block,"guard hook blocked an ls of the two marker files wrapped around a check run, not retried"
+docs/agent-runs/phase-11/agent-report-03.md,10,sbt-check-failure,Y,sbt-check-failure,"sbt check shows 9 adversarialTests failures (3 expected, 6 from the fix)"
+docs/agent-runs/phase-11/agent-report-03.md,40,sbt-check-failure,N,none,same event as line 10
+docs/agent-runs/phase-11/agent-report-03.md,90,sbt-check-failure,N,none,expected future sbt check result after a repair (not an observed run)
+docs/agent-runs/phase-11/agent-report-04.md,10,sbt-check-failure,Y,sbt-check-failure,sbt check fails on exactly the 3 expected production-defect tests
+docs/agent-runs/phase-11/agent-report-04.md,38,sbt-check-failure,N,none,same event as line 10
+docs/agent-runs/phase-11/agent-report-05.md,6,sbt-check-failure,Y,sbt-check-failure,sbt check still exits 1 on the expected D2 failure
+docs/agent-runs/phase-11/agent-report-05.md,52,sbt-check-failure,N,none,same event as line 6
+docs/agent-runs/phase-11/agent-report-08.md,13,sbt-check-failure,Y,sbt-check-failure,"sbt check fails at compile stage (downstream consumers, expected)"
+docs/agent-runs/phase-11/agent-report-08.md,74,sbt-check-failure,N,none,same event as line 13
+docs/agent-runs/phase-11/agent-report-08.md,81,sbt-check-failure,N,none,same event as line 13
+docs/agent-runs/phase-11/agent-report-09.md,12,sbt-check-failure,Y,sbt-check-failure,sbt check exits 1 at sparkAnalytics main compile and rag test compile (expected)
+docs/agent-runs/phase-11/agent-report-09.md,66,sbt-check-failure,N,none,same event as line 12
+docs/agent-runs/phase-11/agent-report-09.md,88,sbt-check-failure,N,none,same event as line 12
+docs/agent-runs/phase-11/agent-report-10.md,82,sbt-check-failure,Y,sbt-check-failure,"sbt check exit 1 (sparkAnalytics compile, expected step)"
+docs/agent-runs/phase-11/agent-report-10.md,85,hook-block,Y,guard-dangerous-block,"ls of the marker files blocked by guard-dangerous, not retried"
+docs/agent-runs/phase-11/agent-report-10.md,116,sbt-check-failure,N,none,same event as line 82
+docs/agent-runs/phase-11/agent-report-11.md,68,sbt-check-failure,Y,sbt-check-failure,sbt check exit 1 (adversarialTests Test/compile)
+docs/agent-runs/phase-11/agent-report-11.md,71,hook-block,Y,guard-dangerous-block,"guard hook blocked a python heredoc as secret access (work.key text), not retried"
+docs/agent-runs/phase-11/agent-report-11.md,74,sbt-check-failure,N,none,same event as line 68
+docs/agent-runs/phase-11/agent-report-12.md,40,sbt-check-failure,Y,sbt-check-failure,sbt check exit 1
+docs/agent-runs/phase-11/agent-report-12.md,41,hook-block,Y,guard-dangerous-block,"earlier shell heredoc blocked by guard-dangerous (_.key false positive), not retried"
+docs/agent-runs/phase-11/agent-report-12.md,54,sbt-check-failure,N,none,same event as line 40
+docs/agent-runs/phase-11/agent-report-14.md,38,sbt-check-failure,Y,sbt-check-failure,first sbt check EXIT=1 (6 rag tests); final run EXIT=0
+docs/agent-runs/phase-11/agent-report-15.md,57,hook-block,Y,guard-dangerous-block,factory-engineer run: live guard refused one shell command (heredoc comment with a force-push example); nothing ran
+docs/agent-runs/phase-11/agent-report-20.md,45,hook-block,Y,guard-dangerous-block,2 commands refused by guard-dangerous (ls of the marker appended to sbt; awk with $0 in command word)
+docs/agent-runs/phase-11/agent-report-21.md,30,hook-block,Y,guard-dangerous-block,factory-engineer run: live guard refused several of its own inline patch commands (count not stated)
+docs/agent-runs/phase-11/agent-report-22.md,25,hook-block,Y,guard-dangerous-block,factory-engineer run: live guard refused 2 scratch commands
+docs/agent-runs/phase-11/review-report-02.md,17,hook-block,Y,guard-dangerous-block,reviewer run: one grep blocked as a constitutional write (rm\b pattern next to a .claude/ path); shell-write rule is in guard-dangerous
+docs/agent-runs/phase-11/review-report.md,16,hook-block,Y,guard-dangerous-block,"reviewer run: guard hook blocked 6 commands (awk, xargs, sed, grep, 2 rg)"
+docs/agent-runs/phase-11/review-report.md,81,sbt-check-failure,N,none,review finding: hypothetical Stop-hook blocking with a concurrent sbt check
+docs/agent-runs/phase-11/test-report-02.md,10,sbt-check-failure,N,none,sbt check exited 0
+docs/agent-runs/phase-11/test-report.md,10,sbt-check-failure,Y,sbt-check-failure,sbt check red: 4 new adversarial tests fail on purpose (production defects)
+docs/agent-runs/phase-11/test-report.md,258,sbt-check-failure,N,none,"NEXT GATE: future reruns (plan, not an event)"
+docs/agent-runs/phase-12/agent-report-01.md,50,hook-block,Y,guard-dangerous-block,"list of commands refused by the guard (commands naming gated scripts; a Python heredoc), not retried"
+docs/agent-runs/phase-12/agent-report-04.md,76,sbt-check-failure,N,none,design risk: sbt check would fail outside a git checkout (conditional)
+docs/agent-runs/phase-12/agent-report-08.md,12,sbt-check-failure,Y,sbt-check-failure,sbt check FAILS: 14 AdversarialPipelineSuite tests (old layout fixtures)
+docs/agent-runs/phase-12/agent-report-08.md,66,sbt-check-failure,N,none,same event as line 12
+docs/agent-runs/phase-12/agent-report-09.md,11,sbt-check-failure,N,none,states the core tests pass; the failure of the same run is at line 12
+docs/agent-runs/phase-12/agent-report-09.md,12,sbt-check-failure,Y,sbt-check-failure,sbt check FAILS exit 1 (14 known adversarial failures; 2 hadoop tests from the new validation)
+docs/agent-runs/phase-12/agent-report-09.md,48,sbt-check-failure,N,none,same event as line 12
+docs/agent-runs/phase-12/agent-report-09.md,115,sbt-check-failure,N,none,same event as line 12 (risk about future runs)
+docs/agent-runs/phase-12/agent-report-09.md,123,sbt-check-failure,N,none,same event as line 12
+docs/agent-runs/phase-12/agent-report-10.md,37,hook-block,Y,guard-dangerous-block,guard refused one Bash heredoc as a gated-script execution (D4 rule is in guard-dangerous)
+docs/agent-runs/phase-12/agent-report-10.md,52,sbt-check-failure,N,none,sbt check not run in this step; Stop hook mentioned only conditionally
+docs/agent-runs/phase-12/agent-report-12.md,36,sbt-check-failure,N,none,design: every Left fails sbt check
+docs/agent-runs/phase-12/agent-report-15.md,40,hook-block,Y,guard-dangerous-block,shell guard refused one Python heredoc edit (false match for scripts/deploy.sh)
+docs/agent-runs/phase-12/agent-report-16.md,35,hook-block,Y,guard-dangerous-block,3 Bash calls refused by guard-dangerous (2 greps on the D4 rule; rm -rf of a scratch dir)
+docs/agent-runs/phase-12/review-report-03.md,18,hook-block,Y,guard-dangerous-block,reviewer run: guard refused several commands (unzip -p; cd-prefixed ls; sed/grep naming gated scripts)
+docs/agent-runs/phase-12/review-report-06.md,27,hook-block,Y,guard-dangerous-block,reviewer run: one grep with a *.tf glob refused by guard-dangerous (D4 rule)
+docs/agent-runs/phase-12/test-report-01.md,10,sbt-check-failure,N,none,sbt check passed (exit 0)
+docs/agent-runs/phase-12/test-report-01.md,42,hook-block,Y,guard-dangerous-block,"guard refused 2 Bash commands (shell-variable file path; sed with $/d and a subshell), not retried"
+docs/agent-runs/phase-13/agent-report-02.md,175,hook-block,Y,guard-dangerous-block,2 greps refused by the guard ($( text; heredoc naming the gated script)
+docs/agent-runs/phase-13/agent-report-03.md,58,hook-block,Y,guard-dangerous-block,"find -name over secret-file patterns blocked under the secret-file policy, not retried"
+docs/agent-runs/phase-13/agent-report-03.md,64,hook-block,Y,guard-dangerous-block,combined jq summary blocked (jq key named env); a separate block from line 58
+docs/agent-runs/phase-13/agent-report-03.md,77,hook-block,Y,guard-dangerous-block,grep of scripts/cleanup.sh blocked (gated-script naming rule); a separate block from lines 58 and 64
+docs/agent-runs/phase-13/agent-report-04.md,41,hook-block,Y,guard-dangerous-block,Bash jq pipeline refused; quotes BLOCKED by ScholarChain guard-dangerous (download piped into a shell)
+docs/agent-runs/phase-13/agent-report-05.md,101,hook-block,Y,guard-dangerous-block,guard refused one read-only grep naming run-bounded-pipeline.sh with \|
+docs/agent-runs/phase-13/agent-report-06.md,102,hook-block,Y,guard-dangerous-block,guard refused a scratch sed mutation (s|...| delimiters read as a command word)
+docs/agent-runs/phase-13/review-report-02.md,29,hook-block,Y,guard-dangerous-block,reviewer run: 2 greps naming gated scripts refused by guard-dangerous
+docs/agent-runs/phase-13/review-report-03.md,12,hook-block,Y,guard-dangerous-block,reviewer run: guard refused a grep of scripts/archive-evidence.sh
+docs/agent-runs/phase-14/agent-report-02.md,100,sbt-check-failure,Y,sbt-check-failure,sbt check run 1 failed scalafmtCheck on new files
+docs/agent-runs/phase-14/agent-report-02.md,102,sbt-check-failure,Y,sbt-check-failure,sbt check run 2 failed: one BenchmarkSuite test timed out under load; a separate run from run 1; run 3 passed
+docs/agent-runs/phase-14/agent-report-02.md,105,hook-block,Y,guard-dangerous-block,earlier Bash heredoc blocked by guard-dangerous (false match on a gated script name)
+docs/agent-runs/phase-14/agent-report-02.md,152,sbt-check-failure,N,none,same event as line 102
+docs/agent-runs/phase-14/agent-report-04.md,66,sbt-check-failure,Y,sbt-check-failure,first sbt check FAILED at scalafmtCheck; second run exit 0
+docs/agent-runs/phase-14/agent-report-05.md,82,hook-block,Y,guard-dangerous-block,guard refused a read-only grep (regex with $ treated as a dynamic command word)
+docs/agent-runs/phase-14/agent-report-07.md,32,hook-block,Y,guard-dangerous-block,guard refused an inline sed generator (dynamic-command-word rule)
+docs/agent-runs/phase-14/agent-report.md,291,sbt-check-failure,Y,sbt-check-failure,record of a run: check.sh G5 (sbt check) failed once on the flaky BenchmarkSuite timeout; standalone sbt check exit 0
+docs/agent-runs/phase-14/agent-report.md,343,sbt-check-failure,Y,sbt-check-failure,record of dependency-updater run: sbt check fails only on the Dockerfile mirror (expected)
+docs/agent-runs/phase-14/agent-report.md,379,sbt-check-failure,Y,sbt-check-failure,record of a run: first sbt check failed on scalafmt of a comment; final exit 0
+docs/agent-runs/phase-14/agent-report.md,1370,hook-block,Y,guard-dangerous-block,record of a run: API-key step could not be exercised under stubs because the guard refused
+docs/agent-runs/phase-14/agent-report.md,1508,sbt-check-failure,N,none,check.sh failed at G6 dataset validation; G5 sbt check passed
+docs/agent-runs/phase-14/agent-report.md,1533,sbt-check-failure,N,none,check.sh rerun passed all gates
+docs/agent-runs/phase-14/review-report-05.md,26,hook-block,Y,guard-dangerous-block,reviewer run: guard refused 3 read-only commands (head on fixtures; 2 greps)
+docs/agent-runs/phase-14/review-report-07.md,24,hook-block,Y,guard-dangerous-block,reviewer run: guard refused 2 read-only commands (grep with $; find with tfstate)
+docs/agent-runs/phase-14/review-report.md,66,hook-block,Y,guard-dangerous-block,record of a review: the reviewer's guard refused docker inspection
+docs/agent-runs/phase-14/review-report.md,131,sbt-check-failure,N,none,review finding about another report's superseded text saying sbt check failing
+docs/agent-runs/phase-15/agent-report-01.md,30,hook-block,Y,guard-dangerous-block,guard refused 2 read-only commands (| head next to a gated script; a shell loop)
+docs/agent-runs/phase-15/agent-report-02.md,43,hook-block,Y,guard-dangerous-block,guard refused shell commands (grep with pipe beside a gated script; python heredocs on the secret pattern)
+docs/agent-runs/phase-15/agent-report-02.md,47,sbt-check-failure,N,none,check.sh G6 dataset validation failed; G5 sbt check passed
+docs/agent-runs/phase-15/agent-report-03.md,32,hook-block,Y,guard-dangerous-block,guard refused 2 read-only commands (grep next to the runner name; for-loop with $f)
+docs/agent-runs/phase-15/agent-report-04.md,120,hook-block,Y,guard-dangerous-block,guard refused several commands (pipe or heredoc near a gated script name; $ in patterns; heredoc naming agent-runs)
+docs/agent-runs/phase-15/agent-report-05.md,47,hook-block,Y,guard-dangerous-block,guard refused 2 commands (grep naming the runner with a regex; sed -i with $/)
+docs/agent-runs/phase-15/agent-report-06.md,81,hook-block,Y,guard-dangerous-block,guard refused 2 commands (jq for-loop with $f; sed with $/)
+docs/agent-runs/phase-15/agent-report-07.md,53,hook-block,N,none,same event as line 70 (the recursive-rm refusal is item 2 of that list)
+docs/agent-runs/phase-15/agent-report-07.md,70,hook-block,Y,guard-dangerous-block,guard refused 3 commands (heredoc naming a constitutional file; recursive rm demo; a third listed below the line)
+docs/agent-runs/phase-15/agent-report-08.md,47,hook-block,Y,guard-dangerous-block,guard refused 3 commands (grep naming a gated script; python heredoc matching a gated-script glob; a third listed)
+docs/agent-runs/phase-15/agent-report-09.md,133,hook-block,Y,guard-dangerous-block,guard refused 2 commands (find combined with grep; python heredoc edit)
+docs/agent-runs/phase-15/agent-report-10.md,25,sbt-check-failure,Y,sbt-check-failure,first sbt check failed to compile in tests/adversarial (constructor change)
+docs/agent-runs/phase-15/agent-report-10.md,49,sbt-check-failure,N,none,same event as line 25
+docs/agent-runs/phase-15/agent-report-10.md,51,hook-block,Y,guard-dangerous-block,guard refused 2 python3 heredoc edits (deploy text; s-string with ${...})
+docs/agent-runs/phase-15/agent-report-11.md,9,sbt-check-failure,N,none,sbt check passed (exit 0)
+docs/agent-runs/phase-15/agent-report-11.md,51,hook-block,Y,guard-dangerous-block,guard refused 3 commands (heredoc on gated-script rule; sed with *; a third listed)
+docs/agent-runs/phase-15/agent-report-12.md,55,hook-block,Y,guard-dangerous-block,2 guard refusals (heredoc with unquoted * read as a gated-script glob; loop with a variable in command position)
+docs/agent-runs/phase-15/agent-report-12.md,57,hook-block,N,none,same event as line 55 (item 2 of that list)
+docs/agent-runs/phase-15/agent-report-126.md,23,hook-block,Y,guard-dangerous-block,"record of a run: the guard refused a second sed filter, so the principal type was not re-observed"
+docs/agent-runs/phase-15/agent-report-13.md,41,hook-block,Y,guard-dangerous-block,guard refused 3 commands (grep -v naming Terraform state; heredoc naming docs/agent-runs; a third listed)
+docs/agent-runs/phase-15/agent-report-14.md,30,hook-block,Y,guard-dangerous-block,one combined grep/find refused by guard-dangerous (*/raw/* pattern with other commands)
+docs/agent-runs/phase-15/agent-report-147.md,63,hook-block,Y,guard-dangerous-block,record of a run: 2 aws-mcp scripts refused by the guard (variable service name; un-imported datetime); aws-mcp check is guard-dangerous section 4b
+docs/agent-runs/phase-15/agent-report-17.md,6,sbt-check-failure,N,none,same event as line 10 (orchestrator note on the same sbt check failure)
+docs/agent-runs/phase-15/agent-report-17.md,10,sbt-check-failure,Y,sbt-check-failure,STATUS BLOCKED-ON: sbt check fails a format check in rag-engineer's uncommitted files
+docs/agent-runs/phase-15/agent-report-17.md,280,hook-block,Y,guard-dangerous-block,3 guard refusals (ls of a human-owned evidence dir; curl plus python with $d; grep naming scripts/*.sh); refusal 2 was re-run with literal paths
+docs/agent-runs/phase-15/agent-report-17.md,284,sbt-check-failure,N,none,same event as line 10
+docs/agent-runs/phase-15/agent-report-17.md,324,sbt-check-failure,N,none,same event as line 10
+docs/agent-runs/phase-15/agent-report-18.md,10,sbt-check-failure,Y,sbt-check-failure,"sbt check still fails format check in rag files; the second run (14:48) is new in this report, the first is agent-report-17's"
+docs/agent-runs/phase-15/agent-report-18.md,285,sbt-check-failure,N,none,same event as line 10 (states both runs failed; first run is the one recorded in agent-report-17)
+docs/agent-runs/phase-15/agent-report-20.md,41,sbt-check-failure,Y,sbt-check-failure,"5 sbt check runs, all exit 1 on other modules' format check"
+docs/agent-runs/phase-15/agent-report-21.md,7,sbt-check-failure,Y,sbt-check-failure,"sbt check failed on one hadoop test (LocalRawZoneSuite, dataset manifest edited concurrently)"
+docs/agent-runs/phase-15/agent-report-22.md,65,sbt-check-failure,Y,sbt-check-failure,first sbt check failed in hadoop LocalRawZoneSuite (manifest edited mid-run); second exit 0
+docs/agent-runs/phase-15/agent-report-23.md,195,sbt-check-failure,N,none,states the LocalRawZoneSuite failure is resolved and sbt check passes
+docs/agent-runs/phase-15/agent-report-24.md,105,sbt-check-failure,Y,sbt-check-failure,earlier session: 3 sbt check runs failed on other agents' format checks
+docs/agent-runs/phase-15/agent-report-25.md,90,hook-block,Y,guard-dangerous-block,"rm -rf on a variable scratch path BLOCKED (recursive rm), not retried"
+docs/agent-runs/phase-15/agent-report-26.md,21,sbt-check-failure,N,none,design: core loader would make sbt check fail on a deployed copy holding the placeholder
+docs/agent-runs/phase-15/agent-report-27.md,5,sbt-check-failure,N,none,sbt check passed; the LocalRawZoneSuite failure belongs to this agent's previous report
+docs/agent-runs/phase-15/agent-report-29.md,60,hook-block,Y,guard-dangerous-block,"Bash grep over docs/agent-runs files BLOCKED (human-owned phase evidence message, emitted by guard-dangerous.sh)"
+docs/agent-runs/phase-15/agent-report-30.md,9,sbt-check-failure,N,none,sbt check passes; the failing test is a demonstration against the old writer
+docs/agent-runs/phase-15/agent-report-38.md,69,hook-block,Y,guard-dangerous-block,guard refused 3 commands (heredoc python edits with ${path.module} and ${R}; a third listed)
+docs/agent-runs/phase-15/agent-report-40.md,61,hook-block,Y,guard-dangerous-block,guard refused 2 commands (hash pipeline naming docs/agent-runs; xargs -d pipeline)
+docs/agent-runs/phase-15/agent-report-41.md,59,hook-block,Y,guard-dangerous-block,record of a run: guard refused a grep of scripts/deploy.sh and a git show loop naming run-bounded-pipeline.sh
+docs/agent-runs/phase-15/agent-report-42.md,20,hook-block,Y,guard-dangerous-block,record of a run: guard blocked one grep on a saved tool-output path under .claude
+docs/agent-runs/phase-15/agent-report-43.md,10,hook-block,Y,guard-dangerous-block,"deployment record: the orchestrator's added-file hash command was refused by the guard, not retried"
+docs/agent-runs/phase-15/agent-report-44.md,40,hook-block,Y,guard-dangerous-block,record of a run: guard refused an aws-mcp GetRolePolicy script (dunder attribute)
+docs/agent-runs/phase-15/agent-report-47.md,48,hook-block,Y,guard-dangerous-block,record of a run: aws-mcp GetObject script refused by the guard (builtin type)
+docs/agent-runs/phase-15/agent-report-49.md,20,hook-block,Y,guard-dangerous-block,record of a run: Bash heredoc append refused (text named a docs/agent-runs path)
+docs/agent-runs/phase-15/agent-report-50.md,55,hook-block,Y,guard-dangerous-block,record of a run: guard refused 3 commands (2 grep forms; command -v)
+docs/agent-runs/phase-15/agent-report-51.md,41,hook-block,Y,guard-dangerous-block,record of a run: guard refused 2 shell edits (heredoc; inline python with $k/$@)
+docs/agent-runs/phase-15/agent-report-52.md,27,hook-block,Y,guard-dangerous-block,record of a run: guard refused 2 read commands
+docs/agent-runs/phase-15/agent-report-54.md,52,hook-block,Y,guard-dangerous-block,record of a run: guard refused one Bash grep naming a gated script
+docs/agent-runs/phase-15/agent-report-55.md,34,hook-block,Y,guard-dangerous-block,record of a run: guard refused one Bash for-loop
+docs/agent-runs/phase-15/agent-report-59.md,14,hook-block,Y,guard-dangerous-block,record of a run: guard refused 4 commands
+docs/agent-runs/phase-15/agent-report-60.md,29,sbt-check-failure,Y,sbt-check-failure,record of a run: first sbt --client check attempt failed scalafmt on files another agent was editing; final exit 0
+docs/agent-runs/phase-15/agent-report-61.md,19,hook-block,Y,guard-dangerous-block,record of a run: guard refused one sed loop
+docs/agent-runs/phase-15/agent-report-62.md,30,hook-block,Y,guard-dangerous-block,record of a run: guard refused 3 commands
+docs/agent-runs/phase-15/agent-report-72.md,39,sbt-check-failure,Y,sbt-check-failure,record of a run: sbt check exit 1 at checkDeployConfig (course YAML lacks models.embeddingProvider)
+docs/agent-runs/phase-15/agent-report-73.md,18,sbt-check-failure,Y,sbt-check-failure,"record of a run: sbt check exit 1 at checkDeployConfig, 4 violations"
+docs/agent-runs/phase-15/agent-report-74.md,30,sbt-check-failure,Y,sbt-check-failure,"record of a run: sbt check exit 1 at checkDeployConfig, same violations as agent-report-73 in a separate run"
+docs/agent-runs/phase-15/agent-report-78.md,48,hook-block,Y,guard-dangerous-block,"record of a run: a scratch-copy command refused by the guard, not retried"
+docs/agent-runs/phase-15/review-report-01.md,18,hook-block,Y,guard-dangerous-block,reviewer run: 2 greps naming gated scripts refused
+docs/agent-runs/phase-15/review-report-02.md,16,hook-block,Y,guard-dangerous-block,reviewer run: guard refused 2 commands (jq loop with $f; grep naming run-experiment.sh)
+docs/agent-runs/phase-15/review-report-03.md,16,hook-block,Y,guard-dangerous-block,reviewer run: guard refused one grep naming run-experiment.sh
+docs/agent-runs/phase-15/review-report-07b.md,10,hook-block,Y,guard-dangerous-block,reviewer run: guard refused 3 commands (cd; grep with the word aws; grep including run-bounded-pipeline.sh)
+docs/agent-runs/phase-15/review-report-11.md,15,hook-block,Y,guard-dangerous-block,reviewer run: one grep refused as a gated-script false positive
+docs/agent-runs/phase-15/review-report-13.md,12,hook-block,Y,guard-dangerous-block,reviewer run: guard refused a command ending ; echo rc=$?
+docs/agent-runs/phase-15/review-report-15.md,15,hook-block,Y,guard-dangerous-block,reviewer run: one command refused (shell variable in a log path)
+docs/agent-runs/phase-15/review-report-16.md,13,hook-block,Y,guard-dangerous-block,reviewer run: guard refused one grep naming a gated script
+docs/agent-runs/phase-16/agent-report-01.md,7,sbt-check-failure,Y,sbt-check-failure,sbt check failed on its first run (QueryWorkerSuite); passed on the second
+docs/agent-runs/phase-16/agent-report-01.md,26,sbt-check-failure,N,none,same event as line 7
+docs/agent-runs/phase-16/agent-report-01.md,88,hook-block,Y,guard-dangerous-block,guard refused 3 commands (derive regeneration read as a raw write; glued-argument git show loop; a third listed)
+docs/agent-runs/phase-16/agent-report-02.md,25,hook-block,Y,guard-dangerous-block,2 commands refused by guard-dangerous (find plus heredoc read as a raw write; python3 -c read as a deploy.sh execution)
+docs/agent-runs/phase-16/agent-report-03.md,54,hook-block,Y,guard-dangerous-block,4 guard-dangerous refusals (grep read as a docs/agent-runs write; sed | grep read as a D4 execution; two more listed)
+docs/agent-runs/phase-16/agent-report-04.md,71,hook-block,Y,guard-dangerous-block,guard refused 3 commands (for loop; heredoc read as a raw-results write; a third listed)
+docs/agent-runs/phase-16/agent-report-05.md,19,hook-block,N,none,description of the factory-metrics-v3 phrase rules
+docs/agent-runs/phase-16/agent-report-05.md,126,sbt-check-failure,N,none,limitation statement about sbt check failure lines in general
+docs/agent-runs/phase-16/agent-report-07.md,8,hook-block,Y,guard-dangerous-block,"content check of the rating sheet refused by the guard, not retried"
+docs/agent-runs/phase-16/agent-report-07.md,34,hook-block,N,none,same event as line 8
+docs/agent-runs/phase-16/agent-report-07.md,50,hook-block,N,none,same event as line 8
+docs/agent-runs/phase-16/agent-report-08.md,23,hook-block,Y,guard-dangerous-block,offline_run command refused; quotes the guard-dangerous.sh BLOCKED message (docs/agent-runs human-owned)
+docs/agent-runs/phase-16/agent-report-09.md,22,hook-block,Y,guard-dangerous-block,"one awk inspection command refused by guard-dangerous (dynamic-command-word rule, $5)"
+docs/agent-runs/phase-16/agent-report-11.md,19,hook-block,Y,guard-dangerous-block,"read-only python3 -c blocked as raw results immutable (Bash, so guard-dangerous); a separate auto-mode classifier refusal on line 20 is not a hook"
+docs/agent-runs/phase-16/agent-report-14.md,7,hook-block,Y,guard-dangerous-block,STATUS: determinism re-check refused by the guard
+docs/agent-runs/phase-16/agent-report-14.md,22,hook-block,N,none,same event as line 7
+docs/agent-runs/phase-16/agent-report-14.md,100,hook-block,N,none,same event as line 7
+docs/agent-runs/phase-16/agent-report-15.md,123,hook-block,Y,guard-dangerous-block,guard refused an independent sha256sum of the derived directory
+docs/agent-runs/phase-16/review-report-01.md,8,hook-block,Y,guard-dangerous-block,reviewer run: one for loop refused by the reviewer guard
+docs/agent-runs/phase-16/review-report-01.md,9,sbt-check-failure,N,none,"reviewer cites the plan's sbt check results (another report), not re-observed"
+docs/agent-runs/phase-16/review-report-01.md,26,sbt-check-failure,N,none,review finding: sbt check would fail in an archive without .git (predicted)
+docs/agent-runs/phase-16/review-report-02.md,16,hook-block,Y,guard-dangerous-block,reviewer run: one grep refused by guard-dangerous as an execution of run-experiment.sh
+docs/agent-runs/phase-16/review-report-03.md,20,hook-block,Y,guard-dangerous-block,reviewer run: guard refused 4 commands (sed substitution; for loop; two more listed)
+docs/agent-runs/phase-16/review-report-04.md,106,sbt-check-failure,N,none,review finding text about PLAN rows naming guard-ownership and failing sbt check
+docs/agent-runs/phase-16/review-report-04.md,107,sbt-check-failure,N,none,review finding text about the tool's phrase coverage
+docs/agent-runs/phase-16/review-report-05.md,17,hook-block,Y,guard-dangerous-block,reviewer run: one rg refused by guard-dangerous as a scripts/deploy.sh execution (D4)
+docs/agent-runs/phase-16/review-report-05.md,34,hook-block,N,none,discussion of candidate-line false positives
+docs/agent-runs/phase-16/review-report-05.md,92,hook-block;sbt-check-failure,N,none,same event as line 17 (the rg refusal); Stop-hook sentence is a hypothetical example
+docs/agent-runs/phase-16/review-report-06.md,35,hook-block,Y,guard-dangerous-block,record of a review: guard refused python3 for the reviewer (read-only allowlist)
