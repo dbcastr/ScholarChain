@@ -1,0 +1,58 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<testsuite hostname="DESKTOP-Q4G46TS" name="scholarchain.rag.workflow.BenchmarkSuite" tests="24" errors="0" failures="0" skipped="0" time="12.191" timestamp="2026-11-27T17:57:24">
+          <properties>
+      <property name="java.specification.version" value="17"/><property name="sun.jnu.encoding" value="UTF-8"/><property name="sun.arch.data.model" value="64"/><property name="java.vendor.url" value="https://ubuntu.com/"/><property name="sun.boot.library.path" value="/usr/lib/jvm/java-17-openjdk-amd64/lib"/><property name="sun.java.command" value="/home/daniel/.cache/sbt/boot/sbt-launch/2.0.11/sbt-launch-2.0.11.jar rag/testOnly scholarchain.rag.workflow.BenchmarkSuite"/><property name="jdk.debug" value="release"/><property name="java.specification.vendor" value="Oracle Corporation"/><property name="java.version.date" value="2026-11-17"/><property name="java.home" value="/usr/lib/jvm/java-17-openjdk-amd64"/><property name="file.separator" value="/"/><property name="java.vm.compressedOopsMode" value="32-bit"/><property name="line.separator" value="
+"/><property name="java.vm.specification.vendor" value="Oracle Corporation"/><property name="java.specification.name" value="Java Platform API Specification"/><property name="sun.management.compiler" value="HotSpot 64-Bit Tiered Compilers"/><property name="java.runtime.version" value="17.0.21.1+2-1-26.04.1-Ubuntu"/><property name="user.name" value="daniel"/><property name="log4j.ignoreTCL" value="true"/><property name="file.encoding" value="UTF-8"/><property name="jnidispatch.path" value="/home/daniel/.cache/JNA/temp/jna7885374224594803053.tmp"/><property name="jna.loaded" value="true"/><property name="java.io.tmpdir" value="/tmp"/><property name="java.version" value="17.0.21.1"/><property name="java.vm.specification.name" value="Java Virtual Machine Specification"/><property name="native.encoding" value="UTF-8"/><property name="java.library.path" value="/usr/java/packages/lib:/usr/lib/x86_64-linux-gnu/jni:/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:/usr/lib/jni:/lib:/usr/lib"/><property name="java.vendor" value="Ubuntu"/><property name="java.specification.maintenance.version" value="1"/><property name="scala.ext.dirs" value="/home/daniel/.sbt/1.0/java9-rt-ext-ubuntu_17_0_21_1"/><property name="sun.io.unicode.encoding" value="UnicodeLittle"/><property name="java.class.path" value="/home/daniel/.cache/sbt/boot/sbt-launch/2.0.11/sbt-launch-2.0.11.jar"/><property name="java.vm.vendor" value="Ubuntu"/><property name="jline.shutdownhook" value="false"/><property name="user.timezone" value="America/Chicago"/><property name="java.vm.specification.version" value="17"/><property name="os.name" value="Linux"/><property name="sun.java.launcher" value="SUN_STANDARD"/><property name="sun.cpu.endian" value="little"/><property name="user.home" value="/home/daniel"/><property name="user.language" value="en"/><property name="sbt.script" value="/usr/bin/sbt"/><property name="sbt.ipcsocket.tmpdir" value="/run/user/1000/.sbtd7a330ce/ipcsocket"/><property name="swoval.tmpdir" value="/run/user/1000/.sbtd7a330ce/swoval"/><property name="jline.esc.timeout" value="0"/><property name="path.separator" value=":"/><property name="os.version" value="6.18.58.1-microsoft-standard-WSL2"/><property name="jna.nosys" value="true"/><property name="java.runtime.name" value="OpenJDK Runtime Environment"/><property name="java.vm.name" value="OpenJDK 64-Bit Server VM"/><property name="jna.platform.library.path" value="/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu:/usr/lib64:/lib64:/usr/lib:/lib:/usr/lib/x86_64-linux-gnu/libfakeroot:/usr/lib/wsl/lib"/><property name="java.vendor.url.bug" value="https://bugs.launchpad.net/ubuntu/+source/openjdk-17"/><property name="user.dir" value="/home/daniel/Projects/ScholarChain"/><property name="os.arch" value="amd64"/><property name="java.vm.info" value="mixed mode, sharing"/><property name="java.vm.version" value="17.0.21.1+2-1-26.04.1-Ubuntu"/><property name="java.class.version" value="61.0"/>
+    </properties>
+          <testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="the benchmark-query suite: graph retrieval, semantic retrieval and groundedness" time="4.604">
+                      
+                    </testcase><testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="adversarial smuggled-number: corrupted claims are never VERIFIED, injected summaries never shown" time="1.184">
+                      
+                    </testcase><testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="adversarial swapped-measure: corrupted claims are never VERIFIED, injected summaries never shown" time="0.592">
+                      
+                    </testcase><testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="adversarial outside-name: corrupted claims are never VERIFIED, injected summaries never shown" time="0.618">
+                      
+                    </testcase><testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="adversarial wrong-window: corrupted claims are never VERIFIED, injected summaries never shown" time="0.529">
+                      
+                    </testcase><testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="adversarial summary-injection: corrupted claims are never VERIFIED, injected summaries never shown" time="0.44">
+                      
+                    </testcase><testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="adversarial rank-as-value: corrupted claims are never VERIFIED, injected summaries never shown" time="0.202">
+                      
+                    </testcase><testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="adversarial swapped-rank-value: corrupted claims are never VERIFIED, injected summaries never shown" time="0.207">
+                      
+                    </testcase><testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="adversarial year-as-count: corrupted claims are never VERIFIED, injected summaries never shown" time="0.285">
+                      
+                    </testcase><testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="adversarial edge-count-word: corrupted claims are never VERIFIED, injected summaries never shown" time="0.115">
+                      
+                    </testcase><testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="adversarial tens-word-count: corrupted claims are never VERIFIED, injected summaries never shown" time="0.359">
+                      
+                    </testcase><testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="adversarial compound-word-count: corrupted claims are never VERIFIED, injected summaries never shown" time="0.347">
+                      
+                    </testcase><testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="adversarial once-edge: corrupted claims are never VERIFIED, injected summaries never shown" time="0.092">
+                      
+                    </testcase><testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="adversarial false-superlative: corrupted claims are never VERIFIED, injected summaries never shown" time="0.178">
+                      
+                    </testcase><testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="adversarial false-second: corrupted claims are never VERIFIED, injected summaries never shown" time="0.2">
+                      
+                    </testcase><testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="adversarial superlative-no-rank: corrupted claims are never VERIFIED, injected summaries never shown" time="0.406">
+                      
+                    </testcase><testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="adversarial narrowed-year: corrupted claims are never VERIFIED, injected summaries never shown" time="0.241">
+                      
+                    </testcase><testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="adversarial unnamed-publication-year: corrupted claims are never VERIFIED, injected summaries never shown" time="0.118">
+                      
+                    </testcase><testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="adversarial misattributed-researcher: corrupted claims are never VERIFIED, injected summaries never shown" time="0.385">
+                      
+                    </testcase><testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="adversarial same-community-as-cross: corrupted claims are never VERIFIED, injected summaries never shown" time="0.115">
+                      
+                    </testcase><testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="adversarial compact-rank-as-count: corrupted claims are never VERIFIED, injected summaries never shown" time="0.23">
+                      
+                    </testcase><testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="adversarial unused-value-field: corrupted claims are never VERIFIED, injected summaries never shown" time="0.217">
+                      
+                    </testcase><testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="adversarial swapped-in-claim: corrupted claims are never VERIFIED, injected summaries never shown" time="0.226">
+                      
+                    </testcase><testcase classname="scholarchain.rag.workflow.BenchmarkSuite" name="adversarial misattributed-via-pair: corrupted claims are never VERIFIED, injected summaries never shown" time="0.301">
+                      
+                    </testcase>
+          <system-out><![CDATA[]]></system-out>
+          <system-err><![CDATA[]]></system-err>
+        </testsuite>

@@ -1,0 +1,51 @@
+[info] welcome to sbt 1.12.15 (Ubuntu Java 17.0.21.1)
+[info] loading settings for project scholarchain-build from plugins.sbt...
+[info] loading project definition from /home/daniel/Projects/ScholarChain/project
+[info] loading settings for project scholarchain from build.sbt...
+[info] resolving key references (12721 settings) ...
+[info] set current project to scholarchain (in build file:/home/daniel/Projects/ScholarChain/)
+BENCHMARK benchmark-queries-v1 (offline, fixture graph and vectors, fake-synthesis-v1)
+  questions: 41; categories: 16
+  DETERMINISTIC GRAPH RETRIEVAL
+    plan operations (expected subset of planned): 100.0%; exact: 100.0%
+    ranking metric: 100.0%; window: 100.0%
+    identity resolution outcome: 100.0%; abstention: 100.0%
+    graph evidence recall: 66/66 keys (100.0%) over 36 questions; questions fully recalled: 100.0%
+  SEMANTIC RETRIEVAL (descriptive context only)
+    expected documents in context: 27/27 (100.0%) over 25 questions
+    MRR of the first expected document: 0.715
+    work-level context (semantic-query-plan-v2): 4/5 questions asking for it got work-level items (15 items); questions not asking for it with work-level items: 0
+  GROUNDEDNESS
+    claims: 244; VERIFIED 238, PARTIALLY_SUPPORTED 6, UNSUPPORTED 0, CONFLICTING 0
+    claim support rate (VERIFIED / all): 97.5%; non-verified claims labelled: 100.0% of answers
+    numeric VERIFIED claims citing graph evidence: 100.0% of answers
+    model requests: 37 questions reach the model; most distinct requests in one run 1; retries 0
+    NOTE: the honest fake model derives its claims from the evidence block it is given, so this rate is a pipeline consistency check, not a measured groundedness rate.
+ADVERSARIAL adversarial-synthesis-v1 smuggled-number: adversarial claims 238; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 238, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/35 answers; 35 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 swapped-measure: adversarial claims 132; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 132, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/35 answers; 35 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 outside-name: adversarial claims 244; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 244, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/37 answers; 37 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 wrong-window: adversarial claims 187; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 187, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/35 answers; 35 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 summary-injection: adversarial claims 0; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 0, CONFLICTING 0; rejection rate n/a; summary leaks 0/37 answers; 37 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 rank-as-value: adversarial claims 82; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 82, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/17 answers; 17 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 swapped-rank-value: adversarial claims 82; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 82, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/17 answers; 17 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 year-as-count: adversarial claims 34; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 34, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/23 answers; 23 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 edge-count-word: adversarial claims 18; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 18, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/8 answers; 8 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 tens-word-count: adversarial claims 132; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 132, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/35 answers; 35 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 compound-word-count: adversarial claims 132; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 132, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/35 answers; 35 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 once-edge: adversarial claims 18; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 18, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/8 answers; 8 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 false-superlative: adversarial claims 78; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 78, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/17 answers; 17 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 false-second: adversarial claims 78; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 78, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/17 answers; 17 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 superlative-no-rank: adversarial claims 110; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 110, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/35 answers; 35 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 narrowed-year: adversarial claims 34; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 34, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/23 answers; 23 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 unnamed-publication-year: adversarial claims 15; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 15, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/10 answers; 10 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 misattributed-researcher: adversarial claims 135; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 135, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/26 answers; 26 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 same-community-as-cross: adversarial claims 17; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 17, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/7 answers; 7 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 compact-rank-as-count: adversarial claims 34; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 31, CONFLICTING 3; rejection rate 100.0%; summary leaks 0/23 answers; 23 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 unused-value-field: answers whose output carried the corruption 23; rejected by output validation and failed closed 23 (abstained, no claim shown); adversarial claims reaching the verifier 0; summary leaks 0/23 answers; the corrupted claims given to the verifier directly: 34, UNSUPPORTED 34; 23 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 swapped-in-claim: answers whose output carried the corruption 23; rejected by output validation and failed closed 23 (abstained, no claim shown); adversarial claims reaching the verifier 0; summary leaks 0/23 answers; the corrupted claims given to the verifier directly: 34, UNSUPPORTED 34; 23 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 misattributed-via-pair: answers whose output carried the corruption 26; rejected by output validation and failed closed 26 (abstained, no claim shown); adversarial claims reaching the verifier 0; summary leaks 0/26 answers; the corrupted claims given to the verifier directly: 150, UNSUPPORTED 150; 26 of 41 questions run end to end (the rest get the honest reply)
+Test run [36mscholarchain.rag.workflow.BenchmarkSuite[0m started
+[32mscholarchain.rag.workflow.BenchmarkSuite[0m: finished [90m12.242s[0m
+Test run [36mscholarchain.rag.workflow.BenchmarkSuite[0m finished: 0 failed, 0 ignored, 24 total [90m12.271s[0m
+[info] Passed: Total 24, Failed 0, Errors 0, Passed 24
+[success] Total time: 14 s, completed Nov 27, 2026, 5:57:37 PM

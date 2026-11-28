@@ -1,0 +1,47 @@
+{
+  "generatorVersion": "test-inventory-v1",
+  "generators": [
+    {
+      "path": "experiments/tools/owner_test_tables.py",
+      "sha256": "37b6bdcffcc59f6bf2a996824a5a8182e859cc583639053bc1998720e3c381a7"
+    },
+    {
+      "path": "experiments/tools/p16common.py",
+      "sha256": "5257bfcf31d8a3d4ad2e0289b06a53cd9bbd5390f3db1fb8d7db2f12d0af3b20"
+    }
+  ],
+  "inputs": [
+    {
+      "path": "experiments/p16-rag-benchmark/raw/p16-rag-benchmark-r1/steps/01-sbt-testOnly.log",
+      "sha256": "72179eca2795c36a7ff240fa3b2cab90bb605210feae18ef009ed49b75ce6c4d"
+    },
+    {
+      "path": "experiments/p16-rag-benchmark/raw/p16-rag-benchmark-r1/test-reports/TEST-scholarchain.rag.workflow.BenchmarkSuite.xml",
+      "sha256": "b43d19821a823730e927a831c0b1252a86f36917bc4932d71406f026fed2dfba"
+    }
+  ],
+  "outputs": [
+    {
+      "path": "benchmark_lines.csv",
+      "sha256": "1984f345cd761206f9eabce086ff5fd0bd8af2056398ba7aafa2101a3e389dbc"
+    },
+    {
+      "path": "measure_coverage.csv",
+      "sha256": "eaca20950835db16a81f64b347e692c4b52e542f6ffb2bc528c27362b6ea82b2"
+    },
+    {
+      "path": "summary.md",
+      "sha256": "42f1cdbac54eb24bc479acc18b6d7c3577748080290db28bbbebd541391d359b"
+    },
+    {
+      "path": "test_inventory.csv",
+      "sha256": "affd581d3a7a9b67a016335c973b55251b636a003a9308654804814658aa4fb5"
+    }
+  ],
+  "parameters": {},
+  "schemaVersion": "scholarchain-offline-experiment-derived-v1",
+  "source": {
+    "rawDirectory": "experiments/p16-rag-benchmark/raw/p16-rag-benchmark-r1",
+    "runRecordSha256": "9a6336c4650c9b5532cf6ac94af673034ea34ec709c1b99bb23ef48a76df18d5"
+  }
+}
