@@ -1,0 +1,9 @@
+check,k,n,share,cp_low,cp_high
+approvalRecordCommitted,27,27,1,0.872297,1
+planShaMatches,27,27,1,0.872297,1
+gitShaMatches,27,27,1,0.872297,1
+gitShaIsCommit,27,27,1,0.872297,1
+headDescends,27,27,1,0.872297,1
+reportPresent,27,27,1,0.872297,1
+smokePresent,25,27,0.925926,0.757102,0.9909
+bound to an approved plan (first five checks),27,27,1,0.872297,1

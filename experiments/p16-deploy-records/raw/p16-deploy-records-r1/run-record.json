@@ -1,0 +1,70 @@
+{
+  "approvalRecord": {
+    "approvedBy": "Daniel",
+    "expiresUtc": "2026-11-30T12:00:00Z",
+    "path": "docs/agent-runs/phase-16/experiment-approval-p16-deploy-records-r1.md",
+    "sha256": "e2f5103053ad075f76539823588faf18d3f12b2c97578ca2a1abb4220beddbee"
+  },
+  "collector": {
+    "commonSha256": "5257bfcf31d8a3d4ad2e0289b06a53cd9bbd5390f3db1fb8d7db2f12d0af3b20",
+    "path": "experiments/tools/offline_run.py",
+    "sha256": "6229229e23dfd2233a4d09b061d0bd9a4036f09878faa92fd3be5c4701ea591d",
+    "version": "scholarchain-offline-collector-v1"
+  },
+  "commitSha": "2c6c868ff069795ef78435fc2c16cdf2679aa455",
+  "costBoundUsd": 0,
+  "endedAt": "2026-11-28T18:32:07Z",
+  "environment": "local",
+  "experimentId": "p16-deploy-records",
+  "headSha": "84f42329473aacdd6933245754a835b5cb2cb157",
+  "inputRoots": {},
+  "inputs": [],
+  "kind": "offline-deploy-records",
+  "manifest": {
+    "content": {
+      "costBoundUsd": 0,
+      "environment": "local",
+      "experimentId": "p16-deploy-records",
+      "inputs": [],
+      "kind": "offline-deploy-records",
+      "maxDurationMinutes": 5,
+      "notes": "DRAFT by experiment-engineer (Phase 16 work order 02); not approved. Offline, no AWS call, cost USD 0 (decision-01, D9). Runs only through python3 -I experiments/tools/offline_run.py --manifest <this file> --approval-record docs/agent-runs/phase-16/experiment-approval-<run_id>.md --work-dir <scratch outside the repo>, after the human commits that approval record. PLAN.md 8 (deploy-records-v1). Checks every committed deployment.json against its committed plan approval record and git; failed and rolled-back deployments stay in as negative results. A live re-deployment is out of scope (decision-01). Run ID p16-deploy-records-r1. Tables: python3 -I experiments/tools/deploy_records.py derive experiments/p16-deploy-records/raw/<run_id>.",
+      "parameters": {
+        "deploymentsDir": "reports/deployments"
+      },
+      "region": null,
+      "regionReason": "offline",
+      "schemaVersion": "scholarchain-offline-experiment-manifest-v1"
+    },
+    "path": "experiments/p16-deploy-records/manifest.json",
+    "sha256": "eb3ad593d3f37a9119fdb52b252386b53852ad8f303585c3976e3ce176432d1a"
+  },
+  "metricLocations": {
+    "rawFiles": [
+      {
+        "path": "experiments/p16-deploy-records/raw/p16-deploy-records-r1/deployment-checks.jsonl",
+        "sha256": "aa8d3ac10306ebc98fd7e1b9f309c68eb8dbec9fe73ff455d07e869901ca1911"
+      }
+    ]
+  },
+  "notes": [],
+  "reason": null,
+  "region": null,
+  "regionReason": "offline",
+  "resourceLimits": {
+    "maxDurationMinutes": 5,
+    "parameters": {
+      "deploymentsDir": "reports/deployments"
+    }
+  },
+  "runId": "p16-deploy-records-r1",
+  "schemaVersion": "scholarchain-offline-experiment-run-v1",
+  "startedAt": "2026-11-28T18:32:06Z",
+  "status": "SUCCEEDED",
+  "steps": [],
+  "tools": {
+    "git": "git version 2.53.0",
+    "python": "3.15.2"
+  },
+  "workDirectory": "outside the repository (not recorded; scratch, not evidence)"
+}

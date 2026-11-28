@@ -1,0 +1,39 @@
+{
+  "generatorVersion": "deploy-records-v1",
+  "generators": [
+    {
+      "path": "experiments/tools/deploy_records.py",
+      "sha256": "4de223a3f82d34eacf4e3242d70d060f0312f66fdfc07ebf6f3546b11ed7dc67"
+    },
+    {
+      "path": "experiments/tools/p16common.py",
+      "sha256": "5257bfcf31d8a3d4ad2e0289b06a53cd9bbd5390f3db1fb8d7db2f12d0af3b20"
+    }
+  ],
+  "inputs": [
+    {
+      "path": "experiments/p16-deploy-records/raw/p16-deploy-records-r1/deployment-checks.jsonl",
+      "sha256": "aa8d3ac10306ebc98fd7e1b9f309c68eb8dbec9fe73ff455d07e869901ca1911"
+    }
+  ],
+  "outputs": [
+    {
+      "path": "deployment_checks.csv",
+      "sha256": "3687ec41bc74904f2790d90b124d29301d92bfed841dcf5268ebadc3e79ed393"
+    },
+    {
+      "path": "deployment_summary.csv",
+      "sha256": "8129f79c2cbd09ee7784fb01b9e35217145975d883692153bf168fd59a59ba8d"
+    },
+    {
+      "path": "summary.md",
+      "sha256": "e4e8b51bce6eaf39df19c8c8ac0703d4a76bf1525e0e9b5d49b96ec07057e120"
+    }
+  ],
+  "parameters": {},
+  "schemaVersion": "scholarchain-offline-experiment-derived-v1",
+  "source": {
+    "rawDirectory": "experiments/p16-deploy-records/raw/p16-deploy-records-r1",
+    "runRecordSha256": "eba27ce7395749379330e14b0af8dd0c25b1b0035ba06f4d841fe8f3bce33c02"
+  }
+}
