@@ -1,0 +1,7 @@
+path,phase,kind,warnings
+docs/agent-runs/phase-14/agent-report.md,14,agent-report,no OWNER line
+docs/agent-runs/phase-15/agent-report-108.md,15,agent-report,no STATUS line; no OWNER line
+docs/agent-runs/phase-15/agent-report-114.md,15,agent-report,no STATUS line; no OWNER line
+docs/agent-runs/phase-15/agent-report-120.md,15,agent-report,no STATUS line; no OWNER line
+docs/agent-runs/phase-15/agent-report-45.md,15,agent-report,no STATUS line; no OWNER line
+docs/agent-runs/phase-15/neptune-load-only-approval-p15-10k-06-diag-01.md,15,neptune-load-approval,approval file name matches no name rule; classified neptune-load-approval by its key line

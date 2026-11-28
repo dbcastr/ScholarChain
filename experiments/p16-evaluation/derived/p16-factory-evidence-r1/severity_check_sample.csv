@@ -1,0 +1,12 @@
+path,parsed_severities,checked_by,agrees
+docs/agent-runs/phase-03/review-report-03.md,{},code-reviewer or the human,
+docs/agent-runs/phase-09/review-report-02.md,{},code-reviewer or the human,
+docs/agent-runs/phase-09/review-report-05.md,{},code-reviewer or the human,
+docs/agent-runs/phase-10/review-report-08.md,{},code-reviewer or the human,
+docs/agent-runs/phase-11/review-report-03.md,"{""critical"": 2, ""minor"": 3}",code-reviewer or the human,
+docs/agent-runs/phase-11/review-report-06.md,{},code-reviewer or the human,
+docs/agent-runs/phase-11/review-report.md,{},code-reviewer or the human,
+docs/agent-runs/phase-14/review-report-02.md,"{""minor"": 3}",code-reviewer or the human,
+docs/agent-runs/phase-15/review-report-12.md,"{""minor"": 3}",code-reviewer or the human,
+docs/agent-runs/phase-15/review-report-18.md,{},code-reviewer or the human,
+docs/agent-runs/phase-16/review-report-04.md,{},code-reviewer or the human,

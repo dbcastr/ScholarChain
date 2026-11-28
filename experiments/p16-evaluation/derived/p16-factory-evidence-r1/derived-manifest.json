@@ -1,0 +1,93 @@
+{
+  "generatorVersion": "factory-metrics-v4",
+  "generators": [
+    {
+      "path": "experiments/tools/factory_metrics.py",
+      "sha256": "beedb4d3c36416be6ad353d421ae2cfc05164f05dc74280e4b6addc9bbda6639"
+    },
+    {
+      "path": "experiments/tools/p16common.py",
+      "sha256": "5257bfcf31d8a3d4ad2e0289b06a53cd9bbd5390f3db1fb8d7db2f12d0af3b20"
+    }
+  ],
+  "inputs": [
+    {
+      "path": "experiments/p16-factory-evidence/raw/p16-factory-evidence-r1/deployments.jsonl",
+      "sha256": "8d84d686acf237d3ffcf091c5ace00ee1af06f79211edb7cdf4b2f3a5f785672"
+    },
+    {
+      "path": "experiments/p16-factory-evidence/raw/p16-factory-evidence-r1/evidence-records.jsonl",
+      "sha256": "6d3fea1e91514022f882fbb336322642a6497b53fb0a5f5d692b8375a54277e2"
+    },
+    {
+      "path": "experiments/p16-factory-evidence/raw/p16-factory-evidence-r1/git-log.txt",
+      "sha256": "40066365139bdd286bea0ec26a700dcba9595d3b4afc1df09e0a3d7f80f340a1"
+    }
+  ],
+  "outputs": [
+    {
+      "path": "blocked_on.csv",
+      "sha256": "36b5ca760d3398f801b3dc3623104cc7d035e516f294911000414e1d84dbe91f"
+    },
+    {
+      "path": "commits_outside_cadence.csv",
+      "sha256": "06125c0664ac443568d0950b200d7055bafecf6021b0d5a817d55e05c2e852ca"
+    },
+    {
+      "path": "deployments.csv",
+      "sha256": "b985e847c4b1d832bfd6a48da39ca09e54a26079985bd12fb18abf55ecd21f17"
+    },
+    {
+      "path": "disclosure_candidates.csv",
+      "sha256": "d5e0ec64e15a4a2a647ad40bc22fd3e2ffb4d9b2c02c1ee58f9a9803e69f72dd"
+    },
+    {
+      "path": "findings_by_severity.csv",
+      "sha256": "3728c82d1b3d224311d8ccf930a70beded583062fd8db4ace7d1a4968177893f"
+    },
+    {
+      "path": "first_pass_proxy.csv",
+      "sha256": "0f5ca8ad266a10722c0e5017e601e653067271a23c2c613c89aa99470b6c27f1"
+    },
+    {
+      "path": "hook_block_candidates.csv",
+      "sha256": "b2904d50c2f3a39d53a60fafd6c199a14a3a4e5548381b369a59ffb273c51a26"
+    },
+    {
+      "path": "manual_interventions.csv",
+      "sha256": "234fb36f5ccaca212ad22f9c3b393aa4d28b603f4efef70a346cc5ccb4675691"
+    },
+    {
+      "path": "manual_reading.csv",
+      "sha256": "7dfdba870fb6fcad9540669e00be311c5ecba6298283ca1f000fc57ef419ad83"
+    },
+    {
+      "path": "repairs_per_phase.csv",
+      "sha256": "c5539916b5c8123d2d912e7046d2b616c866a1479477f5e8456e33fe9e4135eb"
+    },
+    {
+      "path": "reports_by_agent.csv",
+      "sha256": "f938179108e442266feb8ec84d30e04bb9ea0c2c378f937276f2dedc25e8b21a"
+    },
+    {
+      "path": "review_verdicts.csv",
+      "sha256": "ac69ce891f44864150e8e99dbcac64c4a4a162da7b5a250d974e1e7182280a5f"
+    },
+    {
+      "path": "severity_check_sample.csv",
+      "sha256": "cf956becdbe8678caf541fff5abd239b07497282f0351eee68b6f5bd4eb63705"
+    },
+    {
+      "path": "summary.md",
+      "sha256": "eacbaa4b0ea26469607fcdecfeeedb38e53a24acfa9f52cb616e77fee22b38dc"
+    }
+  ],
+  "parameters": {
+    "seed": 20261127
+  },
+  "schemaVersion": "scholarchain-offline-experiment-derived-v1",
+  "source": {
+    "rawDirectory": "experiments/p16-factory-evidence/raw/p16-factory-evidence-r1",
+    "runRecordSha256": "b7e21523beece844fb92c8832ce7b958bd7427d798327da277d8216113341417"
+  }
+}

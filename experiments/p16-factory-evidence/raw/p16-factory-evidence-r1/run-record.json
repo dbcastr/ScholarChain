@@ -1,0 +1,82 @@
+{
+  "approvalRecord": {
+    "approvedBy": "Daniel",
+    "expiresUtc": "2026-11-30T12:00:00Z",
+    "path": "docs/agent-runs/phase-16/experiment-approval-p16-factory-evidence-r1.md",
+    "sha256": "481cbafd17cb7d7d544034df5006e02ecb3b1b2dcfcdd339f8d6e1ed99a58b88"
+  },
+  "collector": {
+    "commonSha256": "5257bfcf31d8a3d4ad2e0289b06a53cd9bbd5390f3db1fb8d7db2f12d0af3b20",
+    "path": "experiments/tools/offline_run.py",
+    "sha256": "6229229e23dfd2233a4d09b061d0bd9a4036f09878faa92fd3be5c4701ea591d",
+    "version": "scholarchain-offline-collector-v1"
+  },
+  "commitSha": "2ef2b6fbcdbe7480680773675a647e374cb663c3",
+  "costBoundUsd": 0,
+  "endedAt": "2026-11-28T08:19:29Z",
+  "environment": "local",
+  "experimentId": "p16-factory-evidence",
+  "headSha": "f9dfdb8ef45981a6fc1cd33cea4ac08d4266f1dc",
+  "inputRoots": {},
+  "inputs": [],
+  "kind": "offline-factory-evidence",
+  "manifest": {
+    "content": {
+      "costBoundUsd": 0,
+      "environment": "local",
+      "experimentId": "p16-factory-evidence",
+      "inputs": [],
+      "kind": "offline-factory-evidence",
+      "maxDurationMinutes": 10,
+      "notes": "DRAFT by experiment-engineer (Phase 16 work order 02, repair 04); not approved. Offline, no AWS call, cost USD 0 (decision-01, D9). Runs only through python3 -I experiments/tools/offline_run.py --manifest <this file> --approval-record docs/agent-runs/phase-16/experiment-approval-<run_id>.md --work-dir <scratch outside the repo>, after the human commits that approval record. PLAN.md 7 (factory-metrics-v3). Inputs are bound by the approved commit: docs/agent-runs/** (read only), reports/deployments/*/deployment.json and git log at HEAD. No transcript scan (decision-01, D5). Run ID p16-factory-evidence-r1. Tables: python3 -I experiments/tools/factory_metrics.py derive experiments/p16-factory-evidence/raw/<run_id>.",
+      "parameters": {
+        "deploymentsDir": "reports/deployments",
+        "evidenceRoot": "docs/agent-runs",
+        "seed": 20261127
+      },
+      "region": null,
+      "regionReason": "offline",
+      "schemaVersion": "scholarchain-offline-experiment-manifest-v1"
+    },
+    "path": "experiments/p16-factory-evidence/manifest.json",
+    "sha256": "abe141966e0efe647347a670b5aab897ddfd1f763ca69a88c29363b76a5e8681"
+  },
+  "metricLocations": {
+    "rawFiles": [
+      {
+        "path": "experiments/p16-factory-evidence/raw/p16-factory-evidence-r1/deployments.jsonl",
+        "sha256": "8d84d686acf237d3ffcf091c5ace00ee1af06f79211edb7cdf4b2f3a5f785672"
+      },
+      {
+        "path": "experiments/p16-factory-evidence/raw/p16-factory-evidence-r1/evidence-records.jsonl",
+        "sha256": "6d3fea1e91514022f882fbb336322642a6497b53fb0a5f5d692b8375a54277e2"
+      },
+      {
+        "path": "experiments/p16-factory-evidence/raw/p16-factory-evidence-r1/git-log.txt",
+        "sha256": "40066365139bdd286bea0ec26a700dcba9595d3b4afc1df09e0a3d7f80f340a1"
+      }
+    ]
+  },
+  "notes": [],
+  "reason": null,
+  "region": null,
+  "regionReason": "offline",
+  "resourceLimits": {
+    "maxDurationMinutes": 10,
+    "parameters": {
+      "deploymentsDir": "reports/deployments",
+      "evidenceRoot": "docs/agent-runs",
+      "seed": 20261127
+    }
+  },
+  "runId": "p16-factory-evidence-r1",
+  "schemaVersion": "scholarchain-offline-experiment-run-v1",
+  "startedAt": "2026-11-28T08:19:28Z",
+  "status": "SUCCEEDED",
+  "steps": [],
+  "tools": {
+    "git": "git version 2.53.0",
+    "python": "3.15.2"
+  },
+  "workDirectory": "outside the repository (not recorded; scratch, not evidence)"
+}

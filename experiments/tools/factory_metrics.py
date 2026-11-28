@@ -3,7 +3,10 @@
 experiment-engineer. Standard library only. Version factory-metrics-v3 (PLAN.md section 7; v2 = repair 03: approval
 files classified by key line, manual-reading list; v3 = repair 04: hook-block and failing-sbt-check lines are CANDIDATES
 for a human to read, never counted as disclosures, with pre-registered negation exclusions, a word-bounded guard/hook
-context, double-quoted spans skipped, and the hook named per line).
+context, double-quoted spans skipped, and the hook named per line; v4 = repair 06: the phase-cadence rule matches only
+the project's phase-commit and human-gate subject forms, so "phase 5: ..." is outside the cadence, and
+first_pass_proxy.csv carries the Wilson interval beside Clopper-Pearson, a descriptive flag for n < 10 and a
+reliability label covering phases 14-16).
 
 Two modes:
   - collect (offline_run.py, kind offline-factory-evidence): reads, at the run's commit, every file under
@@ -80,7 +83,7 @@ if HERE not in sys.path:
 
 import p16common as c  # noqa: E402
 
-VERSION = "factory-metrics-v3"
+VERSION = "factory-metrics-v4"
 KIND_RULES = (
     ("agent-report", re.compile(r"^agent-report")), ("review-report", re.compile(r"^review-report")),
     ("test-report", re.compile(r"^test-report")), ("repair", re.compile(r"^repair-")),
@@ -358,8 +361,22 @@ def parse_git_log(text):
     return commits
 
 
+# Phase cadence (factory-metrics-v4, repair 06). The project's phase commits start "phase-NN" (hyphen, two digits)
+# followed by ":" or whitespace ("phase-15: ...", "phase-15 deploy-engineer: ...", "phase-00 Create ..."), and its
+# gate commits are "human-gate: phase NN". Every other subject is outside the cadence for the human to classify,
+# including "phase 5: ..." (space, no hyphen; v3 matched it), approval commits and a subject with leading whitespace.
+CADENCE_RE = re.compile(r"^(?:phase-\d{2}(?=[:\s])|human-gate:\s*phase\s+\d{2}\b)", re.I)
+CADENCE_RULE = ('a commit is in the phase cadence only if its subject starts with "phase-NN" (hyphen, two digits) '
+                'followed by ":" or whitespace, or with "human-gate: phase NN"; every other subject (including '
+                '"phase N: ...", approval commits and a subject with leading whitespace) is listed in '
+                "commits_outside_cadence.csv for the human to classify")
+FIRST_PASS_LABEL = ("PROXY: report-level COMPLETE share, not item-level first-pass acceptance; reliability low for "
+                    "phases 01-13 (items inferred from file order) to medium for phases 14-16 (explicit work-order "
+                    "files); intervals: Wilson (n >= 10) and Clopper-Pearson, PLAN.md section 1")
+
+
 def in_cadence(subject):
-    return bool(re.match(r"^(phase-\d+|human-gate|phase \d+)", subject, re.I))
+    return bool(CADENCE_RE.match(subject))
 
 
 def derive(raw_dir, out_dir=None, seed=None):
@@ -394,12 +411,13 @@ def derive(raw_dir, out_dir=None, seed=None):
     out.csv("manual_reading.csv", ["path", "phase", "kind", "warnings"],
             [[r["path"], r["phase"], r["kind"], "; ".join(r["warnings"])] for r in sorted(ev, key=lambda x: x["path"])
              if r["warnings"]])
-    out.csv("first_pass_proxy.csv", ["owner", "reports", "complete", "complete_share", "cp_low", "cp_high", "label"],
-            [[a, sum(s.values()), s["COMPLETE"], c.proportion_cells(s["COMPLETE"], sum(s.values()))["value"],
-              c.proportion_cells(s["COMPLETE"], sum(s.values()))["cpLow"],
-              c.proportion_cells(s["COMPLETE"], sum(s.values()))["cpHigh"],
-              "PROXY: report-level COMPLETE share, not item-level first-pass acceptance; reliability low (phases 01-13) "
-              "to medium (14-15)"] for a, s in sorted(by_agent.items())])
+    fp = []
+    for a, s in sorted(by_agent.items()):
+        p = c.proportion_cells(s["COMPLETE"], sum(s.values()))
+        fp.append([a, p["n"], p["k"], p["value"], p["wilsonLow"], p["wilsonHigh"], p["cpLow"], p["cpHigh"],
+                   p["descriptive"], FIRST_PASS_LABEL])
+    out.csv("first_pass_proxy.csv", ["owner", "reports", "complete", "complete_share", "wilson_low", "wilson_high",
+                                     "cp_low", "cp_high", "descriptive", "label"], fp)
     phases = sorted({r["phase"] for r in ev if r["phase"]})
     bl = []
     for ph in phases:
@@ -470,9 +488,10 @@ def derive(raw_dir, out_dir=None, seed=None):
                                          "cleanup_approvals", "neptune_load_approvals", "unclassified_approvals",
                                          "approvals_classified_by_key_line", "human_gate_files", "decision_records",
                                          "reliability"], mi)
+    outside = [x for x in commits if not in_cadence(x["subject"])]
     out.csv("commits_outside_cadence.csv", ["sha", "commit_time", "subject", "files_changed", "classification"],
             [[x["sha"], x["time"], x["subject"], len(x["files"]), "HUMAN to classify (decision D8 open)"]
-             for x in commits if not in_cadence(x["subject"])])
+             for x in outside])
     dres = collections.Counter(d.get("result") for d in deps)
     out.csv("deployments.csv", ["result", "count"], [[k, v] for k, v in sorted(dres.items(), key=str)])
     rng = random.Random(seed)
@@ -491,6 +510,10 @@ def derive(raw_dir, out_dir=None, seed=None):
           "lines excluded by "
           "negation or design phrases, and guard mention lines (mentions, not events). Every candidate line is listed "
           "in disclosure_candidates.csv for the human to read; only the human's reading can confirm a disclosure.\n",
+          f"Phase cadence ({VERSION}): {CADENCE_RULE}. {len(outside)} of {len(commits)} commits are outside the "
+          "cadence (classification open, decision D8).\n",
+          "First-pass proxy: report-level COMPLETE share per owner with the Wilson (n >= 10) and Clopper-Pearson 95 % "
+          "intervals; rows with n < 10 are marked descriptive (PLAN.md section 1).\n",
           c.md_table(["phase", "reviews", "APPROVE", "REQUEST_CHANGES"], [[r[0], r[1], r[2], r[3]] for r in rv]),
           f"\nFiles that need manual reading (PLAN.md 7.2; {len(manual)}; also manual_reading.csv):\n",
           "".join(f"- {p}\n" for p in manual) or "- none\n"]

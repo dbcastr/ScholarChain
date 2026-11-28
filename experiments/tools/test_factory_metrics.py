@@ -19,6 +19,9 @@ failing candidate, one "Failed 0" negation, one "can fail" conditional); only th
 candidates, listed in disclosure_candidates.csv with the hook they name. The line-level Disclosure tests pin the phrase
 lists: design discussion, the six real lines and three quoted lines from review-report-04 finding A, further negations,
 the word-bounded context, the hook names and the sbt check lines.
+Repair 06 (factory-metrics-v4, class FactoryV4): the cadence rule on real subject forms and on a synthetic repository
+whose "phase 5: ..." commit must be listed outside the cadence; first_pass_proxy.csv with the Wilson interval beside
+Clopper-Pearson (9 of 10), the descriptive flag (1 of 1) and a reliability label covering phases 14-16.
 Deployments: one record bound to its committed approval (all checks true), one whose plan checksum differs, one with an
 unknown commit and no approval record.
 """
@@ -165,6 +168,85 @@ class Factory(unittest.TestCase):
         outside = kit.read_csv(os.path.join(out, "commits_outside_cadence.csv"))
         self.assertEqual([r["subject"] for r in outside], ["fix typo"])
         self.assertIn("no STATUS line", kit.read(os.path.join(out, "summary.md")))
+
+
+class FactoryV4(unittest.TestCase):
+    """Repair 06 (factory-metrics-v4): the phase-cadence rule, the Wilson and descriptive columns of
+    first_pass_proxy.csv and its reliability label. Each assertion fails against factory-metrics-v3."""
+
+    SUBJECTS = ("phase-01: evidence", "phase 5: add human reviewed gold labels", "human-gate: phase 01",
+                "phase-02 build-engineer: skeleton", " phase-03 deploy-engineer: leading space", "plan approval 7",
+                "fix typo")
+
+    @classmethod
+    def derive_tree(cls):
+        repo = kit.init_repo(os.path.join(kit.tmpdir(), "repo"))
+        ev = {f"phase-16/agent-report-{i:02d}.md": "STATUS: COMPLETE\nOWNER: rag-engineer\n" for i in range(1, 10)}
+        ev["phase-16/agent-report-10.md"] = "STATUS: BLOCKED-ON\nOWNER: rag-engineer\nBLOCKED-ON OWNER: storage-engineer\n"
+        ev["phase-16/agent-report-11.md"] = "STATUS: COMPLETE\nOWNER: build-engineer\n"
+        for rel, text in ev.items():
+            kit.write(os.path.join(repo, "docs", "agent-runs", rel), text)
+        head = None
+        for i, subject in enumerate(cls.SUBJECTS):
+            kit.write(os.path.join(repo, f"f{i}.txt"), subject)
+            head = kit.commit_all(repo, subject)
+        raw = os.path.join(repo, "experiments", "p16-factory-evidence", "raw", "p16-factory-evidence-r1")
+        params = {"evidenceRoot": "docs/agent-runs", "deploymentsDir": "reports/deployments", "seed": 1}
+        fm.collect(StubCtx(repo, raw, params, head))
+        raw = finish_run(repo, "p16-factory-evidence", "p16-factory-evidence-r1", "offline-factory-evidence", params)
+        return fm.derive(raw)
+
+    def test_cadence_rule_on_real_subject_forms(self):
+        for subject in ("phase-16: p16-perf-tables-r1 SUCCEEDED; perf-tables-v2 timestamp-offset repair",
+                        "phase-15 deploy-engineer: deploy 6 SUCCEEDED (1195515), smoke 72/72, services :19",
+                        "phase-15 10K rerun fix: storageRuntime.load.maxRecords 1,500,000",
+                        "phase-00 Create factory-engineer", "human-gate: phase 05", "human-gate: phase 15"):
+            with self.subTest(subject=subject):
+                self.assertTrue(fm.in_cadence(subject))
+        for subject in ("phase 5: add human reviewed gold labels", "Upgrade Scala to 2.13 for Spark",
+                        "switch aws mcp from aws-api to aws-mcp", "fix typo", "cleanup", "plan approval 7",
+                        "experiment-approval-p16-factory-evidence-r1", "pipeline-approval-p15-10k-07",
+                        " phase-15 deploy-engineer: pipeline p15-10k-04 FAILED", "human-gate", "phase-1x: no",
+                        "phase-150: three digits", "Initial commit"):
+            with self.subTest(subject=subject):
+                self.assertFalse(fm.in_cadence(subject))
+        self.assertIn('"phase N: ..."', fm.CADENCE_RULE)
+
+    @classmethod
+    def setUpClass(cls):
+        cls.out = cls.derive_tree()
+
+    def test_cadence_table_and_summary(self):
+        out = self.out
+        outside = [r["subject"] for r in kit.read_csv(os.path.join(out, "commits_outside_cadence.csv"))]
+        self.assertEqual(outside, ["fix typo", "plan approval 7", " phase-03 deploy-engineer: leading space",
+                                   "phase 5: add human reviewed gold labels"])
+        summary = kit.read(os.path.join(out, "summary.md"))
+        self.assertIn(fm.CADENCE_RULE, summary)
+        self.assertIn("4 of 7 commits are outside the cadence", summary)
+
+    def test_first_pass_proxy_intervals_and_descriptive(self):
+        fp = {r["owner"]: r for r in kit.read_csv(os.path.join(self.out, "first_pass_proxy.csv"))}
+        self.assertEqual(list(next(iter(fp.values())).keys()),
+                         ["owner", "reports", "complete", "complete_share", "wilson_low", "wilson_high", "cp_low",
+                          "cp_high", "descriptive", "label"])
+        rag = fp["rag-engineer"]  # 9 of 10: n >= 10, so Wilson is given and the row is not descriptive
+        self.assertEqual((rag["reports"], rag["complete"], rag["complete_share"], rag["descriptive"]),
+                         ("10", "9", "0.9", "false"))
+        self.assertAlmostEqual(float(rag["wilson_low"]), 0.59583, places=4)
+        self.assertAlmostEqual(float(rag["wilson_high"]), 0.98211, places=4)
+        self.assertAlmostEqual(float(rag["cp_low"]), 0.554984, places=4)
+        self.assertAlmostEqual(float(rag["cp_high"]), 0.997471, places=4)
+        build = fp["build-engineer"]  # 1 of 1: n < 10, descriptive, Clopper-Pearson only
+        self.assertEqual((build["reports"], build["wilson_low"], build["wilson_high"], build["cp_low"], build["cp_high"],
+                          build["descriptive"]), ("1", "", "", "0.025", "1", "true"))
+
+    def test_first_pass_reliability_label_covers_phase_16(self):
+        fp = kit.read_csv(os.path.join(self.out, "first_pass_proxy.csv"))
+        self.assertTrue(fp)
+        for row in fp:
+            self.assertIn("medium for phases 14-16", row["label"])
+            self.assertNotIn("(14-15)", row["label"])
 
 
 class Disclosure(unittest.TestCase):

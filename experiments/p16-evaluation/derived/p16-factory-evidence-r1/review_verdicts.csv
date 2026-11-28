@@ -1,0 +1,17 @@
+phase,reviews,APPROVE,REQUEST_CHANGES,no_verdict,reliability
+01,0,0,0,0,high
+02,3,3,0,0,high
+03,3,2,1,0,high
+04,2,1,1,0,high
+05,3,2,1,0,high
+06,2,1,1,0,high
+07,3,2,1,0,high
+08,2,1,1,0,high
+09,6,4,2,0,high
+10,8,5,3,0,high
+11,7,1,6,0,high
+12,6,4,2,0,high
+13,4,3,1,0,high
+14,8,8,0,0,high
+15,44,39,5,0,high
+16,6,3,3,0,high
