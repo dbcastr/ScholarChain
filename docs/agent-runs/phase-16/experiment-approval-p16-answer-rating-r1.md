@@ -1,0 +1,11 @@
+experiment_id: p16-answer-rating
+manifest_path: experiments/p16-answer-rating/manifest.json
+manifest_sha256: b0b10ad6b4e8485ab95c4337c86c57839375ff1784bd1c6ef98553a502bff58f
+git_sha: 16d66bb2d26df689ce0f78c53588a78f2d3f1405
+environment: local
+region: none
+run_id: p16-answer-rating-r1
+expires_utc: 2026-11-30T12:00:00Z
+cost_bound_usd: 0
+approved_by: Daniel
+experiment_run_approved: true
