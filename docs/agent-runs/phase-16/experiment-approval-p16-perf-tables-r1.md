@@ -1,0 +1,11 @@
+experiment_id: p16-perf-tables
+manifest_path: experiments/p16-perf-tables/manifest.json
+manifest_sha256: 5a9f1414f0757e40b51d6b68153d09f8832649e8d1421935f80ee1d410086fdf
+git_sha: 0460fb12b97ce33faf2d7b4150d57689193037da
+environment: local
+region: none
+run_id: p16-perf-tables-r1
+expires_utc: 2026-11-30T12:00:00Z
+cost_bound_usd: 0
+approved_by: Daniel
+experiment_run_approved: true
