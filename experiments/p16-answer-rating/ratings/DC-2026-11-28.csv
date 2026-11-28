@@ -1,0 +1,34 @@
+item,usefulness,clarity,abstentionAppropriate,factualConcern,note
+R01,5,5,NA,N,Directly answers with both component sizes (19225 vs 4) and states they are in different components; no boilerplate.
+R02,3,4,N,N,Abstains only because identity confidence 0.49 is below 0.90 although a single exact-name candidate (orcid:0000-0003-1457-1384 at Microsoft) is shown; reason clear but no explicit next step.
+R03,3,4,N,N,Abstains on LOW_CONFIDENCE 0.63 for a single exact-name candidate (York University and IBM Canada); reason clear but next step only implied by the candidate ID.
+R04,2,2,N,Y,Says the evidence is insufficient yet its own claims show the two are in different components (19225 vs 3) which answers no path; the abstention contradicts the claims.
+R05,3,4,Y,N,Explains the specific reason NO_RANKING for window 2010-2014 but does not suggest a window that has a stored ranking.
+R06,3,3,N,Y,Framed as an abstention yet lists plausible TUM topics and researchers; naming Peter Boncz (best known at CWI Amsterdam) as a TUM researcher looks doubtful.
+R07,2,3,N,N,Answerable ranking question failed on internal OUTPUT_TRUNCATED and DEADLINE_EXCEEDED errors; jargon-only reason and no next step.
+R08,3,3,NA,N,Lists 9 bare ORCIDs without names all tied at coreness 61 but ranked 1-9; does not say whether the tie extends beyond the 9 shown.
+R09,5,3,NA,N,Gives the asked size (16 researchers) directly; the COMMUNITY_RECORDS_UNAVAILABLE note runs into the long Measures boilerplate and distracts.
+R10,3,4,Y,N,LOW_CONFIDENCE 0.51 for a common name whose single candidate merges two author IDs across four institutions; abstaining is defensible and the reason is clear.
+R11,3,4,N,N,Abstains at confidence 0.23 despite a single exact-name candidate at Tableau Software; reason stated but no explicit next step.
+R12,2,2,N,Y,Says it could not read 'sc-researcher' and asks for a researcher ID although the question already gives one in the system's own sc-researcher ID format.
+R13,3,3,N,N,Both names LOW_CONFIDENCE (0.59 and 0.57) with single exact-name candidates; two dense candidate blocks in one paragraph and no explicit next step.
+R14,2,3,N,N,Topic question failed on an internal schema error ($.summary: too long); the reason means nothing to a user and no next step is given.
+R15,3,3,NA,Y,Question asks for the top 10 but only 9 ORCIDs (ranks 1-9) are listed and no names are given.
+R16,5,4,NA,N,Directly answers average team size of 3 coauthors per paper; one sentence followed by a long generic Measures paragraph.
+R17,3,2,NA,Y,Ranks 4 and 6 are missing (listed 1 2 3 5 7 8 9 10 plus an unranked entry) and COMMUNITY_VIEW_PARTIAL repeats 8 times while saying 10 of 10 coauthors covered.
+R18,4,3,NA,N,Five ranked ORCIDs with consistent descending counts (237 to 166) answer the question; no names are given and long boilerplate follows.
+R19,3,4,N,N,Abstains at confidence 0.64 for a single exact-name candidate (Western University and UBC); reason clear but next step only implied.
+R20,2,2,NA,Y,Same list as R15 (the unfiltered 2015-2026 distinct-coauthor ranking) so the topic filter technology's impact on media is silently ignored.
+R21,5,4,NA,N,Resolves the ID to Prakhar Jain with 14 distinct coauthors; does not echo the ID so the name mapping cannot be checked from the answer.
+R22,3,4,N,N,Abstains at confidence 0.61 for a single exact-name candidate at Microsoft; reason clear but next step only implied.
+R23,3,4,N,N,Abstains because confidence 0.89 is just below the 0.90 threshold for a single exact-name candidate; a near-miss that could have been answered with a caveat.
+R24,3,4,N,N,Only Bojan Karlas is LOW_CONFIDENCE (0.59 with a single candidate) yet the whole path question is refused; no explicit next step.
+R25,4,4,NA,N,Topics labelled as partially supported plus metrics (4 publications; 25 distinct coauthors; average team 8.25; maximum 12) that are mutually consistent; default window 1936-2026 disclosed.
+R26,5,4,NA,N,Directly answers maximum team size of 37 coauthors on one paper; one sentence followed by long generic boilerplate.
+R27,2,3,N,N,Answerable largest-team question failed on OUTPUT_TRUNCATED and DEADLINE_EXCEEDED; jargon-only reason and no next step.
+R28,4,5,Y,N,Fictional-looking name correctly reported as NOT_FOUND in a short clear message; does not suggest checking the spelling.
+R29,3,3,N,N,Abstains although confidences are 0.66 and 0.89 (the latter just under 0.90) with single candidates; two dense candidate blocks and no explicit next step.
+R30,3,4,N,N,Abstains because Julian Shun is at 0.59 although the single candidate (MIT CSAIL and UC Berkeley) fits a distinctive name; no explicit next step.
+R31,2,3,N,N,Affiliation ranking failed on internal SCHEMA and DEADLINE_EXCEEDED errors; jargon-only reason and no next step.
+R32,3,4,N,N,Abstains at confidence 0.43 for a single Tsinghua candidate for Chaokun Wang; reason clear but next step only implied.
+R33,5,4,NA,N,Directly answers 10 distinct coauthors; one sentence followed by long generic boilerplate.
