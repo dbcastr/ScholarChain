@@ -1,0 +1,2 @@
+service,last_ok_utc,degraded_utc,recovered_utc,time_to_recover_s,upper_bound_s,note
+query-worker,2026-11-26T17:46:19Z,2026-11-26T17:46:48Z,2026-11-26T17:47:17Z,29,58,"recovered; single episode, sample-interval resolution"

@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Phase 16 group 5 (performance and elasticity): derivations from the frozen Phase 15 raw results. Owner:
-experiment-engineer. Standard library only. Version perf-tables-v1 (PLAN.md 6.2 and 6.3 with repair 02; decision-02).
-No new raw data: the p16-perf-tables run (kind offline-perf-tables) only records its verified inputs.
+experiment-engineer. Standard library only. Version perf-tables-v2 (PLAN.md 6.2 and 6.3 with repair 02; decision-02;
+Phase 16 repair-05). No new raw data: the p16-perf-tables run (kind offline-perf-tables) only records its verified inputs.
+v2 changes: ISO-8601 timestamps honour their zone ('Z' or an offset; the Phase 15 CloudWatch exports use -06:00) and a
+timestamp without a zone is refused; an empty D-scaling "before" segment fails the derivation; summary.md carries a
+factual EMR episode limitation line when it applies. The EMR episode selection rule is unchanged from v1.
 
     python3 -I experiments/tools/perf_tables.py experiments/p16-perf-tables/raw/<run_id> [--out DIR]
 
@@ -33,7 +36,7 @@ Outputs (default experiments/p16-evaluation/derived/<run_id>/):
                        from the RunningTaskCount integral, per run (D-load, D-scaling, e0)
   spark_totals.csv     experiment A's Spark task and shuffle totals from spark-run-report.json .spark.totals
                        (decision-02 corrects Phase 15 decision-18 item 2: they were collected)
-  summary.md, derived-manifest.json
+  summary.md, derived-manifest.json (summary.md adds the EMR episode limitation line when it applies)
 Latency rows count only complete replies: HTTP 200, curl exit 0, latency_ms an integer string; a negative latency is
 listed, never silently dropped.
 """
@@ -56,12 +59,26 @@ if HERE not in sys.path:
 
 import p16common as c  # noqa: E402
 
-VERSION = "perf-tables-v1"
+VERSION = "perf-tables-v2"
 
 
 def parse_time(s):
-    return dt.datetime.strptime(s.replace(".000", "").rstrip("Z")[:19], "%Y-%m-%dT%H:%M:%S").replace(
-        tzinfo=dt.timezone.utc).timestamp()
+    """Epoch seconds (float) of an ISO-8601 timestamp with an explicit zone: a trailing 'Z' or a +HH:MM / -HH:MM
+    offset. Fractional seconds are kept. A timestamp without a zone is refused, never assumed to be UTC.
+    perf-tables-v2 (repair-05): v1 cut the string to 19 characters and labelled it UTC, which dropped the -06:00 offset
+    of the Phase 15 CloudWatch exports and read every CloudWatch time 6 h early."""
+    if not isinstance(s, str) or not s.strip():
+        raise c.P16Error(f"timestamp {s!r} is not a non-empty string")
+    text = s.strip()
+    if text[-1] in "Zz":
+        text = text[:-1] + "+00:00"
+    try:
+        t = dt.datetime.fromisoformat(text)
+    except ValueError as e:
+        raise c.P16Error(f"timestamp {s!r} is not ISO-8601: {e}") from None
+    if t.tzinfo is None or t.utcoffset() is None:
+        raise c.P16Error(f"timestamp {s!r} has no zone ('Z' or an offset); refused rather than assumed to be UTC")
+    return t.timestamp()
 
 
 def iso(t):
@@ -134,6 +151,10 @@ def dscale_rows(reqs, cw, params):
     for r in reqs:
         s = r["start"] / 1000
         seg["before" if s < t1 else "after" if s >= t2 else "transition"].append(r["latency"])
+    if not seg["before"]:
+        first = iso(reqs[0]["start"] / 1000) if reqs else None
+        raise c.P16Error(f"D-scaling: the 'before' segment is empty (T1 {iso(t1)}, first request {first}); the "
+                         "before/after split needs requests before the scale-out, so check the timestamp zones")
     rows = []
     for name in ("before", "transition", "after"):
         vs = seg[name]
@@ -227,6 +248,26 @@ def scaling_rows(dcw, dreqs, acw, dscale_target):
                      max(0, ch[0] - ptrig - eper) if ch and ptrig is not None else None,
                      ch[0] - ptrig + eper if ch and ptrig is not None else None])
     return rows
+
+
+def emr_episode_note(acw):
+    """A factual limitation line for summary.md, or None. scaling_rows takes the first increase of each EMR series
+    (rule unchanged in v2: changing it after seeing the data would be post-hoc). When TotalNodesRequested is already at
+    or above the level TotalNodesRunning rises to at its first sample, and its own first increase comes after the
+    Running increase, the two rows describe different episodes."""
+    req = (acw.get("emr TotalNodesRequested") or {}).get("points", [])
+    run = (acw.get("emr TotalNodesRunning") or {}).get("points", [])
+    req_ch, run_ch = first_change(req), first_change(run)
+    if not req or not req_ch or not run_ch:
+        return None
+    req_first = level(req[0][1])
+    if req_first < run_ch[2] or req_ch[0] <= run_ch[0]:
+        return None
+    return (f"EMR (A) limitation: TotalNodesRequested was already {req_first} at the first sample ({iso(req[0][0])}), so "
+            f"the TotalNodesRunning increase row ({iso(run_ch[0])}, {run_ch[1]} to {run_ch[2]}) and the "
+            f"TotalNodesRequested increase row ({iso(req_ch[0])}, {req_ch[1]} to {req_ch[2]}) in scaling_delays.csv come "
+            "from different episodes. The selection rule (first increase in each series) is unchanged; it was not "
+            "altered after seeing the data.\n")
 
 
 def recovery_rows(obs_path):
@@ -331,6 +372,9 @@ def derive(raw_dir, out_dir=None):
                        r[10]] for r in srows]),
           f"\ne0: {len(eneg)} negative-latency rows listed in e0_latency.csv (raw rows unchanged).\n",
           "Spark totals of experiment A are reported from the raw run report (decision-02).\n"]
+    note = emr_episode_note(acw)
+    if note:
+        md.append(note)
     out.text("summary.md", "\n".join(md))
     rec_sha = c.sha256_file(os.path.join(os.path.realpath(raw_dir), "run-record.json"))
     out.json("derived-manifest.json", c.derived_manifest(out, [__file__, os.path.join(HERE, "p16common.py")], VERSION,

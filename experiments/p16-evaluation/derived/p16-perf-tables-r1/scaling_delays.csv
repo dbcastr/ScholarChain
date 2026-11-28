@@ -1,0 +1,6 @@
+system,trigger,trigger_period_utc,response,response_period_utc,resolution_s,delay_low_s,delay_high_s
+ECS query-api (D-scaling),per-target requests above target,2026-11-26T19:01:00Z,DesiredTaskCount increase,2026-11-26T19:07:00Z,60,300,420
+ECS query-api (D-scaling),per-target requests above target,2026-11-26T19:01:00Z,RunningTaskCount increase,2026-11-26T19:08:00Z,60,360,480
+ECS query-api (D-scaling),load end,2026-11-26T19:12:50Z,DesiredTaskCount decrease,2026-11-26T19:31:00Z,60,1029.531,1149.531
+EMR (A),ContainerPending > 0,2026-11-26T04:34:00Z,TotalNodesRequested increase,2026-11-26T04:59:00Z,300,1200,1800
+EMR (A),ContainerPending > 0,2026-11-26T04:34:00Z,TotalNodesRunning increase,2026-11-26T04:39:00Z,300,0,600

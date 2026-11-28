@@ -12,6 +12,10 @@ ms: p50 400, [X(2), X(7)] = [200, 700], coverage 238/256. e0: 10 kept rows 1000.
 dropped, 4000 restored. F: degraded at +15 s, recovered at +45 s: 30 s, upper bound 45 s. EMR: ContainerPending at T0,
 TotalNodesRequested up at T0+600 s (300 s periods): delay [300, 900] s. Bedrock 2,000,000 input and 100,000 output
 tokens at 1 and 5 USD per million: USD 2.5.
+ZoneHandling (perf-tables-v2, repair-05): T0 = 2026-11-26T19:00:00Z. With -06:00 CloudWatch stamps and the scale-out at
+minutes 7 and 8, T1 = 19:07:00Z and T2 = 19:09:00Z: before 70 requests (p50 = 35th = 1034), transition 20, after 10;
+the A-shaped EMR series yield the episode limitation line. A CloudWatch file without zones is refused, and an empty
+before segment fails the derivation.
 """
 
 import csv
@@ -43,11 +47,20 @@ def iso(t):
     return dt.datetime.fromtimestamp(t, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def cw(series):
+def local_minus6(t):
+    """The Phase 15 CloudWatch export form: local wall-clock time with a -06:00 offset."""
+    return dt.datetime.fromtimestamp(t, dt.timezone(dt.timedelta(hours=-6))).isoformat()
+
+
+def no_zone(t):
+    return dt.datetime.fromtimestamp(t, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def cw(series, stamp=iso):
     q, r = [], []
     for n, (label, period, pts) in enumerate(series):
         q.append({"Id": f"m{n}", "Label": label, "MetricStat": {"Period": period, "Metric": {}}})
-        r.append({"Id": f"m{n}", "Label": label, "Timestamps": [iso(t) for t, _ in pts], "Values": [v for _, v in pts]})
+        r.append({"Id": f"m{n}", "Label": label, "Timestamps": [stamp(t) for t, _ in pts], "Values": [v for _, v in pts]})
     return json.dumps({"schemaVersion": "cloudwatch-export-v1", "queries": q, "results": r}).encode()
 
 
@@ -65,27 +78,39 @@ def row(level, i, start_s, lat, abstained="false", status="200"):
     return [level, 1, i, s, s + lat, lat, status, 0, f"qry-{i}", abstained, "", f"q{i:02d}"]
 
 
-def build():
+def build(stamp=iso, desired_up=5, running_up=6, req_start=T0, emr_phase15=False):
+    """stamp renders every CloudWatch timestamp; desired_up and running_up are the minutes of the D-scaling scale-out;
+    req_start is the first D-scaling request start (epoch s); emr_phase15 uses the A-shaped EMR series (Requested
+    already 3 at the first sample, Running 1 -> 3 in the second period)."""
     repo = kit.tmpdir()
-    dreq = [row(1, i, T0 + 6 * i, (1000 + i) if 6 * i < 300 else (2000 + i)) for i in range(100)]
+    dreq = [row(1, i, req_start + 6 * i, (1000 + i) if 6 * i < 300 else (2000 + i)) for i in range(100)]
     minute = lambda m: T0 + 60 * m  # noqa: E731
-    dcw = cw([("ecs query-api DesiredTaskCount", 60, [(minute(m), 2.0 if 5 <= m < 30 else 1.0) for m in range(35)]),
-              ("ecs query-api RunningTaskCount", 60, [(minute(m), 2.0 if 6 <= m < 30 else 1.0) for m in range(35)]),
+    dcw = cw([("ecs query-api DesiredTaskCount", 60,
+               [(minute(m), 2.0 if desired_up <= m < 30 else 1.0) for m in range(35)]),
+              ("ecs query-api RunningTaskCount", 60,
+               [(minute(m), 2.0 if running_up <= m < 30 else 1.0) for m in range(35)]),
               ("alb query-api RequestCount", 60, [(minute(m), 10.0) for m in range(10)]),
               ("bedrock synthesis InputTokenCount", 60, [(minute(0), 1e6), (minute(1), 1e6)]),
-              ("bedrock synthesis OutputTokenCount", 60, [(minute(0), 1e5)])])
+              ("bedrock synthesis OutputTokenCount", 60, [(minute(0), 1e5)])], stamp)
     run_record = json.dumps({"resourceLimits": {"serviceAutoscaling": {"query-api": {"request_target": 4}}}}).encode()
     lreq = [row(1, i, T0 + i, 100 * (i + 1)) for i in range(8)]
     ereq = [row(1, i, T0 + 30 * i, 1000 * (i + 1)) for i in range(10)]
     ereq += [row(1, 10, T0 + 400, -125, "true"), row(1, 11, T0 + 430, -422, "true")]
     ereq[11][5] = "-422"
-    small_cw = cw([("ecs query-api RunningTaskCount", 60, [(minute(m), 1.0) for m in range(3)])])
+    small_cw = cw([("ecs query-api RunningTaskCount", 60, [(minute(m), 1.0) for m in range(3)])], stamp)
     obs = []
     for k, (run, pend) in enumerate(((1, 0), (0, 0), (0, 1), (1, 0))):
         obs.append({"at": iso(T0 + 15 * k), "services": {"query-worker": {"desired": 1, "running": run, "pending": pend}}})
-    acw = cw([("emr ContainerPending", 300, [(T0, 4.0), (T0 + 300, 4.0)]),
-              ("emr TotalNodesRequested", 300, [(T0, 1.0), (T0 + 300, 1.0), (T0 + 600, 3.0)]),
-              ("emr TotalNodesRunning", 300, [(T0, 1.0), (T0 + 900, 3.0)])])
+    if emr_phase15:
+        five = lambda k: T0 + 300 * k  # noqa: E731
+        acw = cw([("emr ContainerPending", 300, [(five(k), v) for k, v in enumerate((85.0, 75.0, 38.0, 0.0, 0.0, 8.0))]),
+                  ("emr TotalNodesRequested", 300, [(five(k), v) for k, v in enumerate((3.0, 3.0, 3.0, 3.0, 1.0, 3.0))]),
+                  ("emr TotalNodesRunning", 300, [(five(k), v) for k, v in enumerate((1.0, 3.0, 3.0, 3.0, 1.0, 1.0))])],
+                 stamp)
+    else:
+        acw = cw([("emr ContainerPending", 300, [(T0, 4.0), (T0 + 300, 4.0)]),
+                  ("emr TotalNodesRequested", 300, [(T0, 1.0), (T0 + 300, 1.0), (T0 + 600, 3.0)]),
+                  ("emr TotalNodesRunning", 300, [(T0, 1.0), (T0 + 900, 3.0)])], stamp)
     inputs = [("dscale-requests", "d/requests.csv", reqcsv(dreq)), ("dscale-cloudwatch", "d/cw.json", dcw),
               ("dscale-run-record", "d/run-record.json", run_record),
               ("dload-requests", "l/requests.csv", reqcsv(lreq)), ("dload-cloudwatch", "l/cw.json", small_cw),
@@ -148,6 +173,65 @@ class Perf(unittest.TestCase):
         pt.derive(self.raw)
         self.assertEqual(first, {f: c.sha256_file(os.path.join(self.out, f)) for f in os.listdir(self.out)})
         self.assertEqual(before, kit.raw_snapshot(self.raw))
+
+    def test_no_emr_note_when_rows_share_an_episode(self):
+        with open(os.path.join(self.out, "summary.md"), encoding="utf-8") as f:
+            self.assertNotIn("EMR (A) limitation", f.read())
+
+
+class ZoneHandling(unittest.TestCase):
+    """perf-tables-v2 (repair-05): timestamps honour their zone; v1 read -06:00 CloudWatch times as UTC (6 h early)."""
+
+    def test_parse_time_honours_zone_and_fraction(self):
+        self.assertEqual(iso(T0), "2026-11-26T19:00:00Z")
+        self.assertEqual(pt.parse_time("2026-11-26T19:07:00Z"), T0 + 420)
+        self.assertEqual(pt.parse_time("2026-11-26T19:07:00+00:00"), T0 + 420)
+        self.assertEqual(pt.parse_time("2026-11-26T13:07:00-06:00"), T0 + 420)
+        self.assertEqual(pt.parse_time("2026-11-26T13:07:00.250-06:00"), T0 + 420.25)
+        self.assertEqual(pt.parse_time("2026-11-26T19:07:00.000Z"), T0 + 420)
+
+    def test_parse_time_refuses_no_zone(self):
+        for s in ("2026-11-26T13:07:00", "2026-11-26T13:07:00.000", "2026-11-26"):
+            with self.assertRaisesRegex(c.P16Error, "no zone"):
+                pt.parse_time(s)
+        for s in ("", "13:07 yesterday", None):
+            with self.assertRaises(c.P16Error):
+                pt.parse_time(s)
+
+    def test_minus6_cloudwatch_fixture(self):
+        raw = build(stamp=local_minus6, desired_up=7, running_up=8, emr_phase15=True)
+        out = pt.derive(raw)
+        with open(os.path.join(out, "summary.md"), encoding="utf-8") as f:
+            md = f.read()
+        self.assertIn('"T1": "2026-11-26T19:07:00Z"', md)
+        self.assertIn('"T2": "2026-11-26T19:09:00Z"', md)
+        rows = {r["segment"]: r for r in kit.read_csv(os.path.join(out, "dscale_latency.csv"))}
+        b, t, a = rows["segment before"], rows["segment transition"], rows["segment after"]
+        self.assertEqual((b["n"], b["p50_ms"]), ("70", "1034"))
+        self.assertIn("stationarity within the segment", b["label"])
+        self.assertEqual((t["n"], a["n"]), ("20", "10"))
+        self.assertIn("descriptive", a["label"])
+        s = kit.read_csv(os.path.join(out, "scaling_delays.csv"))
+        desired = next(r for r in s if r["response"] == "DesiredTaskCount increase")
+        self.assertEqual(desired["response_period_utc"], "2026-11-26T19:07:00Z")
+        scale_in = next(r for r in s if r["response"] == "DesiredTaskCount decrease")
+        self.assertEqual(scale_in["response_period_utc"], "2026-11-26T19:30:00Z")
+        self.assertTrue(0 <= float(scale_in["delay_low_s"]) < float(scale_in["delay_high_s"]))
+        emr = {r["response"]: r for r in s if r["system"] == "EMR (A)"}
+        self.assertEqual(emr["TotalNodesRunning increase"]["response_period_utc"], "2026-11-26T19:05:00Z")
+        self.assertEqual(emr["TotalNodesRequested increase"]["response_period_utc"], "2026-11-26T19:25:00Z")
+        self.assertIn("TotalNodesRequested was already 3 at the first sample (2026-11-26T19:00:00Z)", md)
+        self.assertIn("come from different episodes", md)
+
+    def test_no_zone_cloudwatch_refused(self):
+        raw = build(stamp=no_zone)
+        with self.assertRaisesRegex(c.P16Error, "no zone"):
+            pt.derive(raw)
+
+    def test_empty_before_segment_fails(self):
+        raw = build(req_start=T0 + 400)
+        with self.assertRaisesRegex(c.P16Error, "'before' segment is empty"):
+            pt.derive(raw)
 
 
 if __name__ == "__main__":

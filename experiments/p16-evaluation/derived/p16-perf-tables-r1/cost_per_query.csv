@@ -1,0 +1,4 @@
+run,input_tokens,output_tokens,bedrock_usd,answered_requests,bedrock_usd_per_answered,query_api_task_hours,query_api_fargate_usd,note
+d-query-load,182912,39008,0.377952,32,0.011811,0.166667,0.004114,"estimates, not bills; prices are list prices (UNVERIFIED)"
+d-query-scaling,685920,146280,1.41732,120,0.011811,1.033333,0.025508,"estimates, not bills; prices are list prices (UNVERIFIED)"
+e0-fused-retrieval,239767,26877,0.374152,12,0.031179,0.283333,0.006994,"estimates, not bills; prices are list prices (UNVERIFIED)"

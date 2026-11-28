@@ -1,0 +1,11 @@
+metric,value,source
+executorRunTimeMs,1679601,a-p15-10k-07-r1 spark-run-report.json .spark.totals (decision-02)
+jobs,731,a-p15-10k-07-r1 spark-run-report.json .spark.totals (decision-02)
+outputBytes,261172461,a-p15-10k-07-r1 spark-run-report.json .spark.totals (decision-02)
+outputRecords,1549306,a-p15-10k-07-r1 spark-run-report.json .spark.totals (decision-02)
+shuffleReadBytes,1854361823,a-p15-10k-07-r1 spark-run-report.json .spark.totals (decision-02)
+shuffleReadRecords,50124850,a-p15-10k-07-r1 spark-run-report.json .spark.totals (decision-02)
+shuffleWriteBytes,1725921831,a-p15-10k-07-r1 spark-run-report.json .spark.totals (decision-02)
+shuffleWriteRecords,47963462,a-p15-10k-07-r1 spark-run-report.json .spark.totals (decision-02)
+stages,1702,a-p15-10k-07-r1 spark-run-report.json .spark.totals (decision-02)
+tasks,16780,a-p15-10k-07-r1 spark-run-report.json .spark.totals (decision-02)

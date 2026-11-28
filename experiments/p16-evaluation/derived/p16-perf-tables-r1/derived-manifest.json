@@ -1,0 +1,105 @@
+{
+  "generatorVersion": "perf-tables-v2",
+  "generators": [
+    {
+      "path": "experiments/tools/perf_tables.py",
+      "sha256": "ac4d909683f63fc73e13391d6d975eff0975229bd7f54a566313c787aa984be8"
+    },
+    {
+      "path": "experiments/tools/p16common.py",
+      "sha256": "5257bfcf31d8a3d4ad2e0289b06a53cd9bbd5390f3db1fb8d7db2f12d0af3b20"
+    }
+  ],
+  "inputs": [
+    {
+      "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/cloudwatch.json",
+      "sha256": "e2a7f98520ab947b5b17acd6219a5be2df531ad5e8156161f97294fbc054ce0b"
+    },
+    {
+      "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/spark-run-report.json",
+      "sha256": "770c0cf178d700ec67db66d6e2406d49bdabcbbd58eb3f9f3c0d157c6f37a6ae"
+    },
+    {
+      "path": "experiments/d-query-load/raw/d-query-load-p15-10k-07-r1/cloudwatch.json",
+      "sha256": "2bbca3b2bffa316ddf0b3300f5c2c762228a6ab9b0b41f6b80fcd0674bd5084a"
+    },
+    {
+      "path": "experiments/d-query-load/raw/d-query-load-p15-10k-07-r1/requests.csv",
+      "sha256": "7aee4c98c70f0e0beb56e386510c70b161ae106aec1644d241941ecc8a461202"
+    },
+    {
+      "path": "experiments/d-query-scaling/raw/d-query-scaling-p15-10k-07-r1/cloudwatch.json",
+      "sha256": "f56d6ab233127e47ba6a968de066e34c24bce8b385bdffcfc8fa1579f0228e13"
+    },
+    {
+      "path": "experiments/d-query-scaling/raw/d-query-scaling-p15-10k-07-r1/requests.csv",
+      "sha256": "697718a97cf98d74c23bdc9bc2a09ae467b15831a61c957ccf13536033682f0d"
+    },
+    {
+      "path": "experiments/d-query-scaling/raw/d-query-scaling-p15-10k-07-r1/run-record.json",
+      "sha256": "b41cc4dc2d927985e37437459f9cb008885afc174e3f769fde81056c358adc85"
+    },
+    {
+      "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/cloudwatch.json",
+      "sha256": "1632bfc0b17ebc9ef103913beada59e6b00db5ab1503a1d8fdad9beb6d2e3479"
+    },
+    {
+      "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/requests.csv",
+      "sha256": "850f546c236d4b7db61fb09c3bbfb09c110c9d5c3e28bcef123c218df7bb6782"
+    },
+    {
+      "path": "experiments/f-failure-recovery/raw/f-p15-10k-07-r1/observations.jsonl",
+      "sha256": "93762ce1cccc2d951d693c1d9354b7779148094fc1ad9451a72ccf6844e1ba3a"
+    }
+  ],
+  "outputs": [
+    {
+      "path": "cost_per_query.csv",
+      "sha256": "dd0caf473e05b866fb31341021a0095f335b28771256794c0d45743ec3f38aaa"
+    },
+    {
+      "path": "dload_levels.csv",
+      "sha256": "664d29c4642fa6e2720d7dc6cbd274ca7b317ce26dfff200e2d806911b6acb31"
+    },
+    {
+      "path": "dscale_latency.csv",
+      "sha256": "dae3bd37a4b736035727855dc328d03019e5df0adb38d109f741a7fd79125b25"
+    },
+    {
+      "path": "e0_latency.csv",
+      "sha256": "22122b27f91a2a6d9abaa50d6965e987d0aea0dbef46c21a6c69006fde187bb2"
+    },
+    {
+      "path": "recovery.csv",
+      "sha256": "85fea754e4020ad3c5eef1a90af6f94d231e6b3a028ad96670f2df12b52d4ae0"
+    },
+    {
+      "path": "scaling_delays.csv",
+      "sha256": "fb2808b8084f609c7b008b754d4ae1c53afdd97a552410321b49c604b372e5d7"
+    },
+    {
+      "path": "spark_totals.csv",
+      "sha256": "6ef5a72d8813949f71cb460f5b744146138a79a7d0fe81465568ed49a7abcc37"
+    },
+    {
+      "path": "summary.md",
+      "sha256": "3acac43d9241a96205a5b77cedb072e3a09f252f20c4ede5598462d84a33e3df"
+    }
+  ],
+  "parameters": {
+    "blockLength": 5,
+    "fargateUsdPerGbHour": 0.004445,
+    "fargateUsdPerVcpuHour": 0.04048,
+    "minSegmentForBootstrap": 30,
+    "queryApiTaskMemoryGb": 1.0,
+    "queryApiTaskVcpu": 0.5,
+    "seed": 20261127,
+    "usdPerMillionInputTokens": 1.0,
+    "usdPerMillionOutputTokens": 5.0
+  },
+  "schemaVersion": "scholarchain-offline-experiment-derived-v1",
+  "source": {
+    "rawDirectory": "experiments/p16-perf-tables/raw/p16-perf-tables-r1",
+    "runRecordSha256": "ad3a45842e951f171885714187eb68989871715d1a6d995c10382eef854f57f7"
+  }
+}

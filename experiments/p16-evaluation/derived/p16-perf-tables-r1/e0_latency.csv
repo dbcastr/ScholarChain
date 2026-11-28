@@ -1,0 +1,3 @@
+variant,n,p50_ms,p95_ms,note
+dropped (as derive v13),30,4473,19432,
+restored below every kept latency,33,3621,19432,negative-latency rows: q17:-422;q18:-178;q31:-125

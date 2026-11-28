@@ -1,0 +1,6 @@
+role,segment,n,p50_ms,p95_ms,p99_ms,p50_low,p50_high,p95_low,p95_high,label
+primary,segment before,63,5943,6617,,5894,6056,6261,6758,"moving-block bootstrap, assumes stationarity within the segment"
+primary,segment transition,19,5964,9906,,,,,,"descriptive (n below minSegmentForBootstrap), no interval"
+primary,segment after,38,5993,6361,,5935,6057,6177,6666,"moving-block bootstrap, assumes stationarity within the segment"
+secondary,"whole run, block bootstrap",120,5978,6488,6985,5909,6021,6350,6758,assumption not satisfied: the run spans the scale-out
+secondary,"whole run, order statistics",120,5978,6488,6985,5919,6009,6361,9906,"assumes i.i.d., not satisfied; coverage p50 0.954948, p95 0.959428; p99 point value only"

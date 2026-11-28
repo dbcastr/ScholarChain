@@ -1,0 +1,72 @@
+[
+  {
+    "id": "a-cloudwatch",
+    "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/cloudwatch.json",
+    "root": "repo",
+    "sha256": "e2a7f98520ab947b5b17acd6219a5be2df531ad5e8156161f97294fbc054ce0b",
+    "verifiedBy": "manifest sha256"
+  },
+  {
+    "id": "a-spark-run-report",
+    "path": "experiments/a-pipeline-baseline/raw/a-p15-10k-07-r1/spark-run-report.json",
+    "root": "repo",
+    "sha256": "770c0cf178d700ec67db66d6e2406d49bdabcbbd58eb3f9f3c0d157c6f37a6ae",
+    "verifiedBy": "manifest sha256"
+  },
+  {
+    "id": "dload-cloudwatch",
+    "path": "experiments/d-query-load/raw/d-query-load-p15-10k-07-r1/cloudwatch.json",
+    "root": "repo",
+    "sha256": "2bbca3b2bffa316ddf0b3300f5c2c762228a6ab9b0b41f6b80fcd0674bd5084a",
+    "verifiedBy": "manifest sha256"
+  },
+  {
+    "id": "dload-requests",
+    "path": "experiments/d-query-load/raw/d-query-load-p15-10k-07-r1/requests.csv",
+    "root": "repo",
+    "sha256": "7aee4c98c70f0e0beb56e386510c70b161ae106aec1644d241941ecc8a461202",
+    "verifiedBy": "manifest sha256"
+  },
+  {
+    "id": "dscale-cloudwatch",
+    "path": "experiments/d-query-scaling/raw/d-query-scaling-p15-10k-07-r1/cloudwatch.json",
+    "root": "repo",
+    "sha256": "f56d6ab233127e47ba6a968de066e34c24bce8b385bdffcfc8fa1579f0228e13",
+    "verifiedBy": "manifest sha256"
+  },
+  {
+    "id": "dscale-requests",
+    "path": "experiments/d-query-scaling/raw/d-query-scaling-p15-10k-07-r1/requests.csv",
+    "root": "repo",
+    "sha256": "697718a97cf98d74c23bdc9bc2a09ae467b15831a61c957ccf13536033682f0d",
+    "verifiedBy": "manifest sha256"
+  },
+  {
+    "id": "dscale-run-record",
+    "path": "experiments/d-query-scaling/raw/d-query-scaling-p15-10k-07-r1/run-record.json",
+    "root": "repo",
+    "sha256": "b41cc4dc2d927985e37437459f9cb008885afc174e3f769fde81056c358adc85",
+    "verifiedBy": "manifest sha256"
+  },
+  {
+    "id": "e0-cloudwatch",
+    "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/cloudwatch.json",
+    "root": "repo",
+    "sha256": "1632bfc0b17ebc9ef103913beada59e6b00db5ab1503a1d8fdad9beb6d2e3479",
+    "verifiedBy": "manifest sha256"
+  },
+  {
+    "id": "e0-requests",
+    "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/requests.csv",
+    "root": "repo",
+    "sha256": "850f546c236d4b7db61fb09c3bbfb09c110c9d5c3e28bcef123c218df7bb6782",
+    "verifiedBy": "manifest sha256"
+  },
+  {
+    "id": "f-observations",
+    "path": "experiments/f-failure-recovery/raw/f-p15-10k-07-r1/observations.jsonl",
+    "root": "repo",
+    "sha256": "93762ce1cccc2d951d693c1d9354b7779148094fc1ad9451a72ccf6844e1ba3a",
+    "verifiedBy": "manifest sha256"
+  }
+]
