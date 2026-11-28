@@ -1,0 +1,11 @@
+experiment_id: p16-answer-audit
+manifest_path: experiments/p16-answer-audit/manifest.json
+manifest_sha256: 05eeb4a847ac85cd1f470ea101d21603965afcc6f81d382959398d30a43fb941
+git_sha: c283edd41d52d088be9ea594e21f4875f275f007
+environment: local
+region: none
+run_id: p16-answer-audit-r1
+expires_utc: 2026-11-30T12:00:00Z
+cost_bound_usd: 0
+approved_by: Daniel
+experiment_run_approved: true
