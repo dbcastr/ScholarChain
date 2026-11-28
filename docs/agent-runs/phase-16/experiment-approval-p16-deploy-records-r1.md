@@ -1,0 +1,11 @@
+experiment_id: p16-deploy-records
+manifest_path: experiments/p16-deploy-records/manifest.json
+manifest_sha256: eb3ad593d3f37a9119fdb52b252386b53852ad8f303585c3976e3ce176432d1a
+git_sha: 2c6c868ff069795ef78435fc2c16cdf2679aa455
+environment: local
+region: none
+run_id: p16-deploy-records-r1
+expires_utc: 2026-11-30T12:00:00Z
+cost_bound_usd: 0
+approved_by: Daniel
+experiment_run_approved: true
