@@ -1,0 +1,35 @@
+{
+  "generatorVersion": "repro-tables-v1",
+  "generators": [
+    {
+      "path": "experiments/tools/regen_check.py",
+      "sha256": "15595adfc7a6888aa622c634acb0850d1039f25fc19e02a138c5e81c71befb9f"
+    },
+    {
+      "path": "experiments/tools/p16common.py",
+      "sha256": "5257bfcf31d8a3d4ad2e0289b06a53cd9bbd5390f3db1fb8d7db2f12d0af3b20"
+    }
+  ],
+  "inputs": [
+    {
+      "path": "experiments/p16-clean-build/raw/p16-clean-build-r1/build-summary.json",
+      "sha256": "59b391f0e3e904ab45dec2b005bed9e650a65a6e393b58d8f9102b11ac2a1a00"
+    }
+  ],
+  "outputs": [
+    {
+      "path": "clean_build.csv",
+      "sha256": "c6175505fc0477f49fdcbea427bebd9697bacdc5e568ce9a8675d14ac8010b06"
+    },
+    {
+      "path": "summary.md",
+      "sha256": "b4890b884fb3e28fcf52bdcf4c41f0a4ccdbad5bcc4aebdf0917e5fd47befd2e"
+    }
+  ],
+  "parameters": {},
+  "schemaVersion": "scholarchain-offline-experiment-derived-v1",
+  "source": {
+    "rawDirectory": "experiments/p16-clean-build/raw/p16-clean-build-r1",
+    "runRecordSha256": "e44dddac6d03deedb55c6a207e79115e78709df57534b985122c04d430747a2f"
+  }
+}

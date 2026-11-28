@@ -1,0 +1,1011 @@
+[info] welcome to sbt 1.12.15 (Ubuntu Java 17.0.21.1)
+[info] loading settings for project repo-build from plugins.sbt...
+[info] loading project definition from /home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/project
+[info] compiling 4 Scala sources to /home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/project/target/scala-2.12/sbt-1.0/classes ...
+[info] done compiling
+[info] loading settings for project scholarchain from build.sbt...
+[info] resolving key references (12721 settings) ...
+[info] set current project to scholarchain (in build file:/home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/)
+[info] markTestAttempt: touched /home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/.claude/.last-test-attempt
+[success] Total time: 0 s, completed Nov 28, 2026, 12:09:30 PM
+[info] scalafmt: Checking 4 Scala sources (/home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo)...
+[info] scalafmt: Checking 2 Scala sources (/home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo)...
+[success] Total time: 8 s, completed Nov 28, 2026, 12:09:38 PM
+[info] scalafmt: Checking 25 Scala sources (/home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/.sbt/matrix/core)...
+[info] scalafmt: Checking 19 Scala sources (/home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/.sbt/matrix/core)...
+[info] scalafmt: Checking 19 Scala sources (/home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/.sbt/matrix/core2_13)...
+[info] scalafmt: Checking 25 Scala sources (/home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/.sbt/matrix/core2_13)...
+[info] scalafmt: Checking 20 Scala sources (/home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/spark)...
+[info] scalafmt: Checking 42 Scala sources (/home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/spark)...
+[info] scalafmt: Checking 18 Scala sources (/home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/entity-resolution)...
+[info] scalafmt: Checking 21 Scala sources (/home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/entity-resolution)...
+[info] scalafmt: Checking 56 Scala sources (/home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/storage)...
+[info] scalafmt: Checking 54 Scala sources (/home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/storage)...
+[info] scalafmt: Checking 6 Scala sources (/home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/tests/spark-adversarial)...
+[info] scalafmt: Checking 23 Scala sources (/home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/hadoop)...
+[info] scalafmt: Checking 21 Scala sources (/home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/hadoop)...
+[info] scalafmt: Checking 48 Scala sources (/home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/rag)...
+[info] scalafmt: Checking 40 Scala sources (/home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/rag)...
+[info] scalafmt: Checking 21 Scala sources (/home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/services)...
+[info] scalafmt: Checking 27 Scala sources (/home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/services)...
+[info] scalafmt: Checking 29 Scala sources (/home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/tests/adversarial)...
+[success] Total time: 20 s, completed Nov 28, 2026, 12:09:58 PM
+[info] scalafmt: Checking 2 Scala sources (/home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/tests/contracts)...
+[success] Total time: 0 s, completed Nov 28, 2026, 12:09:58 PM
+[success] Total time: 0 s, completed Nov 28, 2026, 12:09:58 PM
+[success] Total time: 0 s, completed Nov 28, 2026, 12:09:58 PM
+[info] compiling 25 Scala sources to /home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/core/target/jvm-3/classes ...
+[info] compiling 25 Scala sources to /home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/core/target/jvm-2.13/classes ...
+[info] done compiling
+[info] compiling 42 Scala sources to /home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/spark/target/scala-2.13/classes ...
+[info] done compiling
+[info] compiling 18 Scala sources to /home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/entity-resolution/target/scala-3.3.8/classes ...
+[info] compiling 23 Scala sources to /home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/hadoop/target/scala-3.3.8/classes ...
+[info] compiling 56 Scala sources to /home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/storage/target/scala-3.3.8/classes ...
+[info] done compiling
+[info] done compiling
+[warn] multiple main classes detected: run 'show discoveredMainClasses' to see the list
+[info] done compiling
+[info] done compiling
+[info] compiling 40 Scala sources to /home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/rag/target/scala-3.3.8/classes ...
+[info] compiling 54 Scala sources to /home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/storage/target/scala-3.3.8/test-classes ...
+[info] done compiling
+[info] compiling 48 Scala sources to /home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/rag/target/scala-3.3.8/test-classes ...
+[info] compiling 27 Scala sources to /home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/services/target/scala-3.3.8/classes ...
+[info] done compiling
+[info] checkDeployConfig: OK (infra/config/scholarchain-config-course.yaml sha256=b5803b330fd18eaa153043d7d89180d26958a50ad8f92518068deec893d63ddd, 35 placeholders covered, loaded by ConfigLoader.load then ScholarChainConfig, ServicesRuntimeConfig, ServicesConfig, HadoopConfig, EntityResolutionConfig, GraphAnalyticsConfig; packaging/services/Dockerfile copies it from build context deploy-config to /opt/scholarchain/config/scholarchain-config.yaml (0444, root); pipeline main classes StorageLoaderMain, RagEmbeddingMain; dockerLocal builds --platform linux/amd64 --provenance=false --sbom=false for ECS LINUX/X86_64 in infra/terraform; self-test)
+[info] done compiling
+[info] done compiling
+[info] compiling 21 Scala sources to /home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/services/target/scala-3.3.8/test-classes ...
+[info] done compiling
+[info] checkBuildPolicy: OK (14 projects; policy self-test, module graph, services test-fixture edges (no test artifacts on services Compile/Runtime/assembly), no test artifacts in job jar inputs, job jar provenance manifest stamp (3 jobs), Scala versions, scopes, AWS SDK allowlist, bundled classpaths, pins, mirrors, storageIntegration and ragIntegration env, packaged deployment configuration)
+[success] Total time: 200 s (0:03:20.0), completed Nov 28, 2026, 12:13:18 PM
+[info] compiling 19 Scala sources to /home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/core/target/jvm-3/test-classes ...
+[info] compiling 19 Scala sources to /home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/core/target/jvm-2.13/test-classes ...
+[info] compiling 20 Scala sources to /home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/spark/target/scala-2.13/test-classes ...
+[info] compiling 21 Scala sources to /home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/entity-resolution/target/scala-3.3.8/test-classes ...
+[info] compiling 21 Scala sources to /home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/modules/hadoop/target/scala-3.3.8/test-classes ...
+[info] compiling 6 Scala sources to /home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/tests/spark-adversarial/target/scala-2.13/test-classes ...
+[info] compiling 29 Scala sources to /home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/tests/adversarial/target/scala-3.3.8/test-classes ...
+[info] done compiling
+[info] done compiling
+[info] done compiling
+[info] done compiling
+[info] done compiling
+[info] done compiling
+[info] done compiling
+[success] Total time: 22 s, completed Nov 28, 2026, 12:13:41 PM
+[info] compiling 2 Scala sources to /home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/tests/contracts/target/scala-3.3.8/test-classes ...
+[info] done compiling
+[success] Total time: 2 s, completed Nov 28, 2026, 12:13:43 PM
+[success] Total time: 2 s, completed Nov 28, 2026, 12:13:45 PM
+[success] Total time: 2 s, completed Nov 28, 2026, 12:13:47 PM
+Test run [36mscholarchain.core.ids.ExternalIdentifierSuite[0m started
+[32mscholarchain.core.ids.ExternalIdentifierSuite[0m: finished [90m0.451s[0m
+Test run [36mscholarchain.core.ids.ExternalIdentifierSuite[0m finished: 0 failed, 0 ignored, 17 total [90m0.519s[0m
+Test run [36mscholarchain.core.ids.StableIdContractSuite[0m started
+[32mscholarchain.core.ids.StableIdContractSuite[0m: finished [90m3.149s[0m
+Test run [36mscholarchain.core.ids.StableIdContractSuite[0m finished: 0 failed, 0 ignored, 32 total [90m3.2s[0m
+Test run [36mscholarchain.core.config.ModelsConfigSuite[0m started
+[32mscholarchain.core.config.ModelsConfigSuite[0m: finished [90m3.398s[0m
+Test run [36mscholarchain.core.config.ModelsConfigSuite[0m finished: 0 failed, 0 ignored, 21 total [90m3.448s[0m
+Test run [36mscholarchain.core.ids.HashingContractSuite[0m started
+[32mscholarchain.core.ids.HashingContractSuite[0m: finished [90m0.071s[0m
+Test run [36mscholarchain.core.ids.HashingContractSuite[0m finished: 0 failed, 0 ignored, 8 total [90m0.075s[0m
+Test run [36mscholarchain.core.model.JobContractSuite[0m started
+[32mscholarchain.core.model.JobContractSuite[0m: finished [90m3.595s[0m
+Test run [36mscholarchain.core.model.JobContractSuite[0m finished: 0 failed, 0 ignored, 24 total [90m3.646s[0m
+Test run [36mscholarchain.core.config.StorageConfigSuite[0m started
+[32mscholarchain.core.config.StorageConfigSuite[0m: finished [90m3.606s[0m
+Test run [36mscholarchain.core.config.StorageConfigSuite[0m finished: 0 failed, 0 ignored, 34 total [90m3.657s[0m
+Test run [36mscholarchain.core.ids.NameKeyContractSuite[0m started
+[32mscholarchain.core.ids.NameKeyContractSuite[0m: finished [90m0.517s[0m
+Test run [36mscholarchain.core.ids.NameKeyContractSuite[0m finished: 0 failed, 0 ignored, 7 total [90m0.517s[0m
+Test run [36mscholarchain.core.config.ConfigSuite[0m started
+[32mscholarchain.core.config.ConfigSuite[0m: finished [90m4.072s[0m
+Test run [36mscholarchain.core.config.ConfigSuite[0m finished: 0 failed, 0 ignored, 28 total [90m4.122s[0m
+Test run [36mscholarchain.core.validation.QueryAuditSuite[0m started
+[32mscholarchain.core.validation.QueryAuditSuite[0m: finished [90m2.773s[0m
+Test run [36mscholarchain.core.validation.QueryAuditSuite[0m finished: 0 failed, 0 ignored, 20 total [90m2.773s[0m
+Test run [36mscholarchain.core.validation.UnicodeTextContractSuite[0m started
+[32mscholarchain.core.validation.UnicodeTextContractSuite[0m: finished [90m0.531s[0m
+Test run [36mscholarchain.core.validation.UnicodeTextContractSuite[0m finished: 0 failed, 0 ignored, 9 total [90m0.531s[0m
+Test run [36mscholarchain.core.validation.ValidationSuite[0m started
+[32mscholarchain.core.validation.ValidationSuite[0m: finished [90m4.738s[0m
+Test run [36mscholarchain.core.validation.ValidationSuite[0m finished: 0 failed, 0 ignored, 59 total [90m4.798s[0m
+Test run [36mscholarchain.core.config.RagRuntimeConfigSuite[0m started
+[32mscholarchain.core.config.RagRuntimeConfigSuite[0m: finished [90m5.31s[0m
+Test run [36mscholarchain.core.config.RagRuntimeConfigSuite[0m finished: 0 failed, 0 ignored, 9 total [90m5.358s[0m
+Test run [36mscholarchain.core.config.EmbeddingConfigSuite[0m started
+[32mscholarchain.core.config.EmbeddingConfigSuite[0m: finished [90m6.594s[0m
+Test run [36mscholarchain.core.config.EmbeddingConfigSuite[0m finished: 0 failed, 0 ignored, 31 total [90m6.65s[0m
+Test run [36mscholarchain.core.json.WireContractSuite[0m started
+[32mscholarchain.core.json.WireContractSuite[0m: finished [90m4.66s[0m
+Test run [36mscholarchain.core.json.WireContractSuite[0m finished: 0 failed, 0 ignored, 71 total [90m4.663s[0m
+Test run [36mscholarchain.core.ids.NameKeyContractSuite[0m started
+[32mscholarchain.core.ids.NameKeyContractSuite[0m: finished [90m0.556s[0m
+Test run [36mscholarchain.core.ids.HashingContractSuite[0m started
+[32mscholarchain.core.ids.HashingContractSuite[0m: finished [90m0.564s[0m
+Test run [36mscholarchain.core.ids.HashingContractSuite[0m finished: 0 failed, 0 ignored, 8 total [90m0.744s[0m
+Test run [36mscholarchain.core.ids.NameKeyContractSuite[0m finished: 0 failed, 0 ignored, 7 total [90m0.746s[0m
+Test run [36mscholarchain.core.ids.ExternalIdentifierSuite[0m started
+[32mscholarchain.core.ids.ExternalIdentifierSuite[0m: finished [90m0.846s[0m
+Test run [36mscholarchain.core.ids.ExternalIdentifierSuite[0m finished: 0 failed, 0 ignored, 17 total [90m0.961s[0m
+Test run [36mscholarchain.hadoop.dblp.DblpMarkupSuite[0m started
+[32mscholarchain.hadoop.dblp.DblpMarkupSuite[0m: finished [90m4.902s[0m
+Test run [36mscholarchain.hadoop.dblp.DblpMarkupSuite[0m finished: 0 failed, 0 ignored, 8 total [90m5.067s[0m
+Test run [36mscholarchain.core.ids.StableIdContractSuite[0m started
+[32mscholarchain.core.ids.StableIdContractSuite[0m: finished [90m2.354s[0m
+Test run [36mscholarchain.core.ids.StableIdContractSuite[0m finished: 0 failed, 0 ignored, 32 total [90m2.354s[0m
+Test run [36mscholarchain.core.validation.QueryAuditSuite[0m started
+[32mscholarchain.core.validation.QueryAuditSuite[0m: finished [90m1.369s[0m
+Test run [36mscholarchain.core.validation.QueryAuditSuite[0m finished: 0 failed, 0 ignored, 20 total [90m1.37s[0m
+Test run [36mscholarchain.core.config.ModelsConfigSuite[0m started
+[32mscholarchain.core.config.ModelsConfigSuite[0m: finished [90m2.958s[0m
+Test run [36mscholarchain.core.config.ModelsConfigSuite[0m finished: 0 failed, 0 ignored, 21 total [90m3.076s[0m
+Test run [36mscholarchain.core.validation.UnicodeTextContractSuite[0m started
+[32mscholarchain.core.validation.UnicodeTextContractSuite[0m: finished [90m2.324s[0m
+Test run [36mscholarchain.core.validation.UnicodeTextContractSuite[0m finished: 0 failed, 0 ignored, 9 total [90m2.325s[0m
+Test run [36mscholarchain.core.model.JobContractSuite[0m started
+[32mscholarchain.core.model.JobContractSuite[0m: finished [90m2.476s[0m
+Test run [36mscholarchain.core.model.JobContractSuite[0m finished: 0 failed, 0 ignored, 24 total [90m2.476s[0m
+Test run [36mscholarchain.hadoop.sources.DerivedReferenceSuite[0m started
+[32mscholarchain.hadoop.sources.DerivedReferenceSuite[0m: finished [90m2.13s[0m
+Test run [36mscholarchain.hadoop.sources.DerivedReferenceSuite[0m finished: 0 failed, 0 ignored, 7 total [90m2.131s[0m
+Test run [36mscholarchain.core.config.StorageConfigSuite[0m started
+[32mscholarchain.core.config.StorageConfigSuite[0m: finished [90m3.599s[0m
+Test run [36mscholarchain.core.config.StorageConfigSuite[0m finished: 0 failed, 0 ignored, 34 total [90m3.728s[0m
+Test run [36mscholarchain.core.config.ConfigSuite[0m started
+[32mscholarchain.core.config.ConfigSuite[0m: finished [90m3.003s[0m
+Test run [36mscholarchain.core.config.ConfigSuite[0m finished: 0 failed, 0 ignored, 28 total [90m3.004s[0m
+Test run [36mscholarchain.hadoop.config.LocalConfigSuite[0m started
+[32mscholarchain.hadoop.config.LocalConfigSuite[0m: finished [90m0.604s[0m
+Test run [36mscholarchain.hadoop.config.LocalConfigSuite[0m finished: 0 failed, 0 ignored, 3 total [90m0.608s[0m
+Test run [36mscholarchain.hadoop.sources.RejectPolicyRound4Suite[0m started
+[32mscholarchain.hadoop.sources.RejectPolicyRound4Suite[0m: finished [90m0.76s[0m
+Test run [36mscholarchain.hadoop.sources.RejectPolicyRound4Suite[0m finished: 0 failed, 0 ignored, 8 total [90m0.762s[0m
+Test run [36mscholarchain.er.features.FeaturesSuite[0m started
+[32mscholarchain.er.features.FeaturesSuite[0m: finished [90m0.382s[0m
+Test run [36mscholarchain.er.features.FeaturesSuite[0m finished: 0 failed, 0 ignored, 9 total [90m0.384s[0m
+Test run [36mscholarchain.er.adjudication.AdjudicationSuite[0m started
+[32mscholarchain.er.adjudication.AdjudicationSuite[0m: finished [90m1.185s[0m
+Test run [36mscholarchain.er.adjudication.AdjudicationSuite[0m finished: 0 failed, 0 ignored, 13 total [90m1.219s[0m
+Test run [36mscholarchain.core.json.WireContractSuite[0m started
+[32mscholarchain.core.json.WireContractSuite[0m: finished [90m3.118s[0m
+Test run [36mscholarchain.core.json.WireContractSuite[0m finished: 0 failed, 0 ignored, 71 total [90m3.122s[0m
+Test run [36mscholarchain.er.resolve.CandidateRobustnessSuite[0m started
+[32mscholarchain.er.resolve.CandidateRobustnessSuite[0m: finished [90m0.351s[0m
+Test run [36mscholarchain.er.resolve.CandidateRobustnessSuite[0m finished: 0 failed, 0 ignored, 3 total [90m0.351s[0m
+Test run [36mscholarchain.er.text.NameVariantsSuite[0m started
+[32mscholarchain.er.text.NameVariantsSuite[0m: finished [90m0.175s[0m
+Test run [36mscholarchain.core.validation.ValidationSuite[0m started
+[32mscholarchain.core.validation.ValidationSuite[0m: finished [90m1.997s[0m
+Test run [36mscholarchain.er.text.NameVariantsSuite[0m finished: 0 failed, 0 ignored, 4 total [90m0.182s[0m
+Test run [36mscholarchain.core.validation.ValidationSuite[0m finished: 0 failed, 0 ignored, 59 total [90m2.001s[0m
+Test run [36mscholarchain.er.text.SimilaritySuite[0m started
+[32mscholarchain.er.text.SimilaritySuite[0m: finished [90m0.013s[0m
+Test run [36mscholarchain.er.text.SimilaritySuite[0m finished: 0 failed, 0 ignored, 2 total [90m0.031s[0m
+Test run [36mscholarchain.er.ids.ExactIdsSuite[0m started
+[32mscholarchain.er.ids.ExactIdsSuite[0m: finished [90m0.115s[0m
+Test run [36mscholarchain.er.ids.ExactIdsSuite[0m finished: 0 failed, 0 ignored, 7 total [90m0.121s[0m
+Test run [36mscholarchain.er.text.NormalizeSuite[0m started
+[32mscholarchain.er.text.NormalizeSuite[0m: finished [90m0.141s[0m
+Test run [36mscholarchain.er.text.NormalizeSuite[0m finished: 0 failed, 0 ignored, 10 total [90m0.141s[0m
+Test run [36mscholarchain.er.policy.MatchPolicySuite[0m started
+[32mscholarchain.er.policy.MatchPolicySuite[0m: finished [90m0.156s[0m
+Test run [36mscholarchain.er.policy.MatchPolicySuite[0m finished: 0 failed, 0 ignored, 15 total [90m0.16s[0m
+Test run [36mscholarchain.er.resolve.AssignmentConfidenceSuite[0m started
+[32mscholarchain.er.resolve.AssignmentConfidenceSuite[0m: finished [90m2.023s[0m
+Test run [36mscholarchain.er.resolve.AssignmentConfidenceSuite[0m finished: 0 failed, 0 ignored, 7 total [90m2.025s[0m
+Test run [36mscholarchain.core.config.RagRuntimeConfigSuite[0m started
+[32mscholarchain.core.config.RagRuntimeConfigSuite[0m: finished [90m3.29s[0m
+Test run [36mscholarchain.core.config.RagRuntimeConfigSuite[0m finished: 0 failed, 0 ignored, 9 total [90m3.291s[0m
+Test run [36mscholarchain.er.resolve.OrcidGuardSuite[0m started
+[32mscholarchain.er.resolve.OrcidGuardSuite[0m: finished [90m1.192s[0m
+Test run [36mscholarchain.er.resolve.OrcidGuardSuite[0m finished: 0 failed, 0 ignored, 9 total [90m1.197s[0m
+Test run [36mscholarchain.core.config.EmbeddingConfigSuite[0m started
+[32mscholarchain.core.config.EmbeddingConfigSuite[0m: finished [90m6.472s[0m
+Test run [36mscholarchain.core.config.EmbeddingConfigSuite[0m finished: 0 failed, 0 ignored, 31 total [90m6.585s[0m
+Test run [36mscholarchain.er.LeakageSuite[0m started
+[32mscholarchain.er.LeakageSuite[0m: finished [90m1.798s[0m
+Test run [36mscholarchain.er.LeakageSuite[0m finished: 0 failed, 0 ignored, 10 total [90m1.798s[0m
+Test run [36mscholarchain.er.resolve.ResolverSuite[0m started
+[32mscholarchain.er.resolve.ResolverSuite[0m: finished [90m2.015s[0m
+Test run [36mscholarchain.er.resolve.ResolverSuite[0m finished: 0 failed, 0 ignored, 12 total [90m2.016s[0m
+Test run [36mscholarchain.er.review.ReviewQueueSuite[0m started
+[32mscholarchain.er.review.ReviewQueueSuite[0m: finished [90m3.455s[0m
+Test run [36mscholarchain.er.review.ReviewQueueSuite[0m finished: 0 failed, 0 ignored, 14 total [90m3.458s[0m
+Test run [36mscholarchain.rag.embedding.EmbeddingModelVersionSuite[0m started
+[32mscholarchain.rag.embedding.EmbeddingModelVersionSuite[0m: finished [90m1.24s[0m
+Test run [36mscholarchain.rag.embedding.EmbeddingModelVersionSuite[0m finished: 0 failed, 0 ignored, 4 total [90m1.242s[0m
+Test run [36mscholarchain.core.config.ServicesRuntimeConfigSuite[0m started
+[32mscholarchain.core.config.ServicesRuntimeConfigSuite[0m: finished [90m19.359s[0m
+Test run [36mscholarchain.core.config.ServicesRuntimeConfigSuite[0m finished: 0 failed, 0 ignored, 32 total [90m19.391s[0m
+Test run [36mscholarchain.rag.selection.EmbeddingSelectionSuite[0m started
+[32mscholarchain.rag.selection.EmbeddingSelectionSuite[0m: finished [90m0.886s[0m
+Test run [36mscholarchain.rag.selection.EmbeddingSelectionSuite[0m finished: 0 failed, 0 ignored, 7 total [90m0.888s[0m
+Test run [36mscholarchain.rag.workflow.VerifierSuite[0m started
+[32mscholarchain.rag.workflow.VerifierSuite[0m: finished [90m8.629s[0m
+Test run [36mscholarchain.rag.workflow.VerifierSuite[0m finished: 0 failed, 0 ignored, 7 total [90m8.656s[0m
+Test run [36mscholarchain.rag.workflow.ClaimTextSuite[0m started
+[32mscholarchain.rag.workflow.ClaimTextSuite[0m: finished [90m7.573s[0m
+Test run [36mscholarchain.rag.workflow.ClaimTextSuite[0m finished: 0 failed, 0 ignored, 8 total [90m7.573s[0m
+Test run [36mscholarchain.rag.workflow.ReplyShapeSuite[0m started
+[32mscholarchain.rag.workflow.ReplyShapeSuite[0m: finished [90m2.008s[0m
+Test run [36mscholarchain.rag.workflow.ReplyShapeSuite[0m finished: 0 failed, 0 ignored, 10 total [90m2.008s[0m
+Test run [36mscholarchain.rag.render.TemplatesSuite[0m started
+[32mscholarchain.rag.render.TemplatesSuite[0m: finished [90m0.461s[0m
+Test run [36mscholarchain.rag.render.TemplatesSuite[0m finished: 0 failed, 0 ignored, 10 total [90m0.462s[0m
+Test run [36mscholarchain.rag.workflow.IdentitySafetySuite[0m started
+[32mscholarchain.rag.workflow.IdentitySafetySuite[0m: finished [90m9.031s[0m
+Test run [36mscholarchain.rag.workflow.IdentitySafetySuite[0m finished: 0 failed, 0 ignored, 9 total [90m9.031s[0m
+Test run [36mscholarchain.er.scale.MemoryPreflightSuite[0m started
+[32mscholarchain.er.scale.MemoryPreflightSuite[0m: finished [90m13.045s[0m
+Test run [36mscholarchain.er.scale.MemoryPreflightSuite[0m finished: 0 failed, 0 ignored, 11 total [90m13.07s[0m
+Test run [36mscholarchain.rag.text.TextSuite[0m started
+[32mscholarchain.rag.text.TextSuite[0m: finished [90m0.571s[0m
+Test run [36mscholarchain.rag.text.TextSuite[0m finished: 0 failed, 0 ignored, 19 total [90m0.573s[0m
+Test run [36mscholarchain.er.pipeline.PipelineCliSuite[0m started
+[32mscholarchain.er.pipeline.PipelineCliSuite[0m: finished [90m11.993s[0m
+Test run [36mscholarchain.er.pipeline.PipelineCliSuite[0m finished: 0 failed, 0 ignored, 12 total [90m11.995s[0m
+Test run [36mscholarchain.core.config.ServicesRuntimeConfigSuite[0m started
+[32mscholarchain.core.config.ServicesRuntimeConfigSuite[0m: finished [90m17.009s[0m
+Test run [36mscholarchain.core.config.ServicesRuntimeConfigSuite[0m finished: 0 failed, 0 ignored, 32 total [90m17.127s[0m
+Test run [36mscholarchain.rag.render.GraphRenderInputsSuite[0m started
+[32mscholarchain.rag.render.GraphRenderInputsSuite[0m: finished [90m0.305s[0m
+Test run [36mscholarchain.rag.render.GraphRenderInputsSuite[0m finished: 0 failed, 0 ignored, 6 total [90m0.307s[0m
+Test run [36mscholarchain.rag.workflow.WorkLevelContextSuite[0m started
+[32mscholarchain.rag.workflow.WorkLevelContextSuite[0m: finished [90m3.597s[0m
+Test run [36mscholarchain.rag.workflow.WorkLevelContextSuite[0m finished: 0 failed, 0 ignored, 12 total [90m3.597s[0m
+Test run [36mscholarchain.rag.embedding.TitanV2CodecSuite[0m started
+[32mscholarchain.rag.embedding.TitanV2CodecSuite[0m: finished [90m0.235s[0m
+Test run [36mscholarchain.rag.embedding.TitanV2CodecSuite[0m finished: 0 failed, 0 ignored, 4 total [90m0.235s[0m
+Test run [36mscholarchain.rag.workflow.PlannerInjectionSuite[0m started
+[32mscholarchain.rag.workflow.PlannerInjectionSuite[0m: finished [90m2.638s[0m
+Test run [36mscholarchain.rag.workflow.PlannerInjectionSuite[0m finished: 0 failed, 0 ignored, 11 total [90m2.642s[0m
+Test run [36mscholarchain.rag.ingest.ScopedIngestionSuite[0m started
+[32mscholarchain.rag.ingest.ScopedIngestionSuite[0m: finished [90m1.541s[0m
+Test run [36mscholarchain.rag.ingest.ScopedIngestionSuite[0m finished: 0 failed, 0 ignored, 6 total [90m1.542s[0m
+Test run [36mscholarchain.rag.workflow.CountRankYearSuite[0m started
+[32mscholarchain.rag.workflow.CountRankYearSuite[0m: finished [90m1.72s[0m
+Test run [36mscholarchain.rag.workflow.CountRankYearSuite[0m finished: 0 failed, 0 ignored, 10 total [90m1.721s[0m
+Test run [36mscholarchain.rag.workflow.CommunityTeamSuite[0m started
+[32mscholarchain.rag.workflow.CommunityTeamSuite[0m: finished [90m1.389s[0m
+Test run [36mscholarchain.rag.workflow.CommunityTeamSuite[0m finished: 0 failed, 0 ignored, 6 total [90m1.39s[0m
+Test run [36mscholarchain.rag.units.ChunkingSuite[0m started
+[32mscholarchain.rag.units.ChunkingSuite[0m: finished [90m0.065s[0m
+Test run [36mscholarchain.rag.units.ChunkingSuite[0m finished: 0 failed, 0 ignored, 7 total [90m0.066s[0m
+Test run [36mscholarchain.rag.integration.AwsIngestionSuite[0m started
+[33m==> i [0m[33mscholarchain.rag.integration.AwsIngestionSuite[0m[33m ignored[0m [90m0.0s[0m
+Test run [36mscholarchain.rag.integration.AwsIngestionSuite[0m finished: 0 failed, [33m1 ignored[0m, 0 total [90m0.008s[0m
+Test run [36mscholarchain.rag.workflow.CommunityViewSuite[0m started
+[32mscholarchain.rag.workflow.CommunityViewSuite[0m: finished [90m2.154s[0m
+Test run [36mscholarchain.rag.workflow.CommunityViewSuite[0m finished: 0 failed, 0 ignored, 5 total [90m2.155s[0m
+Test run [36mscholarchain.rag.units.SemanticUnitsSuite[0m started
+[32mscholarchain.rag.units.SemanticUnitsSuite[0m: finished [90m0.101s[0m
+Test run [36mscholarchain.rag.units.SemanticUnitsSuite[0m finished: 0 failed, 0 ignored, 4 total [90m0.101s[0m
+Test run [36mscholarchain.rag.context.RetrievalSmokeSuite[0m started
+[32mscholarchain.rag.context.RetrievalSmokeSuite[0m: finished [90m0.643s[0m
+Test run [36mscholarchain.rag.context.RetrievalSmokeSuite[0m finished: 0 failed, 0 ignored, 16 total [90m0.647s[0m
+Test run [36mscholarchain.rag.workflow.NumberBindingSuite[0m started
+[32mscholarchain.rag.workflow.NumberBindingSuite[0m: finished [90m1.145s[0m
+Test run [36mscholarchain.rag.workflow.NumberBindingSuite[0m finished: 0 failed, 0 ignored, 8 total [90m1.146s[0m
+Test run [36mscholarchain.rag.ingest.BoundedIngestionSuite[0m started
+[32mscholarchain.rag.ingest.BoundedIngestionSuite[0m: finished [90m0.727s[0m
+Test run [36mscholarchain.rag.ingest.BoundedIngestionSuite[0m finished: 0 failed, 0 ignored, 5 total [90m0.727s[0m
+Test run [36mscholarchain.rag.context.PromptArtifactsSuite[0m started
+[32mscholarchain.rag.context.PromptArtifactsSuite[0m: finished [90m0.074s[0m
+Test run [36mscholarchain.rag.context.PromptArtifactsSuite[0m finished: 0 failed, 0 ignored, 3 total [90m0.078s[0m
+Test run [36mscholarchain.rag.workflow.FieldNameSuite[0m started
+[32mscholarchain.rag.workflow.FieldNameSuite[0m: finished [90m3.561s[0m
+Test run [36mscholarchain.rag.workflow.FieldNameSuite[0m finished: 0 failed, 0 ignored, 16 total [90m3.567s[0m
+Test run [36mscholarchain.rag.workflow.ResolverGraphSuite[0m started
+[32mscholarchain.rag.workflow.ResolverGraphSuite[0m: finished [90m1.946s[0m
+Test run [36mscholarchain.rag.workflow.ResolverGraphSuite[0m finished: 0 failed, 0 ignored, 11 total [90m1.946s[0m
+Test run [36mscholarchain.rag.workflow.AuditSuite[0m started
+[32mscholarchain.rag.workflow.AuditSuite[0m: finished [90m7.735s[0m
+Test run [36mscholarchain.rag.workflow.AuditSuite[0m finished: 0 failed, 0 ignored, 16 total [90m7.736s[0m
+Test run [36mscholarchain.rag.embedding.BedrockEmbedderSuite[0m started
+[32mscholarchain.rag.embedding.BedrockEmbedderSuite[0m: finished [90m3.369s[0m
+Test run [36mscholarchain.rag.embedding.BedrockEmbedderSuite[0m finished: 0 failed, 0 ignored, 5 total [90m3.369s[0m
+Test run [36mscholarchain.rag.integration.SynthesisSmokeSuite[0m started
+[33m==> i [0m[33mscholarchain.rag.integration.SynthesisSmokeSuite[0m[33m ignored[0m [90m0.0s[0m
+Test run [36mscholarchain.rag.integration.SynthesisSmokeSuite[0m finished: 0 failed, [33m1 ignored[0m, 0 total [90m0.001s[0m
+Test run [36mscholarchain.hadoop.pipeline.RawLayoutPipelineSuite[0m started
+[32mscholarchain.hadoop.pipeline.RawLayoutPipelineSuite[0m: finished [90m17.972s[0m
+Test run [36mscholarchain.hadoop.pipeline.RawLayoutPipelineSuite[0m finished: 0 failed, 0 ignored, 5 total [90m17.973s[0m
+Test run [36mscholarchain.rag.workflow.SubjectRuleSuite[0m started
+[32mscholarchain.rag.workflow.SubjectRuleSuite[0m: finished [90m2.001s[0m
+Test run [36mscholarchain.rag.workflow.SubjectRuleSuite[0m finished: 0 failed, 0 ignored, 11 total [90m2.001s[0m
+Test run [36mscholarchain.rag.integration.BedrockSmokeSuite[0m started
+[33m==> i [0m[33mscholarchain.rag.integration.BedrockSmokeSuite[0m[33m ignored[0m [90m0.0s[0m
+Test run [36mscholarchain.rag.integration.BedrockSmokeSuite[0m finished: 0 failed, [33m1 ignored[0m, 0 total [90m0.001s[0m
+Test run [36mscholarchain.hadoop.teams.PairExpansionSuite[0m started
+[32mscholarchain.hadoop.teams.PairExpansionSuite[0m: finished [90m0.249s[0m
+Test run [36mscholarchain.hadoop.teams.PairExpansionSuite[0m finished: 0 failed, 0 ignored, 6 total [90m0.253s[0m
+Test run [36mscholarchain.hadoop.sources.SourceNormalizerSuite[0m started
+[32mscholarchain.hadoop.sources.SourceNormalizerSuite[0m: finished [90m0.258s[0m
+Test run [36mscholarchain.hadoop.sources.SourceNormalizerSuite[0m finished: 0 failed, 0 ignored, 10 total [90m0.259s[0m
+Test run [36mscholarchain.rag.workflow.ModelCallLimitSuite[0m started
+[32mscholarchain.rag.workflow.ModelCallLimitSuite[0m: finished [90m4.368s[0m
+Test run [36mscholarchain.rag.workflow.ModelCallLimitSuite[0m finished: 0 failed, 0 ignored, 21 total [90m4.37s[0m
+Test run [36mscholarchain.hadoop.dblp.DblpSplitSizeSuite[0m started
+[32mscholarchain.hadoop.dblp.DblpSplitSizeSuite[0m: finished [90m0.25s[0m
+Test run [36mscholarchain.hadoop.dblp.DblpSplitSizeSuite[0m finished: 0 failed, 0 ignored, 3 total [90m0.251s[0m
+Test run [36mscholarchain.rag.workflow.EmbeddingModelGuardSuite[0m started
+[32mscholarchain.rag.workflow.EmbeddingModelGuardSuite[0m: finished [90m0.222s[0m
+Test run [36mscholarchain.rag.workflow.EmbeddingModelGuardSuite[0m finished: 0 failed, 0 ignored, 3 total [90m0.223s[0m
+Test run [36mscholarchain.rag.workflow.QueryEmbeddingBoundSuite[0m started
+[32mscholarchain.rag.workflow.QueryEmbeddingBoundSuite[0m: finished [90m2.111s[0m
+Test run [36mscholarchain.rag.workflow.QueryEmbeddingBoundSuite[0m finished: 0 failed, 0 ignored, 1 total [90m2.113s[0m
+Test run [36mscholarchain.rag.embedding.EmbeddingPipelineSuite[0m started
+[32mscholarchain.rag.embedding.EmbeddingPipelineSuite[0m: finished [90m6.169s[0m
+Test run [36mscholarchain.rag.embedding.EmbeddingPipelineSuite[0m finished: 0 failed, 0 ignored, 16 total [90m6.171s[0m
+Test run [36mscholarchain.hadoop.features.FeaturesAndIdentifiersSuite[0m started
+[32mscholarchain.hadoop.features.FeaturesAndIdentifiersSuite[0m: finished [90m0.212s[0m
+Test run [36mscholarchain.hadoop.features.FeaturesAndIdentifiersSuite[0m finished: 0 failed, 0 ignored, 5 total [90m0.212s[0m
+Test run [36mscholarchain.rag.workflow.NameIndexDirectorySuite[0m started
+[32mscholarchain.rag.workflow.NameIndexDirectorySuite[0m: finished [90m0.4s[0m
+Test run [36mscholarchain.rag.workflow.NameIndexDirectorySuite[0m finished: 0 failed, 0 ignored, 6 total [90m0.402s[0m
+BENCHMARK benchmark-queries-v1 (offline, fixture graph and vectors, fake-synthesis-v1)
+  questions: 41; categories: 16
+  DETERMINISTIC GRAPH RETRIEVAL
+    plan operations (expected subset of planned): 100.0%; exact: 100.0%
+    ranking metric: 100.0%; window: 100.0%
+    identity resolution outcome: 100.0%; abstention: 100.0%
+    graph evidence recall: 66/66 keys (100.0%) over 36 questions; questions fully recalled: 100.0%
+  SEMANTIC RETRIEVAL (descriptive context only)
+    expected documents in context: 27/27 (100.0%) over 25 questions
+    MRR of the first expected document: 0.715
+    work-level context (semantic-query-plan-v2): 4/5 questions asking for it got work-level items (15 items); questions not asking for it with work-level items: 0
+  GROUNDEDNESS
+    claims: 244; VERIFIED 238, PARTIALLY_SUPPORTED 6, UNSUPPORTED 0, CONFLICTING 0
+    claim support rate (VERIFIED / all): 97.5%; non-verified claims labelled: 100.0% of answers
+    numeric VERIFIED claims citing graph evidence: 100.0% of answers
+    model requests: 37 questions reach the model; most distinct requests in one run 1; retries 0
+    NOTE: the honest fake model derives its claims from the evidence block it is given, so this rate is a pipeline consistency check, not a measured groundedness rate.
+Test run [36mscholarchain.rag.embedding.VoyageEmbedderSuite[0m started
+[32mscholarchain.rag.embedding.VoyageEmbedderSuite[0m: finished [90m1.133s[0m
+Test run [36mscholarchain.rag.embedding.VoyageEmbedderSuite[0m finished: 0 failed, 0 ignored, 21 total [90m1.134s[0m
+Test run [36mscholarchain.rag.context.SemanticContextSuite[0m started
+[32mscholarchain.rag.context.SemanticContextSuite[0m: finished [90m1.636s[0m
+Test run [36mscholarchain.rag.context.SemanticContextSuite[0m finished: 0 failed, 0 ignored, 12 total [90m1.636s[0m
+Test run [36mscholarchain.rag.embedding.VoyageTimeBoundsSuite[0m started
+[32mscholarchain.rag.embedding.VoyageTimeBoundsSuite[0m: finished [90m2.834s[0m
+Test run [36mscholarchain.rag.embedding.VoyageTimeBoundsSuite[0m finished: 0 failed, 0 ignored, 8 total [90m2.835s[0m
+Test run [36mscholarchain.rag.workflow.StageProgressSuite[0m started
+[32mscholarchain.rag.workflow.StageProgressSuite[0m: finished [90m3.504s[0m
+Test run [36mscholarchain.rag.workflow.StageProgressSuite[0m finished: 0 failed, 0 ignored, 7 total [90m3.505s[0m
+Test run [36mscholarchain.storage.integration.AwsStorageIntegrationSuite[0m started
+[33m==> i [0m[33mscholarchain.storage.integration.AwsStorageIntegrationSuite[0m[33m ignored[0m [90m0.0s[0m
+Test run [36mscholarchain.storage.integration.AwsStorageIntegrationSuite[0m finished: 0 failed, [33m1 ignored[0m, 0 total [90m0.015s[0m
+Test run [36mscholarchain.rag.workflow.OutputSizeSuite[0m started
+[32mscholarchain.rag.workflow.OutputSizeSuite[0m: finished [90m3.64s[0m
+Test run [36mscholarchain.rag.workflow.OutputSizeSuite[0m finished: 0 failed, 0 ignored, 13 total [90m3.643s[0m
+Test run [36mscholarchain.rag.workflow.AttributionSuite[0m started
+[32mscholarchain.rag.workflow.AttributionSuite[0m: finished [90m2.439s[0m
+Test run [36mscholarchain.rag.workflow.AttributionSuite[0m finished: 0 failed, 0 ignored, 12 total [90m2.44s[0m
+Test run [36mscholarchain.er.scale.ScaleIoSuite[0m started
+[32mscholarchain.er.scale.ScaleIoSuite[0m: finished [90m20.78s[0m
+Test run [36mscholarchain.er.scale.ScaleIoSuite[0m finished: 0 failed, 0 ignored, 8 total [90m20.781s[0m
+Test run [36mscholarchain.storage.dynamodb.EvidenceLookupSuite[0m started
+[32mscholarchain.storage.dynamodb.EvidenceLookupSuite[0m: finished [90m1.631s[0m
+Test run [36mscholarchain.storage.dynamodb.EvidenceLookupSuite[0m finished: 0 failed, 0 ignored, 6 total [90m1.636s[0m
+Test run [36mscholarchain.rag.workflow.ModelOutputSuite[0m started
+[32mscholarchain.rag.workflow.ModelOutputSuite[0m: finished [90m3.259s[0m
+Test run [36mscholarchain.rag.workflow.ModelOutputSuite[0m finished: 0 failed, 0 ignored, 14 total [90m3.262s[0m
+Test run [36mscholarchain.storage.rows.SparkExportRowsSuite[0m started
+[32mscholarchain.storage.rows.SparkExportRowsSuite[0m: finished [90m0.394s[0m
+Test run [36mscholarchain.storage.rows.SparkExportRowsSuite[0m finished: 0 failed, 0 ignored, 10 total [90m0.395s[0m
+Test run [36mscholarchain.storage.loaders.MetricEvidenceSuite[0m started
+[32mscholarchain.storage.loaders.MetricEvidenceSuite[0m: finished [90m0.253s[0m
+Test run [36mscholarchain.storage.loaders.MetricEvidenceSuite[0m finished: 0 failed, 0 ignored, 3 total [90m0.258s[0m
+Test run [36mscholarchain.storage.neptune.SupportingEvidenceScopeSuite[0m started
+[32mscholarchain.storage.neptune.SupportingEvidenceScopeSuite[0m: finished [90m1.966s[0m
+Test run [36mscholarchain.storage.neptune.SupportingEvidenceScopeSuite[0m finished: 0 failed, 0 ignored, 10 total [90m1.966s[0m
+Test run [36mscholarchain.storage.common.RetryBatchingSuite[0m started
+[32mscholarchain.storage.common.RetryBatchingSuite[0m: finished [90m0.14s[0m
+Test run [36mscholarchain.storage.common.RetryBatchingSuite[0m finished: 0 failed, 0 ignored, 9 total [90m0.144s[0m
+ADVERSARIAL adversarial-synthesis-v1 smuggled-number: adversarial claims 238; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 238, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/35 answers; 35 of 41 questions run end to end (the rest get the honest reply)
+Test run [36mscholarchain.storage.loaders.MetricCompletenessSuite[0m started
+[32mscholarchain.storage.loaders.MetricCompletenessSuite[0m: finished [90m0.91s[0m
+Test run [36mscholarchain.storage.loaders.MetricCompletenessSuite[0m finished: 0 failed, 0 ignored, 8 total [90m0.911s[0m
+Test run [36mscholarchain.rag.workflow.CompletenessSuite[0m started
+[32mscholarchain.rag.workflow.CompletenessSuite[0m: finished [90m4.75s[0m
+Test run [36mscholarchain.rag.workflow.CompletenessSuite[0m finished: 0 failed, 0 ignored, 14 total [90m4.751s[0m
+Test run [36mscholarchain.storage.rows.LoadExportSuite[0m started
+[32mscholarchain.storage.rows.LoadExportSuite[0m: finished [90m2.07s[0m
+Test run [36mscholarchain.storage.rows.LoadExportSuite[0m finished: 0 failed, 0 ignored, 14 total [90m2.071s[0m
+Test run [36mscholarchain.storage.aws.AwsErrorsSuite[0m started
+[32mscholarchain.storage.aws.AwsErrorsSuite[0m: finished [90m0.453s[0m
+Test run [36mscholarchain.storage.aws.AwsErrorsSuite[0m finished: 0 failed, 0 ignored, 8 total [90m0.457s[0m
+Test run [36mscholarchain.storage.neptune.NeptuneLoadSuite[0m started
+[32mscholarchain.storage.neptune.NeptuneLoadSuite[0m: finished [90m3.45s[0m
+Test run [36mscholarchain.storage.neptune.NeptuneLoadSuite[0m finished: 0 failed, 0 ignored, 24 total [90m3.451s[0m
+Test run [36mscholarchain.storage.dynamodb.QueryJobLedgerSuite[0m started
+[32mscholarchain.storage.dynamodb.QueryJobLedgerSuite[0m: finished [90m0.519s[0m
+Test run [36mscholarchain.storage.dynamodb.QueryJobLedgerSuite[0m finished: 0 failed, 0 ignored, 10 total [90m0.519s[0m
+Test run [36mscholarchain.storage.integration.AwsVectorIngestionSuite[0m started
+[33m==> i [0m[33mscholarchain.storage.integration.AwsVectorIngestionSuite[0m[33m ignored[0m [90m0.0s[0m
+Test run [36mscholarchain.storage.integration.AwsVectorIngestionSuite[0m finished: 0 failed, [33m1 ignored[0m, 0 total [90m0.001s[0m
+Test run [36mscholarchain.storage.dynamodb.DynamoSuite[0m started
+[32mscholarchain.storage.dynamodb.DynamoSuite[0m: finished [90m1.381s[0m
+Test run [36mscholarchain.storage.dynamodb.DynamoSuite[0m finished: 0 failed, 0 ignored, 25 total [90m1.381s[0m
+Test run [36mscholarchain.storage.neptune.GraphQuerySuite[0m started
+[32mscholarchain.storage.neptune.GraphQuerySuite[0m: finished [90m0.476s[0m
+Test run [36mscholarchain.storage.neptune.GraphQuerySuite[0m finished: 0 failed, 0 ignored, 17 total [90m0.477s[0m
+Test run [36mscholarchain.storage.dynamodb.WriteConditionSuite[0m started
+[32mscholarchain.storage.dynamodb.WriteConditionSuite[0m: finished [90m0.107s[0m
+Test run [36mscholarchain.storage.dynamodb.WriteConditionSuite[0m finished: 0 failed, 0 ignored, 6 total [90m0.108s[0m
+Test run [36mscholarchain.storage.s3.S3Suite[0m started
+[32mscholarchain.storage.s3.S3Suite[0m: finished [90m0.408s[0m
+Test run [36mscholarchain.storage.s3.S3Suite[0m finished: 0 failed, 0 ignored, 15 total [90m0.41s[0m
+Test run [36mscholarchain.storage.vectors.VectorSuite[0m started
+[32mscholarchain.storage.vectors.VectorSuite[0m: finished [90m0.762s[0m
+Test run [36mscholarchain.storage.vectors.VectorSuite[0m finished: 0 failed, 0 ignored, 20 total [90m0.762s[0m
+[storage-metadata-budget] filterable=1462 bytes total=1806 bytes keys=16
+Test run [36mscholarchain.storage.embedding.EmbeddingWorkSuite[0m started
+[32mscholarchain.storage.embedding.EmbeddingWorkSuite[0m: finished [90m0.332s[0m
+Test run [36mscholarchain.storage.embedding.EmbeddingWorkSuite[0m finished: 0 failed, 0 ignored, 5 total [90m0.333s[0m
+Test run [36mscholarchain.storage.s3.ObjectStorePortSuite[0m started
+[32mscholarchain.storage.s3.ObjectStorePortSuite[0m: finished [90m0.05s[0m
+Test run [36mscholarchain.storage.s3.ObjectStorePortSuite[0m finished: 0 failed, 0 ignored, 3 total [90m0.052s[0m
+THROUGHPUT direct: render+prepare 3000 units in 3796 ms (790 units/s); embed+store in 7111 ms (422 units/s, 60 PutVectors); skip-unchanged rerun in 5296 ms
+Test run [36mscholarchain.storage.aws.SqsAdapterSuite[0m started
+[32mscholarchain.storage.aws.SqsAdapterSuite[0m: finished [90m2.159s[0m
+Test run [36mscholarchain.storage.aws.SqsAdapterSuite[0m finished: 0 failed, 0 ignored, 5 total [90m2.162s[0m
+ADVERSARIAL adversarial-synthesis-v1 swapped-measure: adversarial claims 132; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 132, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/35 answers; 35 of 41 questions run end to end (the rest get the honest reply)
+Test run [36mscholarchain.storage.aws.ServiceAdaptersSuite[0m started
+[32mscholarchain.storage.aws.ServiceAdaptersSuite[0m: finished [90m4.473s[0m
+Test run [36mscholarchain.storage.aws.ServiceAdaptersSuite[0m finished: 0 failed, 0 ignored, 9 total [90m4.473s[0m
+Test run [36mscholarchain.storage.neptune.NeptuneLoaderSafetySuite[0m started
+[32mscholarchain.storage.neptune.NeptuneLoaderSafetySuite[0m: finished [90m1.473s[0m
+Test run [36mscholarchain.storage.neptune.NeptuneLoaderSafetySuite[0m finished: 0 failed, 0 ignored, 5 total [90m1.475s[0m
+Test run [36mscholarchain.storage.aws.AwsAdaptersSuite[0m started
+[32mscholarchain.storage.aws.AwsAdaptersSuite[0m: finished [90m5.642s[0m
+Test run [36mscholarchain.storage.aws.AwsAdaptersSuite[0m finished: 0 failed, 0 ignored, 19 total [90m5.642s[0m
+Test run [36mscholarchain.storage.neptune.NeptuneLoadFormatSuite[0m started
+[32mscholarchain.storage.neptune.NeptuneLoadFormatSuite[0m: finished [90m0.381s[0m
+Test run [36mscholarchain.storage.neptune.NeptuneLoadFormatSuite[0m finished: 0 failed, 0 ignored, 6 total [90m0.383s[0m
+Test run [36mscholarchain.storage.integration.IntegrationGateSuite[0m started
+[32mscholarchain.storage.integration.IntegrationGateSuite[0m: finished [90m0.219s[0m
+Test run [36mscholarchain.storage.integration.IntegrationGateSuite[0m finished: 0 failed, 0 ignored, 5 total [90m0.22s[0m
+Test run [36mscholarchain.storage.loaders.LoadersSuite[0m started
+[32mscholarchain.storage.loaders.LoadersSuite[0m: finished [90m0.806s[0m
+Test run [36mscholarchain.storage.loaders.LoadersSuite[0m finished: 0 failed, 0 ignored, 17 total [90m0.807s[0m
+Test run [36mscholarchain.storage.dynamodb.IdempotencyRepositorySuite[0m started
+[32mscholarchain.storage.dynamodb.IdempotencyRepositorySuite[0m: finished [90m0.184s[0m
+Test run [36mscholarchain.storage.dynamodb.IdempotencyRepositorySuite[0m finished: 0 failed, 0 ignored, 10 total [90m0.186s[0m
+Test run [36mscholarchain.storage.dynamodb.IdempotencyTakeOverSuite[0m started
+[32mscholarchain.storage.dynamodb.IdempotencyTakeOverSuite[0m: finished [90m1.95s[0m
+Test run [36mscholarchain.storage.dynamodb.IdempotencyTakeOverSuite[0m finished: 0 failed, 0 ignored, 14 total [90m1.95s[0m
+Test run [36mscholarchain.storage.dynamodb.EmbeddingLedgerSuite[0m started
+[32mscholarchain.storage.dynamodb.EmbeddingLedgerSuite[0m: finished [90m0.107s[0m
+Test run [36mscholarchain.storage.dynamodb.EmbeddingLedgerSuite[0m finished: 0 failed, 0 ignored, 4 total [90m0.108s[0m
+Test run [36mscholarchain.storage.loaders.CommunitySizeSuite[0m started
+[32mscholarchain.storage.loaders.CommunitySizeSuite[0m: finished [90m0.139s[0m
+Test run [36mscholarchain.storage.loaders.CommunitySizeSuite[0m finished: 0 failed, 0 ignored, 4 total [90m0.145s[0m
+Test run [36mscholarchain.storage.embedding.EmbeddingPipelineSuite[0m started
+[32mscholarchain.storage.embedding.EmbeddingPipelineSuite[0m: finished [90m2.857s[0m
+Test run [36mscholarchain.storage.embedding.EmbeddingPipelineSuite[0m finished: 0 failed, 0 ignored, 20 total [90m2.864s[0m
+Test run [36mscholarchain.storage.queue.QueryJobQueueSuite[0m started
+[32mscholarchain.storage.queue.QueryJobQueueSuite[0m: finished [90m0.486s[0m
+Test run [36mscholarchain.storage.queue.QueryJobQueueSuite[0m finished: 0 failed, 0 ignored, 16 total [90m0.487s[0m
+Test run [36mscholarchain.storage.loaders.DirectoryMarkerSuite[0m started
+[32mscholarchain.storage.loaders.DirectoryMarkerSuite[0m: finished [90m2.737s[0m
+Test run [36mscholarchain.storage.loaders.DirectoryMarkerSuite[0m finished: 0 failed, 0 ignored, 13 total [90m2.738s[0m
+Test run [36mscholarchain.storage.neptune.LoadDiagnosticsSuite[0m started
+[32mscholarchain.storage.neptune.LoadDiagnosticsSuite[0m: finished [90m0.193s[0m
+Test run [36mscholarchain.storage.neptune.LoadDiagnosticsSuite[0m finished: 0 failed, 0 ignored, 8 total [90m0.2s[0m
+Test run [36mscholarchain.storage.loaders.ResearcherNameIndexSuite[0m started
+[32mscholarchain.storage.loaders.ResearcherNameIndexSuite[0m: finished [90m5.967s[0m
+Test run [36mscholarchain.storage.loaders.ResearcherNameIndexSuite[0m finished: 0 failed, 0 ignored, 30 total [90m5.971s[0m
+Test run [36mscholarchain.storage.queue.MessageQueueSuite[0m started
+[32mscholarchain.storage.queue.MessageQueueSuite[0m: finished [90m0.147s[0m
+Test run [36mscholarchain.storage.queue.MessageQueueSuite[0m finished: 0 failed, 0 ignored, 10 total [90m0.148s[0m
+Test run [36mscholarchain.storage.neptune.GraphNeighborsSuite[0m started
+[32mscholarchain.storage.neptune.GraphNeighborsSuite[0m: finished [90m0.318s[0m
+Test run [36mscholarchain.storage.neptune.GraphNeighborsSuite[0m finished: 0 failed, 0 ignored, 10 total [90m0.325s[0m
+Test run [36mscholarchain.storage.StorageComponentsSuite[0m started
+[32mscholarchain.storage.StorageComponentsSuite[0m: finished [90m4.385s[0m
+Test run [36mscholarchain.storage.StorageComponentsSuite[0m finished: 0 failed, 0 ignored, 18 total [90m4.385s[0m
+Test run [36mscholarchain.storage.embedding.IndexModelBindingSuite[0m started
+[32mscholarchain.storage.embedding.IndexModelBindingSuite[0m: finished [90m0.178s[0m
+Test run [36mscholarchain.storage.embedding.IndexModelBindingSuite[0m finished: 0 failed, 0 ignored, 10 total [90m0.179s[0m
+ADVERSARIAL adversarial-synthesis-v1 outside-name: adversarial claims 244; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 244, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/37 answers; 37 of 41 questions run end to end (the rest get the honest reply)
+Test run [36mscholarchain.storage.loaders.MetricWindowsSuite[0m started
+[32mscholarchain.storage.loaders.MetricWindowsSuite[0m: finished [90m0.419s[0m
+Test run [36mscholarchain.storage.loaders.MetricWindowsSuite[0m finished: 0 failed, 0 ignored, 5 total [90m0.419s[0m
+Test run [36mscholarchain.storage.dynamodb.QueryAuditRepositorySuite[0m started
+[32mscholarchain.storage.dynamodb.QueryAuditRepositorySuite[0m: finished [90m0.412s[0m
+Test run [36mscholarchain.storage.dynamodb.QueryAuditRepositorySuite[0m finished: 0 failed, 0 ignored, 11 total [90m0.412s[0m
+Test run [36mscholarchain.storage.cli.RecordRunManifestSuite[0m started
+[32mscholarchain.storage.cli.RecordRunManifestSuite[0m: finished [90m4.823s[0m
+Test run [36mscholarchain.storage.cli.RecordRunManifestSuite[0m finished: 0 failed, 0 ignored, 32 total [90m4.824s[0m
+Test run [36mscholarchain.services.auth.ApiKeysSuite[0m started
+[32mscholarchain.services.auth.ApiKeysSuite[0m: finished [90m0.788s[0m
+Test run [36mscholarchain.services.auth.ApiKeysSuite[0m finished: 0 failed, 0 ignored, 4 total [90m0.799s[0m
+Test run [36mscholarchain.storage.cli.LoaderCliSuite[0m started
+[32mscholarchain.storage.cli.LoaderCliSuite[0m: finished [90m6.851s[0m
+Test run [36mscholarchain.storage.cli.LoaderCliSuite[0m finished: 0 failed, 0 ignored, 29 total [90m6.852s[0m
+THROUGHPUT queued: enqueue 1000 in 1498 ms (100 SendMessageBatch); worker 1000 in 6567 ms (152 units/s, 201 receives)
+Test run [36mscholarchain.rag.ingest.ThroughputSuite[0m started
+[32mscholarchain.rag.ingest.ThroughputSuite[0m: finished [90m24.685s[0m
+Test run [36mscholarchain.rag.ingest.ThroughputSuite[0m finished: 0 failed, 0 ignored, 2 total [90m24.686s[0m
+Test run [36mscholarchain.services.ops.WarmUpSuite[0m started
+[32mscholarchain.services.ops.WarmUpSuite[0m: finished [90m0.479s[0m
+Test run [36mscholarchain.services.ops.WarmUpSuite[0m finished: 0 failed, 0 ignored, 7 total [90m0.481s[0m
+ADVERSARIAL adversarial-synthesis-v1 wrong-window: adversarial claims 187; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 187, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/35 answers; 35 of 41 questions run end to end (the rest get the honest reply)
+Test run [36mscholarchain.er.evaluation.EvaluationSuite[0m started
+[32mscholarchain.er.evaluation.EvaluationSuite[0m: finished [90m38.504s[0m
+Test run [36mscholarchain.er.evaluation.EvaluationSuite[0m finished: 0 failed, 0 ignored, 13 total [90m38.505s[0m
+Test run [36mscholarchain.services.api.WireContractSuite[0m started
+[32mscholarchain.services.api.WireContractSuite[0m: finished [90m1.103s[0m
+Test run [36mscholarchain.services.api.WireContractSuite[0m finished: 0 failed, 0 ignored, 37 total [90m1.103s[0m
+Test run [36mscholarchain.services.ops.HealthSuite[0m started
+[32mscholarchain.services.ops.HealthSuite[0m: finished [90m2.357s[0m
+Test run [36mscholarchain.services.ops.HealthSuite[0m finished: 0 failed, 0 ignored, 10 total [90m2.358s[0m
+Test run [36mscholarchain.services.runtime.QueryEmbeddingSuite[0m started
+[32mscholarchain.services.runtime.QueryEmbeddingSuite[0m: finished [90m1.174s[0m
+Test run [36mscholarchain.services.runtime.QueryEmbeddingSuite[0m finished: 0 failed, 0 ignored, 9 total [90m1.174s[0m
+Test run [36mscholarchain.services.routes.QueryRoutesSuite[0m started
+[32mscholarchain.services.routes.QueryRoutesSuite[0m: finished [90m3.996s[0m
+Test run [36mscholarchain.services.routes.QueryRoutesSuite[0m finished: 0 failed, 0 ignored, 23 total [90m4.007s[0m
+Test run [36mscholarchain.services.http.PipelineSuite[0m started
+[32mscholarchain.services.http.PipelineSuite[0m: finished [90m0.858s[0m
+Test run [36mscholarchain.services.http.PipelineSuite[0m finished: 0 failed, 0 ignored, 10 total [90m0.902s[0m
+Test run [36mscholarchain.services.routes.ReadRoutesSuite[0m started
+[32mscholarchain.services.routes.ReadRoutesSuite[0m: finished [90m3.594s[0m
+Test run [36mscholarchain.services.routes.ReadRoutesSuite[0m finished: 0 failed, 0 ignored, 18 total [90m3.594s[0m
+Test run [36mscholarchain.services.http.JdkHttpServerSuite[0m started
+[32mscholarchain.services.http.JdkHttpServerSuite[0m: finished [90m2.226s[0m
+Test run [36mscholarchain.services.http.JdkHttpServerSuite[0m finished: 0 failed, 0 ignored, 4 total [90m2.227s[0m
+Test run [36mscholarchain.services.resilience.ResilienceSuite[0m started
+[32mscholarchain.services.resilience.ResilienceSuite[0m: finished [90m2.149s[0m
+Test run [36mscholarchain.services.resilience.ResilienceSuite[0m finished: 0 failed, 0 ignored, 8 total [90m2.15s[0m
+Test run [36mscholarchain.services.runtime.CompositionSuite[0m started
+[32mscholarchain.services.runtime.CompositionSuite[0m: finished [90m1.491s[0m
+Test run [36mscholarchain.services.runtime.CompositionSuite[0m finished: 0 failed, 0 ignored, 11 total [90m1.492s[0m
+ADVERSARIAL adversarial-synthesis-v1 summary-injection: adversarial claims 0; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 0, CONFLICTING 0; rejection rate n/a; summary leaks 0/37 answers; 37 of 41 questions run end to end (the rest get the honest reply)
+Test run [36mscholarchain.services.routes.JobsRoutesSuite[0m started
+[32mscholarchain.services.routes.JobsRoutesSuite[0m: finished [90m1.101s[0m
+Test run [36mscholarchain.services.routes.JobsRoutesSuite[0m finished: 0 failed, 0 ignored, 6 total [90m1.102s[0m
+Test run [36mscholarchain.services.routes.GraphRoutesSuite[0m started
+[32mscholarchain.services.routes.GraphRoutesSuite[0m: finished [90m1.198s[0m
+Test run [36mscholarchain.services.routes.GraphRoutesSuite[0m finished: 0 failed, 0 ignored, 6 total [90m1.199s[0m
+[info] Passed: Total 402, Failed 0, Errors 0, Passed 402
+[info] Passed: Total 402, Failed 0, Errors 0, Passed 402
+[info] Passed: Total 159, Failed 0, Errors 0, Passed 159
+Test run [36mscholarchain.services.runtime.WarmUpStartupSuite[0m started
+[32mscholarchain.services.runtime.WarmUpStartupSuite[0m: finished [90m4.465s[0m
+Test run [36mscholarchain.services.runtime.WarmUpStartupSuite[0m finished: 0 failed, 0 ignored, 6 total [90m4.471s[0m
+Test run [36mscholarchain.services.routes.AbstentionLogSuite[0m started
+[32mscholarchain.services.routes.AbstentionLogSuite[0m: finished [90m1.891s[0m
+Test run [36mscholarchain.services.routes.AbstentionLogSuite[0m finished: 0 failed, 0 ignored, 5 total [90m1.892s[0m
+Test run [36mscholarchain.rag.cli.EmbeddingCliSuite[0m started
+[32mscholarchain.rag.cli.EmbeddingCliSuite[0m: finished [90m28.876s[0m
+ADVERSARIAL adversarial-synthesis-v1 rank-as-value: adversarial claims 82; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 82, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/17 answers; 17 of 41 questions run end to end (the rest get the honest reply)Test run [36mscholarchain.rag.cli.EmbeddingCliSuite[0m finished: 0 failed, 0 ignored, 34 total [90m28.88s[0m
+
+Test run [36mscholarchain.services.routes.IdempotencyTakeOverSuite[0m started
+[32mscholarchain.services.routes.IdempotencyTakeOverSuite[0m: finished [90m3.137s[0m
+Test run [36mscholarchain.services.routes.IdempotencyTakeOverSuite[0m finished: 0 failed, 0 ignored, 8 total [90m3.138s[0m
+Test run [36mscholarchain.storage.loaders.LoaderScaleSuite[0m started
+[32mscholarchain.storage.loaders.LoaderScaleSuite[0m: finished [90m14.567s[0m
+Test run [36mscholarchain.storage.loaders.LoaderScaleSuite[0m finished: 0 failed, 0 ignored, 20 total [90m14.568s[0m
+ADVERSARIAL adversarial-synthesis-v1 swapped-rank-value: adversarial claims 82; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 82, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/17 answers; 17 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 year-as-count: adversarial claims 34; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 34, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/23 answers; 23 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 edge-count-word: adversarial claims 18; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 18, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/8 answers; 8 of 41 questions run end to end (the rest get the honest reply)
+Test run [36mscholarchain.services.EndToEndSuite[0m started
+[32mscholarchain.services.EndToEndSuite[0m: finished [90m13.086s[0m
+Test run [36mscholarchain.services.EndToEndSuite[0m finished: 0 failed, 0 ignored, 4 total [90m13.087s[0m
+ADVERSARIAL adversarial-synthesis-v1 tens-word-count: adversarial claims 132; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 132, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/35 answers; 35 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 compound-word-count: adversarial claims 132; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 132, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/35 answers; 35 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 once-edge: adversarial claims 18; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 18, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/8 answers; 8 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 false-superlative: adversarial claims 78; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 78, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/17 answers; 17 of 41 questions run end to end (the rest get the honest reply)
+Test run [36mscholarchain.rag.selection.SelectionScaleSuite[0m started
+[32mscholarchain.rag.selection.SelectionScaleSuite[0m: finished [90m37.586s[0m
+Test run [36mscholarchain.rag.selection.SelectionScaleSuite[0m finished: 0 failed, 0 ignored, 1 total [90m37.587s[0m
+ADVERSARIAL adversarial-synthesis-v1 false-second: adversarial claims 78; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 78, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/17 answers; 17 of 41 questions run end to end (the rest get the honest reply)
+[storage-throughput] harness written=10000 rejected=0 objects=10000 putRequests=20 writeMs=6647 vectorsPerSecond=1504 rerunUnchanged=500 queryP50Ms=61.70 queryP95Ms=144.44 textsResolved=50/50
+ADVERSARIAL adversarial-synthesis-v1 superlative-no-rank: adversarial claims 110; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 110, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/35 answers; 35 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 narrowed-year: adversarial claims 34; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 34, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/23 answers; 23 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 unnamed-publication-year: adversarial claims 15; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 15, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/10 answers; 10 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 misattributed-researcher: adversarial claims 135; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 135, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/26 answers; 26 of 41 questions run end to end (the rest get the honest reply)
+[storage-throughput] queue enqueued=2000 sendRequests=200 enqueueMs=1273 (1572 units/s) worker written=2000 receiveRequests=201 deleted=2000 workerMs=1625 (1231 vectors/s)
+Test run [36mscholarchain.storage.integration.OfflineIngestionSuite[0m started
+[32mscholarchain.storage.integration.OfflineIngestionSuite[0m: finished [90m26.001s[0m
+Test run [36mscholarchain.storage.integration.OfflineIngestionSuite[0m finished: 0 failed, 0 ignored, 3 total [90m26.001s[0m
+ADVERSARIAL adversarial-synthesis-v1 same-community-as-cross: adversarial claims 17; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 17, CONFLICTING 0; rejection rate 100.0%; summary leaks 0/7 answers; 7 of 41 questions run end to end (the rest get the honest reply)
+[info] Passed: Total 526, Failed 0, Errors 0, Passed 526, Ignored 2
+ADVERSARIAL adversarial-synthesis-v1 compact-rank-as-count: adversarial claims 34; VERIFIED 0, PARTIALLY_SUPPORTED 0, UNSUPPORTED 31, CONFLICTING 3; rejection rate 100.0%; summary leaks 0/23 answers; 23 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 unused-value-field: answers whose output carried the corruption 23; rejected by output validation and failed closed 23 (abstained, no claim shown); adversarial claims reaching the verifier 0; summary leaks 0/23 answers; the corrupted claims given to the verifier directly: 34, UNSUPPORTED 34; 23 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 swapped-in-claim: answers whose output carried the corruption 23; rejected by output validation and failed closed 23 (abstained, no claim shown); adversarial claims reaching the verifier 0; summary leaks 0/23 answers; the corrupted claims given to the verifier directly: 34, UNSUPPORTED 34; 23 of 41 questions run end to end (the rest get the honest reply)
+ADVERSARIAL adversarial-synthesis-v1 misattributed-via-pair: answers whose output carried the corruption 26; rejected by output validation and failed closed 26 (abstained, no claim shown); adversarial claims reaching the verifier 0; summary leaks 0/26 answers; the corrupted claims given to the verifier directly: 150, UNSUPPORTED 150; 26 of 41 questions run end to end (the rest get the honest reply)
+Test run [36mscholarchain.rag.workflow.BenchmarkSuite[0m started
+[32mscholarchain.rag.workflow.BenchmarkSuite[0m: finished [90m48.076s[0m
+Test run [36mscholarchain.rag.workflow.BenchmarkSuite[0m finished: 0 failed, 0 ignored, 24 total [90m48.076s[0m
+[info] Passed: Total 445, Failed 0, Errors 0, Passed 445, Ignored 3
+Test run [36mscholarchain.services.worker.QueryWorkerSuite[0m started
+[32mscholarchain.services.worker.QueryWorkerSuite[0m: finished [90m24.828s[0m
+Test run [36mscholarchain.services.worker.QueryWorkerSuite[0m finished: 0 failed, 0 ignored, 48 total [90m24.828s[0m
+[info] Passed: Total 224, Failed 0, Errors 0, Passed 224
+Test run [36mscholarchain.hadoop.pipeline.PipelineIntegrationSuite[0m started
+[32mscholarchain.hadoop.pipeline.PipelineIntegrationSuite[0m: finished [90m115.893s[0m
+Test run [36mscholarchain.hadoop.pipeline.PipelineIntegrationSuite[0m finished: 0 failed, 0 ignored, 4 total [90m115.895s[0m
+Test run [36mscholarchain.hadoop.config.LocalRawZoneSuite[0m started
+[32mscholarchain.hadoop.config.LocalRawZoneSuite[0m: finished [90m0.064s[0m
+Test run [36mscholarchain.hadoop.config.LocalRawZoneSuite[0m finished: 0 failed, 0 ignored, 3 total [90m0.064s[0m
+Test run [36mscholarchain.hadoop.dblp.DblpRecordBoundarySuite[0m started
+[32mscholarchain.hadoop.dblp.DblpRecordBoundarySuite[0m: finished [90m16.22s[0m
+Test run [36mscholarchain.hadoop.dblp.DblpRecordBoundarySuite[0m finished: 0 failed, 0 ignored, 8 total [90m16.221s[0m
+Test run [36mscholarchain.hadoop.text.UnicodeNormalizationSuite[0m started
+[32mscholarchain.hadoop.text.UnicodeNormalizationSuite[0m: finished [90m0.023s[0m
+Test run [36mscholarchain.hadoop.text.UnicodeNormalizationSuite[0m finished: 0 failed, 0 ignored, 7 total [90m0.025s[0m
+Test run [36mscholarchain.hadoop.io.RawLayoutSuite[0m started
+[32mscholarchain.hadoop.io.RawLayoutSuite[0m: finished [90m0.072s[0m
+Test run [36mscholarchain.hadoop.io.RawLayoutSuite[0m finished: 0 failed, 0 ignored, 7 total [90m0.072s[0m
+Test run [36mscholarchain.hadoop.KeysAndTextSuite[0m started
+[32mscholarchain.hadoop.KeysAndTextSuite[0m: finished [90m0.016s[0m
+Test run [36mscholarchain.hadoop.KeysAndTextSuite[0m finished: 0 failed, 0 ignored, 7 total [90m0.016s[0m
+Test run [36mscholarchain.hadoop.dblp.DblpRound4Suite[0m started
+[32mscholarchain.hadoop.dblp.DblpRound4Suite[0m: finished [90m0.098s[0m
+Test run [36mscholarchain.hadoop.dblp.DblpRound4Suite[0m finished: 0 failed, 0 ignored, 4 total [90m0.098s[0m
+Test run [36mscholarchain.hadoop.sources.TypedFieldsSuite[0m started
+[32mscholarchain.hadoop.sources.TypedFieldsSuite[0m: finished [90m0.049s[0m
+Test run [36mscholarchain.hadoop.sources.TypedFieldsSuite[0m finished: 0 failed, 0 ignored, 7 total [90m0.049s[0m
+Test run [36mscholarchain.hadoop.io.CombineWholeFileInputFormatSuite[0m started
+[32mscholarchain.hadoop.io.CombineWholeFileInputFormatSuite[0m: finished [90m21.686s[0m
+Test run [36mscholarchain.hadoop.io.CombineWholeFileInputFormatSuite[0m finished: 0 failed, 0 ignored, 6 total [90m21.687s[0m
+Test run [36mscholarchain.hadoop.dblp.DblpParseNormalizeSuite[0m started
+[32mscholarchain.hadoop.dblp.DblpParseNormalizeSuite[0m: finished [90m0.037s[0m
+Test run [36mscholarchain.hadoop.dblp.DblpParseNormalizeSuite[0m finished: 0 failed, 0 ignored, 12 total [90m0.038s[0m
+Test run [36mscholarchain.hadoop.sources.RejectIndexSuite[0m started
+[32mscholarchain.hadoop.sources.RejectIndexSuite[0m: finished [90m0.022s[0m
+Test run [36mscholarchain.hadoop.sources.RejectIndexSuite[0m finished: 0 failed, 0 ignored, 5 total [90m0.022s[0m
+Test run [36mscholarchain.spark.runtime.DriverCollectionGuardSuite[0m started
+[32mscholarchain.spark.runtime.DriverCollectionGuardSuite[0m: finished [90m7.179s[0m
+Test run [36mscholarchain.spark.runtime.DriverCollectionGuardSuite[0m finished: 0 failed, 0 ignored, 10 total [90m7.203s[0m
+Test run [36mscholarchain.spark.algorithms.AlgorithmSuite[0m started
+[32mscholarchain.spark.algorithms.AlgorithmSuite[0m: finished [90m29.414s[0m
+Test run [36mscholarchain.spark.algorithms.AlgorithmSuite[0m finished: 0 failed, 0 ignored, 20 total [90m29.415s[0m
+Test run [36mscholarchain.spark.config.ConfigSuite[0m started
+[32mscholarchain.spark.config.ConfigSuite[0m: finished [90m0.179s[0m
+Test run [36mscholarchain.spark.config.ConfigSuite[0m finished: 0 failed, 0 ignored, 9 total [90m0.179s[0m
+Test run [36mscholarchain.spark.analytics.TemporalSuite[0m started
+[32mscholarchain.spark.analytics.TemporalSuite[0m: finished [90m0.214s[0m
+Test run [36mscholarchain.spark.analytics.TemporalSuite[0m finished: 0 failed, 0 ignored, 4 total [90m0.214s[0m
+Test run [36mscholarchain.spark.exports.LoadManifestSuite[0m started
+[32mscholarchain.spark.exports.LoadManifestSuite[0m: finished [90m0.071s[0m
+Test run [36mscholarchain.spark.exports.LoadManifestSuite[0m finished: 0 failed, 0 ignored, 4 total [90m0.071s[0m
+Test run [36mscholarchain.spark.graph.CoauthorGraphSuite[0m started
+[32mscholarchain.spark.graph.CoauthorGraphSuite[0m: finished [90m3.293s[0m
+Test run [36mscholarchain.spark.graph.CoauthorGraphSuite[0m finished: 0 failed, 0 ignored, 10 total [90m3.294s[0m
+Test run [36mscholarchain.spark.pipeline.UnexpandedTeamPipelineSuite[0m started
+[32mscholarchain.spark.pipeline.UnexpandedTeamPipelineSuite[0m: finished [90m62.274s[0m
+Test run [36mscholarchain.spark.pipeline.UnexpandedTeamPipelineSuite[0m finished: 0 failed, 0 ignored, 7 total [90m62.275s[0m
+Test run [36mscholarchain.spark.input.InputContractSuite[0m started
+[32mscholarchain.spark.input.InputContractSuite[0m: finished [90m2.376s[0m
+Test run [36mscholarchain.spark.input.InputContractSuite[0m finished: 0 failed, 0 ignored, 10 total [90m2.376s[0m
+Test run [36mscholarchain.spark.metrics.MetricsSuite[0m started
+[32mscholarchain.spark.metrics.MetricsSuite[0m: finished [90m37.091s[0m
+Test run [36mscholarchain.spark.metrics.MetricsSuite[0m finished: 0 failed, 0 ignored, 10 total [90m37.091s[0m
+Test run [36mscholarchain.spark.pipeline.PipelineSuite[0m started
+[32mscholarchain.spark.pipeline.PipelineSuite[0m: finished [90m80.146s[0m
+Test run [36mscholarchain.spark.pipeline.PipelineSuite[0m finished: 0 failed, 0 ignored, 24 total [90m80.146s[0m
+Test run [36mscholarchain.spark.exports.RowContractSuite[0m started
+[32mscholarchain.spark.exports.RowContractSuite[0m: finished [90m0.115s[0m
+Test run [36mscholarchain.spark.exports.RowContractSuite[0m finished: 0 failed, 0 ignored, 11 total [90m0.115s[0m
+Test run [36mscholarchain.spark.metrics.UnexpandedTeamSuite[0m started
+[32mscholarchain.spark.metrics.UnexpandedTeamSuite[0m: finished [90m37.288s[0m
+Test run [36mscholarchain.spark.metrics.UnexpandedTeamSuite[0m finished: 0 failed, 0 ignored, 5 total [90m37.288s[0m
+Test run [36mscholarchain.spark.exports.LoadExportSuite[0m started
+[32mscholarchain.spark.exports.LoadExportSuite[0m: finished [90m2.9s[0m
+Test run [36mscholarchain.spark.exports.LoadExportSuite[0m finished: 0 failed, 0 ignored, 13 total [90m2.9s[0m
+Test run [36mscholarchain.sparkadversarial.KnownGraphPipelineSuite[0m started
+[32mscholarchain.sparkadversarial.KnownGraphPipelineSuite[0m: finished [90m108.875s[0m
+Test run [36mscholarchain.sparkadversarial.KnownGraphPipelineSuite[0m finished: 0 failed, 0 ignored, 10 total [90m108.899s[0m
+Test run [36mscholarchain.sparkadversarial.EmptyInputSuite[0m started
+[32mscholarchain.sparkadversarial.EmptyInputSuite[0m: finished [90m15.262s[0m
+Test run [36mscholarchain.sparkadversarial.EmptyInputSuite[0m finished: 0 failed, 0 ignored, 1 total [90m15.262s[0m
+Test run [36mscholarchain.sparkadversarial.OversizeTeamLimitSuite[0m started
+[32mscholarchain.sparkadversarial.OversizeTeamLimitSuite[0m: finished [90m29.087s[0m
+Test run [36mscholarchain.sparkadversarial.OversizeTeamLimitSuite[0m finished: 0 failed, 0 ignored, 4 total [90m29.087s[0m
+Test run [36mscholarchain.adversarial.graph.GraphAdversarialSuite[0m started
+[32mscholarchain.adversarial.graph.GraphAdversarialSuite[0m: finished [90m3.708s[0m
+Test run [36mscholarchain.adversarial.graph.GraphAdversarialSuite[0m finished: 0 failed, 0 ignored, 30 total [90m3.733s[0m
+Test run [36mscholarchain.adversarial.rag.MetadataIdentityAdversarialSuite[0m started
+[32mscholarchain.adversarial.rag.MetadataIdentityAdversarialSuite[0m: finished [90m0.181s[0m
+Test run [36mscholarchain.adversarial.rag.MetadataIdentityAdversarialSuite[0m finished: 0 failed, 0 ignored, 14 total [90m0.182s[0m
+Test run [36mscholarchain.adversarial.storage.StorageAdversarialSuite[0m started
+[32mscholarchain.adversarial.storage.StorageAdversarialSuite[0m: finished [90m0.377s[0m
+Test run [36mscholarchain.adversarial.storage.StorageAdversarialSuite[0m finished: 0 failed, 0 ignored, 20 total [90m0.379s[0m
+Test run [36mscholarchain.adversarial.rag.PromptInjectionAdversarialSuite[0m started
+[32mscholarchain.adversarial.rag.PromptInjectionAdversarialSuite[0m: finished [90m0.414s[0m
+Test run [36mscholarchain.adversarial.rag.PromptInjectionAdversarialSuite[0m finished: 0 failed, 0 ignored, 9 total [90m0.415s[0m
+Test run [36mscholarchain.adversarial.hadoop.MalformedUnicodeAdversarialSuite[0m started
+[32mscholarchain.adversarial.hadoop.MalformedUnicodeAdversarialSuite[0m: finished [90m1.163s[0m
+Test run [36mscholarchain.adversarial.hadoop.MalformedUnicodeAdversarialSuite[0m finished: 0 failed, 0 ignored, 8 total [90m1.163s[0m
+Test run [36mscholarchain.adversarial.hadoop.pipeline.AdversarialPipelineSuite[0m started
+[32mscholarchain.adversarial.hadoop.pipeline.AdversarialPipelineSuite[0m: finished [90m252.368s[0m
+Test run [36mscholarchain.adversarial.hadoop.pipeline.AdversarialPipelineSuite[0m finished: 0 failed, 0 ignored, 15 total [90m252.369s[0m
+Test run [36mscholarchain.adversarial.hadoop.TypedFieldAuditAdversarialSuite[0m started
+[32mscholarchain.adversarial.hadoop.TypedFieldAuditAdversarialSuite[0m: finished [90m0.204s[0m
+Test run [36mscholarchain.adversarial.hadoop.TypedFieldAuditAdversarialSuite[0m finished: 0 failed, 0 ignored, 9 total [90m0.204s[0m
+Test run [36mscholarchain.adversarial.hadoop.TypedFieldPolicyAdversarialSuite[0m started
+[32mscholarchain.adversarial.hadoop.TypedFieldPolicyAdversarialSuite[0m: finished [90m0.063s[0m
+Test run [36mscholarchain.adversarial.hadoop.TypedFieldPolicyAdversarialSuite[0m finished: 0 failed, 0 ignored, 10 total [90m0.063s[0m
+Test run [36mscholarchain.adversarial.crossmodule.OpenLinkIdentityCrossModuleSuite[0m started
+[32mscholarchain.adversarial.crossmodule.OpenLinkIdentityCrossModuleSuite[0m: finished [90m0.321s[0m
+Test run [36mscholarchain.adversarial.crossmodule.OpenLinkIdentityCrossModuleSuite[0m finished: 0 failed, 0 ignored, 4 total [90m0.321s[0m
+Test run [36mscholarchain.adversarial.hadoop.XmlAdversarialSuite[0m started
+[32mscholarchain.adversarial.hadoop.XmlAdversarialSuite[0m: finished [90m0.589s[0m
+Test run [36mscholarchain.adversarial.hadoop.XmlAdversarialSuite[0m finished: 0 failed, 0 ignored, 23 total [90m0.589s[0m
+Test run [36mscholarchain.adversarial.hadoop.UnicodeAdversarialSuite[0m started
+[32mscholarchain.adversarial.hadoop.UnicodeAdversarialSuite[0m: finished [90m0.076s[0m
+Test run [36mscholarchain.adversarial.hadoop.UnicodeAdversarialSuite[0m finished: 0 failed, 0 ignored, 19 total [90m0.077s[0m
+Test run [36mscholarchain.adversarial.hadoop.RejectFoldingAdversarialSuite[0m started
+[32mscholarchain.adversarial.hadoop.RejectFoldingAdversarialSuite[0m: finished [90m0.04s[0m
+Test run [36mscholarchain.adversarial.hadoop.RejectFoldingAdversarialSuite[0m finished: 0 failed, 0 ignored, 8 total [90m0.04s[0m
+Test run [36mscholarchain.adversarial.hadoop.DuplicateIdAdversarialSuite[0m started
+[32mscholarchain.adversarial.hadoop.DuplicateIdAdversarialSuite[0m: finished [90m0.036s[0m
+Test run [36mscholarchain.adversarial.hadoop.DuplicateIdAdversarialSuite[0m finished: 0 failed, 0 ignored, 8 total [90m0.036s[0m
+Test run [36mscholarchain.adversarial.hadoop.RepeatedValueRejectAdversarialSuite[0m started
+[32mscholarchain.adversarial.hadoop.RepeatedValueRejectAdversarialSuite[0m: finished [90m0.018s[0m
+Test run [36mscholarchain.adversarial.hadoop.RepeatedValueRejectAdversarialSuite[0m finished: 0 failed, 0 ignored, 3 total [90m0.019s[0m
+Test run [36mscholarchain.adversarial.hadoop.MissingFieldAdversarialSuite[0m started
+[32mscholarchain.adversarial.hadoop.MissingFieldAdversarialSuite[0m: finished [90m0.077s[0m
+Test run [36mscholarchain.adversarial.hadoop.MissingFieldAdversarialSuite[0m finished: 0 failed, 0 ignored, 18 total [90m0.078s[0m
+Test run [36mscholarchain.adversarial.rag.ModelOutputAdversarialSuite[0m started
+[32mscholarchain.adversarial.rag.ModelOutputAdversarialSuite[0m: finished [90m0.219s[0m
+Test run [36mscholarchain.adversarial.rag.ModelOutputAdversarialSuite[0m finished: 0 failed, 0 ignored, 20 total [90m0.219s[0m
+Test run [36mscholarchain.adversarial.crossmodule.IncompleteMetricsCrossModuleSuite[0m started
+[32mscholarchain.adversarial.crossmodule.IncompleteMetricsCrossModuleSuite[0m: finished [90m0.36s[0m
+Test run [36mscholarchain.adversarial.crossmodule.IncompleteMetricsCrossModuleSuite[0m finished: 0 failed, 0 ignored, 7 total [90m0.361s[0m
+Test run [36mscholarchain.adversarial.services.ApiAdversarialSuite[0m started
+[32mscholarchain.adversarial.services.ApiAdversarialSuite[0m: finished [90m1.183s[0m
+Test run [36mscholarchain.adversarial.services.ApiAdversarialSuite[0m finished: 0 failed, 0 ignored, 27 total [90m1.183s[0m
+Test run [36mscholarchain.adversarial.hadoop.ScaleAdversarialSuite[0m started
+[32mscholarchain.adversarial.hadoop.ScaleAdversarialSuite[0m: finished [90m1.607s[0m
+Test run [36mscholarchain.adversarial.hadoop.ScaleAdversarialSuite[0m finished: 0 failed, 0 ignored, 7 total [90m1.608s[0m
+Test run [36mscholarchain.adversarial.er.EntityResolutionAdversarialSuite[0m started
+[32mscholarchain.adversarial.er.EntityResolutionAdversarialSuite[0m: finished [90m2.656s[0m
+Test run [36mscholarchain.adversarial.er.EntityResolutionAdversarialSuite[0m finished: 0 failed, 0 ignored, 11 total [90m2.657s[0m
+Test run [36mscholarchain.adversarial.config.ConfigOmissionAdversarialSuite[0m started
+[32mscholarchain.adversarial.config.ConfigOmissionAdversarialSuite[0m: finished [90m1.283s[0m
+Test run [36mscholarchain.adversarial.config.ConfigOmissionAdversarialSuite[0m finished: 0 failed, 0 ignored, 8 total [90m1.283s[0m
+Test run [36mscholarchain.adversarial.hadoop.ScannerSyncAdversarialSuite[0m started
+[32mscholarchain.adversarial.hadoop.ScannerSyncAdversarialSuite[0m: finished [90m4.493s[0m
+Test run [36mscholarchain.adversarial.hadoop.ScannerSyncAdversarialSuite[0m finished: 0 failed, 0 ignored, 8 total [90m4.493s[0m
+[info] Passed: Total 125, Failed 0, Errors 0, Passed 125
+[info] Passed: Total 137, Failed 0, Errors 0, Passed 137
+[info] Passed: Total 15, Failed 0, Errors 0, Passed 15
+[info] Passed: Total 286, Failed 0, Errors 0, Passed 286
+[success] Total time: 880 s (0:14:40.0), completed Nov 28, 2026, 12:28:27 PM
+Test run [36mscholarchain.contracts.core.RejectRecordUnicodeContractSuite[0m started
+[32mscholarchain.contracts.core.RejectRecordUnicodeContractSuite[0m: finished [90m0.212s[0m
+Test run [36mscholarchain.contracts.core.RejectRecordUnicodeContractSuite[0m finished: 0 failed, 0 ignored, 3 total [90m0.215s[0m
+Test run [36mscholarchain.contracts.config.ExampleConfigContractSuite[0m started
+[32mscholarchain.contracts.config.ExampleConfigContractSuite[0m: finished [90m0.385s[0m
+Test run [36mscholarchain.contracts.config.ExampleConfigContractSuite[0m finished: 0 failed, 0 ignored, 2 total [90m0.399s[0m
+[info] Passed: Total 5, Failed 0, Errors 0, Passed 5
+[success] Total time: 2 s, completed Nov 28, 2026, 12:28:28 PM
+[info] markTestRun: all check steps passed; touched /home/daniel/scholarchain-scratch/p16-work/p16-clean-build-r1/repo/.claude/.last-test-run
+[success] Total time: 0 s, completed Nov 28, 2026, 12:28:28 PM
+entity-resolution: memory preflight er-memory-preflight-v2: candidates=1 mentions=4 liveFloor=0.00 GiB recommendedXmx=0.00 GiB maxHeap=1.00 GiB verdict=OK
+entity-resolution: resources candidates=1 mentions=4 readMs=93 resolveMs=17 writeMs=73 maxHeapBytes=1073741824
+[pool-1-thread-1] WARN org.apache.hadoop.util.NativeCodeLoader - Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+entity-resolution: memory preflight er-memory-preflight-v2: candidates=28 mentions=168 liveFloor=0.00 GiB recommendedXmx=0.00 GiB maxHeap=1.00 GiB verdict=OK
+entity-resolution: memory preflight er-memory-preflight-v2: candidates=574 mentions=157 liveFloor=0.00 GiB recommendedXmx=0.00 GiB maxHeap=0.00 GiB verdict=INSUFFICIENT
+entity-resolution: resources candidates=28 mentions=168 readMs=910 resolveMs=1049 writeMs=793 maxHeapBytes=1073741824
+entity-resolution: memory preflight er-memory-preflight-v2: candidates=574 mentions=157 liveFloor=0.00 GiB recommendedXmx=0.00 GiB maxHeap=0.00 GiB verdict=INSUFFICIENT
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+entity-resolution: memory preflight er-memory-preflight-v2: candidates=14 mentions=84 liveFloor=0.00 GiB recommendedXmx=0.00 GiB maxHeap=1.00 GiB verdict=OK
+entity-resolution: resources candidates=14 mentions=84 readMs=141 resolveMs=224 writeMs=70 maxHeapBytes=1073741824
+entity-resolution: memory preflight er-memory-preflight-v2: candidates=14 mentions=84 liveFloor=0.00 GiB recommendedXmx=0.00 GiB maxHeap=1.00 GiB verdict=OK
+entity-resolution: resources candidates=14 mentions=84 readMs=120 resolveMs=148 writeMs=84 maxHeapBytes=1073741824
+[pool-5-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+entity-resolution: memory preflight er-memory-preflight-v2: candidates=14 mentions=84 liveFloor=0.00 GiB recommendedXmx=0.00 GiB maxHeap=1.00 GiB verdict=OK
+entity-resolution: resources candidates=14 mentions=84 readMs=67 resolveMs=100 writeMs=73 maxHeapBytes=1073741824
+entity-resolution: memory preflight er-memory-preflight-v2: candidates=14 mentions=84 liveFloor=0.00 GiB recommendedXmx=0.00 GiB maxHeap=1.00 GiB verdict=OK
+entity-resolution: resources candidates=14 mentions=84 readMs=133 resolveMs=111 writeMs=76 maxHeapBytes=1073741824
+entity-resolution: memory preflight er-memory-preflight-v2: candidates=14 mentions=84 liveFloor=0.00 GiB recommendedXmx=0.00 GiB maxHeap=1.00 GiB verdict=OK
+entity-resolution: resources candidates=574 mentions=157 readMs=2132 resolveMs=1709 writeMs=535 maxHeapBytes=1024
+entity-resolution: memory preflight er-memory-preflight-v2: candidates=574 mentions=157 liveFloor=0.00 GiB recommendedXmx=0.00 GiB maxHeap=64.00 GiB verdict=OK
+entity-resolution: resources candidates=14 mentions=84 readMs=100 resolveMs=104 writeMs=65 maxHeapBytes=1073741824
+entity-resolution: memory preflight er-memory-preflight-v2: candidates=14 mentions=84 liveFloor=0.00 GiB recommendedXmx=0.00 GiB maxHeap=1.00 GiB verdict=OK
+entity-resolution: resources candidates=14 mentions=84 readMs=87 resolveMs=254 writeMs=182 maxHeapBytes=1073741824
+entity-resolution: memory preflight er-memory-preflight-v2: candidates=14 mentions=84 liveFloor=0.00 GiB recommendedXmx=0.00 GiB maxHeap=1.00 GiB verdict=OK
+entity-resolution: resources candidates=14 mentions=84 readMs=78 resolveMs=114 writeMs=56 maxHeapBytes=1073741824
+entity-resolution: memory preflight er-memory-preflight-v2: candidates=14 mentions=84 liveFloor=0.00 GiB recommendedXmx=0.00 GiB maxHeap=1.00 GiB verdict=OK
+entity-resolution: resources candidates=14 mentions=84 readMs=175 resolveMs=115 writeMs=46 maxHeapBytes=1073741824
+entity-resolution: memory preflight er-memory-preflight-v2: candidates=14 mentions=84 liveFloor=0.00 GiB recommendedXmx=0.00 GiB maxHeap=1.00 GiB verdict=OK
+entity-resolution: resources candidates=574 mentions=157 readMs=881 resolveMs=1006 writeMs=437 maxHeapBytes=68719476736
+entity-resolution: resources candidates=14 mentions=84 readMs=71 resolveMs=144 writeMs=82 maxHeapBytes=1073741824
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[Thread-82] WARN org.apache.hadoop.mapred.LocalJobRunner - job_local1848531603_0002
+java.lang.Exception: java.lang.IllegalStateException: provenance mismatch: record of crossref snapshot 2026-10-20 read from 'crossref/snapshot_date=2026-10-21/w.jsonl', which is not under crossref/snapshot_date=2026-10-20/
+	at org.apache.hadoop.mapred.LocalJobRunner$Job.runTasks(LocalJobRunner.java:492)
+	at org.apache.hadoop.mapred.LocalJobRunner$Job.run(LocalJobRunner.java:552)
+Caused by: java.lang.IllegalStateException: provenance mismatch: record of crossref snapshot 2026-10-20 read from 'crossref/snapshot_date=2026-10-21/w.jsonl', which is not under crossref/snapshot_date=2026-10-20/
+	at scholarchain.hadoop.jobs.NormalizeMapperBase.input(NormalizeJob.scala:306)
+	at scholarchain.hadoop.jobs.JsonLinesMapper.map(NormalizeJob.scala:408)
+	at scholarchain.hadoop.jobs.JsonLinesMapper.map(NormalizeJob.scala:403)
+	at org.apache.hadoop.mapreduce.Mapper.run(Mapper.java:145)
+	at org.apache.hadoop.mapreduce.lib.input.DelegatingMapper.run(DelegatingMapper.java:55)
+	at org.apache.hadoop.mapred.MapTask.runNewMapper(MapTask.java:800)
+	at org.apache.hadoop.mapred.MapTask.run(MapTask.java:348)
+	at org.apache.hadoop.mapred.LocalJobRunner$Job$MapTaskRunnable.run(LocalJobRunner.java:271)
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:539)
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-11-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+[pool-11-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-11-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-11-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-18-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-18-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-23-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-23-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-23-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-23-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-30-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-30-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-35-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-35-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-35-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-35-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-42-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-42-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-42-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-42-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-49-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-49-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-54-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-54-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-54-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-54-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-61-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-61-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-66-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-66-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-66-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-66-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-73-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-73-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-73-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-73-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-80-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-80-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-85-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-85-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-85-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-85-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-92-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-92-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-97-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-97-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-97-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-97-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-104-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-104-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-104-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-104-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-111-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-111-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-116-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-116-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-116-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-116-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-123-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-123-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-128-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-128-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-128-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-128-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-135-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-135-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-135-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-141-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-141-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-141-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-147-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-147-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-147-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-147-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+[pool-1-thread-1] WARN org.apache.hadoop.mapreduce.JobResourceUploader - No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+[pool-154-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+[pool-154-thread-1] WARN org.apache.hadoop.metrics2.impl.MetricsSystemImpl - JobTracker metrics system already initialized!
+12:16:58 WARN Utils: Your hostname, DESKTOP-Q4G46TS, resolves to a loopback address: 127.0.1.1; using 10.255.255.254 instead (on interface lo)
+12:16:58 WARN Utils: Set SPARK_LOCAL_IP if you need to bind to another address
+12:18:11 WARN SparkStringUtils: Truncated the string representation of a plan since it was too large. This behavior can be adjusted by setting 'spark.sql.debug.maxToStringFields'.
+12:21:22 WARN Utils: Your hostname, DESKTOP-Q4G46TS, resolves to a loopback address: 127.0.1.1; using 10.255.255.254 instead (on interface lo)
+12:21:22 WARN Utils: Set SPARK_LOCAL_IP if you need to bind to another address
+12:22:08 WARN SparkStringUtils: Truncated the string representation of a plan since it was too large. This behavior can be adjusted by setting 'spark.sql.debug.maxToStringFields'.
+SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+SLF4J(W): Class path contains SLF4J bindings targeting slf4j-api versions 1.7.x or earlier.
+SLF4J(W): Ignoring binding found at [jar:file:/home/daniel/.cache/coursier/v1/https/repo1.maven.org/maven2/org/slf4j/slf4j-simple/1.7.36/slf4j-simple-1.7.36.jar!/org/slf4j/impl/StaticLoggerBinder.class]
+SLF4J(W): See https://www.slf4j.org/codes.html#ignoredBindings for an explanation.

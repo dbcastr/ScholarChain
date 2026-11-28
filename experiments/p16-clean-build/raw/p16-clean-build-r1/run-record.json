@@ -1,0 +1,180 @@
+{
+  "approvalRecord": {
+    "approvedBy": "Daniel",
+    "expiresUtc": "2026-11-30T12:00:00Z",
+    "path": "docs/agent-runs/phase-16/experiment-approval-p16-clean-build-r1.md",
+    "sha256": "c37962d23df4511c30ea640bc7017628812243a04e7d390378a07081b9cd00dc"
+  },
+  "collector": {
+    "commonSha256": "5257bfcf31d8a3d4ad2e0289b06a53cd9bbd5390f3db1fb8d7db2f12d0af3b20",
+    "path": "experiments/tools/offline_run.py",
+    "sha256": "6229229e23dfd2233a4d09b061d0bd9a4036f09878faa92fd3be5c4701ea591d",
+    "version": "scholarchain-offline-collector-v1"
+  },
+  "commitSha": "6af32310b62ef4d24cefde9d2bce25162b0f6a65",
+  "costBoundUsd": 0,
+  "endedAt": "2026-11-28T18:28:29Z",
+  "environment": "local",
+  "experimentId": "p16-clean-build",
+  "headSha": "e825491a37d9565774b0e4dad2dcaa78ae62df4d",
+  "inputRoots": {},
+  "inputs": [],
+  "kind": "offline-repro-build",
+  "manifest": {
+    "content": {
+      "costBoundUsd": 0,
+      "environment": "local",
+      "experimentId": "p16-clean-build",
+      "inputs": [],
+      "kind": "offline-repro-build",
+      "maxDurationMinutes": 90,
+      "notes": "DRAFT by experiment-engineer (Phase 16 work order 02); not approved. Offline, no AWS call, cost USD 0 (decision-01, D9). Runs only through python3 -I experiments/tools/offline_run.py --manifest <this file> --approval-record docs/agent-runs/phase-16/experiment-approval-<run_id>.md --work-dir <scratch outside the repo>, after the human commits that approval record. PLAN.md 8. git clone --no-hardlinks of this repository into the work directory, checkout --detach of the commit (1fe6f30, the ratified Phase 15 commit; to build the Phase 16 commit instead, change this value, which changes the manifest sha256), clean-status check, then sbt -batch check in the clone. Every attempt gets its own run ID (p16-clean-build-r1, -r2, ...); the QueryWorkerSuite timing flake (F7) may fail an attempt, and every attempt is reported. Same workstation and shared coursier and sbt caches. Tables: python3 -I experiments/tools/regen_check.py experiments/p16-clean-build/raw/<run_id>.",
+      "parameters": {
+        "commit": "1fe6f30cb6196cb8455b38641e89abaea9cc1c53",
+        "sbtCommand": [
+          "check"
+        ]
+      },
+      "region": null,
+      "regionReason": "offline",
+      "schemaVersion": "scholarchain-offline-experiment-manifest-v1"
+    },
+    "path": "experiments/p16-clean-build/manifest.json",
+    "sha256": "146c2a0224fd6f2100ea976f635f1dc18be0323575db0070fc8f2f734fbabd49"
+  },
+  "metricLocations": {
+    "rawFiles": [
+      {
+        "path": "experiments/p16-clean-build/raw/p16-clean-build-r1/build-summary.json",
+        "sha256": "59b391f0e3e904ab45dec2b005bed9e650a65a6e393b58d8f9102b11ac2a1a00"
+      },
+      {
+        "path": "experiments/p16-clean-build/raw/p16-clean-build-r1/steps/01-clone.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "path": "experiments/p16-clean-build/raw/p16-clean-build-r1/steps/02-checkout.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "path": "experiments/p16-clean-build/raw/p16-clean-build-r1/steps/03-status.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "path": "experiments/p16-clean-build/raw/p16-clean-build-r1/steps/04-rev-parse.log",
+        "sha256": "66052bdc1aea7ee79bfecbe36b52d5ec41174a2dd792d19987c1f3ca03a13ede"
+      },
+      {
+        "path": "experiments/p16-clean-build/raw/p16-clean-build-r1/steps/05-sbt-check.log",
+        "sha256": "5abc4cd83995da736b23cf106db14bd3f14b0dc5654422b4dfae159e7a9580ac"
+      }
+    ]
+  },
+  "notes": [],
+  "reason": null,
+  "region": null,
+  "regionReason": "offline",
+  "resourceLimits": {
+    "maxDurationMinutes": 90,
+    "parameters": {
+      "commit": "1fe6f30cb6196cb8455b38641e89abaea9cc1c53",
+      "sbtCommand": [
+        "check"
+      ]
+    }
+  },
+  "runId": "p16-clean-build-r1",
+  "schemaVersion": "scholarchain-offline-experiment-run-v1",
+  "startedAt": "2026-11-28T18:08:34Z",
+  "status": "SUCCEEDED",
+  "steps": [
+    {
+      "argv": [
+        "git",
+        "clone",
+        "--no-hardlinks",
+        "--quiet",
+        "<repo>",
+        "<work>/repo"
+      ],
+      "cwd": "<work>",
+      "endedAt": "2026-11-28T18:08:34Z",
+      "exitCode": 0,
+      "log": "steps/01-clone.log",
+      "name": "clone",
+      "seconds": 0.822,
+      "startedAt": "2026-11-28T18:08:34Z"
+    },
+    {
+      "argv": [
+        "git",
+        "-C",
+        "<work>/repo",
+        "checkout",
+        "--quiet",
+        "--detach",
+        "1fe6f30cb6196cb8455b38641e89abaea9cc1c53"
+      ],
+      "cwd": "<work>",
+      "endedAt": "2026-11-28T18:08:35Z",
+      "exitCode": 0,
+      "log": "steps/02-checkout.log",
+      "name": "checkout",
+      "seconds": 0.323,
+      "startedAt": "2026-11-28T18:08:34Z"
+    },
+    {
+      "argv": [
+        "git",
+        "-C",
+        "<work>/repo",
+        "status",
+        "--porcelain"
+      ],
+      "cwd": "<work>",
+      "endedAt": "2026-11-28T18:08:35Z",
+      "exitCode": 0,
+      "log": "steps/03-status.log",
+      "name": "status",
+      "seconds": 0.019,
+      "startedAt": "2026-11-28T18:08:35Z"
+    },
+    {
+      "argv": [
+        "git",
+        "-C",
+        "<work>/repo",
+        "rev-parse",
+        "HEAD"
+      ],
+      "cwd": "<work>",
+      "endedAt": "2026-11-28T18:08:35Z",
+      "exitCode": 0,
+      "log": "steps/04-rev-parse.log",
+      "name": "rev-parse",
+      "seconds": 0.002,
+      "startedAt": "2026-11-28T18:08:35Z"
+    },
+    {
+      "argv": [
+        "sbt",
+        "-batch",
+        "check"
+      ],
+      "cwd": "<work>/repo",
+      "endedAt": "2026-11-28T18:28:29Z",
+      "exitCode": 0,
+      "log": "steps/05-sbt-check.log",
+      "name": "sbt-check",
+      "seconds": 1194.17,
+      "startedAt": "2026-11-28T18:08:35Z"
+    }
+  ],
+  "tools": {
+    "git": "git version 2.53.0",
+    "java": "openjdk version \"17.0.21.1\" 2026-11-17",
+    "python": "3.15.2",
+    "sbtScript": "2.0.11"
+  },
+  "workDirectory": "outside the repository (not recorded; scratch, not evidence)"
+}
