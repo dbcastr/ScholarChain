@@ -1,0 +1,4 @@
+questionId,category,pathCorrectV13,abstained,graphPathItemsRead,pathFactsValidated,reading
+q12,shortest-path,false,true,0,0,False because no GRAPH_PATH item was served for a labelled path
+q13,shortest-path,false,true,0,0,False because no GRAPH_PATH item was served for a labelled path
+q14,shortest-path,true,true,0,0,True only because no GRAPH_PATH item was served (no-path label); no path was checked

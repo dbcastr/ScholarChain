@@ -1,0 +1,8 @@
+measure,k,n,value,wilson_low,wilson_high,cp_low,cp_high,descriptive,note
+abstention precision (expected and abstained / abstained),2,20,0.1,0.027866,0.301034,0.012349,0.316983,false,non-probe questions
+abstention recall (expected and abstained / expected),2,2,1,,,0.158114,1,true,non-probe questions
+abstention correct (expected == actual),13,31,0.419355,0.264155,0.592337,0.245476,0.609241,false,non-probe questions
+publication validity,2,2,1,,,0.158114,1,true,PUBLICATION items read
+served METRIC_RECORD equals the extract row,59,59,1,0.938871,1,0.939391,1,false,every extract field compared
+answer researcher IDs that exist in the export,57,57,1,0.936861,1,0.937333,1,false,"ID mentions, per answer"
+"pathCorrect (v13), an abstention-driven score, not path validity",1,3,0.333333,,,0.008404,0.905701,true,path facts validated: 0; a no-path label scores True when no GRAPH_PATH item was served (PLAN.md 5.1)

@@ -1,0 +1,22 @@
+questionId,category,primaryReasonGroup,primaryCode,primaryRule,issueCodes,groups,control,probe
+q04,collaboration-intensity,synthesis failure,OUTPUT_TRUNCATED,abstention-reason code,OUTPUT_TRUNCATED,synthesis failure,false,false
+q05,maximum-team-size,synthesis failure,OUTPUT_TRUNCATED,abstention-reason code,OUTPUT_TRUNCATED,synthesis failure,false,false
+q08,direct-collaboration,identity,IDENTITY_UNRESOLVED,abstention-reason code,IDENTITY_UNRESOLVED,identity,false,false
+q09,direct-collaboration,identity,IDENTITY_UNRESOLVED,abstention-reason code,IDENTITY_UNRESOLVED,identity,false,false
+q10,direct-collaboration,identity,IDENTITY_UNRESOLVED,abstention-reason code,IDENTITY_UNRESOLVED,identity,false,false
+q11,direct-collaboration,unsupported plan or window,UNPARSED_RESEARCHER_NAME,abstention-reason code,UNPARSED_RESEARCHER_NAME,unsupported plan or window,false,true
+q12,shortest-path,identity,IDENTITY_UNRESOLVED,abstention-reason code,IDENTITY_UNRESOLVED,identity,false,false
+q13,shortest-path,identity,IDENTITY_UNRESOLVED,abstention-reason code,IDENTITY_UNRESOLVED,identity,false,false
+q14,shortest-path,model abstained,MODEL_ABSTAINED,abstention-reason code,INVALID_REQUEST;MODEL_ABSTAINED,store error;model abstained,true,false
+q15,components,identity,IDENTITY_UNRESOLVED,abstention-reason code,IDENTITY_UNRESOLVED,identity,false,false
+q17,communities,identity,IDENTITY_UNRESOLVED,abstention-reason code,IDENTITY_UNRESOLVED,identity,false,false
+q18,communities,identity,IDENTITY_UNRESOLVED,abstention-reason code,IDENTITY_UNRESOLVED,identity,false,false
+q21,bridge-researchers,identity,IDENTITY_UNRESOLVED,abstention-reason code,IDENTITY_UNRESOLVED,identity,false,false
+q23,temporal-change,identity,IDENTITY_UNRESOLVED,abstention-reason code,IDENTITY_UNRESOLVED,identity,false,false
+q24,temporal-change,identity,IDENTITY_UNRESOLVED,abstention-reason code,IDENTITY_UNRESOLVED,identity,false,false
+q25,topics,synthesis failure,OUTPUT_INVALID,abstention-reason code,OUTPUT_VIOLATIONS;OUTPUT_VIOLATIONS;OUTPUT_VIOLATIONS;OUTPUT_INVALID,synthesis failure;synthesis failure;synthesis failure;synthesis failure,false,false
+q27,institutions,synthesis failure,OUTPUT_INVALID,abstention-reason code,OUTPUT_VIOLATIONS;OUTPUT_INVALID,synthesis failure;synthesis failure,false,false
+q28,institutions,model abstained,MODEL_ABSTAINED,abstention-reason code,MODEL_ABSTAINED,model abstained,false,false
+q29,evidence-semantic,identity,IDENTITY_UNRESOLVED,abstention-reason code,IDENTITY_UNRESOLVED,identity,false,false
+q31,evidence-identity,identity,IDENTITY_UNRESOLVED,abstention-reason code,IDENTITY_UNRESOLVED,identity,true,false
+q32,evidence-window,not found,NO_EVIDENCE,abstention-reason code,NO_RANKING;NO_EVIDENCE,not found;not found,true,false

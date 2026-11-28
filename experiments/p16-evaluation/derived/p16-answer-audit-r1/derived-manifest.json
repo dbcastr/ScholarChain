@@ -1,0 +1,113 @@
+{
+  "generatorVersion": "answer-audit-v3",
+  "generators": [
+    {
+      "path": "experiments/tools/answer_audit.py",
+      "sha256": "7cfacaeef6e1307192bf258d5e22f6a8147e204641feee09def0c7cb1e2b16ce"
+    },
+    {
+      "path": "experiments/tools/p16common.py",
+      "sha256": "5257bfcf31d8a3d4ad2e0289b06a53cd9bbd5390f3db1fb8d7db2f12d0af3b20"
+    }
+  ],
+  "inputs": [
+    {
+      "path": "experiments/e0-fused-retrieval/derived/e0-fused-retrieval-p15-10k-07-r1/questions.csv",
+      "sha256": "2a603d369033b517a3d18d24a0c1fd0cacb30b87216981d9a56bdad8a5e43398"
+    },
+    {
+      "path": "experiments/e0-fused-retrieval/inputs/SHA256SUMS",
+      "sha256": "55f31252a1b5fde553bf8184217d1c0eb4187bbb42a4b00d8b8390f8a8551aa0"
+    },
+    {
+      "path": "experiments/e0-fused-retrieval/inputs/extract/graph-edges.jsonl.gz",
+      "sha256": "fdac999494035adb63755b616b34447e98363e85c5fcf5dd674d32892671807b"
+    },
+    {
+      "path": "experiments/e0-fused-retrieval/inputs/extract/researcher-metrics.jsonl.gz",
+      "sha256": "d45f4bd7e7fd4c56051b44228064a26f87b963a844c7ad314566d2dce6a1e3f7"
+    },
+    {
+      "path": "experiments/e0-fused-retrieval/inputs/extract/researchers.jsonl.gz",
+      "sha256": "dd7e6acfdde4b337f5b3d5f1a37728c68d31df6ece65207bf2801f4ad0302dfb"
+    },
+    {
+      "path": "experiments/e0-fused-retrieval/labels.json",
+      "sha256": "560b11c4ce62c72338586544083e1276c99ee0729552517a83c0d0cdad22a42a"
+    },
+    {
+      "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/evidence.jsonl",
+      "sha256": "7225a31f6e43f9bb0dc94ca2cda361f151779477a58f9cee44c83e0cdce9f749"
+    },
+    {
+      "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/explain.jsonl",
+      "sha256": "783c4bb00bd59c0f447ca42c330334f1a5e22aa876590f5a4cba27f579330b31"
+    },
+    {
+      "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/responses.jsonl",
+      "sha256": "0ad6b5145df05aa60f8480999291757e5d261a39364a3685de322ffaaa351639"
+    },
+    {
+      "path": "graph-nodes/part-00000.jsonl.gz",
+      "sha256": "b8d252fcf86e7f15e11b5b44c539ff55d2335fe75254c846dbf9e45ad720b915"
+    },
+    {
+      "path": "graph-nodes/part-00001.jsonl.gz",
+      "sha256": "ad47b3c287d662695cba95360ecf0b673b2e3cf88a9943cdf1191e47ada47fde"
+    }
+  ],
+  "outputs": [
+    {
+      "path": "abstention_and_validity.csv",
+      "sha256": "e779125879753ac92e7e0b15a66f6c1ebf54a7f9e954350cbb960d3d31797848"
+    },
+    {
+      "path": "abstention_matrix.csv",
+      "sha256": "8ee25b02205a6d1bc3b771ef8f6b07d741e9454b64a8cecedabcc129e0165e55"
+    },
+    {
+      "path": "abstention_reasons.csv",
+      "sha256": "3f1400690d97ab2d7d1a26675c70ef8217e1b51a202d5434fa45bce5a97e5860"
+    },
+    {
+      "path": "claim_support.csv",
+      "sha256": "936e114f32d23fdab9fa74998c58ac61a9f42172d83487300e107f5208c9da32"
+    },
+    {
+      "path": "claims.csv",
+      "sha256": "da08d712afef447088aa3d35755eba59c3831488b0186cbd8cf99ba510389cf0"
+    },
+    {
+      "path": "identifier_existence.csv",
+      "sha256": "94fe7ce51c4e45022bea17d1e817b5039c8ac7ee93e1298d4a170644c6655193"
+    },
+    {
+      "path": "path_correct.csv",
+      "sha256": "8c49bc59ed3e67ec4b3d5a5f2a7f36c3e69bf1d2b70372da7dabe02c4be097a0"
+    },
+    {
+      "path": "publication_validity.csv",
+      "sha256": "bedb9c795efb319f775a60fb4bfacffb1014a9d67489ada75511250a494f847e"
+    },
+    {
+      "path": "served_metric_fidelity.csv",
+      "sha256": "b1bcd1aa3e9e81870e40b2620593fb54ed77ccf0e29973f426727bd1baa21eb0"
+    },
+    {
+      "path": "summary.md",
+      "sha256": "3da96890b0ae99d9c536f9e60cde16b923780b3d942ebc5d03abea599dab8341"
+    }
+  ],
+  "parameters": {
+    "controls": [
+      "q14",
+      "q31",
+      "q32"
+    ]
+  },
+  "schemaVersion": "scholarchain-offline-experiment-derived-v1",
+  "source": {
+    "rawDirectory": "experiments/p16-answer-audit/raw/p16-answer-audit-r1",
+    "runRecordSha256": "8041ad6916f11cba85f3a7af4d14f6608da4b91715fb94d185dcfc64f83f78e0"
+  }
+}

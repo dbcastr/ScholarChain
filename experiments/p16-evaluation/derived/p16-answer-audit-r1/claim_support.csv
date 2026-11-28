@@ -1,0 +1,18 @@
+measure,k,n,value,wilson_low,wilson_high,cp_low,cp_high,descriptive,note
+"claim support (VERIFIED / claims), system verifier",55,61,0.901639,0.801554,0.954135,0.798104,0.96304,false,claims within an answer are not independent
+PARTIALLY_SUPPORTED / claims,1,61,0.016393,0.0029,0.087189,0.000415,0.087988,false,reported separately
+"contradiction rate, system (CONTRADICTED / claims)",0,61,0,0,0.059244,0,0.058681,false,the verifier's self-report
+"contradiction rate, independent audit (DISAGREES / audited)",0,53,0,0,0.067582,0,0.067235,false,answer-audit-v3; claims within an answer are not independent
+audit agreement (AGREES / audited),53,53,1,0.932418,1,0.932765,1,false,answer-audit-v3
+"claim support, category bridge-researchers",9,9,1,,,0.663733,1,true,per category
+"claim support, category coauthor-breadth",15,15,1,0.796117,1,0.781981,1,false,per category
+"claim support, category communities",1,2,0.5,,,0.012579,0.987421,true,per category
+"claim support, category components",3,3,1,,,0.292402,1,true,per category
+"claim support, category coreness",9,9,1,,,0.663733,1,true,per category
+"claim support, category evidence-identity",1,1,1,,,0.025,1,true,per category
+"claim support, category evidence-semantic",3,5,0.6,,,0.146633,0.947255,true,per category
+"claim support, category institutions",0,3,0,,,0,0.707598,true,per category
+"claim support, category maximum-team-size",2,2,1,,,0.158114,1,true,per category
+"claim support, category shortest-path",3,3,1,,,0.292402,1,true,per category
+"claim support, category topics",9,9,1,,,0.663733,1,true,per category
+mean claim support per answer,,14,0.864286,0.685714,1,,,false,"bootstrap over answers (n >= 10 and not all equal), else no interval"

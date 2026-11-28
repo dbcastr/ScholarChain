@@ -1,0 +1,3 @@
+evidenceId,workId,workExists,workYear,listedResearchers,withoutAuthoredEdge,valid
+ev-6f98f10e03963565420e3119f558c26958b12799ab2caea51dbaf68bba85a295,doi:10.1145/3555041.3589674,true,2023,1,0,true
+ev-b4c0b1ff38f995bf9462701e25bcbd50c9180951d838ef52932d82e78db0bd0c,doi:10.1145/3788853.3803077,true,2026,10,0,true

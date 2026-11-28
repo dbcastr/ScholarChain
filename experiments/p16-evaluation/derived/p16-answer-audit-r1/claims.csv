@@ -1,0 +1,62 @@
+questionId,category,claimId,systemStatus,auditVerdict,numbers,unmatchedNumbers,rankTokensNotAudited,researcherIds,unknownIds,citesMetricRecord,text
+q01,coauthor-breadth,claim-1,VERIFIED,AGREES,1;228;2015;2026,,1,orcid:0000-0002-7547-7204,,true,orcid:0000-0002-7547-7204 ranks 1 with 228 distinct coauthors in 2015-2026.
+q01,coauthor-breadth,claim-2,VERIFIED,AGREES,2;183;2015;2026,,2,orcid:0000-0003-1681-4677,,true,orcid:0000-0003-1681-4677 ranks 2 with 183 distinct coauthors in 2015-2026.
+q01,coauthor-breadth,claim-3,VERIFIED,AGREES,3;182;2015;2026,,3,orcid:0000-0001-6068-5062,,true,orcid:0000-0001-6068-5062 ranks 3 with 182 distinct coauthors in 2015-2026.
+q01,coauthor-breadth,claim-4,VERIFIED,AGREES,4;162;2015;2026,,4,orcid:0009-0008-9151-6024,,true,orcid:0009-0008-9151-6024 ranks 4 with 162 distinct coauthors in 2015-2026.
+q01,coauthor-breadth,claim-5,VERIFIED,AGREES,5;158;2015;2026,,5,orcid:0000-0001-6572-2600,,true,orcid:0000-0001-6572-2600 ranks 5 with 158 distinct coauthors in 2015-2026.
+q01,coauthor-breadth,claim-6,VERIFIED,AGREES,6;156;2015;2026,,6,orcid:0000-0002-2674-1638,,true,orcid:0000-0002-2674-1638 ranks 6 with 156 distinct coauthors in 2015-2026.
+q01,coauthor-breadth,claim-7,VERIFIED,AGREES,7;135;2015;2026,,7,orcid:0009-0003-0770-5775,,true,orcid:0009-0003-0770-5775 ranks 7 with 135 distinct coauthors in 2015-2026.
+q01,coauthor-breadth,claim-8,VERIFIED,AGREES,8;134;2015;2026,,8,orcid:0009-0006-2454-7109,,true,orcid:0009-0006-2454-7109 ranks 8 with 134 distinct coauthors in 2015-2026.
+q01,coauthor-breadth,claim-9,VERIFIED,AGREES,9;133;2015;2026,,9,orcid:0000-0002-1501-9586,,true,orcid:0000-0002-1501-9586 ranks 9 with 133 distinct coauthors in 2015-2026.
+q02,coauthor-breadth,claim-1,VERIFIED,AGREES,1;237;1936;2026,,1,orcid:0000-0002-7547-7204,,true,orcid:0000-0002-7547-7204 ranks 1 with 237 distinct coauthors in 1936-2026.
+q02,coauthor-breadth,claim-2,VERIFIED,AGREES,2;222;1936;2026,,2,orcid:0000-0001-6068-5062,,true,orcid:0000-0001-6068-5062 ranks 2 with 222 distinct coauthors in 1936-2026.
+q02,coauthor-breadth,claim-3,VERIFIED,AGREES,3;201;1936;2026,,3,orcid:0000-0003-1681-4677,,true,orcid:0000-0003-1681-4677 ranks 3 with 201 distinct coauthors in 1936-2026.
+q02,coauthor-breadth,claim-4,VERIFIED,AGREES,4;167;1936;2026,,4,orcid:0000-0001-6572-2600,,true,orcid:0000-0001-6572-2600 ranks 4 with 167 distinct coauthors in 1936-2026.
+q02,coauthor-breadth,claim-5,VERIFIED,AGREES,5;166;1936;2026,,5,orcid:0000-0002-2674-1638,,true,orcid:0000-0002-2674-1638 ranks 5 with 166 distinct coauthors in 1936-2026.
+q03,coauthor-breadth,claim-1,VERIFIED,AGREES,10;2015;2026,,,,,true,Neha Pawar has 10 distinct coauthors in 2015-2026.
+q06,maximum-team-size,claim-1,VERIFIED,AGREES,37;2015;2026,,,,,true,Nick Jurgens has a maximum team size of 37 coauthors on one paper in 2015-2026.
+q07,maximum-team-size,claim-1,VERIFIED,AGREES,3;2015;2026,,,,,true,Zhiyuan Xu has an average team size of 3 coauthors per paper in 2015-2026.
+q14,shortest-path,claim-1,VERIFIED,AGREES,19225;2015;2026,,,,,true,Sana Ebrahimi is in a connected component of 19225 researchers in 2015-2026.
+q14,shortest-path,claim-2,VERIFIED,AGREES,3;2015;2026,,,,,true,Thomas Lively is in a connected component of 3 researchers in 2015-2026.
+q14,shortest-path,claim-3,VERIFIED,NOT_AUDITABLE,2015;2026,,,,,true,Sana Ebrahimi and Thomas Lively are in different connected components in 2015-2026.
+q16,components,claim-1,VERIFIED,AGREES,19225;2015;2026,,,,,true,Yooju Shin is in a component of 19225 researchers in 2015-2026.
+q16,components,claim-2,VERIFIED,AGREES,4;2015;2026,,,,,true,Gongyu Shi is in a component of 4 researchers in 2015-2026.
+q16,components,claim-3,VERIFIED,NOT_AUDITABLE,2015;2026,,,,,true,Yooju Shin and Gongyu Shi are in different components in 2015-2026.
+q19,communities,claim-1,VERIFIED,AGREES,16;2015;2026,,,,,true,Harshad Deshmukh's community has 16 researchers in 2015-2026.
+q19,communities,claim-2,UNSUPPORTED,NOT_AUDITED,7;2015;2026,7,,,,false,All 7 examined coauthors of Harshad Deshmukh are in the same community in 2015-2026.
+q20,bridge-researchers,claim-1,VERIFIED,AGREES,1;35;2015;2026,,1,orcid:0000-0003-0914-4580,,true,orcid:0000-0003-0914-4580 ranks 1 with bridge score 35 in 2015-2026.
+q20,bridge-researchers,claim-2,VERIFIED,AGREES,2;32;2015;2026,,2,orcid:0000-0002-5757-9135,,true,orcid:0000-0002-5757-9135 ranks 2 with bridge score 32 in 2015-2026.
+q20,bridge-researchers,claim-3,VERIFIED,AGREES,3;31;2015;2026,,3,orcid:0009-0006-2454-7109,,true,orcid:0009-0006-2454-7109 ranks 3 with bridge score 31 in 2015-2026.
+q20,bridge-researchers,claim-4,VERIFIED,AGREES,5;28;2015;2026,,5,orcid:0000-0002-4430-6373,,true,orcid:0000-0002-4430-6373 ranks 5 with bridge score 28 in 2015-2026.
+q20,bridge-researchers,claim-5,VERIFIED,AGREES,7;28;2015;2026,,7,orcid:0000-0003-1957-8016,,true,orcid:0000-0003-1957-8016 ranks 7 with bridge score 28 in 2015-2026.
+q20,bridge-researchers,claim-6,VERIFIED,AGREES,8;27;2015;2026,,8,orcid:0000-0002-7547-7204,,true,orcid:0000-0002-7547-7204 ranks 8 with bridge score 27 in 2015-2026.
+q20,bridge-researchers,claim-7,VERIFIED,AGREES,9;25;2015;2026,,9,orcid:0000-0002-9582-869X,,true,orcid:0000-0002-9582-869X ranks 9 with bridge score 25 in 2015-2026.
+q20,bridge-researchers,claim-8,VERIFIED,AGREES,10;24;2015;2026,,10,orcid:0000-0001-9404-5848,,true,orcid:0000-0001-9404-5848 ranks 10 with bridge score 24 in 2015-2026.
+q20,bridge-researchers,claim-9,VERIFIED,AGREES,23;2015;2026,,,orcid:0009-0003-0770-5775,,true,orcid:0009-0003-0770-5775 has bridge score 23 in 2015-2026.
+q22,coreness,claim-1,VERIFIED,AGREES,1;61;2015;2026,,1,orcid:0000-0001-5241-5695,,true,orcid:0000-0001-5241-5695 ranks 1 with coreness 61 in 2015-2026.
+q22,coreness,claim-2,VERIFIED,AGREES,2;61;2015;2026,,2,orcid:0000-0001-7486-8273,,true,orcid:0000-0001-7486-8273 ranks 2 with coreness 61 in 2015-2026.
+q22,coreness,claim-3,VERIFIED,AGREES,3;61;2015;2026,,3,orcid:0000-0001-8252-5270,,true,orcid:0000-0001-8252-5270 ranks 3 with coreness 61 in 2015-2026.
+q22,coreness,claim-4,VERIFIED,AGREES,4;61;2015;2026,,4,orcid:0000-0002-1501-9586,,true,orcid:0000-0002-1501-9586 ranks 4 with coreness 61 in 2015-2026.
+q22,coreness,claim-5,VERIFIED,AGREES,5;61;2015;2026,,5,orcid:0000-0002-5108-6743,,true,orcid:0000-0002-5108-6743 ranks 5 with coreness 61 in 2015-2026.
+q22,coreness,claim-6,VERIFIED,AGREES,6;61;2015;2026,,6,orcid:0000-0002-5756-8321,,true,orcid:0000-0002-5756-8321 ranks 6 with coreness 61 in 2015-2026.
+q22,coreness,claim-7,VERIFIED,AGREES,7;61;2015;2026,,7,orcid:0000-0002-7258-3116,,true,orcid:0000-0002-7258-3116 ranks 7 with coreness 61 in 2015-2026.
+q22,coreness,claim-8,VERIFIED,AGREES,8;61;2015;2026,,8,orcid:0000-0002-8964-2944,,true,orcid:0000-0002-8964-2944 ranks 8 with coreness 61 in 2015-2026.
+q22,coreness,claim-9,VERIFIED,AGREES,9;61;2015;2026,,9,orcid:0000-0003-3712-7358,,true,orcid:0000-0003-3712-7358 ranks 9 with coreness 61 in 2015-2026.
+q26,topics,claim-1,VERIFIED,AGREES,1;228;2015;2026,,1,orcid:0000-0002-7547-7204,,true,orcid:0000-0002-7547-7204 ranks 1 with 228 distinct coauthors in 2015-2026.
+q26,topics,claim-2,VERIFIED,AGREES,2;183;2015;2026,,2,orcid:0000-0003-1681-4677,,true,orcid:0000-0003-1681-4677 ranks 2 with 183 distinct coauthors in 2015-2026.
+q26,topics,claim-3,VERIFIED,AGREES,3;182;2015;2026,,3,orcid:0000-0001-6068-5062,,true,orcid:0000-0001-6068-5062 ranks 3 with 182 distinct coauthors in 2015-2026.
+q26,topics,claim-4,VERIFIED,AGREES,4;162;2015;2026,,4,orcid:0009-0008-9151-6024,,true,orcid:0009-0008-9151-6024 ranks 4 with 162 distinct coauthors in 2015-2026.
+q26,topics,claim-5,VERIFIED,AGREES,5;158;2015;2026,,5,orcid:0000-0001-6572-2600,,true,orcid:0000-0001-6572-2600 ranks 5 with 158 distinct coauthors in 2015-2026.
+q26,topics,claim-6,VERIFIED,AGREES,6;156;2015;2026,,6,orcid:0000-0002-2674-1638,,true,orcid:0000-0002-2674-1638 ranks 6 with 156 distinct coauthors in 2015-2026.
+q26,topics,claim-7,VERIFIED,AGREES,7;135;2015;2026,,7,orcid:0009-0003-0770-5775,,true,orcid:0009-0003-0770-5775 ranks 7 with 135 distinct coauthors in 2015-2026.
+q26,topics,claim-8,VERIFIED,AGREES,8;134;2015;2026,,8,orcid:0009-0006-2454-7109,,true,orcid:0009-0006-2454-7109 ranks 8 with 134 distinct coauthors in 2015-2026.
+q26,topics,claim-9,VERIFIED,AGREES,9;133;2015;2026,,9,orcid:0000-0002-1501-9586,,true,orcid:0000-0002-1501-9586 ranks 9 with 133 distinct coauthors in 2015-2026.
+q28,institutions,claim-1,UNSUPPORTED,NOT_AUDITED,,,,,,false,"Technical University of Munich conducts research in advanced data storage, database systems, algorithms, cloud computing, distributed systems, graph theory, and parallel computing."
+q28,institutions,claim-2,UNSUPPORTED,NOT_AUDITED,,,,,,false,"Representative affiliated researchers at Technical University of Munich include Alexander van Renen, Mihail Stoian, Peter Boncz, Thomas Neumann, Tobias Schmidt, Tobias Ziegler, Varun Pandey, and Viktor Leis."
+q28,institutions,claim-3,UNSUPPORTED,NOT_AUDITED,2026,2026,,,,false,"Recent representative works from Technical University of Munich include papers on low-latency logging for cloud databases, high-performance database management with io_uring, SSD writing optimization, query optimizer statistics, and adaptive indexing for shortest path queries, published in 2026."
+q30,evidence-semantic,claim-1,PARTIALLY_SUPPORTED,NOT_AUDITED,,,,,,false,"Dawei Gao's research focuses on advanced database systems and queries, large language models, federated learning, natural language processing, and privacy-preserving data technologies."
+q30,evidence-semantic,claim-2,VERIFIED,AGREES,4;1936;2026,,,,,true,Dawei Gao has 4 publications in 1936-2026.
+q30,evidence-semantic,claim-3,VERIFIED,AGREES,25;1936;2026,,,,,true,Dawei Gao has 25 distinct coauthors in 1936-2026.
+q30,evidence-semantic,claim-4,UNSUPPORTED,NOT_AUDITED,12;1936;2026,,,,,true,Dawei Gao's maximum team size on one paper is 12 coauthors in 1936-2026.
+q30,evidence-semantic,claim-5,VERIFIED,AGREES,8.25;1936;2026,,,,,true,Dawei Gao's average team size is 8.25 coauthors per paper in 1936-2026.
+q33,evidence-identity,claim-1,VERIFIED,AGREES,14;2015;2026,,,,,true,Prakhar Jain has 14 distinct coauthors in 2015-2026.

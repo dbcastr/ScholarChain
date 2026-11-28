@@ -1,0 +1,17 @@
+metric,type,n,k,value,wilson_low,wilson_high,cp_low,cp_high,bootstrap_low,bootstrap_high,descriptive
+planExact,proportion,31,31,1,0.889745,1,0.887811,1,,,false
+planOperationsExact,proportion,31,31,1,0.889745,1,0.887811,1,,,false
+identityCorrect,proportion,20,8,0.4,0.218807,0.613418,0.19119,0.639457,,,false
+abstentionCorrect,proportion,31,13,0.419355,0.264155,0.592337,0.245476,0.609241,,,false
+topNExactOrder,proportion,7,5,0.714286,,,0.290421,0.963307,,,true
+graphSetRecall,mean,26,,0.457692,,,,,0.273077,0.65,false
+graphSetPrecision,mean,14,,0.640636,,,,,0.420021,0.868393,false
+graphSetPrecisionRelative,mean,13,,0.992823,,,,,0.978469,1,false
+semanticP@5,mean,9,,0.177778,,,,,,,true
+semanticP@10,mean,9,,0.1,,,,,,,true
+semanticRR,mean,9,,0.666667,,,,,,,true
+semanticNdcg@10,mean,9,,0.659167,,,,,,,true
+claimSupport,mean,13,,0.853846,,,,,0.684615,1,false
+identifierPrecision,mean,17,,0.935829,,,,,0.812835,1,false
+identifierRecall,mean,25,,0.48,,,,,0.31,0.66,false
+numericAccuracy,mean,5,,1,,,,,,,true

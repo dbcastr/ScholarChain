@@ -1,0 +1,223 @@
+{
+  "approvalRecord": {
+    "approvedBy": "Daniel",
+    "expiresUtc": "2026-11-30T12:00:00Z",
+    "path": "docs/agent-runs/phase-16/experiment-approval-p16-answer-audit-r1.md",
+    "sha256": "d83d7ac55e4e4bdb607f4082f434f9df72b726fa29c626e339a3078555b1137f"
+  },
+  "collector": {
+    "commonSha256": "5257bfcf31d8a3d4ad2e0289b06a53cd9bbd5390f3db1fb8d7db2f12d0af3b20",
+    "path": "experiments/tools/offline_run.py",
+    "sha256": "6229229e23dfd2233a4d09b061d0bd9a4036f09878faa92fd3be5c4701ea591d",
+    "version": "scholarchain-offline-collector-v1"
+  },
+  "commitSha": "c283edd41d52d088be9ea594e21f4875f275f007",
+  "costBoundUsd": 0,
+  "endedAt": "2026-11-28T00:23:56Z",
+  "environment": "local",
+  "experimentId": "p16-answer-audit",
+  "headSha": "54cb3f1d96abbe3ac6f7913f00c7b28922a6dfd9",
+  "inputRoots": {
+    "export": {
+      "how": "default",
+      "path": "~/scholarchain-scratch/e0-fused-retrieval/inputs",
+      "variable": "SCHOLARCHAIN_P16_EXPORT_DIR"
+    }
+  },
+  "inputs": [
+    {
+      "id": "e0-responses",
+      "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/responses.jsonl",
+      "root": "repo",
+      "sha256": "0ad6b5145df05aa60f8480999291757e5d261a39364a3685de322ffaaa351639",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "e0-explain",
+      "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/explain.jsonl",
+      "root": "repo",
+      "sha256": "783c4bb00bd59c0f447ca42c330334f1a5e22aa876590f5a4cba27f579330b31",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "e0-evidence",
+      "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/evidence.jsonl",
+      "root": "repo",
+      "sha256": "7225a31f6e43f9bb0dc94ca2cda361f151779477a58f9cee44c83e0cdce9f749",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "e0-labels",
+      "path": "experiments/e0-fused-retrieval/labels.json",
+      "root": "repo",
+      "sha256": "560b11c4ce62c72338586544083e1276c99ee0729552517a83c0d0cdad22a42a",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "e0-derived-questions",
+      "path": "experiments/e0-fused-retrieval/derived/e0-fused-retrieval-p15-10k-07-r1/questions.csv",
+      "root": "repo",
+      "sha256": "2a603d369033b517a3d18d24a0c1fd0cacb30b87216981d9a56bdad8a5e43398",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "extract-researchers",
+      "path": "experiments/e0-fused-retrieval/inputs/extract/researchers.jsonl.gz",
+      "root": "repo",
+      "sha256": "dd7e6acfdde4b337f5b3d5f1a37728c68d31df6ece65207bf2801f4ad0302dfb",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "extract-researcher-metrics",
+      "path": "experiments/e0-fused-retrieval/inputs/extract/researcher-metrics.jsonl.gz",
+      "root": "repo",
+      "sha256": "d45f4bd7e7fd4c56051b44228064a26f87b963a844c7ad314566d2dce6a1e3f7",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "extract-graph-edges",
+      "path": "experiments/e0-fused-retrieval/inputs/extract/graph-edges.jsonl.gz",
+      "root": "repo",
+      "sha256": "fdac999494035adb63755b616b34447e98363e85c5fcf5dd674d32892671807b",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "export-sums",
+      "path": "experiments/e0-fused-retrieval/inputs/SHA256SUMS",
+      "root": "repo",
+      "sha256": "55f31252a1b5fde553bf8184217d1c0eb4187bbb42a4b00d8b8390f8a8551aa0",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "export-graph-nodes-0",
+      "path": "graph-nodes/part-00000.jsonl.gz",
+      "root": "export",
+      "sha256": "b8d252fcf86e7f15e11b5b44c539ff55d2335fe75254c846dbf9e45ad720b915",
+      "verifiedBy": "listed in export-sums"
+    },
+    {
+      "id": "export-graph-nodes-1",
+      "path": "graph-nodes/part-00001.jsonl.gz",
+      "root": "export",
+      "sha256": "ad47b3c287d662695cba95360ecf0b673b2e3cf88a9943cdf1191e47ada47fde",
+      "verifiedBy": "listed in export-sums"
+    }
+  ],
+  "kind": "offline-answer-audit",
+  "manifest": {
+    "content": {
+      "costBoundUsd": 0,
+      "environment": "local",
+      "experimentId": "p16-answer-audit",
+      "inputs": [
+        {
+          "id": "e0-responses",
+          "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/responses.jsonl",
+          "root": "repo",
+          "sha256": "0ad6b5145df05aa60f8480999291757e5d261a39364a3685de322ffaaa351639"
+        },
+        {
+          "id": "e0-explain",
+          "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/explain.jsonl",
+          "root": "repo",
+          "sha256": "783c4bb00bd59c0f447ca42c330334f1a5e22aa876590f5a4cba27f579330b31"
+        },
+        {
+          "id": "e0-evidence",
+          "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/evidence.jsonl",
+          "root": "repo",
+          "sha256": "7225a31f6e43f9bb0dc94ca2cda361f151779477a58f9cee44c83e0cdce9f749"
+        },
+        {
+          "id": "e0-labels",
+          "path": "experiments/e0-fused-retrieval/labels.json",
+          "root": "repo",
+          "sha256": "560b11c4ce62c72338586544083e1276c99ee0729552517a83c0d0cdad22a42a"
+        },
+        {
+          "id": "e0-derived-questions",
+          "path": "experiments/e0-fused-retrieval/derived/e0-fused-retrieval-p15-10k-07-r1/questions.csv",
+          "root": "repo",
+          "sha256": "2a603d369033b517a3d18d24a0c1fd0cacb30b87216981d9a56bdad8a5e43398"
+        },
+        {
+          "id": "extract-researchers",
+          "path": "experiments/e0-fused-retrieval/inputs/extract/researchers.jsonl.gz",
+          "root": "repo",
+          "sha256": "dd7e6acfdde4b337f5b3d5f1a37728c68d31df6ece65207bf2801f4ad0302dfb"
+        },
+        {
+          "id": "extract-researcher-metrics",
+          "path": "experiments/e0-fused-retrieval/inputs/extract/researcher-metrics.jsonl.gz",
+          "root": "repo",
+          "sha256": "d45f4bd7e7fd4c56051b44228064a26f87b963a844c7ad314566d2dce6a1e3f7"
+        },
+        {
+          "id": "extract-graph-edges",
+          "path": "experiments/e0-fused-retrieval/inputs/extract/graph-edges.jsonl.gz",
+          "root": "repo",
+          "sha256": "fdac999494035adb63755b616b34447e98363e85c5fcf5dd674d32892671807b"
+        },
+        {
+          "id": "export-sums",
+          "path": "experiments/e0-fused-retrieval/inputs/SHA256SUMS",
+          "root": "repo",
+          "sha256": "55f31252a1b5fde553bf8184217d1c0eb4187bbb42a4b00d8b8390f8a8551aa0"
+        },
+        {
+          "id": "export-graph-nodes-0",
+          "listedAs": "graph-nodes/part-00000.jsonl.gz",
+          "listedIn": "export-sums",
+          "path": "graph-nodes/part-00000.jsonl.gz",
+          "root": "export"
+        },
+        {
+          "id": "export-graph-nodes-1",
+          "listedAs": "graph-nodes/part-00001.jsonl.gz",
+          "listedIn": "export-sums",
+          "path": "graph-nodes/part-00001.jsonl.gz",
+          "root": "export"
+        }
+      ],
+      "kind": "offline-answer-audit",
+      "maxDurationMinutes": 10,
+      "notes": "DRAFT by experiment-engineer (Phase 16 work order 02, repair 04); not approved. Offline, no AWS call, cost USD 0 (decision-01, D9). Runs only through python3 -I experiments/tools/offline_run.py --manifest <this file> --approval-record docs/agent-runs/phase-16/experiment-approval-<run_id>.md --work-dir <scratch outside the repo>, after the human commits that approval record. PLAN.md 4.2 and 5.2. The inputs are frozen already, so raw holds only their verified list. Rules answer-audit-v3 are fixed in experiments/tools/answer_audit.py before any run. Needs SCHOLARCHAIN_P16_EXPORT_DIR for the export node parts. Run ID p16-answer-audit-r1. Tables: python3 -I experiments/tools/answer_audit.py experiments/p16-answer-audit/raw/<run_id> and python3 -I experiments/tools/retrieval_tables.py (same raw dir).",
+      "parameters": {
+        "e0RunId": "e0-fused-retrieval-p15-10k-07-r1"
+      },
+      "region": null,
+      "regionReason": "offline",
+      "schemaVersion": "scholarchain-offline-experiment-manifest-v1"
+    },
+    "path": "experiments/p16-answer-audit/manifest.json",
+    "sha256": "05eeb4a847ac85cd1f470ea101d21603965afcc6f81d382959398d30a43fb941"
+  },
+  "metricLocations": {
+    "rawFiles": [
+      {
+        "path": "experiments/p16-answer-audit/raw/p16-answer-audit-r1/inputs-verified.json",
+        "sha256": "076ca4e95b7befc177b16203613647d4fc41eaa92b4a7e6f0510410a17ae28d5"
+      }
+    ]
+  },
+  "notes": [],
+  "reason": null,
+  "region": null,
+  "regionReason": "offline",
+  "resourceLimits": {
+    "maxDurationMinutes": 10,
+    "parameters": {
+      "e0RunId": "e0-fused-retrieval-p15-10k-07-r1"
+    }
+  },
+  "runId": "p16-answer-audit-r1",
+  "schemaVersion": "scholarchain-offline-experiment-run-v1",
+  "startedAt": "2026-11-28T00:23:56Z",
+  "status": "SUCCEEDED",
+  "steps": [],
+  "tools": {
+    "git": "git version 2.53.0",
+    "python": "3.15.2"
+  },
+  "workDirectory": "outside the repository (not recorded; scratch, not evidence)"
+}

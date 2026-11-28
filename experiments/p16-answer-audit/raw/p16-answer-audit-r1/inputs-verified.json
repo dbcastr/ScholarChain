@@ -1,0 +1,79 @@
+[
+  {
+    "id": "e0-derived-questions",
+    "path": "experiments/e0-fused-retrieval/derived/e0-fused-retrieval-p15-10k-07-r1/questions.csv",
+    "root": "repo",
+    "sha256": "2a603d369033b517a3d18d24a0c1fd0cacb30b87216981d9a56bdad8a5e43398",
+    "verifiedBy": "manifest sha256"
+  },
+  {
+    "id": "e0-evidence",
+    "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/evidence.jsonl",
+    "root": "repo",
+    "sha256": "7225a31f6e43f9bb0dc94ca2cda361f151779477a58f9cee44c83e0cdce9f749",
+    "verifiedBy": "manifest sha256"
+  },
+  {
+    "id": "e0-explain",
+    "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/explain.jsonl",
+    "root": "repo",
+    "sha256": "783c4bb00bd59c0f447ca42c330334f1a5e22aa876590f5a4cba27f579330b31",
+    "verifiedBy": "manifest sha256"
+  },
+  {
+    "id": "e0-labels",
+    "path": "experiments/e0-fused-retrieval/labels.json",
+    "root": "repo",
+    "sha256": "560b11c4ce62c72338586544083e1276c99ee0729552517a83c0d0cdad22a42a",
+    "verifiedBy": "manifest sha256"
+  },
+  {
+    "id": "e0-responses",
+    "path": "experiments/e0-fused-retrieval/raw/e0-fused-retrieval-p15-10k-07-r1/responses.jsonl",
+    "root": "repo",
+    "sha256": "0ad6b5145df05aa60f8480999291757e5d261a39364a3685de322ffaaa351639",
+    "verifiedBy": "manifest sha256"
+  },
+  {
+    "id": "export-graph-nodes-0",
+    "path": "graph-nodes/part-00000.jsonl.gz",
+    "root": "export",
+    "sha256": "b8d252fcf86e7f15e11b5b44c539ff55d2335fe75254c846dbf9e45ad720b915",
+    "verifiedBy": "listed in export-sums"
+  },
+  {
+    "id": "export-graph-nodes-1",
+    "path": "graph-nodes/part-00001.jsonl.gz",
+    "root": "export",
+    "sha256": "ad47b3c287d662695cba95360ecf0b673b2e3cf88a9943cdf1191e47ada47fde",
+    "verifiedBy": "listed in export-sums"
+  },
+  {
+    "id": "export-sums",
+    "path": "experiments/e0-fused-retrieval/inputs/SHA256SUMS",
+    "root": "repo",
+    "sha256": "55f31252a1b5fde553bf8184217d1c0eb4187bbb42a4b00d8b8390f8a8551aa0",
+    "verifiedBy": "manifest sha256"
+  },
+  {
+    "id": "extract-graph-edges",
+    "path": "experiments/e0-fused-retrieval/inputs/extract/graph-edges.jsonl.gz",
+    "root": "repo",
+    "sha256": "fdac999494035adb63755b616b34447e98363e85c5fcf5dd674d32892671807b",
+    "verifiedBy": "manifest sha256"
+  },
+  {
+    "id": "extract-researcher-metrics",
+    "path": "experiments/e0-fused-retrieval/inputs/extract/researcher-metrics.jsonl.gz",
+    "root": "repo",
+    "sha256": "d45f4bd7e7fd4c56051b44228064a26f87b963a844c7ad314566d2dce6a1e3f7",
+    "verifiedBy": "manifest sha256"
+  },
+  {
+    "id": "extract-researchers",
+    "path": "experiments/e0-fused-retrieval/inputs/extract/researchers.jsonl.gz",
+    "root": "repo",
+    "sha256": "dd7e6acfdde4b337f5b3d5f1a37728c68d31df6ece65207bf2801f4ad0302dfb",
+    "verifiedBy": "manifest sha256"
+  }
+]

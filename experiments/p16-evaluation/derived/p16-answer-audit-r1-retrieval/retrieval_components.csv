@@ -1,0 +1,8 @@
+list,metric,n,mean,bootstrap_low,bootstrap_high,caption
+graph list (deterministic evidence),graphSetRecall,26,0.457692,0.273077,0.65,"lists of one fused run, not a graph-only or vector-only mode"
+graph list (deterministic evidence),graphSetPrecision,14,0.640636,0.420021,0.868393,"lists of one fused run, not a graph-only or vector-only mode"
+graph list (deterministic evidence),graphSetPrecisionRelative,13,0.992823,0.978469,1,"lists of one fused run, not a graph-only or vector-only mode"
+semantic list (vector context),semanticP@5,9,0.177778,,,"lists of one fused run, not a graph-only or vector-only mode"
+semantic list (vector context),semanticP@10,9,0.1,,,"lists of one fused run, not a graph-only or vector-only mode"
+semantic list (vector context),semanticRR,9,0.666667,,,"lists of one fused run, not a graph-only or vector-only mode"
+semantic list (vector context),semanticNdcg@10,9,0.659167,,,"lists of one fused run, not a graph-only or vector-only mode"

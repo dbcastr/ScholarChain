@@ -1,0 +1,51 @@
+{
+  "generatorVersion": "retrieval-tables-v1",
+  "generators": [
+    {
+      "path": "experiments/tools/retrieval_tables.py",
+      "sha256": "68864151fc1db1cce5d2d67c5f4fadcddfa0014a06d8ab175fbffaed74414722"
+    },
+    {
+      "path": "experiments/tools/p16common.py",
+      "sha256": "5257bfcf31d8a3d4ad2e0289b06a53cd9bbd5390f3db1fb8d7db2f12d0af3b20"
+    }
+  ],
+  "inputs": [
+    {
+      "path": "experiments/e0-fused-retrieval/derived/e0-fused-retrieval-p15-10k-07-r1/questions.csv",
+      "sha256": "2a603d369033b517a3d18d24a0c1fd0cacb30b87216981d9a56bdad8a5e43398"
+    },
+    {
+      "path": "experiments/e0-fused-retrieval/labels.json",
+      "sha256": "560b11c4ce62c72338586544083e1276c99ee0729552517a83c0d0cdad22a42a"
+    }
+  ],
+  "outputs": [
+    {
+      "path": "retrieval_by_category.csv",
+      "sha256": "d6731853d8c70c6012f871af0c9e4ca663e811713621cd4be048c90f163b973e"
+    },
+    {
+      "path": "retrieval_by_identity.csv",
+      "sha256": "dc186a4d23de9ab76f14d42f484da3579c4a05f28a1d96d0e43598c453dba0f1"
+    },
+    {
+      "path": "retrieval_components.csv",
+      "sha256": "91ba60ce614b90c664f5b8b875e95fd925cdcfe0e88a374cb3ade5201137f790"
+    },
+    {
+      "path": "retrieval_overall.csv",
+      "sha256": "4973c022699f6a392d41a3172af6cb14bbdb7abd5be85f571c153cd58b12cc6d"
+    },
+    {
+      "path": "summary.md",
+      "sha256": "07a9f9be4a9a416d703d1d2db1be4b23cc2909797bae92504b0354b5f557d274"
+    }
+  ],
+  "parameters": {},
+  "schemaVersion": "scholarchain-offline-experiment-derived-v1",
+  "source": {
+    "rawDirectory": "experiments/p16-answer-audit/raw/p16-answer-audit-r1",
+    "runRecordSha256": "8041ad6916f11cba85f3a7af4d14f6608da4b91715fb94d185dcfc64f83f78e0"
+  }
+}
