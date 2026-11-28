@@ -1,0 +1,18 @@
+{
+  "costBoundUsd": 0,
+  "environment": "local",
+  "experimentId": "p16-answer-rating",
+  "inputs": [
+    {"id": "rating-sheet", "root": "repo", "path": "experiments/p16-answer-rating/rating-sheet-v1.csv", "sha256": "a2f0613b6a3fef53ed15e49bc1a950f9d3b6fbb52b8f4cb268a28eb4567c02b9"},
+    {"id": "rating-sheet-meta", "root": "repo", "path": "experiments/p16-answer-rating/rating-sheet-v1.meta.json", "sha256": "57dee1d497fd3a769d7674815c7e5cd96f01b9796a3cc01cfe2bd63bf54b5351"},
+    {"id": "rating-key", "root": "repo", "path": "experiments/p16-answer-rating/rating-key-v1.csv", "sha256": "08284e62f460dfc67943b4d8d93753225ee4d05346f1517716ea14829954282c"},
+    {"id": "ratings", "root": "repo", "path": "experiments/p16-answer-rating/ratings/DC-2026-11-28.csv", "sha256": "e121b22238a923c29f77e7ad1789bb7b4e166b17f78d8bfec42a1878322ccafd"}
+  ],
+  "kind": "offline-ratings",
+  "maxDurationMinutes": 5,
+  "notes": "DRAFT by experiment-engineer (Phase 16, decision-09); not approved until the human commits experiment-approval-p16-answer-rating-r1.md. PLAN.md 5.4. Offline, no AWS call, cost USD 0. Runs only through python3 -I experiments/tools/offline_run.py --manifest <this file> --approval-record docs/agent-runs/phase-16/experiment-approval-<run_id>.md --work-dir <scratch outside the repo>, after the human commits that approval record (decision-05). Run ID p16-answer-rating-r1. Raw holds only the verified input list; tables: python3 -I experiments/tools/ratings_derive.py experiments/p16-answer-rating/raw/<run_id>. Rating provenance (decision-08): the ratings in ratings/DC-2026-11-28.csv were drafted by a model and reviewed by the human, who committed them in 034520e; they are not an independent human first pass. The 24 h re-rate was not performed and will not be, so this manifest has no rerate input; ratings_derive.py treats rerate as optional, consistency.csv will hold its header only, and no rater-consistency figure exists. The ratings file is byte-identical to the model draft (equal sha256 e121b22238a923c29f77e7ad1789bb7b4e166b17f78d8bfec42a1878322ccafd, the draft sha256 recorded by the orchestrator when experiment-engineer wrote experiments/p16-answer-rating/drafts/model-draft-v1.csv), so the human accepted the draft with zero changes; the draft file itself was not kept. One rater, not blind (PLAN.md 5.5).",
+  "parameters": {"ratingSheetVersion": "rating-sheet-v1", "seed": 20261127},
+  "region": null,
+  "regionReason": "offline",
+  "schemaVersion": "scholarchain-offline-experiment-manifest-v1"
+}
