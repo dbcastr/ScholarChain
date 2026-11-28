@@ -1,0 +1,65 @@
+{
+  "generatorVersion": "ratings-derive-v1",
+  "generators": [
+    {
+      "path": "experiments/tools/ratings_derive.py",
+      "sha256": "80471ebeff77bb875571a748489feacf06defec64420dc694208ec722e3d92f7"
+    },
+    {
+      "path": "experiments/tools/p16common.py",
+      "sha256": "5257bfcf31d8a3d4ad2e0289b06a53cd9bbd5390f3db1fb8d7db2f12d0af3b20"
+    }
+  ],
+  "inputs": [
+    {
+      "path": "experiments/p16-answer-rating/rating-key-v1.csv",
+      "sha256": "08284e62f460dfc67943b4d8d93753225ee4d05346f1517716ea14829954282c"
+    },
+    {
+      "path": "experiments/p16-answer-rating/rating-sheet-v1.csv",
+      "sha256": "a2f0613b6a3fef53ed15e49bc1a950f9d3b6fbb52b8f4cb268a28eb4567c02b9"
+    },
+    {
+      "path": "experiments/p16-answer-rating/rating-sheet-v1.meta.json",
+      "sha256": "57dee1d497fd3a769d7674815c7e5cd96f01b9796a3cc01cfe2bd63bf54b5351"
+    },
+    {
+      "path": "experiments/p16-answer-rating/ratings/DC-2026-11-28.csv",
+      "sha256": "e121b22238a923c29f77e7ad1789bb7b4e166b17f78d8bfec42a1878322ccafd"
+    }
+  ],
+  "outputs": [
+    {
+      "path": "consistency.csv",
+      "sha256": "13676f0cd41c9c22e747fc2c8f8f1b6ac358d2aeeb40da611ff113b6a95c6da8"
+    },
+    {
+      "path": "flags.csv",
+      "sha256": "05b6672bdd35b6448a8c92de21fa1214d4a73ffaca333a636566ec21558c4e14"
+    },
+    {
+      "path": "per_item.csv",
+      "sha256": "9ea347962c1d7201c279154c2945630ef416620cbee5754f5e0d17600df6a3b5"
+    },
+    {
+      "path": "ratings_distribution.csv",
+      "sha256": "bf51285b77ed6cdfb4bc7690aa104d18616da2043152e8628ddf7ff603b8c3c2"
+    },
+    {
+      "path": "ratings_summary.csv",
+      "sha256": "e2170525f1a2980b08dbe6e19a73fa8e6a2406734798af3486f61d3dec6e5b65"
+    },
+    {
+      "path": "summary.md",
+      "sha256": "0b586c957ad1e64f0b31f46da84ed24a444baae996501f45d4ec85f38d01656d"
+    }
+  ],
+  "parameters": {
+    "ratingsCommit": "034520ed1223de490ab4c60830495845492de9db"
+  },
+  "schemaVersion": "scholarchain-offline-experiment-derived-v1",
+  "source": {
+    "rawDirectory": "experiments/p16-answer-rating/raw/p16-answer-rating-r1",
+    "runRecordSha256": "e81ef7f8675084e88db73b4c5bbad599c79e2702079c67dfc720331895200dd5"
+  }
+}

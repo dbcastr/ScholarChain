@@ -1,0 +1,126 @@
+{
+  "approvalRecord": {
+    "approvedBy": "Daniel",
+    "expiresUtc": "2026-11-30T12:00:00Z",
+    "path": "docs/agent-runs/phase-16/experiment-approval-p16-answer-rating-r1.md",
+    "sha256": "2aea9b24f7594fc16d41b1b48803f41f11f8802b6e48d71cd5200c53f6e22371"
+  },
+  "collector": {
+    "commonSha256": "5257bfcf31d8a3d4ad2e0289b06a53cd9bbd5390f3db1fb8d7db2f12d0af3b20",
+    "path": "experiments/tools/offline_run.py",
+    "sha256": "6229229e23dfd2233a4d09b061d0bd9a4036f09878faa92fd3be5c4701ea591d",
+    "version": "scholarchain-offline-collector-v1"
+  },
+  "commitSha": "16d66bb2d26df689ce0f78c53588a78f2d3f1405",
+  "costBoundUsd": 0,
+  "endedAt": "2026-11-28T20:52:12Z",
+  "environment": "local",
+  "experimentId": "p16-answer-rating",
+  "headSha": "4c212c294669e3370c9a4fb6f600bcd3fe9ced41",
+  "inputRoots": {},
+  "inputs": [
+    {
+      "id": "rating-sheet",
+      "path": "experiments/p16-answer-rating/rating-sheet-v1.csv",
+      "root": "repo",
+      "sha256": "a2f0613b6a3fef53ed15e49bc1a950f9d3b6fbb52b8f4cb268a28eb4567c02b9",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "rating-sheet-meta",
+      "path": "experiments/p16-answer-rating/rating-sheet-v1.meta.json",
+      "root": "repo",
+      "sha256": "57dee1d497fd3a769d7674815c7e5cd96f01b9796a3cc01cfe2bd63bf54b5351",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "rating-key",
+      "path": "experiments/p16-answer-rating/rating-key-v1.csv",
+      "root": "repo",
+      "sha256": "08284e62f460dfc67943b4d8d93753225ee4d05346f1517716ea14829954282c",
+      "verifiedBy": "manifest sha256"
+    },
+    {
+      "id": "ratings",
+      "path": "experiments/p16-answer-rating/ratings/DC-2026-11-28.csv",
+      "root": "repo",
+      "sha256": "e121b22238a923c29f77e7ad1789bb7b4e166b17f78d8bfec42a1878322ccafd",
+      "verifiedBy": "manifest sha256"
+    }
+  ],
+  "kind": "offline-ratings",
+  "manifest": {
+    "content": {
+      "costBoundUsd": 0,
+      "environment": "local",
+      "experimentId": "p16-answer-rating",
+      "inputs": [
+        {
+          "id": "rating-sheet",
+          "path": "experiments/p16-answer-rating/rating-sheet-v1.csv",
+          "root": "repo",
+          "sha256": "a2f0613b6a3fef53ed15e49bc1a950f9d3b6fbb52b8f4cb268a28eb4567c02b9"
+        },
+        {
+          "id": "rating-sheet-meta",
+          "path": "experiments/p16-answer-rating/rating-sheet-v1.meta.json",
+          "root": "repo",
+          "sha256": "57dee1d497fd3a769d7674815c7e5cd96f01b9796a3cc01cfe2bd63bf54b5351"
+        },
+        {
+          "id": "rating-key",
+          "path": "experiments/p16-answer-rating/rating-key-v1.csv",
+          "root": "repo",
+          "sha256": "08284e62f460dfc67943b4d8d93753225ee4d05346f1517716ea14829954282c"
+        },
+        {
+          "id": "ratings",
+          "path": "experiments/p16-answer-rating/ratings/DC-2026-11-28.csv",
+          "root": "repo",
+          "sha256": "e121b22238a923c29f77e7ad1789bb7b4e166b17f78d8bfec42a1878322ccafd"
+        }
+      ],
+      "kind": "offline-ratings",
+      "maxDurationMinutes": 5,
+      "notes": "DRAFT by experiment-engineer (Phase 16, decision-09); not approved until the human commits experiment-approval-p16-answer-rating-r1.md. PLAN.md 5.4. Offline, no AWS call, cost USD 0. Runs only through python3 -I experiments/tools/offline_run.py --manifest <this file> --approval-record docs/agent-runs/phase-16/experiment-approval-<run_id>.md --work-dir <scratch outside the repo>, after the human commits that approval record (decision-05). Run ID p16-answer-rating-r1. Raw holds only the verified input list; tables: python3 -I experiments/tools/ratings_derive.py experiments/p16-answer-rating/raw/<run_id>. Rating provenance (decision-08): the ratings in ratings/DC-2026-11-28.csv were drafted by a model and reviewed by the human, who committed them in 034520e; they are not an independent human first pass. The 24 h re-rate was not performed and will not be, so this manifest has no rerate input; ratings_derive.py treats rerate as optional, consistency.csv will hold its header only, and no rater-consistency figure exists. The ratings file is byte-identical to the model draft (equal sha256 e121b22238a923c29f77e7ad1789bb7b4e166b17f78d8bfec42a1878322ccafd, the draft sha256 recorded by the orchestrator when experiment-engineer wrote experiments/p16-answer-rating/drafts/model-draft-v1.csv), so the human accepted the draft with zero changes; the draft file itself was not kept. One rater, not blind (PLAN.md 5.5).",
+      "parameters": {
+        "ratingSheetVersion": "rating-sheet-v1",
+        "seed": 20261127
+      },
+      "region": null,
+      "regionReason": "offline",
+      "schemaVersion": "scholarchain-offline-experiment-manifest-v1"
+    },
+    "path": "experiments/p16-answer-rating/manifest.json",
+    "sha256": "b0b10ad6b4e8485ab95c4337c86c57839375ff1784bd1c6ef98553a502bff58f"
+  },
+  "metricLocations": {
+    "rawFiles": [
+      {
+        "path": "experiments/p16-answer-rating/raw/p16-answer-rating-r1/inputs-verified.json",
+        "sha256": "e507257e23da7ba62d11bba2bd9e33404917f393d22c5f7d03d652b8e84311eb"
+      }
+    ]
+  },
+  "notes": [],
+  "reason": null,
+  "region": null,
+  "regionReason": "offline",
+  "resourceLimits": {
+    "maxDurationMinutes": 5,
+    "parameters": {
+      "ratingSheetVersion": "rating-sheet-v1",
+      "seed": 20261127
+    }
+  },
+  "runId": "p16-answer-rating-r1",
+  "schemaVersion": "scholarchain-offline-experiment-run-v1",
+  "startedAt": "2026-11-28T20:52:12Z",
+  "status": "SUCCEEDED",
+  "steps": [],
+  "tools": {
+    "git": "git version 2.53.0",
+    "python": "3.15.2"
+  },
+  "workDirectory": "outside the repository (not recorded; scratch, not evidence)"
+}

@@ -1,0 +1,7 @@
+dimension,group,n,median,mean,bootstrap_low,bootstrap_high,descriptive
+usefulness,all,33,3,3.242424,2.909091,3.575758,false
+usefulness,answered,12,4.5,4.083333,3.5,4.666667,false
+usefulness,abstained,21,3,2.761905,2.52381,3,false
+clarity,all,33,4,3.484848,3.212121,3.727273,false
+clarity,answered,12,3.5,3.416667,2.916667,3.916667,false
+clarity,abstained,21,4,3.52381,3.190476,3.809524,false
