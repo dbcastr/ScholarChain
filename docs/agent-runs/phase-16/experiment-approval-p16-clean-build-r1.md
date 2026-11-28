@@ -1,0 +1,11 @@
+experiment_id: p16-clean-build
+manifest_path: experiments/p16-clean-build/manifest.json
+manifest_sha256: 146c2a0224fd6f2100ea976f635f1dc18be0323575db0070fc8f2f734fbabd49
+git_sha: 6af32310b62ef4d24cefde9d2bce25162b0f6a65
+environment: local
+region: none
+run_id: p16-clean-build-r1
+expires_utc: 2026-11-30T12:00:00Z
+cost_bound_usd: 0
+approved_by: Daniel
+experiment_run_approved: true
