@@ -1078,3 +1078,24 @@ clean-clone `sbt check` (about 20 minutes), and the Phase 15 regeneration (alrea
 - Shell commands that inspect raw directories with inline code, or that name `docs/agent-runs/**`, can be refused by
   the guard. Read raw files with a file viewer, or use the derive tools. Six refusals met during this write-up and its repair are
   quoted in the documentation-engineer report for Phase 16. None was retried.
+
+---
+
+## Appendix B. Plot index (added in Phase 17)
+
+Phase 16 produced no plots (section 7). The plots below are the 19 SVG files of the Phase 15 derived directories that
+section 7 counts among the 105 byte-equal regenerated files. Each was written by `experiments/tools/derive.py` from its
+run's raw results only. This appendix only links them; no plot was made or changed for it.
+
+| Experiment, run | Plots |
+|---|---|
+| A, `a-p15-10k-07-r1` | [capacity](../experiments/a-pipeline-baseline/derived/a-p15-10k-07-r1/capacity.svg), [neptune](../experiments/a-pipeline-baseline/derived/a-p15-10k-07-r1/neptune.svg) |
+| C, `c-p15-10k-05-r1` (FAILED run) | [queue](../experiments/c-embedding-backlog/derived/c-p15-10k-05-r1/queue.svg) |
+| C, `c-p15-10k-05-r2` | [queue](../experiments/c-embedding-backlog/derived/c-p15-10k-05-r2/queue.svg) |
+| D-load, `d-query-load-p15-10k-07-r1` | [ecs_tasks](../experiments/d-query-load/derived/d-query-load-p15-10k-07-r1/ecs_tasks.svg), [latency_by_level](../experiments/d-query-load/derived/d-query-load-p15-10k-07-r1/latency_by_level.svg), [neptune](../experiments/d-query-load/derived/d-query-load-p15-10k-07-r1/neptune.svg), [requests_timeline](../experiments/d-query-load/derived/d-query-load-p15-10k-07-r1/requests_timeline.svg), [scaling](../experiments/d-query-load/derived/d-query-load-p15-10k-07-r1/scaling.svg), [throughput_by_level](../experiments/d-query-load/derived/d-query-load-p15-10k-07-r1/throughput_by_level.svg) |
+| D-scaling, `d-query-scaling-p15-10k-07-r1` | [ecs_tasks](../experiments/d-query-scaling/derived/d-query-scaling-p15-10k-07-r1/ecs_tasks.svg), [latency_by_level](../experiments/d-query-scaling/derived/d-query-scaling-p15-10k-07-r1/latency_by_level.svg), [neptune](../experiments/d-query-scaling/derived/d-query-scaling-p15-10k-07-r1/neptune.svg), [requests_timeline](../experiments/d-query-scaling/derived/d-query-scaling-p15-10k-07-r1/requests_timeline.svg), [scaling](../experiments/d-query-scaling/derived/d-query-scaling-p15-10k-07-r1/scaling.svg), [throughput_by_level](../experiments/d-query-scaling/derived/d-query-scaling-p15-10k-07-r1/throughput_by_level.svg) |
+| e0, `e0-fused-retrieval-p15-10k-07-r1` | [neptune](../experiments/e0-fused-retrieval/derived/e0-fused-retrieval-p15-10k-07-r1/neptune.svg) |
+| F, `f-p15-10k-07-r1` | [neptune](../experiments/f-failure-recovery/derived/f-p15-10k-07-r1/neptune.svg), [recovery](../experiments/f-failure-recovery/derived/f-p15-10k-07-r1/recovery.svg) |
+
+Two Markdown figures in [`reports/figures/`](../reports/figures/) restate values from Phase 16 derived tables
+(`dload_levels.csv`, `abstention_reasons.csv`) as Mermaid charts. They add no data.
