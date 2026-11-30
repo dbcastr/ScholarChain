@@ -790,6 +790,20 @@ aws_destructive_block() {
     "Agents get read-only AWS inspection only (describe-*, list-*, get-* except credentials, s3 ls, query/scan reads)." \
     "Cloud changes go through reviewed Terraform plus source-controlled scripts executed by deploy-engineer after human approval; cleanup is run by the human architect."
 }
+# S3 Vectors data destruction (Phase 17 W2). An explicit rule for the vector-index category, with its
+# own message. It is checked immediately before AWS_DESTRUCTIVE wherever AWS_DESTRUCTIVE is checked:
+# shell text (section 4, on the raw text and on every quote-aware and dequoted rewrite), aws-mcp text
+# rules, and every call_boto3 operation translated to 'aws s3vectors <kebab-op>' (section 4b), so
+# DeleteIndex, DeleteVectorBucket, DeleteVectors and DeleteVectorBucketPolicy are covered there too.
+# Every match is also matched by the generic delete-* rule in AWS_DESTRUCTIVE, which is kept
+# unchanged; this rule only names the policy and route more precisely, and adds no new block.
+AWS_S3VECTORS_DESTRUCTIVE='\baws\b.*\bs3vectors\b.*\bdelete-(index|vectors|vector-bucket|vector-bucket-policy)\b'
+# s3vectors_destructive_block [LABEL]: LABEL names the call_boto3 operation when section 4b refuses it.
+s3vectors_destructive_block() {
+  sc_block "S3 Vectors deletion denied${1:+ ($1)}: data destruction. S3 Vectors indexes, vector buckets, vector bucket policies and vectors are never deleted by an agent (s3vectors delete-index, delete-vector-bucket, delete-vector-bucket-policy, delete-vectors)." \
+    "Report the exact resources (vector bucket, index, vector keys) and the impact to the human architect and stop." \
+    "Deletion happens only through reviewed Terraform or the human-run cleanup (scripts/cleanup.sh is executed by the human architect)."
+}
 # check_aws_segment SEGMENT: the AWS inspection-only allowlist, keyed on 'aws SERVICE OPERATION'.
 # Section 7 calls it on every shell segment; section 4b calls it on a synthetic 'aws SERVICE
 # operation-name' line for every call_boto3 operation (AWS_OP_LABEL then names the real call).
@@ -1066,6 +1080,7 @@ aws_mcp_text_rules() {
   local t=$1
   if matches "$SECRET_RE" "$t"; then secret_block "$(printf '%s' "$t" | head -c 200)"; fi
   if matches "$CRED_CMD_RE" "$t"; then sc_block "Credential retrieval commands are denied."; fi
+  if matches "$AWS_S3VECTORS_DESTRUCTIVE" "$t"; then s3vectors_destructive_block; fi
   if matches "$AWS_DESTRUCTIVE" "$t"; then aws_destructive_block; fi
   if imatches "$DB_STMT_RE" "$t"; then db_stmt_block; fi
 }
@@ -1122,6 +1137,7 @@ aws_mcp_check() {
     [[ "$svc" == s3 ]] && line="aws s3api $kname"
     if [[ "$kname" == get-parameter* ]] && imatches 'WithDecryption' "$code"; then line+=" --with-decryption"; fi
     AWS_OP_LABEL="call_boto3 $svc $op"
+    if matches "$AWS_S3VECTORS_DESTRUCTIVE" "$line"; then s3vectors_destructive_block "$AWS_OP_LABEL"; fi
     if matches "$AWS_DESTRUCTIVE" "$line"; then aws_destructive_block "$AWS_OP_LABEL"; fi
     check_aws_segment "$line"
   done <<<"$out"
@@ -1192,7 +1208,11 @@ fi
 
 # ---------------------------------------------------------------- 4. AWS destructive / mutating
 # AWS_DESTRUCTIVE and check_aws_segment are defined above floor_checks, because section 4b (aws-mcp)
-# applies the same policy to call_boto3 operations.
+# applies the same policy to call_boto3 operations. The S3 Vectors rule runs first so that its
+# specific message names the data-destruction policy; the generic rule below still applies.
+if matches "$AWS_S3VECTORS_DESTRUCTIVE" "$FLAT"; then
+  s3vectors_destructive_block
+fi
 if matches "$AWS_DESTRUCTIVE" "$FLAT"; then
   aws_destructive_block
 fi

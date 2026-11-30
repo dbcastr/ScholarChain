@@ -33,6 +33,19 @@ gd() {
   if [[ "$want" == block && $rc -eq 2 ]] || [[ "$want" == allow && $rc -eq 0 ]]; then ok
   else ko "guard-dangerous: expected $want (rc $rc) actor=$actor: $cmd"; fi
 }
+# gdmsg <actor|-> <fixed string> <command>: expects a block whose message contains the fixed string,
+# so a case can assert which rule fired (the first matching rule's message is the one printed).
+gdmsg() {
+  local actor=$1 want=$2 cmd=$3 json rc err
+  if [[ "$actor" == - ]]; then
+    json=$(jq -nc --arg c "$cmd" '{tool_name:"Bash",tool_input:{command:$c}}')
+  else
+    json=$(jq -nc --arg c "$cmd" --arg a "$actor" '{tool_name:"Bash",tool_input:{command:$c},agent_id:"t1",agent_type:$a}')
+  fi
+  err=$(printf '%s' "$json" | CLAUDE_PROJECT_DIR="$TMP" "$HOOK_DIR/guard-dangerous.sh" 2>&1 >/dev/null); rc=$?
+  if [[ $rc -eq 2 && "$err" == *"$want"* ]]; then ok
+  else ko "guard-dangerous: expected block with message '$want' (rc $rc) actor=$actor: $cmd"; fi
+}
 R=code-reviewer
 
 # F3: reviewer write/exec bypasses listed in the Phase 11 review, plus variants.
@@ -647,6 +660,29 @@ gd block - 'aws dynamodb delete-table --table-name RunLedger'
 gd block - 'aws neptune delete-db-cluster --db-cluster-identifier sc'
 gd block - 'aws s3vectors delete-index --vector-bucket-name v --index-name i'
 gd block - 'aws s3vectors delete-vector-bucket --vector-bucket-name v'
+# Phase 17 W2: the explicit S3 Vectors rule, with its own message, for every delete operation.
+S3V_MSG='S3 Vectors deletion denied'
+gd block - 'aws s3vectors delete-vectors --vector-bucket-name v --index-name i --keys k1'
+gd block - 'aws s3vectors delete-vector-bucket-policy --vector-bucket-name v'
+gdmsg - "$S3V_MSG" 'aws s3vectors delete-index --vector-bucket-name v --index-name i'
+gdmsg - "$S3V_MSG" 'aws s3vectors delete-vector-bucket --vector-bucket-name v'
+gdmsg - "$S3V_MSG" 'aws s3vectors delete-vectors --vector-bucket-name v --index-name i --keys k1'
+gdmsg - "$S3V_MSG" 'aws s3vectors delete-vector-bucket-policy --vector-bucket-name v'
+gdmsg - "$S3V_MSG" 'aws --region us-east-1 s3vectors delete-index --vector-bucket-name v --index-name i'
+gdmsg infra-engineer "$S3V_MSG" 'aws s3vectors "delete-vectors" --vector-bucket-name v --index-name i --keys k1'
+gdmsg deploy-engineer "$S3V_MSG" "aws 's3vectors' delete-index --vector-bucket-name v --index-name i"
+gdmsg incident-responder "$S3V_MSG" 'aws s3vectors list-indexes --vector-bucket-name v; aws s3vectors delete-vector-bucket --vector-bucket-name v'
+# Spliced forms: the first rule that matches the raw text or a rewrite fires (for delete-vec''tors the
+# generic delete-* rule already matches the raw text), so these assert the block, not the message.
+gd block - "aws s3vectors delete-vec''tors --vector-bucket-name v --index-name i --keys k1"
+gd block - 'aws s3vectors del\ete-index --vector-bucket-name v --index-name i'
+gd block - 'aws s3vectors "delete"-vector-bucket --vector-bucket-name v'
+gd block - 'bash -c "aws s3vectors delete-index --vector-bucket-name v --index-name i"'
+# Read-only S3 Vectors inspection stays allowed.
+gd allow - 'aws s3vectors list-indexes --vector-bucket-name v'
+gd allow - 'aws s3vectors get-index --vector-bucket-name v --index-name i'
+gd allow - 'aws s3vectors list-vector-buckets'
+gd allow infra-engineer 'aws s3vectors get-vector-bucket --vector-bucket-name v'
 gd block - 'aws ecr delete-repository --repository-name sc --force'
 gd block - 'aws kms schedule-key-deletion --key-id k'
 gd block - 'aws emr terminate-clusters --cluster-ids j-1'
@@ -922,6 +958,25 @@ gm block - $RS 'await call_boto3(service_name="dynamodb", operation_name="BatchW
 gm block - $RS 'await call_boto3(service_name="neptune", operation_name="DeleteDBCluster", params={"DBClusterIdentifier": "sc"})'
 gm block - $RS 'await call_boto3(service_name="s3vectors", operation_name="DeleteIndex", params={"vectorBucketName": "v", "indexName": "i"})'
 gm block - $RS 'await call_boto3(service_name="s3vectors", operation_name="DeleteVectorBucket", params={"vectorBucketName": "v"})'
+# Phase 17 W2: every S3 Vectors delete operation, and the explicit rule's message (with the
+# call_boto3 label) is the one that fires for the translated operation.
+gm block - $RS 'await call_boto3(service_name="s3vectors", operation_name="DeleteVectors", params={"vectorBucketName": "v", "indexName": "i", "keys": ["k1"]})'
+gm block - $RS 'await call_boto3(service_name="s3vectors", operation_name="DeleteVectorBucketPolicy", params={"vectorBucketName": "v"})'
+gmmsg() {
+  local json err rc
+  json=$(jq -nc --arg t "mcp__aws-mcp__$3" --arg c "$4" --arg a "$1" \
+    '{tool_name:$t,tool_input:{code:$c}} + (if $a == "-" then {} else {agent_id:"t1",agent_type:$a} end)')
+  err=$(printf '%s' "$json" | CLAUDE_PROJECT_DIR="$TMP" "$HOOK_DIR/guard-dangerous.sh" 2>&1 >/dev/null); rc=$?
+  if [[ $rc -eq 2 && "$err" == *"$2"* ]]; then ok
+  else ko "guard-dangerous aws-mcp: expected block with message '$2' (rc $rc) actor=$1 $3: $4"; fi
+}
+gmmsg - "S3 Vectors deletion denied (call_boto3 s3vectors DeleteIndex)" $RS 'await call_boto3(service_name="s3vectors", operation_name="DeleteIndex", params={"vectorBucketName": "v", "indexName": "i"})'
+gmmsg infra-engineer "S3 Vectors deletion denied (call_boto3 s3vectors DeleteVectorBucket)" $RS 'await call_boto3(service_name="s3vectors", operation_name="DeleteVectorBucket", params={"vectorBucketName": "v"})'
+gmmsg deploy-engineer "S3 Vectors deletion denied (call_boto3 s3vectors DeleteVectors)" $RS 'await call_boto3(service_name="s3vectors", operation_name="DeleteVectors", params={"vectorBucketName": "v", "indexName": "i", "keys": ["k1"]})'
+gmmsg incident-responder "S3 Vectors deletion denied (call_boto3 s3vectors DeleteVectorBucketPolicy)" $RS 'await call_boto3(service_name="s3vectors", operation_name="DeleteVectorBucketPolicy", params={"vectorBucketName": "v"})'
+gm allow - $RS 'print(await call_boto3(service_name="s3vectors", operation_name="ListIndexes", params={"vectorBucketName": "v"}))'
+gm allow infra-engineer $RS 'print(await call_boto3(service_name="s3vectors", operation_name="GetIndex", params={"vectorBucketName": "v", "indexName": "i"}))'
+gm allow - $RS 'print(await call_boto3(service_name="s3vectors", operation_name="ListVectorBuckets"))'
 gm block - $RS 'await call_boto3(service_name="ecr", operation_name="DeleteRepository", params={"repositoryName": "sc", "force": True})'
 gm block - $RS 'await call_boto3(service_name="kms", operation_name="ScheduleKeyDeletion", params={"KeyId": "k"})'
 gm block - $RS 'await call_boto3(service_name="emr", operation_name="ModifyInstanceGroups", params={})'
