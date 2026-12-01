@@ -449,8 +449,8 @@ phases followed (`docs/agent-runs/README.md`).
 
 - Final report: [`reports/final-report.md`](reports/final-report.md); figures under
   [`reports/figures/`](reports/figures/).
-- Demonstration script: [`docs/demo-script.md`](docs/demo-script.md). **The demonstration video is
-  not in the repository**; its link is to be added by the human.
+- Demonstration script: [`docs/demo-script.md`](docs/demo-script.md).
+- Demonstration video: https://youtu.be/4t5B-xpWiy4 
 - Deployed application: none; the environment was destroyed on 2026-11-27.
 - Phase 17 final gate: the final test run passed
   ([`test-report.md`](docs/agent-runs/phase-17/test-report.md)); the release manifest is
@@ -499,7 +499,6 @@ phases followed (`docs/agent-runs/README.md`).
 - **One graph run per Neptune cluster**: a later graph run needs a human-approved graph reset.
 - **Readiness through the ALB is inferred** from served requests; `/readyz` is not routed.
 - **No OpenSearch tier, no OpenAPI document, no CI workflow.**
-- **No demonstration video in the repository.**
 - Full list with evidence: [`docs/architecture.md`](docs/architecture.md) section 7 and
   [`docs/evaluation.md`](docs/evaluation.md) sections 8-10.
 
